@@ -509,18 +509,18 @@ PY
 
 validate_apk_artifact() {
   local apk="$1" kind="${2:-release}" require_signature="${3:-false}"
-  [[ -f "$apk" && -s "$apk" ]] || { printf 'APK validation failed: file is missing or empty: %s\\n' "$apk" >&2; return 1; }
+  [[ -f "$apk" && -s "$apk" ]] || { printf 'APK validation failed: file is missing or empty: %s\n' "$apk" >&2; return 1; }
   local bytes
   bytes="$(wc -c < "$apk" | tr -d '[:space:]')"
   if ! apk_zip_is_installable "$apk"; then
-    printf 'APK validation failed: %s is not a structurally valid Android APK.\\n' "$apk" >&2
+    printf 'APK validation failed: %s is not a structurally valid Android APK.\n' "$apk" >&2
     return 1
   fi
 
   # File-size policy is an explicit per-profile opt-in. It is never inferred from an app ID
   # or from a previously published APK size; archive structure and signing are the real gates.
   if [[ "$kind" == release && "$RELEASE_APK_MIN_BYTES" =~ ^[0-9]+$ ]] && ((RELEASE_APK_MIN_BYTES > 0 && bytes < RELEASE_APK_MIN_BYTES)); then
-    printf 'Release APK rejected: %s is %s bytes; the explicitly configured profile minimum is %s bytes.\\n' "$apk" "$bytes" "$RELEASE_APK_MIN_BYTES" >&2
+    printf 'Release APK rejected: %s is %s bytes; the explicitly configured profile minimum is %s bytes.\n' "$apk" "$bytes" "$RELEASE_APK_MIN_BYTES" >&2
     return 1
   fi
 
@@ -561,7 +561,7 @@ if expected_version:
         raise SystemExit(f"Gradle APK output version is {sorted(versions)!r}; expected {expected_version!r}")
 PY
     then
-      printf 'APK validation failed: Gradle output metadata does not match the configured package/version.\\n' >&2
+      printf 'APK validation failed: Gradle output metadata does not match the configured package/version.\n' >&2
       return 1
     fi
   fi
@@ -569,10 +569,10 @@ PY
   if [[ "$kind" == release && "$require_signature" == true ]]; then
     local signer_tool
     signer_tool="$(android_build_tool apksigner 2>/dev/null || true)"
-    [[ -n "$signer_tool" ]] || { printf 'Release APK rejected: apksigner is missing, so its production signature cannot be verified. Install Android SDK Build Tools.\\n' >&2; return 1; }
-    "$signer_tool" verify --verbose "$apk" >/dev/null 2>&1 || { printf 'Release APK rejected: signature verification failed. Configure the intended release keystore and rebuild.\\n' >&2; return 1; }
+    [[ -n "$signer_tool" ]] || { printf 'Release APK rejected: apksigner is missing, so its production signature cannot be verified. Install Android SDK Build Tools.\n' >&2; return 1; }
+    "$signer_tool" verify --verbose "$apk" >/dev/null 2>&1 || { printf 'Release APK rejected: signature verification failed. Configure the intended release keystore and rebuild.\n' >&2; return 1; }
   fi
-  printf 'APK validation passed: %s (%s bytes)\\n' "$apk" "$bytes"
+  printf 'APK validation passed: %s (%s bytes)\n' "$apk" "$bytes"
 }
 
 run_release_gradle() {
