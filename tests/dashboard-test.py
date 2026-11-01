@@ -135,6 +135,10 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         token = html.split(marker, 1)[1].split('"', 1)[0]
         assert token and "__DEVCONSOLE_TOKEN__" not in html
         assert "DevConsole Studio" in html and 'id="branchSelect"' in html
+        assert 'id="toastRegion"' in html and 'id="confirmDialog"' in html
+        assert 'function notify(message,tone="info")' in html
+        assert 'id="studio-polish"' in html and 'prefers-reduced-motion:reduce' in html
+        assert 'profile.github_release_ref' in html and 'LocalVault production GitHub workflow' not in html
         assert 'id="releaseSigningPanel"' in html and 'id="configureReleaseKey"' in html
         assert 'id="installFeedback"' in html and 'id="installLog"' in html
         assert 'pollJob(started.job_id,"install")' in html
@@ -195,6 +199,17 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         profile_state = request(base, token, "/api/state")["profile"]
         assert profile_state["branch"] == "feature/workspace-test"
         assert profile_state["build_head"] == feature_sha
+        assert profile_state["github_release_ref"] == "main"
+        # Release dispatch must match the profile ref, not a hard-coded UI branch.
+        try:
+            request(base, token, "/api/build", {
+                "task": "release", "mode": "github", "branch": "feature/workspace-test",
+                "workflow": "release-signed.yml", "inputs": []
+            }, "POST")
+            raise AssertionError("GitHub Release from a non-configured ref was accepted")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+            assert "GITHUB_RELEASE_REF" in exc.read().decode("utf-8")
         assert Path(profile_state["build_dir"]).is_dir()
         assert run(["git", "branch", "--show-current"], cwd=source).stdout.strip() == "main"
         assert run(["git", "rev-parse", "HEAD"], cwd=source).stdout.strip() == main_sha
@@ -228,6 +243,16 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
             time.sleep(0.1)
         else:
             raise AssertionError("long-running test job did not start")
+        # A second browser tab cannot start a competing operation during a build.
+        try:
+            request(base, token, "/api/action", {
+                "action": "status", "inputs": [], "confirmed": True
+            }, "POST")
+            raise AssertionError("overlapping operation was accepted")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 409
+            assert "still running" in exc.read().decode("utf-8")
+
         active_jobs = request(base, token, "/api/jobs")["jobs"]
         recovered = next((item for item in active_jobs if item["id"] == job_id), None)
         assert recovered is not None
@@ -260,7 +285,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert profile_state["local_keystore_alias"] == "release-test-alias"
         assert str(uploaded_path) not in json.dumps(profile_state)
 
-        print("PASS: Studio routes, loopback token, profile switching API, stdin-only secrets, branch fetch/sync, isolated worktree safety, local execution mode, cancellable jobs, private keystore upload and Release signing readiness.")
+        print("PASS: Studio routes, loopback token, profile switching API, stdin-only secrets, branch fetch/sync, isolated worktree safety, profile-aware GitHub Release ref, serialized operations, local execution mode, cancellable jobs, private keystore upload and Release signing readiness.")
     finally:
         server.terminate()
         try:
