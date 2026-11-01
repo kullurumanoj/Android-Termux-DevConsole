@@ -61,6 +61,11 @@ install -m 644 "$ROOT/web/sw.js" "$SHARE_DIR/sw.js"
 install -m 644 "$ROOT/web/manifest.webmanifest" "$SHARE_DIR/manifest.webmanifest"
 install -m 644 "$ROOT/web/app-icon.svg" "$SHARE_DIR/app-icon.svg"
 install -m 644 "$ROOT/web/update_support.py" "$SHARE_DIR/update_support.py"
+mkdir -p "$SHARE_DIR/tools"
+install -m 755 "$ROOT/tools/aapt2-compat" "$SHARE_DIR/tools/aapt2-compat"
+install -m 755 "$ROOT/tools/setup-aapt2-compat.sh" "$SHARE_DIR/tools/setup-aapt2-compat.sh"
+printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$SHARE_DIR/tools/setup-aapt2-compat.sh" > "$BIN_DIR/android-devconsole-aapt2-compat"
+chmod 755 "$BIN_DIR/android-devconsole-aapt2-compat"
 
 # Record the source branch and commit this install came from. No project profile,
 # signing metadata or credentials are included in this updater state file.
