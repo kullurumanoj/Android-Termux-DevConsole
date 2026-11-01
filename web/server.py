@@ -16,7 +16,7 @@ SERVICE_WORKER_PATH = ROOT / "sw.js"
 TOKEN = secrets.token_urlsafe(32)
 JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
-ALLOWED_ACTIONS = {"status","sync","build","validate","release","signmode","localkey","ghsecrets","ghstatus","install","installrelease","fileshare","sshtest","remotessh","profile"}
+ALLOWED_ACTIONS = {"status","sync","build","validate","release","signmode","localkey","ghsecrets","ghstatus","install","installrelease","fileshare","copydebug","copyrelease","sshtest","remotessh","profile"}
 MAX_BODY = 32 * 1024
 MAX_KEYSTORE_BYTES = 20 * 1024 * 1024
 MAX_OUTPUT_LINES = 4000
@@ -46,10 +46,13 @@ def _termux_external_apps_enabled() -> bool:
 
 
 def _device_readiness() -> dict:
+    downloads = Path.home() / "storage" / "downloads"
+    downloads_ready = downloads.is_dir() and os.access(downloads, os.W_OK)
     return {
         "termux_open_available": shutil.which("termux-open") is not None,
         "termux_reload_available": shutil.which("termux-reload-settings") is not None,
         "allow_external_apps": _termux_external_apps_enabled(),
+        "downloads_ready": downloads_ready,
         "java_available": shutil.which("java") is not None,
         "keytool_available": shutil.which("keytool") is not None,
         "git_available": shutil.which("git") is not None,
@@ -577,8 +580,8 @@ class Handler(BaseHTTPRequestHandler):
         if action not in ALLOWED_ACTIONS: self._json(400,{"error":"Unsupported action"}); return
         if not isinstance(inputs,list) or len(inputs)>8 or any(not isinstance(v,str) or len(v)>4096 or "\n" in v or "\r" in v for v in inputs):
             self._json(400,{"error":"Invalid action input"}); return
-        if action=="fileshare" and inputs:
-            self._json(400,{"error":"The Termux file-sharing setup does not accept input values."}); return
+        if action in ("fileshare","copydebug","copyrelease") and inputs:
+            self._json(400,{"error":"This Termux file operation does not accept input values."}); return
         if action=="localkey" and (len(inputs)!=3 or not inputs[0].strip() or not inputs[1].strip() or not inputs[2]):
             self._json(400,{"error":"Choose a keystore file, enter the alias and password."}); return
         if action=="ghsecrets" and (len(inputs)!=3 or any(not v for v in inputs)):
@@ -600,6 +603,17 @@ class Handler(BaseHTTPRequestHandler):
         env["ANDROID_DEVCONSOLE_GRADLE_MODE"]=network_mode
         try:
             code=self._run_stream(job_id,[self.server.cli_path,"--web-action",action],cwd=str(Path.home()),env=env,input_text=input_blob)
+            if code==0 and action in ("build","release"):
+                copy_action="copyrelease" if action=="release" else "copydebug"
+                with JOBS_LOCK:
+                    cancelled=JOBS[job_id]["status"]=="cancelled"
+                if not cancelled:
+                    self._append_job_message(job_id,"Build succeeded. Copying the versioned APK to Android Downloads when shared-storage access is available…")
+                    copy_env=os.environ.copy(); copy_env["ANDROID_DEVCONSOLE_NONINTERACTIVE"]="1"
+                    copy_code=self._run_stream(job_id,[self.server.cli_path,"--web-action",copy_action],
+                                                cwd=str(Path.home()),env=copy_env)
+                    if copy_code!=0:
+                        self._append_job_message(job_id,"Automatic APK copy was skipped. Run termux-setup-storage in the Termux app, grant shared-storage access, then use Copy to Downloads on the Result screen.")
             with JOBS_LOCK:
                 if JOBS[job_id]["status"]!="cancelled": JOBS[job_id]["current_task"]="Finished with exit code "+str(code)
             return code
