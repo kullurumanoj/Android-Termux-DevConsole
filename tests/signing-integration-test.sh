@@ -237,6 +237,8 @@ if ! grep -q 'requires at least 20000000 bytes' "$TMP/install-release-small-outp
   cat "$TMP/install-release-small-output"
   exit 1
 fi
+# Restore the normal fixture profile before testing termux-open failures.
+sed -i '/^RELEASE_APK_MIN_BYTES=20000000$/d' "$CONFIG/profiles/signing-test.conf"
 
 if HOME="$TMP/home" \
   DEVCONSOLE_INSTALL_CAPTURE="$TMP/install-capture" \
