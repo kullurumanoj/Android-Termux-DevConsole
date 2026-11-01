@@ -157,6 +157,7 @@ def apply_update(
     try:
         cli_text = files["bin/android-devconsole"].decode("utf-8")
         server_text = files["web/server.py"].decode("utf-8")
+        update_text = files["web/update_support.py"].decode("utf-8")
         html_text = files["web/index.html"].decode("utf-8")
         subprocess.run(["bash", "-n"], input=cli_text, text=True, check=True, capture_output=True, timeout=10)
         compile(server_text, str(server_path), "exec")
