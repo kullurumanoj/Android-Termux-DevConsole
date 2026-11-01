@@ -93,7 +93,7 @@ def check_for_updates(state_path: Path) -> dict:
         "latest_date": latest["date"],
         "latest_message": latest["message"],
         "latest_url": latest["url"],
-        "update_available": bool(installed and latest["sha"] != installed),
+        "update_available": bool(not installed or latest["sha"] != installed),
         "installed_version_known": bool(installed),
     }
 
