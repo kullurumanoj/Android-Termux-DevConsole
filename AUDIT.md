@@ -8,7 +8,7 @@
 
 DevConsole has evolved beyond a terminal wrapper into a local-first Android build workspace. The six-step Studio flow, detached branch-specific worktrees, explicit Gradle network modes, server-side job polling and cancellation, cached offline recovery, keystore isolation and self-update path are meaningful strengths.
 
-The most important gaps found in this review were consistency and product-polish issues: the reusable UI hard-coded a LocalVault/main-only release rule while project profiles already carried a release ref; the server accepted concurrent background jobs from separate tabs; and the UI relied heavily on native browser alerts while using a narrow, dense visual system. Those issues are addressed in this change.
+The most important gaps found in this review were consistency and product-polish issues: the reusable UI hard-coded a LocalVault/main-only release rule while project profiles already carried a release ref; the server accepted concurrent background jobs from separate tabs; and the UI relied heavily on native browser alerts while using a narrow, dense visual system. These have been addressed on the active feature branch.
 
 ## Findings and disposition
 

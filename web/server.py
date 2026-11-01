@@ -180,18 +180,33 @@ def _collect_job_artifacts(job: dict) -> list[dict]:
     return artifacts
 
 
-def _job_index_record(job: dict) -> dict:
-    """Serialize only non-secret, bounded job metadata; never include output or process objects."""
-    artifacts = []
-    for item in job.get("artifacts", [])[:6] if isinstance(job.get("artifacts", []), list) else []:
+def _safe_job_artifacts(value: object) -> list[dict]:
+    """Validate the small artifact records restored from the private history index."""
+    if not isinstance(value, list):
+        return []
+    safe = []
+    for item in value[:6]:
         if not isinstance(item, dict):
             continue
         label, filename, relative = item.get("label"), item.get("filename"), item.get("relative_path")
         size = item.get("size_bytes")
-        if (isinstance(label, str) and isinstance(filename, str) and isinstance(relative, str)
-                and isinstance(size, int) and not isinstance(size, bool) and size >= 0):
-            artifacts.append({"label": label[:80], "filename": filename[:255],
-                              "relative_path": relative[:300], "size_bytes": size})
+        if (not isinstance(label, str) or not label or len(label) > 80
+                or not isinstance(filename, str) or not filename or len(filename) > 255
+                or Path(filename).name != filename or "/" in filename or "\\" in filename
+                or not isinstance(relative, str) or not relative or len(relative) > 300 or "\\" in relative
+                or not isinstance(size, int) or isinstance(size, bool) or size < 0):
+            continue
+        relative_path = Path(relative)
+        if relative_path.is_absolute() or not relative_path.parts or ".." in relative_path.parts:
+            continue
+        safe.append({"label": label, "filename": filename,
+                     "relative_path": relative, "size_bytes": size})
+    return safe
+
+
+def _job_index_record(job: dict) -> dict:
+    """Serialize only non-secret, bounded job metadata; never include output or process objects."""
+    artifacts = _safe_job_artifacts(job.get("artifacts", []))
     return {
         "id": job.get("id", ""),
         "action": str(job.get("action", "unknown"))[:64],
@@ -305,9 +320,7 @@ def _restore_job_index(state_root: Path) -> None:
         if status == "completed" and job["action"] == "local-build":
             job["artifacts"] = _collect_job_artifacts(job)
         else:
-            raw_artifacts = record.get("artifacts", [])
-            if isinstance(raw_artifacts, list):
-                job["artifacts"] = [item for item in raw_artifacts[:6] if isinstance(item, dict)]
+            job["artifacts"] = _safe_job_artifacts(record.get("artifacts", []))
         restored.append(job)
     with JOBS_LOCK:
         JOBS.clear()

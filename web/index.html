@@ -254,7 +254,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
    const heading=document.querySelector("#step"+n+" .heading");
    if(heading){heading.setAttribute("tabindex","-1");heading.focus({preventScroll:true});}
   }
-  function formatTime(seconds){ function formatTime(seconds){
+  function formatTime(seconds){
   const s=Math.max(0,Number(seconds)||0),m=Math.floor(s/60),r=s%60,h=Math.floor(m/60);
   return h?String(h).padStart(2,"0")+":"+String(m%60).padStart(2,"0")+":"+String(r).padStart(2,"0"):String(m).padStart(2,"0")+":"+String(r).padStart(2,"0");
  }
@@ -626,8 +626,11 @@ function formatBytes(bytes){
   }
   $("useLocalReleaseSigning").classList.toggle("hidden",!hasKey||localMode);
   $("replaceReleaseKey").classList.toggle("hidden",!hasKey||editingReleaseKey);
-  if(executionMode==="github"&&profile&&profile.branch!=="main"){
-   $("releaseSigningContext").textContent="The configured LocalVault production GitHub workflow is restricted to main. For this feature branch, use Local Online or Offline with the existing Local Termux key.";
+  if(executionMode==="github"&&profile){
+   const releaseRef=(profile.github_release_ref||"main").trim()||"main";
+   if(profile.branch!==releaseRef){
+    $("releaseSigningContext").textContent="This project's GitHub Release ref is configured as "+releaseRef+". Select that branch for a GitHub Release, or build the selected branch locally.";
+   }
   }
   $("startBuild").disabled=release&&executionMode!=="github"&&(!hasKey||!localMode);
  }
@@ -641,7 +644,10 @@ function formatBytes(bytes){
  async function startBuild(inputs){
   const task=$("buildKind").value,workflow=$("workflowSelect").value;
   if(executionMode==="github"&&!workflow)throw new Error("Select a GitHub Actions workflow.");
-  if(task==="release"&&executionMode==="github"&&profile&&profile.branch!=="main")throw new Error("The configured LocalVault production GitHub workflow is restricted to main. Use Local Online or Offline with Local Termux signing for this feature branch.");
+  if(task==="release"&&executionMode==="github"&&profile){
+   const releaseRef=(profile.github_release_ref||"main").trim()||"main";
+   if(profile.branch!==releaseRef)throw new Error("This project's GitHub Release ref is configured as "+releaseRef+". Select that branch or change GITHUB_RELEASE_REF in the project profile.");
+  }
   if(executionMode!=="github"&&task==="release"&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))throw new Error("Release signing is not ready. Configure the existing production keystore in the Release signing section above, then enable Local Termux signing.");
   $("startBuild").disabled=true;$("continue5").disabled=true;$("continue5").textContent="Build running…";
   lastBuildStatus="queued";jobDone=false;
@@ -708,7 +714,7 @@ function formatBytes(bytes){
   const artifact=release?profile.release_apk:profile.debug_apk;
   const button=release?$("copyRelease"):$("copyDebug");
   const label=release?"Release APK":"Debug APK";
-  if(!artifact||!artifact.exists){notify(label+" is not present at the configured artifact path.");return;}
+  if(!artifact||!artifact.exists){notify(label+" is not present at the configured artifact path.","warning");return;}
   lastCopyAction=action;button.disabled=true;
   $("installFeedback").classList.remove("hidden");$("installLog").classList.remove("hidden");
   $("installFeedback").textContent="Copying "+label+" into Android Downloads…";

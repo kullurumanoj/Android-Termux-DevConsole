@@ -208,9 +208,7 @@ def main():
                 mobile.locator("#historyList button", has_text="Download").click()
             download = download_info.value
             assert download.suggested_filename == "app-debug.apk"
-            with mobile.expect_download(timeout=5000) as copy_info:
-                mobile.locator("#copyDebug").click()
-            copy_download = copy_info.value
+            mobile.locator("#copyDebug").click()
             expect(mobile.locator("#installFeedback")).to_contain_text("copied to Android Downloads")
             assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "mobile workflow overflows horizontally"
 
