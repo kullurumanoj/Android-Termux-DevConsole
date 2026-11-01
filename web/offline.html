@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#09111f">
+<title>DevConsole · Offline help</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#09111f;color:#edf4ff}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:24px 16px;background:radial-gradient(ellipse at top,#172947 0,#09111f 60%)}
+main{max-width:620px;margin:6vh auto;background:#14243a;border:1px solid #304766;border-radius:22px;padding:24px;box-shadow:0 16px 45px #0005}
+.logo{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:14px;background:#75a9ff;color:#081327;font-weight:900}
+h1{font-size:25px;line-height:1.15;margin:18px 0 8px}
+p,li{font-size:14px;line-height:1.6;color:#bdcce1}
+ol{padding-left:22px}
+code,pre{font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#071321;border:1px solid #304766;border-radius:13px;padding:14px;color:#d9e8ff}
+.note{border-left:3px solid #f0bd62;padding:9px 12px;background:#2a241a;border-radius:4px 10px 10px 4px}
+a.button{display:inline-block;text-decoration:none;background:#356dca;color:white;font-weight:800;font-size:13px;padding:13px 17px;border-radius:12px;margin-top:6px}
+.small{font-size:12px;color:#91a7c4}
+</style>
+</head>
+<body>
+<main>
+ <div class="logo">DC</div>
+ <h1>DevConsole is not running</h1>
+ <p>The dashboard server in Termux is stopped or not reachable. Your project files, build worktree and signing key are not affected. Start the server from Termux, then return here and retry.</p>
+ <ol><li>Open the <strong>Termux</strong> app.</li><li>At the shell prompt, run:</li></ol>
+ <pre>android-devconsole --web</pre>
+ <p>Wait until Termux reports that DevConsole Studio is listening on <code>127.0.0.1:8765</code>.</p>
+ <a class="button" href="/">Try dashboard again</a>
+ <p class="small">If the command is not found or the installed dashboard needs updating, run this from your existing DevConsole checkout:</p>
+ <pre>cd ~/Android-Termux-DevConsole
+git switch feature/offline-online-workspace
+git pull --ff-only origin feature/offline-online-workspace
+bash install.sh
+android-devconsole --web</pre>
+ <p class="note">This recovery page is cached by the browser after the updated dashboard has been opened successfully once. It cannot start Termux or the server automatically.</p>
+</main>
+</body>
+</html>

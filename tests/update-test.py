@@ -16,6 +16,8 @@ FILES = {
     "bin/android-devconsole": b"#!/usr/bin/env bash\nset -e\necho updated\n",
     "web/server.py": b"APP_VERSION = 'updated'\n",
     "web/index.html": b"<!doctype html><html><body>updated</body></html>",
+    "web/offline.html": b"<!doctype html><html><body>DevConsole is not running</body></html>",
+    "web/sw.js": b"self.addEventListener('fetch', () => {}); // offline.html\n",
     "web/update_support.py": b"VALID = True\n",
 }
 
@@ -68,6 +70,8 @@ class UpdateSupportTests(unittest.TestCase):
         extracted = updater._read_archive_files(make_archive())
         self.assertEqual(set(extracted), set(updater.REQUIRED_FILES))
         self.assertEqual(extracted["web/index.html"], FILES["web/index.html"])
+        self.assertEqual(extracted["web/offline.html"], FILES["web/offline.html"])
+        self.assertEqual(extracted["web/sw.js"], FILES["web/sw.js"])
 
     def test_archive_missing_required_file_is_rejected(self):
         with self.assertRaises(updater.UpdateError):
@@ -80,6 +84,8 @@ class UpdateSupportTests(unittest.TestCase):
             web = root / "share" / "web"
             server = web / "server.py"
             html = web / "index.html"
+            offline = web / "offline.html"
+            service_worker = web / "sw.js"
             update_support = web / "update_support.py"
             state = root / "config" / "install-state"
             cli.parent.mkdir(parents=True)
@@ -87,6 +93,8 @@ class UpdateSupportTests(unittest.TestCase):
             cli.write_text("old cli")
             server.write_text("OLD = True\n")
             html.write_text("<!doctype html><p>old</p>")
+            offline.write_text("<!doctype html><p>old offline</p>")
+            service_worker.write_text("OLD_SW = True\n")
             update_support.write_text("OLD_UPDATER = True\n")
             state.parent.mkdir(parents=True)
             state.write_text("UPDATE_BRANCH=main\nINSTALLED_SHA=" + "b" * 40 + "\n")
@@ -98,6 +106,8 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(cli.read_bytes(), FILES["bin/android-devconsole"])
             self.assertEqual(server.read_bytes(), FILES["web/server.py"])
             self.assertEqual(html.read_bytes(), FILES["web/index.html"])
+            self.assertEqual(offline.read_bytes(), FILES["web/offline.html"])
+            self.assertEqual(service_worker.read_bytes(), FILES["web/sw.js"])
             self.assertEqual(update_support.read_bytes(), FILES["web/update_support.py"])
             self.assertIn("INSTALLED_SHA=" + SHA, state.read_text())
             self.assertEqual(cli.stat().st_mode & 0o777, 0o755)
@@ -111,6 +121,8 @@ class UpdateSupportTests(unittest.TestCase):
             web = root / "share" / "web"
             server = web / "server.py"
             html = web / "index.html"
+            offline = web / "offline.html"
+            service_worker = web / "sw.js"
             update_support = web / "update_support.py"
             state = root / "config" / "install-state"
             web.mkdir(parents=True)
@@ -122,6 +134,8 @@ class UpdateSupportTests(unittest.TestCase):
             cli.write_text("KEEP_STUDIO_CLI", encoding="utf-8")
             server.write_text("KEEP_STUDIO_SERVER", encoding="utf-8")
             html.write_text(studio_html, encoding="utf-8")
+            offline.write_text("KEEP_OFFLINE_PAGE", encoding="utf-8")
+            service_worker.write_text("KEEP_SERVICE_WORKER", encoding="utf-8")
             update_support.write_text("KEEP_STUDIO_UPDATER", encoding="utf-8")
             state.parent.mkdir(parents=True)
             state.write_text("UPDATE_BRANCH=feature/offline-online-workspace\nINSTALLED_SHA=" + "b" * 40 + "\n", encoding="utf-8")
@@ -132,6 +146,8 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(cli.read_text(encoding="utf-8"), "KEEP_STUDIO_CLI")
             self.assertEqual(server.read_text(encoding="utf-8"), "KEEP_STUDIO_SERVER")
             self.assertEqual(html.read_text(encoding="utf-8"), studio_html)
+            self.assertEqual(offline.read_text(encoding="utf-8"), "KEEP_OFFLINE_PAGE")
+            self.assertEqual(service_worker.read_text(encoding="utf-8"), "KEEP_SERVICE_WORKER")
             self.assertEqual(update_support.read_text(encoding="utf-8"), "KEEP_STUDIO_UPDATER")
             self.assertIn("INSTALLED_SHA=" + "b" * 40, state.read_text(encoding="utf-8"))
 

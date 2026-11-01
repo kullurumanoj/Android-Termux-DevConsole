@@ -31,10 +31,11 @@ jobs:
           scripts = re.findall(r"<script>(.*?)</script>", html, flags=re.DOTALL)
           if len(scripts) != 1:
               raise SystemExit(f"Expected one inline Studio script, found {len(scripts)}")
-          with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as script:
-              script.write(scripts[0])
-              script.flush()
-              subprocess.run(["node", "--check", script.name], check=True)
+          for source in (scripts[0], Path("web/sw.js").read_text(encoding="utf-8")):
+              with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as script:
+                  script.write(source)
+                  script.flush()
+                  subprocess.run(["node", "--check", script.name], check=True)
           PY
       - name: Run smoke tests
         run: bash tests/smoke-test.sh

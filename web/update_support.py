@@ -19,7 +19,7 @@ REPOSITORY = "kullurumanoj/Android-Termux-DevConsole"
 API_ROOT = f"https://api.github.com/repos/{REPOSITORY}"
 MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
 MAX_FILE_BYTES = 2 * 1024 * 1024
-REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/index.html", "web/update_support.py")
+REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/index.html", "web/offline.html", "web/sw.js", "web/update_support.py")
 
 
 class UpdateError(RuntimeError):
@@ -159,11 +159,17 @@ def apply_update(
         server_text = files["web/server.py"].decode("utf-8")
         update_text = files["web/update_support.py"].decode("utf-8")
         html_text = files["web/index.html"].decode("utf-8")
+        offline_text = files["web/offline.html"].decode("utf-8")
+        service_worker_text = files["web/sw.js"].decode("utf-8")
         subprocess.run(["bash", "-n"], input=cli_text, text=True, check=True, capture_output=True, timeout=10)
         compile(server_text, str(server_path), "exec")
         compile(update_text, "update_support.py", "exec")
         if "<!doctype html>" not in html_text.lower():
             raise UpdateError("The downloaded dashboard HTML did not pass validation.")
+        if "<!doctype html>" not in offline_text.lower() or "DevConsole is not running" not in offline_text:
+            raise UpdateError("The downloaded offline recovery page did not pass validation.")
+        if "addEventListener" not in service_worker_text or "offline.html" not in service_worker_text:
+            raise UpdateError("The downloaded offline service worker did not pass validation.")
 
         # A locally installed Studio UI can be newer than the selected source
         # branch. Refuse a downgrade before staging or replacing any runtime file.
@@ -185,6 +191,8 @@ def apply_update(
         server_path: files["web/server.py"],
         update_support_path: files["web/update_support.py"],
         html_path: files["web/index.html"],
+        server_path.with_name("offline.html"): files["web/offline.html"],
+        server_path.with_name("sw.js"): files["web/sw.js"],
     }
     state_path.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix="devconsole-update-"))

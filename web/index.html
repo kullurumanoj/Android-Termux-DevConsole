@@ -606,6 +606,10 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   $("checkGithubRuns").onclick=()=>settingsAction("ghstatus",[]).catch(e=>alert(e.message));
  }
  async function init(){
+  if("serviceWorker" in navigator){
+   navigator.serviceWorker.register("/sw.js",{scope:"/",updateViaCache:"none"})
+    .catch(error=>console.warn("Offline recovery page could not be cached",error));
+  }
   bind();
   try{await refreshState();$("branchSelect").value=profile.branch||"";selectedBranch=profile.branch||"";}
   catch(e){$("projectSummary").textContent=e.message;}

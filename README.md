@@ -63,7 +63,23 @@ The former `dialog` terminal menu remains available with `android-devconsole --t
 
 ## LocalVault profile
 
-The installer creates `~/.config/android-devconsole/profiles/localvault.conf` from the example only when one does not already exist. Existing profiles are preserved. Review these settings:
+The installer creates `~/.config/android-devconsole/profiles/localvault.conf` from the example only when one does not already exist. Existing profiles are preserved. It also installs the offline recovery page and service worker. After one successful dashboard visit, if the server is stopped, open Termux and run:
+
+```bash
+android-devconsole --web
+```
+
+If the command is missing, update and reinstall from the existing checkout:
+
+```bash
+cd ~/Android-Termux-DevConsole
+git switch feature/offline-online-workspace
+git pull --ff-only origin feature/offline-online-workspace
+bash install.sh
+android-devconsole --web
+```
+
+Review these settings:
 
 - `PROJECT_DIR`: existing LocalVault checkout (default `~/LocalVault`)
 - `TARGET_BRANCH`: `feature/money-ledger-and-swipe-fix`
@@ -156,7 +172,7 @@ Changing a checkout's `origin` to this alias is a separate confirmation-protecte
 
 ## DevConsole Studio workflow
 
-The mobile dashboard is a six-step workspace. Each screen shows only the controls needed for that step. Release signing is deliberately shown inline in Step 5 whenever **Release APK** is selected; users do not need to remember a separate Settings drawer for this critical setup. Advanced Settings is reserved for GitHub secrets and SSH.
+The mobile dashboard is a six-step workspace. Each screen shows only the controls needed for that step. Release signing is deliberately shown inline in Step 5 whenever **Release APK** is selected; users do not need to remember a separate Settings drawer for this critical setup. A small service worker caches an offline recovery page. After opening Studio once with this version, revisiting the local dashboard URL while the Termux server is stopped displays instructions for starting it again. The offline page cannot start Termux or the server automatically. Advanced Settings is reserved for GitHub secrets and SSH.
 
 1. **Project** — select a configured Android project profile.
 2. **Branch** — search local cached and remote-tracking branches. **Fetch branches** updates the remote-tracking refs over Git; this always needs network access, regardless of the Gradle mode.

@@ -123,6 +123,14 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
 
         with urllib.request.urlopen(base + "/", timeout=2) as response:
             html = response.read().decode("utf-8")
+        with urllib.request.urlopen(base + "/offline.html", timeout=2) as response:
+            offline_html = response.read().decode("utf-8")
+            assert "DevConsole is not running" in offline_html
+            assert "android-devconsole --web" in offline_html
+        with urllib.request.urlopen(base + "/sw.js", timeout=2) as response:
+            service_worker = response.read().decode("utf-8")
+            assert "offline.html" in service_worker
+            assert response.headers.get("Service-Worker-Allowed") == "/"
         marker = 'name="devconsole-token" content="'
         token = html.split(marker, 1)[1].split('"', 1)[0]
         assert token and "__DEVCONSOLE_TOKEN__" not in html
@@ -131,6 +139,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="installFeedback"' in html and 'id="installLog"' in html
         assert 'pollJob(started.job_id,"install")' in html
         assert 'id="signingMode"' not in html and 'id="keystoreFile"' not in html
+        assert 'navigator.serviceWorker.register("/sw.js"' in html
         assert 'sessionStorage.getItem(BUILD_JOB_STORAGE_KEY)' in html
         assert 'async function restoreBuildProgress()' in html
         assert 'if(!jobDone||!isTerminalJob(lastBuildStatus))return' in html

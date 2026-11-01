@@ -11,6 +11,8 @@ from update_support import UpdateError, apply_update, check_for_updates, read_in
 
 ROOT = Path(__file__).resolve().parent
 HTML_PATH = ROOT / "index.html"
+OFFLINE_HTML_PATH = ROOT / "offline.html"
+SERVICE_WORKER_PATH = ROOT / "sw.js"
 TOKEN = secrets.token_urlsafe(32)
 JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
@@ -368,6 +370,15 @@ class Handler(BaseHTTPRequestHandler):
             try: html=HTML_PATH.read_text(encoding="utf-8").replace("__DEVCONSOLE_TOKEN__",TOKEN)
             except OSError: self._json(500,{"error":"Dashboard assets are missing. Run install.sh again."}); return
             self._send(200,html.encode("utf-8"),"text/html; charset=utf-8"); return
+        if path=="/offline.html":
+            try: payload=OFFLINE_HTML_PATH.read_bytes()
+            except OSError: self._json(404,{"error":"Offline help page is missing. Run install.sh again."}); return
+            self._send(200,payload,"text/html; charset=utf-8",{"Cache-Control":"no-cache"}); return
+        if path=="/sw.js":
+            try: payload=SERVICE_WORKER_PATH.read_bytes()
+            except OSError: self._json(404,{"error":"Offline service worker is missing. Run install.sh again."}); return
+            self._send(200,payload,"application/javascript; charset=utf-8",
+                       {"Cache-Control":"no-cache","Service-Worker-Allowed":"/"}); return
         if path.startswith("/api/") and not self._authorized():
             self._json(403,{"error":"Local dashboard authorization failed. Reopen it from Termux."}); return
         if path=="/api/state":
