@@ -665,6 +665,37 @@ class Handler(BaseHTTPRequestHandler):
         if path=="/api/jobs":
             with JOBS_LOCK: jobs=[self._public_job(job) for job in list(JOBS.values())[-MAX_HISTORY_JOBS:]]
             self._json(200,{"jobs":jobs}); return
+        artifact_match = re.fullmatch(r"/api/history/([a-f0-9-]{36})/artifacts/([0-5])", path)
+        if artifact_match:
+            with JOBS_LOCK:
+                job = JOBS.get(artifact_match.group(1))
+                if not job or job.get("action") != "local-build" or job.get("status") != "completed":
+                    self._json(404, {"error": "Build artifact not found."}); return
+                context = _safe_job_context(job.get("context", {}))
+                artifacts = job.get("artifacts", [])
+                artifact_index = int(artifact_match.group(2))
+                if not isinstance(artifacts, list) or artifact_index >= len(artifacts):
+                    self._json(404, {"error": "Build artifact not found."}); return
+                selected = artifacts[artifact_index]
+            try:
+                root = Path(context.get("build_dir", "")).resolve()
+                relative = selected.get("relative_path", "")
+                candidate = Path(relative)
+                if not relative or candidate.is_absolute() or ".." in candidate.parts:
+                    self._json(404, {"error": "Build artifact path is invalid."}); return
+                artifact_path = (root / candidate).resolve()
+                if not _path_is_within(artifact_path, root) or not artifact_path.is_file():
+                    self._json(404, {"error": "Build artifact is no longer available."}); return
+                size = artifact_path.stat().st_size
+                if size > 256 * 1024 * 1024:
+                    self._json(413, {"error": "Artifact exceeds the 256 MB download limit."}); return
+                payload = artifact_path.read_bytes()
+                safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", artifact_path.name)[:180] or "devconsole-artifact.apk"
+                self._send(200, payload, "application/octet-stream",
+                           {"Content-Disposition": f'attachment; filename="{safe_name}"'})
+            except OSError:
+                self._json(404, {"error": "Could not read the saved build artifact."})
+            return
         match=re.fullmatch(r"/api/jobs/([a-f0-9-]{36})(/log)?",path)
         if match:
             with JOBS_LOCK:

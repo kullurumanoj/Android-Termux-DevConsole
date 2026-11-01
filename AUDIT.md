@@ -34,7 +34,7 @@ The most important gaps found in this review were consistency and product-polish
 
 ### P1 — Expand durable job and artifact history
 
-The server now persists bounded job metadata beside the existing private logs, recovers active jobs as `interrupted`, and presents Recent Builds with branch, commit, mode, duration, outcome, available local artifact names/sizes and saved logs. Keep expanding this only where the configured artifact paths are reliable; GitHub Actions artifacts remain hosted by GitHub and should be opened from their workflow run rather than copied into local storage.
+The server now persists bounded job metadata beside the existing private logs, recovers active jobs as `interrupted`, and presents Recent Builds with branch, commit, mode, duration, outcome, available local artifact names/sizes and saved logs. Local artifact downloads revalidate paths against the recorded build worktree. GitHub Actions artifacts remain hosted by GitHub and should be opened from their workflow run rather than copied into local storage.
 
 ### P1 — Keep browser regression coverage current
 
@@ -44,9 +44,9 @@ A Playwright Chromium suite now exercises the six-step path, responsive layout, 
 
 Decide whether `feature/offline-online-workspace` is the intended release line. If so, merge the completed work into `main` or change the repository default branch after reviewing the diff. Keep updater `UPDATE_BRANCH`, install instructions, badges and README clone/update commands consistent. This audit branch is based on the active Studio line so it does not downgrade the newer UI.
 
-### P2 — Add durable artifact history
+### P2 — Complete artifact lifecycle on-device
 
-Show the last few builds per project with branch, commit, mode, outcome, duration, APK size and log link. Keep this metadata separate from credentials and allow users to clear history without deleting build outputs.
+The history list now exposes downloads for validated local APK/AAB outputs. Next verify Android's download location and package-installer hand-off on a physical phone, and add direct links to the matching GitHub Actions run when an authenticated workflow-run identifier is available.
 
 ### P2 — Finish accessibility validation
 

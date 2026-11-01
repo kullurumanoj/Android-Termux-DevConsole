@@ -249,6 +249,13 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert build_record is not None and build_record["status"] == "completed"
         assert any(item["filename"] == "app-debug.apk" and item["size_bytes"] == len(b"dashboard-test-apk")
                    for item in build_record["artifacts"])
+        artifact_request = urllib.request.Request(
+            base + "/api/history/" + build_job_id + "/artifacts/0",
+            headers={"X-DevConsole-Token": token},
+        )
+        with urllib.request.urlopen(artifact_request, timeout=3) as artifact_response:
+            assert artifact_response.headers.get("Content-Disposition", "").endswith('filename="app-debug.apk"')
+            assert artifact_response.read() == b"dashboard-test-apk"
         completed_build_job = request(base, token, "/api/jobs/" + build_job_id)["job"]
         job_index = (state / "job-history.json").read_text(encoding="utf-8")
         assert "TEST_SECRET" not in job_index and "keystore" not in job_index.lower()
