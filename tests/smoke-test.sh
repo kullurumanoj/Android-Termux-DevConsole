@@ -71,7 +71,7 @@ HOME="$TEST_HOME" PREFIX="$TEST_PREFIX" \
   bash "$TEST_PREFIX/bin/android-devconsole" --web > "$TMP/dashboard-start.log" 2>&1
 HOME="$TEST_HOME" PREFIX="$TEST_PREFIX" \
   XDG_CONFIG_HOME="$TEST_HOME/.config" XDG_STATE_HOME="$TEST_HOME/.local/state" \
-  python3 -c 'import urllib.request; d=urllib.request.urlopen("http://127.0.0.1:8765/api/health",timeout=3).read(); assert b"Android Termux DevConsole" in d'
+  python3 -c 'import urllib.request; d=urllib.request.urlopen("http://127.0.0.1:8765/api/health",timeout=3).read(); assert b"DevConsole Studio" in d'
 HOME="$TEST_HOME" PREFIX="$TEST_PREFIX" \
   XDG_CONFIG_HOME="$TEST_HOME/.config" XDG_STATE_HOME="$TEST_HOME/.local/state" \
   bash "$TEST_PREFIX/bin/android-devconsole" --web-stop > /dev/null
