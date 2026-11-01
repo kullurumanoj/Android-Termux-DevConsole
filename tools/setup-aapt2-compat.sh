@@ -24,7 +24,6 @@ import stat
 import sys
 from pathlib import Path
 
-properties_path = Path(sys.argv[1])
 state_path = Path(sys.argv[2])
 if not state_path.is_file():
     print("No DevConsole AAPT2 compatibility setup is recorded; nothing to restore.")
@@ -33,6 +32,7 @@ if state_path.is_symlink():
     raise SystemExit(f"Refusing to follow symbolic-link state file: {state_path}")
 
 state = json.loads(state_path.read_text(encoding="utf-8"))
+properties_path = Path(state["properties_path"])
 wrapper = state["wrapper_path"]
 if properties_path.is_symlink():
     raise SystemExit(f"Refusing to modify symbolic-link Gradle properties: {properties_path}")
@@ -92,6 +92,7 @@ state_path.unlink()
 print("Restored the previous android.aapt2FromMavenOverride setting.")
 print("The original native AAPT2 binary was not changed.")
 PY
+    rm -f "$CONFIG_ROOT/aapt2-compat-clean-required"
     exit 0
     ;;
   *)
@@ -111,8 +112,8 @@ import json
 import sys
 from pathlib import Path
 
-props = Path(sys.argv[1])
 state = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+props = Path(state["properties_path"])
 wrapper = state["wrapper_path"]
 values = []
 if props.is_file():
@@ -164,6 +165,11 @@ fi
 case "$AAPT2_PATH" in
   /*) ;;
   *) die "the configured AAPT2 path must be absolute: $AAPT2_PATH" ;;
+esac
+case "$AAPT2_PATH" in
+  */aapt2-compat/aapt2)
+    die "Gradle already points to a compatibility wrapper, but no DevConsole restore record exists. Inspect gradle.properties before changing it."
+    ;;
 esac
 [[ -f "$AAPT2_PATH" && -x "$AAPT2_PATH" ]] || die "configured AAPT2 is missing or not executable: $AAPT2_PATH"
 "$AAPT2_PATH" version >/dev/null 2>&1 || die "configured AAPT2 could not execute its version command: $AAPT2_PATH"
@@ -240,9 +246,14 @@ os.chmod(state_tmp, 0o600)
 os.replace(state_tmp, state_path)
 PY
 
+CLEAN_MARKER="$CONFIG_ROOT/aapt2-compat-clean-required"
+: > "$CLEAN_MARKER"
+chmod 600 "$CLEAN_MARKER"
+
 printf '\nAAPT2 compatibility wrapper installed.\n'
 printf 'Native AAPT2: %s\n' "$AAPT2_PATH"
 printf 'Gradle wrapper: %s\n' "$WRAPPER_PATH"
 printf 'Gradle properties updated: %s\n' "$PROPERTIES"
+printf 'A one-time clean Release rebuild is queued in DevConsole.\n'
 printf 'Original AAPT2 binary and existing build-tools files were left intact.\n'
 printf 'To restore the previous setting: %s --restore\n' "$0"
