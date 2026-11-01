@@ -23,6 +23,22 @@ fi
 install -m 755 "$ROOT/bin/android-devconsole" "$BIN_DIR/android-devconsole"
 install -m 644 "$ROOT/web/server.py" "$SHARE_DIR/server.py"
 install -m 644 "$ROOT/web/index.html" "$SHARE_DIR/index.html"
+install -m 644 "$ROOT/web/update_support.py" "$SHARE_DIR/update_support.py"
+
+# Record the source branch and commit this install came from. No project profile,
+# signing metadata or credentials are included in this updater state file.
+UPDATE_BRANCH="main"
+INSTALLED_SHA=""
+if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  candidate_branch="$(git -C "$ROOT" symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+  candidate_sha="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)"
+  if [[ "$candidate_branch" =~ ^[A-Za-z0-9._/-]{1,120}$ && "$candidate_branch" != *..* ]]; then UPDATE_BRANCH="$candidate_branch"; fi
+  if [[ "$candidate_sha" =~ ^[0-9a-f]{40}$ ]]; then INSTALLED_SHA="$candidate_sha"; fi
+fi
+state_tmp="$CONFIG_ROOT/install-state.tmp.$"
+printf 'UPDATE_BRANCH=%s\\nINSTALLED_SHA=%s\\n' "$UPDATE_BRANCH" "$INSTALLED_SHA" > "$state_tmp"
+chmod 600 "$state_tmp"
+mv -f "$state_tmp" "$CONFIG_ROOT/install-state"
 if [[ ! -f "$PROFILE_DIR/localvault.conf" ]]; then
   install -m 600 "$ROOT/profiles/localvault.example.conf" "$PROFILE_DIR/localvault.conf"
   echo "Installed example LocalVault profile at $PROFILE_DIR/localvault.conf"
