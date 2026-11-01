@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+import io
+import sys
+import tarfile
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "web"))
+import update_support as updater  # noqa: E402
+
+SHA = "a" * 40
+FILES = {
+    "bin/android-devconsole": b"#!/usr/bin/env bash\nset -e\necho updated\n",
+    "web/server.py": b"APP_VERSION = 'updated'\n",
+    "web/index.html": b"<!doctype html><html><body>updated</body></html>",
+}
+
+
+def make_archive(files=FILES):
+    output = io.BytesIO()
+    with tarfile.open(fileobj=output, mode="w:gz") as archive:
+        for name, data in files.items():
+            member = tarfile.TarInfo("source-root/" + name)
+            member.size = len(data)
+            archive.addfile(member, io.BytesIO(data))
+    return output.getvalue()
+
+
+class UpdateSupportTests(unittest.TestCase):
+    def test_install_state_defaults_and_validation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "install-state"
+            self.assertEqual(
+                updater.read_install_state(path),
+                {"UPDATE_BRANCH": "main", "INSTALLED_SHA": ""},
+            )
+            path.write_text("UPDATE_BRANCH=feature/offline-online-workspace\nINSTALLED_SHA=" + SHA + "\n")
+            self.assertEqual(updater.read_install_state(path)["UPDATE_BRANCH"], "feature/offline-online-workspace")
+            path.write_text("UPDATE_BRANCH=../../outside\nINSTALLED_SHA=not-a-sha\n")
+            self.assertEqual(
+                updater.read_install_state(path),
+                {"UPDATE_BRANCH": "main", "INSTALLED_SHA": ""},
+            )
+
+    def test_check_for_updates_compares_source_commits(self):
+        with tempfile.TemporaryDirectory() as temp:
+            state = Path(temp) / "install-state"
+            state.write_text("UPDATE_BRANCH=main\nINSTALLED_SHA=" + "b" * 40 + "\n")
+            with patch.object(updater, "_latest_commit", return_value={"sha": SHA, "date": "", "message": "Update", "url": ""}):
+                result = updater.check_for_updates(state)
+            self.assertTrue(result["update_available"])
+            self.assertEqual(result["installed_short"], "bbbbbbb")
+            self.assertEqual(result["latest_short"], "aaaaaaa")
+
+    def test_unknown_installed_commit_offers_update(self):
+        with tempfile.TemporaryDirectory() as temp:
+            state = Path(temp) / "install-state"
+            with patch.object(updater, "_latest_commit", return_value={"sha": SHA, "date": "", "message": "Update", "url": ""}):
+                result = updater.check_for_updates(state)
+            self.assertTrue(result["update_available"])
+            self.assertEqual(result["installed_short"], "unknown")
+
+    def test_archive_extraction_only_accepts_expected_regular_files(self):
+        extracted = updater._read_archive_files(make_archive())
+        self.assertEqual(set(extracted), set(updater.REQUIRED_FILES))
+        self.assertEqual(extracted["web/index.html"], FILES["web/index.html"])
+
+    def test_archive_missing_required_file_is_rejected(self):
+        with self.assertRaises(updater.UpdateError):
+            updater._read_archive_files(make_archive({"web/index.html": FILES["web/index.html"]}))
+
+    def test_apply_update_validates_and_installs_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            cli = root / "bin" / "android-devconsole"
+            web = root / "share" / "web"
+            server = web / "server.py"
+            html = web / "index.html"
+            state = root / "config" / "install-state"
+            cli.parent.mkdir(parents=True)
+            web.mkdir(parents=True)
+            cli.write_text("old cli")
+            server.write_text("OLD = True\n")
+            html.write_text("<!doctype html><p>old</p>")
+            state.parent.mkdir(parents=True)
+            state.write_text("UPDATE_BRANCH=main\nINSTALLED_SHA=" + "b" * 40 + "\n")
+            log_lines = []
+            latest = {"sha": SHA, "date": "", "message": "Update", "url": ""}
+            with patch.object(updater, "_latest_commit", return_value=latest), patch.object(updater, "_request", return_value=make_archive()):
+                result = updater.apply_update(cli, server, html, state, "main", SHA, log_lines.append)
+            self.assertEqual(result["commit_sha"], SHA)
+            self.assertEqual(cli.read_bytes(), FILES["bin/android-devconsole"])
+            self.assertEqual(server.read_bytes(), FILES["web/server.py"])
+            self.assertEqual(html.read_bytes(), FILES["web/index.html"])
+            self.assertIn("INSTALLED_SHA=" + SHA, state.read_text())
+            self.assertEqual(cli.stat().st_mode & 0o777, 0o755)
+            self.assertEqual(server.stat().st_mode & 0o777, 0o644)
+            self.assertGreaterEqual(len(log_lines), 3)
+
+    def test_apply_update_refuses_stale_commit_before_download(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            cli = root / "android-devconsole"
+            server = root / "server.py"
+            html = root / "index.html"
+            state = root / "install-state"
+            for path in (cli, server, html):
+                path.write_text("unchanged")
+            stale_sha = "c" * 40
+            with patch.object(updater, "_latest_commit", return_value={"sha": SHA, "date": "", "message": "", "url": ""}), patch.object(updater, "_request") as download:
+                with self.assertRaises(updater.UpdateError):
+                    updater.apply_update(cli, server, html, state, "main", stale_sha, lambda _line: None)
+                download.assert_not_called()
+            self.assertEqual(cli.read_text(), "unchanged")
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
