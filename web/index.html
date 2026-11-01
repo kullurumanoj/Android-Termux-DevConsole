@@ -25,8 +25,53 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 .modal{border:1px solid #3a5273;border-radius:18px;background:#14243a;color:var(--text);padding:20px;width:min(92vw,420px);box-shadow:0 25px 70px #0009}.modal::backdrop{background:#0009}.modal h3{margin:0 0 7px}.modal p{font-size:12px;line-height:1.5;color:var(--muted)}.modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
 @media(min-width:620px){body{padding-left:22px;padding-right:22px}.panel{padding:25px}.mode-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.heading{font-size:26px}.branch-list{max-height:360px}}
 </style>
+<style id="studio-polish">/* Studio experience refinement */
+html{scroll-behavior:smooth}
+body{background:radial-gradient(ellipse at 12% -10%,rgba(76,126,205,.24),transparent 42rem),radial-gradient(ellipse at 92% 6%,rgba(88,91,180,.13),transparent 35rem),linear-gradient(180deg,#080f1b 0%,#0a1423 54%,#09111f 100%);padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+.wrap{max-width:1000px}.top{margin:4px 0 20px}
+.logo{width:48px;height:48px;border-radius:16px;background:linear-gradient(145deg,#b4d7ff 0%,#81a9ff 48%,#777bea 100%);box-shadow:0 10px 34px rgba(75,126,205,.25)}
+.title{font-size:21px;letter-spacing:-.55px}.subtitle{font-size:12px;letter-spacing:.12px}
+.iconbtn{transition:background .18s ease,border-color .18s ease,transform .18s ease}.iconbtn:hover{background:#1a2b43;border-color:#55749b}
+.updatebar{padding:14px 16px;border-color:#344b6d;background:linear-gradient(115deg,rgba(25,45,72,.96),rgba(15,28,46,.96));box-shadow:0 8px 26px rgba(0,0,0,.16)}
+.update-title{font-size:13px;letter-spacing:.1px}.update-copy{font-size:12px}
+.stepper{gap:8px;margin-bottom:16px}.stepmark{padding:10px 6px;border-radius:15px;background:rgba(15,27,45,.86);border-color:#2a405e;transition:background .18s ease,border-color .18s ease,transform .18s ease}
+.stepmark .num{width:26px;height:26px;font-size:12px}.stepmark .stepname{font-size:11px;letter-spacing:.08px}
+.stepmark.active{background:linear-gradient(145deg,#1c3657,#172b47);border-color:#82b7ff;box-shadow:0 5px 18px rgba(49,105,178,.14)}
+.stepmark.done{background:rgba(19,53,48,.74);border-color:#367b67}
+.panel{max-width:960px;margin:0 auto;padding:clamp(20px,3.4vw,34px);min-height:430px;border-radius:26px;border-color:#304664;background:linear-gradient(155deg,rgba(21,37,59,.98),rgba(13,25,42,.99) 72%);box-shadow:0 22px 60px rgba(0,0,0,.30),inset 0 1px rgba(255,255,255,.025)}
+.kicker{font-size:11px;letter-spacing:1.45px}.heading{font-size:clamp(25px,3.6vw,32px);line-height:1.14;letter-spacing:-.85px;margin:8px 0}
+.lead{font-size:14px;line-height:1.65;margin-bottom:22px;max-width:660px}.section-label{font-size:13px;margin-top:17px}
+.field,select,input[type=text],input[type=password],input[type=search]{min-height:52px;border-radius:14px;background:#091524;border-color:#3a5273;font-size:14px}
+.card{border-radius:18px;padding:17px;margin:12px 0;background:linear-gradient(155deg,#101f33,#0c192a);border-color:#304764;box-shadow:0 8px 22px rgba(0,0,0,.12)}
+.card-title{font-size:15px;letter-spacing:-.12px}.card-copy{font-size:13px;line-height:1.55}.pill{font-size:11px;padding:6px 10px}
+.btn{min-height:50px;padding:13px 17px;border-radius:14px;font-size:14px;transition:filter .16s ease,transform .16s ease,box-shadow .16s ease}
+.btn.small{min-height:42px;padding:9px 13px;font-size:12px}.btn:not(:disabled):hover{filter:brightness(1.12);box-shadow:0 7px 18px rgba(0,0,0,.16)}.btn:not(:disabled):active{transform:translateY(1px) scale(.99)}
+.btn:focus-visible,.iconbtn:focus-visible,.branch-item:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid rgba(132,187,255,.8);outline-offset:2px}
+.mode-choice{min-height:104px;border-radius:17px;padding:16px;transition:border-color .16s ease,background .16s ease,transform .16s ease}
+.mode-choice.selected{box-shadow:inset 0 0 0 1px rgba(129,183,255,.2),0 8px 20px rgba(0,0,0,.12)}
+.mode-choice strong{font-size:14px}.mode-choice small{font-size:12px;line-height:1.55}
+.branch-item{border-radius:14px;padding:14px;transition:border-color .16s ease,background .16s ease}.branch-item:hover{border-color:#5e83b2;background:#142944}
+.branch-name{font-size:13px}.branch-meta{font-size:11px}
+.notice{font-size:13px;line-height:1.6;border-radius:15px;padding:14px 15px}.hint{font-size:12px;line-height:1.6}
+.stat{padding:12px;border:1px solid rgba(70,98,134,.25)}.stat span{font-size:11px}.stat strong{font-size:13px;line-height:1.4}
+.progress{border-radius:18px;padding:16px;background:linear-gradient(155deg,#0c1a2c,#091524)}.log{font-size:12px;line-height:1.65;min-height:190px;border-radius:15px}
+.navrow{position:sticky;bottom:calc(env(safe-area-inset-bottom) + 6px);z-index:5;margin-top:24px;padding:13px 0 5px;background:linear-gradient(180deg,rgba(18,32,52,0),rgba(16,29,47,.96) 24%);backdrop-filter:blur(12px)}
+.navrow .btn{min-width:124px}.settings{border-radius:18px}.settings summary{font-size:14px;padding:17px}
+.footer{font-size:11px;line-height:1.7;margin-top:22px}.modal{border-radius:22px;padding:24px;background:linear-gradient(155deg,#192c46,#101e32);border-color:#496487}
+.modal h3{font-size:19px;letter-spacing:-.35px}.modal p{font-size:13px;line-height:1.65}.modal-actions{gap:10px}
+.skip-link{position:fixed;left:12px;top:12px;z-index:1000;padding:12px 15px;border-radius:12px;background:#e8f2ff;color:#0a1930;font-weight:800;transform:translateY(-160%);transition:transform .16s ease}.skip-link:focus{transform:translateY(0)}
+.toast-region{position:fixed;z-index:1000;right:max(16px,env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));display:grid;gap:9px;width:min(440px,calc(100vw - 32px));pointer-events:none}
+.toast{padding:13px 15px;border:1px solid #496487;border-radius:15px;background:rgba(19,36,58,.97);color:#edf4ff;box-shadow:0 16px 40px rgba(0,0,0,.38);font-size:13px;line-height:1.5;overflow-wrap:anywhere;max-height:35vh;overflow:auto;animation:toast-in .18s ease-out}
+.toast.success{border-color:#347d68;background:rgba(16,49,42,.97)}.toast.error{border-color:#95545b;background:rgba(65,29,38,.97)}.toast.warning{border-color:#8b6c3e;background:rgba(57,43,22,.97)}
+.confirm-modal{width:min(92vw,460px)}.confirm-eyebrow{font-size:10px;text-transform:uppercase;letter-spacing:1.2px;font-weight:850;color:#9fc3f4;margin-bottom:8px}
+@keyframes toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media(min-width:900px){body{padding-top:26px;padding-bottom:40px}.stepper{gap:10px}.panel{padding:38px}.stats{grid-template-columns:repeat(4,minmax(0,1fr))}.branch-list{max-height:420px}}
+@media(max-width:520px){body{padding-left:12px;padding-right:12px}.top{margin-bottom:14px}.logo{width:44px;height:44px}.title{font-size:19px}.updatebar{align-items:flex-start;padding:12px}.update-actions{gap:5px}.stepper{gap:4px;margin-bottom:11px}.stepmark{padding:8px 2px;border-radius:12px}.stepmark .num{width:24px;height:24px;font-size:11px;margin-bottom:4px}.stepmark .stepname{font-size:9px;letter-spacing:-.15px}.panel{padding:19px 14px;border-radius:21px;min-height:390px}.heading{font-size:25px}.lead{font-size:13px;margin-bottom:17px}.mode-choice{min-height:0;padding:14px}.navrow .btn{min-width:0;flex:1;padding-left:10px;padding-right:10px}.navrow{gap:8px}.stats{gap:7px}.stat{padding:10px}.toast-region{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));width:auto}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+</style>
 </head>
 <body>
+<a class="skip-link" href="#step1">Skip to workflow</a>
 <div class="wrap">
 <header class="top">
  <div class="brand"><div class="logo">DC</div><div><div class="title">DevConsole Studio</div><div class="subtitle">Android build workspace · Termux local</div></div></div>
@@ -150,6 +195,14 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 </details>
 <p class="footer">Loopback only · 127.0.0.1 · No Wi-Fi exposure<br>Studio keeps source checkouts and signing material separate. Never share private keys or keystore passwords.</p>
 </div>
+<div class="toast-region" id="toastRegion" aria-live="polite" aria-atomic="false"></div>
+<dialog class="modal confirm-modal" id="confirmDialog" aria-labelledby="confirmTitle">
+ <form method="dialog">
+  <div class="confirm-eyebrow">Confirm action</div>
+  <h3 id="confirmTitle">Continue?</h3><p id="confirmMessage"></p>
+  <div class="modal-actions"><button value="cancel" class="btn secondary">Cancel</button><button id="confirmAccept" value="confirm" class="btn green">Continue</button></div>
+ </form>
+</dialog>
 <dialog class="modal" id="releaseDialog"><form id="releaseForm">
  <h3>Release signing passwords</h3><p>These are passed to the local Termux process through standard input and are not saved in a profile or log.</p>
  <label class="section-label" for="releaseStore">Keystore password</label><input class="field" id="releaseStore" type="password" autocomplete="new-password" required>
@@ -160,6 +213,21 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 (() => {
  const token=document.querySelector('meta[name="devconsole-token"]').content;
  const $=id=>document.getElementById(id);
+ function notify(message,tone="info"){
+  const region=$("toastRegion");if(!region)return;
+  const node=document.createElement("div");node.className="toast "+tone;
+  node.setAttribute("role",tone==="error"?"alert":"status");node.textContent=String(message);
+  region.append(node);while(region.children.length>3)region.firstElementChild.remove();
+  setTimeout(()=>node.remove(),6500);
+ }
+ function confirmAction(message,title="Confirm action",confirmLabel="Continue"){
+  return new Promise(resolve=>{
+   const dialog=$("confirmDialog");
+   $("confirmTitle").textContent=title;$("confirmMessage").textContent=message;$("confirmAccept").textContent=confirmLabel;
+   dialog.addEventListener("close",()=>resolve(dialog.returnValue==="confirm"),{once:true});
+   dialog.showModal();
+  });
+ }
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
  let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false;
  let updateCommit="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",workflowsLoaded=false;
@@ -180,7 +248,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   activeStep=n;
   for(let i=1;i<=6;i++) $("step"+i).classList.toggle("hidden",i!==n);
   document.querySelectorAll(".stepmark").forEach(node=>{
-   const k=Number(node.dataset.step);node.classList.toggle("active",k===n);node.classList.toggle("done",k<n);
+   const k=Number(node.dataset.step);node.classList.toggle("active",k===n);node.classList.toggle("done",k<n);if(k===n)node.setAttribute("aria-current","step");else node.removeAttribute("aria-current");
   });
   window.scrollTo({top:0,behavior:"smooth"});
   if(n===1) renderProject();if(n===2) loadBranches(false);if(n===4) renderMode();if(n===5) renderExecution();if(n===6) renderResult();
@@ -432,8 +500,11 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   }
   $("useLocalReleaseSigning").classList.toggle("hidden",!hasKey||localMode);
   $("replaceReleaseKey").classList.toggle("hidden",!hasKey||editingReleaseKey);
-  if(executionMode==="github"&&profile&&profile.branch!=="main"){
-   $("releaseSigningContext").textContent="The configured LocalVault production GitHub workflow is restricted to main. For this feature branch, use Local Online or Offline with the existing Local Termux key.";
+  if(executionMode==="github"&&profile){
+   const releaseRef=(profile.github_release_ref||"main").trim()||"main";
+   if(profile.branch!==releaseRef){
+    $("releaseSigningContext").textContent="This project is configured to publish GitHub Releases from "+releaseRef+". Select that branch for a GitHub Release, or build the selected branch locally.";
+   }
   }
   $("startBuild").disabled=release&&executionMode!=="github"&&(!hasKey||!localMode);
  }
@@ -447,7 +518,10 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  async function startBuild(inputs){
   const task=$("buildKind").value,workflow=$("workflowSelect").value;
   if(executionMode==="github"&&!workflow)throw new Error("Select a GitHub Actions workflow.");
-  if(task==="release"&&executionMode==="github"&&profile&&profile.branch!=="main")throw new Error("The configured LocalVault production GitHub workflow is restricted to main. Use Local Online or Offline with Local Termux signing for this feature branch.");
+  if(task==="release"&&executionMode==="github"&&profile){
+   const releaseRef=(profile.github_release_ref||"main").trim()||"main";
+   if(profile.branch!==releaseRef)throw new Error("This project's GitHub Release ref is configured as "+releaseRef+". Select that branch or change GITHUB_RELEASE_REF in the project profile.");
+  }
   if(executionMode!=="github"&&task==="release"&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))throw new Error("Release signing is not ready. Configure the existing production keystore in the Release signing section above, then enable Local Termux signing.");
   $("startBuild").disabled=true;$("continue5").disabled=true;$("continue5").textContent="Build running…";
   lastBuildStatus="queued";jobDone=false;
@@ -516,7 +590,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  }
  async function copyLogs(){
   const content=await fetchFullLogs();
-  if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(content);alert("Logs copied.");}
+  if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(content);notify("Logs copied.");}
   else downloadLogs();
  }
  async function downloadLogs(){
@@ -530,7 +604,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
    const file=new File([content],"devconsole-build.log",{type:"text/plain"});
    if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file],title:"DevConsole build logs"});
    else {const blob=new Blob([content],{type:"text/plain"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="devconsole-build.log";a.click();URL.revokeObjectURL(url);}
-  }catch(e){if(e.name!=="AbortError")alert(e.message);}
+  }catch(e){if(e.name!=="AbortError")notify(e.message);}
  }
  async function checkUpdates(manual){
   if(manual)$("updateText").textContent="Checking GitHub…";$("checkUpdates").disabled=true;
@@ -544,14 +618,14 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   finally{$("checkUpdates").disabled=false;}
  }
  async function applyUpdate(){
-  if(!updateCommit||!confirm("Install this DevConsole source commit? Project repositories, build worktrees, profiles and signing files are kept separate."))return;
+  if(!updateCommit||!(await confirmAction("Install this DevConsole source commit? Project repositories, build worktrees, profiles and signing files are kept separate.","Install Studio update","Update")))return;
   $("applyUpdate").disabled=true;
   try{
    const started=await api("/api/update",{method:"POST",body:JSON.stringify({commit_sha:updateCommit})});
    const job=await pollJob(started.job_id,"action");
    if(job.status==="completed"){$("updateText").textContent="Update installed. Restarting Studio…";setTimeout(()=>location.reload(),2500);}
-   else alert((job.output||"Update failed.").slice(-1200));
-  }catch(e){alert(e.message);}finally{$("applyUpdate").disabled=false;}
+   else notify((job.output||"Update failed.").slice(-1200));
+  }catch(e){notify(e.message);}finally{$("applyUpdate").disabled=false;}
  }
  async function configureKeystore(){
   const file=$("releaseKeystoreFile").files[0],alias=$("releaseKeyAlias").value.trim(),password=$("releaseKeystorePassword").value;
@@ -574,32 +648,32 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  }
  async function settingsAction(action,inputs){return await startAction(action,inputs||[],action);}
  function bind(){
-  $("continue1").onclick=async()=>{try{await selectProject();await loadBranches(false);showStep(2);}catch(e){alert(e.message);}};
+  $("continue1").onclick=async()=>{try{await selectProject();await loadBranches(false);showStep(2);}catch(e){notify(e.message);}};
   $("continue2").onclick=()=>{if(branches.some(b=>b.name===selectedBranch))showStep(3);};
   $("continue3").onclick=()=>showStep(4);
-  $("continue4").onclick=()=>{if(executionMode==="github"&&!$("workflowSelect").value){alert("Select a GitHub Actions workflow.");return;}showStep(5);};
+  $("continue4").onclick=()=>{if(executionMode==="github"&&!$("workflowSelect").value){notify("Select a GitHub Actions workflow.");return;}showStep(5);};
   $("continue5").onclick=()=>{if(!jobDone||!isTerminalJob(lastBuildStatus))return;showStep(6);};
   document.querySelectorAll("[data-back]").forEach(btn=>btn.onclick=()=>showStep(Number(btn.dataset.back)));
   $("branchSelect").addEventListener("input",renderBranches);
-  $("fetchBranches").onclick=async()=>{try{$("fetchBranches").disabled=true;await fetchBranches();}catch(e){alert(e.message);}finally{$("fetchBranches").disabled=false;}};
+  $("fetchBranches").onclick=async()=>{try{$("fetchBranches").disabled=true;await fetchBranches();}catch(e){notify(e.message);}finally{$("fetchBranches").disabled=false;}};
   document.querySelectorAll('input[name="executionMode"]').forEach(input=>input.onchange=()=>{executionMode=input.value;renderMode();renderExecution();});
   $("workflowSelect").onchange=renderExecution;$("reloadWorkflows").onclick=()=>{workflowsLoaded=true;loadWorkflows();};
   $("buildKind").onchange=renderExecution;
-  $("configureReleaseKey").onclick=()=>configureKeystore().catch(e=>{$("releaseSigningFeedback").textContent=e.message;alert(e.message);});
-  $("useLocalReleaseSigning").onclick=()=>enableLocalReleaseSigning().catch(e=>alert(e.message));
+  $("configureReleaseKey").onclick=()=>configureKeystore().catch(e=>{$("releaseSigningFeedback").textContent=e.message;notify(e.message);});
+  $("useLocalReleaseSigning").onclick=()=>enableLocalReleaseSigning().catch(e=>notify(e.message));
   $("replaceReleaseKey").onclick=()=>{editingReleaseKey=true;renderReleaseSigning();};
-  $("syncSource").onclick=async()=>{try{await prepareSource();}catch(e){$("syncFeedback").textContent=e.message;alert(e.message);}};
-  $("startBuild").onclick=async()=>{if($("buildKind").value==="release"&&profile.signing_mode==="local"){$("releaseDialog").showModal();return;}try{await startBuild([]);}catch(e){alert(e.message);}};
+  $("syncSource").onclick=async()=>{try{await prepareSource();}catch(e){$("syncFeedback").textContent=e.message;notify(e.message);}};
+  $("startBuild").onclick=async()=>{if($("buildKind").value==="release"&&profile.signing_mode==="local"){$("releaseDialog").showModal();return;}try{await startBuild([]);}catch(e){notify(e.message);}};
   $("releaseForm").onsubmit=async event=>{
    event.preventDefault();const store=$("releaseStore").value,key=$("releaseKey").value;
    $("releaseDialog").close();$("releaseStore").value="";$("releaseKey").value="";
-   try{await startBuild([store,key]);}catch(e){alert(e.message);}
+   try{await startBuild([store,key]);}catch(e){notify(e.message);}
   };
   $("cancelRelease").onclick=()=>$("releaseDialog").close();$("cancelBuild").onclick=cancelBuild;
-  $("copyLiveLog").onclick=()=>{lastLog=$("buildLog").textContent;copyLogs().catch(e=>alert(e.message));};
+  $("copyLiveLog").onclick=()=>{lastLog=$("buildLog").textContent;copyLogs().catch(e=>notify(e.message));};
   $("installDebug").onclick=()=>runInstall("install");
   $("installRelease").onclick=()=>runInstall("installrelease");
-  $("copyResultLog").onclick=()=>copyLogs().catch(e=>alert(e.message));$("shareResultLog").onclick=shareLogs;
+  $("copyResultLog").onclick=()=>copyLogs().catch(e=>notify(e.message));$("shareResultLog").onclick=shareLogs;
   $("buildAgain").onclick=()=>{synced=true;showStep(5);};
   $("newWorkflow").onclick=()=>{synced=false;selectedBranch=profile?profile.branch:"";showStep(1);};
   $("refresh").onclick=async()=>{
@@ -624,18 +698,18 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
     }else await restoreBuildProgress();
     if(activeStep===2)await loadBranches(false);
     if(activeStep===5)renderExecution();
-   }catch(e){alert("Refresh failed: "+e.message);}
+   }catch(e){notify("Refresh failed: "+e.message);}
   };
   $("checkUpdates").onclick=()=>checkUpdates(true);$("applyUpdate").onclick=applyUpdate;
   $("uploadSecrets").onclick=async()=>{
    const a=$("ghStorePassword").value,b=$("ghAlias").value.trim(),c=$("ghKeyPassword").value;
-   if(!a||!b||!c){alert("Enter all three GitHub signing values.");return;}
-   try{await settingsAction("ghsecrets",[a,b,c]);$("ghStorePassword").value="";$("ghAlias").value="";$("ghKeyPassword").value="";alert("GitHub signing secrets uploaded.");}
-   catch(e){alert(e.message);}
+   if(!a||!b||!c){notify("Enter all three GitHub signing values.");return;}
+   try{await settingsAction("ghsecrets",[a,b,c]);$("ghStorePassword").value="";$("ghAlias").value="";$("ghKeyPassword").value="";notify("GitHub signing secrets uploaded.");}
+   catch(e){notify(e.message);}
   };
-  $("testSsh").onclick=()=>settingsAction("sshtest",[]).catch(e=>alert(e.message));
-  $("switchSsh").onclick=()=>settingsAction("remotessh",[]).catch(e=>alert(e.message));
-  $("checkGithubRuns").onclick=()=>settingsAction("ghstatus",[]).catch(e=>alert(e.message));
+  $("testSsh").onclick=()=>settingsAction("sshtest",[]).catch(e=>notify(e.message));
+  $("switchSsh").onclick=()=>settingsAction("remotessh",[]).catch(e=>notify(e.message));
+  $("checkGithubRuns").onclick=()=>settingsAction("ghstatus",[]).catch(e=>notify(e.message));
  }
  async function init(){
   if("serviceWorker" in navigator){
