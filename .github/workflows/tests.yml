@@ -19,6 +19,23 @@ jobs:
         run: |
           bash -n bin/android-devconsole install.sh tests/smoke-test.sh tests/signing-integration-test.sh tests/gradle-network-mode-test.sh
           python3 -m py_compile web/server.py web/update_support.py tests/dashboard-test.py tests/update-test.py
+      - name: Check Studio dashboard JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          import re
+          import subprocess
+          import tempfile
+          from pathlib import Path
+
+          html = Path("web/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script>(.*?)</script>", html, flags=re.DOTALL)
+          if len(scripts) != 1:
+              raise SystemExit(f"Expected one inline Studio script, found {len(scripts)}")
+          with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as script:
+              script.write(scripts[0])
+              script.flush()
+              subprocess.run(["node", "--check", script.name], check=True)
+          PY
       - name: Run smoke tests
         run: bash tests/smoke-test.sh
       - name: Run signing integration tests

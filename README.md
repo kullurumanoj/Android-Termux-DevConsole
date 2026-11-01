@@ -200,10 +200,13 @@ Local release passwords are entered in a masked browser dialog for each build. G
 ## Verify
 
 ```bash
-bash -n bin/android-devconsole
-bash -n install.sh
+bash -n bin/android-devconsole install.sh tests/smoke-test.sh tests/signing-integration-test.sh tests/gradle-network-mode-test.sh
+python3 -m py_compile web/server.py web/update_support.py tests/dashboard-test.py tests/update-test.py
 bash tests/smoke-test.sh
 bash tests/signing-integration-test.sh
+bash tests/gradle-network-mode-test.sh
+python3 tests/dashboard-test.py
+python3 tests/update-test.py
 ```
 
 The integration test creates a disposable test keystore and uses mocked GitHub CLI/Gradle commands. It does not access a real repository or upload real credentials. It skips automatically when `keytool` is not installed.
