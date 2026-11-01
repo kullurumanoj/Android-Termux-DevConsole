@@ -1,0 +1,47 @@
+# Android device acceptance checklist
+
+Use this checklist before calling a DevConsole Studio release production-verified. GitHub Actions runs Chromium tests, but CI cannot prove Android OEM browser behavior, TalkBack output, the Downloads hand-off, or the package-installer flow.
+
+## Record the test environment
+
+- Date and tester:
+- Android version and device:
+- Browser name and version:
+- Termux source/distribution and version:
+- DevConsole commit:
+
+## Install, launch, and offline recovery
+
+- [ ] Install/update DevConsole from the canonical `main` branch and run `bash install.sh`.
+- [ ] Open Studio from Termux and confirm the address remains `127.0.0.1`; do not expose the server on Wi-Fi.
+- [ ] Open the dashboard once while online and confirm the service worker becomes active.
+- [ ] Add the dashboard to the Android home screen if the browser offers that option; record the actual shortcut name/icon and launch behavior.
+- [ ] Stop the dashboard server, reopen the saved shortcut, and confirm the cached recovery page explains how to restart Termux manually.
+- [ ] Start Termux and run `android-devconsole --web`; confirm the dashboard becomes reachable again.
+- [ ] Confirm that offline recovery does not display stale build logs, job status, profile data, or API responses.
+
+## Accessibility and responsive behavior
+
+- [ ] Complete all six steps using TalkBack only. Confirm every control has a meaningful label and the active step is understandable.
+- [ ] Confirm status changes are announced once. Build log streaming must not cause repeated screen-reader announcements.
+- [ ] Open and dismiss both confirmation and release-password dialogs. Confirm focus enters the dialog, stays usable, and returns to the invoking control.
+- [ ] Test a Bluetooth keyboard: skip link, logical Tab order, visible focus, Enter/Space activation, and Escape dismissal.
+- [ ] Set Android display/font scaling to 200% and confirm labels, dialogs, buttons, and build results remain usable without horizontal scrolling.
+- [ ] Test portrait and landscape on a narrow phone and a tablet/foldable width.
+- [ ] Review text, controls, status chips, and focus indicators for contrast in System, Light, and Dark themes.
+
+## Signing, artifacts, and installer hand-off
+
+- [ ] Use a non-production test keystore for the test pass. Confirm the keystore remains in private Termux app storage and passwords are never shown in logs.
+- [ ] Build a Debug APK and verify the file appears in Android Downloads with the expected versioned name.
+- [ ] Open the APK from Downloads and verify Android presents the expected package-installer confirmation. Do not grant unknown-app installation permission automatically.
+- [ ] Confirm a failed export does not turn a successful Gradle build into a failed build; use the Result screen's retry action.
+- [ ] Confirm local artifact downloads remain inside the recorded build worktree and reject missing or path-escaping files.
+- [ ] Dispatch a test GitHub workflow. Confirm Recent Builds links to the newly-created matching run, not a prior run on the same branch; download remote artifacts from that GitHub run.
+- [ ] Confirm a Release dispatch from a branch other than the profile's configured `GITHUB_RELEASE_REF` is blocked with the configured ref named in the message.
+
+## Sign-off
+
+- Result: Pass / Fail / Blocked
+- Issues and screenshots:
+- Follow-up owner:

@@ -27,7 +27,7 @@ PROFILE = {
     "build_head": "a" * 40,
     "build_commit": "a" * 40,
     "network_mode": "online",
-    "github_release_ref": "main",
+    "github_release_ref": "production",
     "signing_mode": "unsigned",
     "local_keystore_configured": False,
     "local_keystore_alias": "",
@@ -43,14 +43,15 @@ class StudioHandler(BaseHTTPRequestHandler):
     def log_message(self, _fmt, *_args):
         return
 
-    def send_payload(self, status: int, payload, content_type: str = "application/json; charset=utf-8"):
+    def send_payload(self, status: int, payload, content_type: str = "application/json; charset=utf-8",
+                     cache_control: str = "no-store"):
         raw = payload if isinstance(payload, bytes) else (
             payload.encode("utf-8") if isinstance(payload, str) else json.dumps(payload).encode("utf-8")
         )
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(raw)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache_control)
         self.end_headers()
         self.wfile.write(raw)
 
@@ -70,7 +71,8 @@ class StudioHandler(BaseHTTPRequestHandler):
         }
         if path in static:
             file_path, mime = static[path]
-            return self.send_payload(200, file_path.read_bytes(), mime)
+            cache_control = "public, max-age=86400" if path == "/app-icon.svg" else "no-cache"
+            return self.send_payload(200, file_path.read_bytes(), mime, cache_control)
         if path.startswith("/api/") and not self.authorized():
             return self.send_payload(403, {"error": "Unauthorized"})
         if path == "/api/health":
@@ -87,6 +89,10 @@ class StudioHandler(BaseHTTPRequestHandler):
         if path == "/api/update-check":
             return self.send_payload(200, {"ok": True, "update_available": False,
                                            "installed_short": "browser", "latest_short": "browser", "branch": "test"})
+        if path == "/api/workflows":
+            return self.send_payload(200, {"available": True, "workflows": [
+                {"name": "Test workflow", "path": ".github/workflows/build.yml"}
+            ]})
         if path == "/api/branches":
             return self.send_payload(200, {"current_branch": "main", "branches": [
                 {"name": "main", "remote": True, "last_commit_at": 1793500000, "sha": "a" * 40}
@@ -141,6 +147,24 @@ class StudioHandler(BaseHTTPRequestHandler):
                    "output": "BUILD SUCCESSFUL\nQA_ARTIFACT app-debug.apk"}
             self.jobs[job["id"]] = job
             self.history.append(job)
+            self.history.append({
+                "id": "github-build-browser-1", "action": "github-build",
+                "label": "GitHub Actions: build", "status": "completed",
+                "started_at": stamp, "finished_at": stamp, "exit_code": 0,
+                "current_task": "Build completed", "last_output_at": stamp, "elapsed_seconds": 4,
+                "mode": "github", "profile_name": PROFILE["name"], "branch": "main", "commit": "b" * 40,
+                "remote_run_id": "123456789",
+                "remote_run_url": "https://github.com/example/android-app/actions/runs/123456789",
+                "artifacts": [], "output": "Workflow completed.",
+            })
+            self.history.append({
+                "id": "invalid-run-browser-1", "action": "github-build",
+                "label": "Invalid run link fixture", "status": "completed",
+                "started_at": stamp, "finished_at": stamp, "exit_code": 0,
+                "mode": "github", "profile_name": PROFILE["name"], "branch": "main", "commit": "c" * 40,
+                "remote_run_id": "987654321",
+                "remote_run_url": "javascript:alert(1)", "artifacts": [],
+            })
             return self.send_payload(200, {"job_id": job["id"]})
         if path == "/api/history/clear":
             count = len(self.history)
@@ -172,6 +196,16 @@ def main():
             mobile = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
             mobile.goto(base, wait_until="networkidle")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
+            mobile.evaluate("navigator.serviceWorker.ready.then(() => true)")
+            mobile.reload(wait_until="networkidle")
+            mobile.wait_for_function("!!navigator.serviceWorker.controller", timeout=10000)
+            mobile.context.set_offline(True)
+            mobile.goto(base + "/", wait_until="domcontentloaded")
+            expect(mobile.locator("h1")).to_have_text("DevConsole is not running")
+            expect(mobile.locator("body")).to_contain_text("android-devconsole --web")
+            mobile.context.set_offline(False)
+            mobile.goto(base, wait_until="networkidle")
+            expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
             mobile.emulate_media(color_scheme="light")
             theme = mobile.locator("#themeSelect")
             expect(theme.locator("option")).to_have_count(3)
@@ -197,10 +231,17 @@ def main():
             next_skip_box = skip_link.bounding_box()
             assert next_skip_box and next_skip_box["x"] < -1000, "skip link should hide after focus advances"
             expect(mobile.locator("#deviceSetupCard")).to_contain_text("APK export to Android Downloads is ready")
-            mobile.locator("#enableTermuxFileSharing").click()
-            expect(mobile.locator("#confirmDialog")).to_be_visible()
+            file_sharing_button = mobile.locator("#enableTermuxFileSharing")
+            file_sharing_button.click()
+            dialog = mobile.locator("#confirmDialog")
+            expect(dialog).to_be_visible()
             expect(mobile.locator("#confirmMessage")).to_contain_text("RUN_COMMAND permission")
-            mobile.locator("#confirmDialog button[value='cancel']").click()
+            assert mobile.evaluate("document.querySelector('#confirmDialog').contains(document.activeElement)"), (
+                "confirmation dialog must move keyboard focus inside itself"
+            )
+            mobile.keyboard.press("Escape")
+            expect(dialog).not_to_be_visible()
+            expect(file_sharing_button).to_be_focused()
             mobile.screenshot(path=str(artifacts / "studio-mobile.png"), full_page=True)
             assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "mobile viewport overflows horizontally"
             assert mobile.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()") == "#147968"
@@ -216,8 +257,17 @@ def main():
             expect(mobile.locator("#continue3")).to_be_enabled(timeout=5000)
             mobile.locator("#continue3").click()
             expect(mobile.locator("#step4")).to_be_visible()
+            mobile.locator('input[name="executionMode"][value="github"]').check()
+            expect(mobile.locator("#workflowPanel")).to_be_visible()
             mobile.locator("#continue4").click()
             expect(mobile.locator("#step5")).to_be_visible()
+            mobile.locator("#buildKind").select_option("release")
+            expect(mobile.locator("#releaseSigningContext")).to_contain_text("configured as production")
+            mobile.locator("#back5").click()
+            mobile.locator('input[name="executionMode"][value="online"]').check()
+            mobile.locator("#continue4").click()
+            expect(mobile.locator("#step5")).to_be_visible()
+            mobile.locator("#buildKind").select_option("build")
             mobile.locator("#startBuild").click()
             expect(mobile.locator("#progressStatus")).to_have_text("completed", timeout=8000)
             expect(mobile.locator("#continue5")).to_be_enabled()
@@ -229,11 +279,33 @@ def main():
             expect(mobile.locator("#historyList")).to_contain_text("Local Online: build")
             expect(mobile.locator("#historyList")).to_contain_text("app-debug.apk")
             expect(mobile.locator("#historyList button", has_text="Download")).to_be_visible()
+            run_link = mobile.locator("#historyList a", has_text="Open GitHub Actions run")
+            expect(run_link).to_have_attribute(
+                "href", "https://github.com/example/android-app/actions/runs/123456789"
+            )
+            expect(run_link).to_have_attribute("target", "_blank")
+            expect(run_link).to_have_attribute("rel", "noopener noreferrer")
+            invalid_fixture = mobile.locator("#historyList article", has_text="Invalid run link fixture")
+            expect(invalid_fixture.locator("a", has_text="Open GitHub Actions run")).to_have_count(0)
             with mobile.expect_download(timeout=5000) as download_info:
                 mobile.locator("#historyList button", has_text="Download").click()
             download = download_info.value
             assert download.suggested_filename == "app-debug.apk"
             assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "mobile workflow overflows horizontally"
+            mobile.emulate_media(reduced_motion="reduce")
+            reduced_transition = mobile.locator("#continue1").evaluate("(node) => getComputedStyle(node).transitionDuration")
+            assert float(reduced_transition.replace("s", "")) <= 0.00002, (
+                f"reduced-motion transition duration is not reduced: {reduced_transition}"
+            )
+            mobile.emulate_media(reduced_motion="no-preference")
+            mobile.set_viewport_size({"width": 844, "height": 390})
+            assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), (
+                "landscape viewport overflows horizontally"
+            )
+            mobile.add_style_tag(content="html { font-size: 200% !important; }")
+            assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), (
+                "200% text scaling causes horizontal overflow"
+            )
 
             desktop = browser.new_page(viewport={"width": 1365, "height": 900}, device_scale_factor=1)
             desktop.goto(base, wait_until="networkidle")

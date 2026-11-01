@@ -40,6 +40,66 @@ WORKFLOW_RE = re.compile(r"^[A-Za-z0-9_./-]{1,180}$")
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
+
+def _safe_remote_run_url(value: object, run_id: object = None) -> str | None:
+    """Accept only canonical GitHub Actions run URLs whose numeric ID matches."""
+    if not isinstance(value, str) or len(value) > 500 or run_id is None:
+        return None
+    run_id_text = str(run_id)
+    if not run_id_text.isdigit():
+        return None
+    try:
+        parsed = urlparse(value)
+    except ValueError:
+        return None
+    if (parsed.scheme != "https" or parsed.netloc.lower() != "github.com"
+            or parsed.username or parsed.password or parsed.query or parsed.fragment):
+        return None
+    match = re.fullmatch(
+        r"/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/([0-9]+)",
+        parsed.path,
+    )
+    if not match or match.group(1) != run_id_text:
+        return None
+    return f"https://github.com{parsed.path}"
+
+
+def _match_dispatched_workflow_run(
+    runs: object, previous_run_ids: set[str], branch: str, dispatch_started_at: datetime
+) -> dict | None:
+    """Find only a new workflow_dispatch run for this branch and dispatch window."""
+    if not isinstance(runs, list):
+        return None
+    matches: list[tuple[datetime, dict]] = []
+    for item in runs:
+        if not isinstance(item, dict):
+            continue
+        run_id = str(item.get("databaseId", ""))
+        if not run_id.isdigit() or run_id in previous_run_ids:
+            continue
+        if item.get("event") != "workflow_dispatch" or item.get("headBranch") != branch:
+            continue
+        created_raw = item.get("createdAt")
+        if not isinstance(created_raw, str) or not created_raw:
+            continue
+        try:
+            created_at = datetime.fromisoformat(created_raw.replace("Z", "+00:00"))
+            if created_at.tzinfo is None:
+                created_at = created_at.replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        if created_at.timestamp() < dispatch_started_at.timestamp():
+            continue
+        safe_url = _safe_remote_run_url(item.get("url"), run_id)
+        if not safe_url:
+            continue
+        matched = dict(item)
+        matched["url"] = safe_url
+        matches.append((created_at, matched))
+    if not matches:
+        return None
+    return min(matches, key=lambda pair: pair[0])[1]
+
 def _termux_external_apps_enabled() -> bool:
     properties = Path.home() / ".termux" / "termux.properties"
     enabled = False
@@ -218,6 +278,7 @@ def _job_index_record(job: dict) -> dict:
         "current_task": str(job.get("current_task", ""))[:160],
         "last_output_at": job.get("last_output_at"),
         "remote_run_id": job.get("remote_run_id"),
+        "remote_run_url": _safe_remote_run_url(job.get("remote_run_url"), job.get("remote_run_id")),
         "context": _safe_job_context(job.get("context", {})),
         "artifacts": artifacts,
     }
@@ -313,7 +374,11 @@ def _restore_job_index(state_root: Path) -> None:
             "last_output_at": record.get("last_output_at") if isinstance(record.get("last_output_at"), str) else None,
             "cancel_requested": False,
             "process": None,
-            "remote_run_id": record.get("remote_run_id"),
+            "remote_run_id": (str(record.get("remote_run_id"))
+                              if str(record.get("remote_run_id", "")).isdigit() else None),
+            "remote_run_url": _safe_remote_run_url(
+                record.get("remote_run_url"), record.get("remote_run_id")
+            ),
             "context": context,
             "artifacts": [],
         }
@@ -436,7 +501,8 @@ class Handler(BaseHTTPRequestHandler):
                "started_at": now_iso(), "finished_at": None, "exit_code": None,
                "log_file": str(log_dir / f"dashboard-{job_id}.log"), "output": deque(maxlen=MAX_OUTPUT_LINES),
                "current_task": "Queued", "last_output_at": now_iso(), "cancel_requested": False,
-               "process": None, "remote_run_id": None, "context": _safe_job_context(context or {}), "artifacts": []}
+               "process": None, "remote_run_id": None, "remote_run_url": None,
+               "context": _safe_job_context(context or {}), "artifacts": []}
         with JOBS_LOCK:
             JOBS[job_id] = job
             while len(JOBS) > MAX_HISTORY_JOBS:
@@ -470,6 +536,9 @@ class Handler(BaseHTTPRequestHandler):
     def _public_job(job: dict, include_output: bool = False) -> dict:
         data = {key: job.get(key) for key in ("id","action","label","status","started_at","finished_at",
                "exit_code","log_file","current_task","last_output_at","cancel_requested","remote_run_id")}
+        data["remote_run_url"] = _safe_remote_run_url(
+            job.get("remote_run_url"), data.get("remote_run_id")
+        )
         try:
             started = datetime.fromisoformat(job["started_at"])
             ended_raw = job.get("finished_at")
@@ -615,25 +684,75 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("The configured GitHub repository is invalid.")
         if not WORKFLOW_RE.fullmatch(workflow) or workflow.startswith("-") or ".." in workflow.split("/"):
             raise ValueError("Select a valid GitHub Actions workflow.")
-        code=self._run_stream(job_id,["gh","workflow","run",workflow,"--repo",repo,"--ref",branch],cwd=str(Path.home()))
-        if code: return code
-        self._append_job_message(job_id,f"GitHub accepted the workflow dispatch for {branch}. Looking up the run…")
+
+        list_command = [
+            "gh", "run", "list", "--repo", repo, "--workflow", workflow,
+            "--branch", branch, "--limit", "50",
+            "--json", "databaseId,event,headBranch,createdAt,url,displayTitle",
+        ]
+        previous_run_ids: set[str] = set()
+        baseline = _run_capture(list_command, timeout=15)
+        if baseline.returncode != 0:
+            raise RuntimeError(
+                "Could not list existing GitHub Actions runs before dispatch. "
+                "Check GitHub CLI authentication and workflow read access; no workflow was dispatched."
+            )
+        try:
+            previous = json.loads(baseline.stdout)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(
+                "GitHub returned invalid workflow-run data before dispatch; no workflow was dispatched."
+            ) from exc
+        if not isinstance(previous, list):
+            raise RuntimeError(
+                "GitHub returned an unexpected workflow-run response before dispatch; no workflow was dispatched."
+            )
+        previous_run_ids = {
+            str(item.get("databaseId")) for item in previous
+            if isinstance(item, dict) and str(item.get("databaseId", "")).isdigit()
+        }
+
+        dispatch_started_at = datetime.now(timezone.utc).replace(microsecond=0)
+        code = self._run_stream(
+            job_id,
+            ["gh", "workflow", "run", workflow, "--repo", repo, "--ref", branch],
+            cwd=str(Path.home()),
+        )
+        if code:
+            return code
+        self._append_job_message(job_id, f"GitHub accepted the workflow dispatch for {branch}. Looking up this run…")
         for _ in range(30):
             with JOBS_LOCK:
-                if JOBS[job_id]["cancel_requested"]: return 130
-            result=_run_capture(["gh","run","list","--repo",repo,"--workflow",workflow,"--branch",branch,"--limit","8",
-                                 "--json","databaseId,status,headBranch,createdAt,url,displayTitle"],timeout=15)
-            if result.returncode==0:
-                try: runs=json.loads(result.stdout)
-                except json.JSONDecodeError: runs=[]
-                if runs:
-                    run=runs[0]; run_id=str(run.get("databaseId",""))
-                    if run_id.isdigit():
-                        with JOBS_LOCK: JOBS[job_id]["remote_run_id"]=run_id
-                        self._append_job_message(job_id,f"GitHub Actions run {run_id}: {run.get('url','')}")
-                        return self._run_stream(job_id,["gh","run","watch",run_id,"--exit-status","--repo",repo],cwd=str(Path.home()))
+                if JOBS[job_id]["cancel_requested"]:
+                    return 130
+            result = _run_capture(list_command, timeout=15)
+            if result.returncode == 0:
+                try:
+                    runs = json.loads(result.stdout)
+                except json.JSONDecodeError:
+                    runs = []
+                matched = _match_dispatched_workflow_run(
+                    runs, previous_run_ids, branch, dispatch_started_at
+                )
+                if matched:
+                    run_id = str(matched["databaseId"])
+                    run_url = matched["url"]
+                    with JOBS_LOCK:
+                        JOBS[job_id]["remote_run_id"] = run_id
+                        JOBS[job_id]["remote_run_url"] = run_url
+                    _persist_job_index(self.server.state_root)
+                    self._append_job_message(job_id, f"Matching GitHub Actions run {run_id}: {run_url}")
+                    return self._run_stream(
+                        job_id,
+                        ["gh", "run", "watch", run_id, "--exit-status", "--repo", repo],
+                        cwd=str(Path.home()),
+                    )
             time.sleep(2)
-        self._append_job_message(job_id,"GitHub accepted the dispatch, but Studio could not identify a workflow run to monitor. Build success is unconfirmed; open the workflow page and inspect the run.")
+        self._append_job_message(
+            job_id,
+            "GitHub accepted the dispatch, but Studio could not identify a new matching workflow_dispatch run. "
+            "Build success is unconfirmed; open the workflow page and verify the run manually.",
+        )
         return 2
 
     def do_GET(self):
