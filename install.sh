@@ -25,12 +25,32 @@ chmod 700 "$CONFIG_ROOT" "$PROFILE_DIR" "$SHORTCUT_DIR"
 
 if command -v pkg >/dev/null 2>&1; then
   missing=()
-  for p in git openssh dialog coreutils findutils python; do command -v "$p" >/dev/null 2>&1 || missing+=("$p"); done
+  require_tool() {
+    local package="$1" executable="$2" item
+    command -v "$executable" >/dev/null 2>&1 && return 0
+    for item in "${missing[@]}"; do [[ "$item" == "$package" ]] && return 0; done
+    missing+=("$package")
+  }
+  # Probe the commands packages provide, not package names as executable names.
+  require_tool git git
+  require_tool openssh ssh-keygen
+  require_tool coreutils dirname
+  require_tool findutils find
+  require_tool python python3
+  require_tool termux-tools termux-open
   if ((${#missing[@]})); then
-    printf 'Install missing Termux packages: %s? [Y/n] ' "${missing[*]}"
+    printf 'Install required Termux packages: %s? [Y/n] ' "${missing[*]}"
     read -r answer || true
-    if [[ ! "${answer:-}" =~ ^[Nn]$ ]]; then pkg install -y "${missing[@]}"; fi
+    if [[ ! "${answer:-}" =~ ^[Nn]$ ]]; then
+      pkg install -y "${missing[@]}" || { printf 'Package installation failed. Fix the missing packages and rerun install.sh.\n' >&2; exit 1; }
+    fi
   fi
+  for executable in git ssh-keygen dirname find python3 termux-open; do
+    command -v "$executable" >/dev/null 2>&1 || {
+      printf 'Required command %s is still missing. Install its Termux package and rerun install.sh.\n' "$executable" >&2
+      exit 1
+    }
+  done
 fi
 
 install -m 755 "$ROOT/bin/android-devconsole" "$BIN_DIR/android-devconsole"
