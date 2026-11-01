@@ -172,6 +172,19 @@ def main():
             mobile = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
             mobile.goto(base, wait_until="networkidle")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
+            mobile.emulate_media(color_scheme="light")
+            theme = mobile.locator("#themeSelect")
+            expect(theme.locator("option")).to_have_count(3)
+            expect(theme.locator("option").nth(0)).to_have_text("System")
+            theme.select_option("dark")
+            assert mobile.locator("html").get_attribute("data-theme") == "dark"
+            assert mobile.evaluate("localStorage.getItem('devconsole.colorTheme')") == "dark"
+            mobile.screenshot(path=str(artifacts / "studio-mobile-dark.png"), full_page=True)
+            theme.select_option("system")
+            assert mobile.locator("html").get_attribute("data-theme") == "light"
+            assert mobile.evaluate("localStorage.getItem('devconsole.colorTheme')") == "system"
+            theme.select_option("light")
+            assert mobile.locator("html").get_attribute("data-theme") == "light"
             expect(mobile.locator("#historyList")).to_contain_text("No saved builds yet")
             skip_link = mobile.locator(".skip-link")
             initial_skip_box = skip_link.bounding_box()

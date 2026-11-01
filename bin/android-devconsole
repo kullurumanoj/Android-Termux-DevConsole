@@ -90,6 +90,9 @@ ANDROID_PACKAGE=""
 GRADLE_RELEASE_TASKS="assembleRelease"
 RELEASE_APK_RELATIVE_PATH="app/build/outputs/apk/release/app-release.apk"
 RELEASE_AAB_RELATIVE_PATH="app/build/outputs/bundle/release/app-release.aab"
+RELEASE_APK_MIN_BYTES=""
+RELEASE_APK_REQUIRE_SIGNATURE=""
+RELEASE_APK_REQUIRE_METADATA=""
 SIGNING_MODE="unsigned"
 LOCAL_SIGNING_KEYSTORE_PATH_ENV="LOCALVAULT_KEYSTORE_PATH"
 LOCAL_SIGNING_STORE_PASSWORD_ENV="LOCALVAULT_KEYSTORE_PASSWORD"
@@ -144,6 +147,9 @@ load_profile() {
   GRADLE_RELEASE_TASKS="assembleRelease"
   RELEASE_APK_RELATIVE_PATH="app/build/outputs/apk/release/app-release.apk"
   RELEASE_AAB_RELATIVE_PATH="app/build/outputs/bundle/release/app-release.aab"
+  RELEASE_APK_MIN_BYTES=""
+  RELEASE_APK_REQUIRE_SIGNATURE=""
+  RELEASE_APK_REQUIRE_METADATA=""
   SIGNING_MODE="unsigned"
   LOCAL_SIGNING_KEYSTORE_PATH_ENV="LOCALVAULT_KEYSTORE_PATH"
   LOCAL_SIGNING_STORE_PASSWORD_ENV="LOCALVAULT_KEYSTORE_PASSWORD"
@@ -173,6 +179,15 @@ load_profile() {
   GRADLE_RELEASE_TASKS="${GRADLE_RELEASE_TASKS:-assembleRelease}"
   RELEASE_APK_RELATIVE_PATH="${RELEASE_APK_RELATIVE_PATH:-app/build/outputs/apk/release/app-release.apk}"
   RELEASE_AAB_RELATIVE_PATH="${RELEASE_AAB_RELATIVE_PATH:-app/build/outputs/bundle/release/app-release.aab}"
+  if [[ -z "$RELEASE_APK_MIN_BYTES" ]]; then
+    [[ "$ANDROID_PACKAGE" == "com.localvault.app" ]] && RELEASE_APK_MIN_BYTES=20000000 || RELEASE_APK_MIN_BYTES=0
+  fi
+  if [[ -z "$RELEASE_APK_REQUIRE_SIGNATURE" ]]; then
+    [[ "$ANDROID_PACKAGE" == "com.localvault.app" ]] && RELEASE_APK_REQUIRE_SIGNATURE=true || RELEASE_APK_REQUIRE_SIGNATURE=false
+  fi
+  if [[ -z "$RELEASE_APK_REQUIRE_METADATA" ]]; then
+    [[ "$ANDROID_PACKAGE" == "com.localvault.app" ]] && RELEASE_APK_REQUIRE_METADATA=true || RELEASE_APK_REQUIRE_METADATA=false
+  fi
   LOCAL_SIGNING_KEYSTORE_PATH_ENV="${LOCAL_SIGNING_KEYSTORE_PATH_ENV:-LOCALVAULT_KEYSTORE_PATH}"
   LOCAL_SIGNING_STORE_PASSWORD_ENV="${LOCAL_SIGNING_STORE_PASSWORD_ENV:-LOCALVAULT_KEYSTORE_PASSWORD}"
   LOCAL_SIGNING_KEY_ALIAS_ENV="${LOCAL_SIGNING_KEY_ALIAS_ENV:-LOCALVAULT_KEY_ALIAS}"
@@ -458,6 +473,80 @@ validate_signing_env_names() {
   }
 }
 
+android_build_tool() {
+  local name="$1" sdk candidate
+  command -v "$name" >/dev/null 2>&1 && { command -v "$name"; return 0; }
+  local roots=()
+  [[ -n "${ANDROID_HOME:-}" ]] && roots+=("$ANDROID_HOME")
+  [[ -n "${ANDROID_SDK_ROOT:-}" ]] && roots+=("$ANDROID_SDK_ROOT")
+  [[ -n "${PREFIX:-}" ]] && roots+=("$PREFIX/opt/android-sdk")
+  roots+=("$HOME/Android/Sdk")
+  for sdk in "${roots[@]}"; do
+    [[ -d "$sdk/build-tools" ]] || continue
+    candidate="$(find "$sdk/build-tools" -type f -name "$name" 2>/dev/null | sort -V | tail -n 1)"
+    [[ -n "$candidate" && -x "$candidate" ]] && { printf '%s\n' "$candidate"; return 0; }
+  done
+  return 1
+}
+
+validate_apk_artifact() {
+  local apk="$1" kind="${2:-release}" require_signature="${3:-false}"
+  [[ -f "$apk" && -s "$apk" ]] || { printf 'APK validation failed: file is missing or empty: %s\n' "$apk" >&2; return 1; }
+  local bytes
+  bytes="$(wc -c < "$apk" | tr -d '[:space:]')"
+  if [[ "$kind" == release && "$RELEASE_APK_MIN_BYTES" =~ ^[0-9]+$ ]] && ((RELEASE_APK_MIN_BYTES > 0 && bytes < RELEASE_APK_MIN_BYTES)); then
+    printf 'Release APK rejected: %s is only %s bytes; this profile requires at least %s bytes. The wrong, incomplete or stale APK may have been selected.\n' "$apk" "$bytes" "$RELEASE_APK_MIN_BYTES" >&2
+    return 1
+  fi
+  if ! python3 - "$apk" <<'PY'
+import sys
+import zipfile
+path = sys.argv[1]
+try:
+    with zipfile.ZipFile(path) as archive:
+        names = set(archive.namelist())
+        if "AndroidManifest.xml" not in names:
+            raise SystemExit("APK has no AndroidManifest.xml")
+        if not any(name == "classes.dex" or (name.startswith("classes") and name.endswith(".dex")) for name in names):
+            raise SystemExit("APK has no DEX bytecode")
+except (OSError, zipfile.BadZipFile) as error:
+    raise SystemExit(f"APK is not a readable Android ZIP package: {error}")
+PY
+  then
+    printf 'APK validation failed: %s is not a structurally valid Android APK.\n' "$apk" >&2
+    return 1
+  fi
+
+  local aapt_tool metadata actual_package actual_version expected_version
+  aapt_tool="$(android_build_tool aapt 2>/dev/null || true)"
+  if [[ -n "$ANDROID_PACKAGE" && "$kind" == release && "$RELEASE_APK_REQUIRE_METADATA" == true ]]; then
+    if [[ -n "$aapt_tool" ]]; then
+      metadata="$("$aapt_tool" dump badging "$apk" 2>/dev/null)" || { printf 'APK validation failed: Android aapt could not read package metadata.\n' >&2; return 1; }
+      actual_package="$(printf '%s\n' "$metadata" | sed -nE "s/^package: name='([^']+)'.*/\1/p" | head -n 1)"
+      actual_version="$(printf '%s\n' "$metadata" | sed -nE "s/^package: .*versionName='([^']*)'.*/\1/p" | head -n 1)"
+      [[ "$actual_package" == "$ANDROID_PACKAGE" ]] || { printf 'APK rejected: package ID is %s, expected %s.\n' "${actual_package:-unknown}" "$ANDROID_PACKAGE" >&2; return 1; }
+      expected_version="$(sed -n 's/^VERSION_NAME=//p' "$BUILD_WORKTREE_DIR/version.properties" 2>/dev/null | head -n 1)"
+      if [[ -n "$expected_version" && -n "$actual_version" && "$actual_version" != "$expected_version" ]]; then
+        printf 'APK rejected: version is %s, expected %s from version.properties.\n' "$actual_version" "$expected_version" >&2
+        return 1
+      fi
+    elif [[ "$kind" == release && "$RELEASE_APK_REQUIRE_METADATA" == true ]]; then
+      printf 'APK validation cannot verify package ID/version: Android aapt is missing. Install Android SDK Build Tools and retry.\n' >&2
+      return 1
+    else
+      printf 'APK validation warning: aapt is unavailable; package ID/version metadata was not checked.\n' >&2
+    fi
+  fi
+
+  if [[ "$kind" == release && "$require_signature" == true ]]; then
+    local signer_tool
+    signer_tool="$(android_build_tool apksigner 2>/dev/null || true)"
+    [[ -n "$signer_tool" ]] || { printf 'Release APK rejected: apksigner is missing, so its production signature cannot be verified. Install Android SDK Build Tools.\n' >&2; return 1; }
+    "$signer_tool" verify --verbose "$apk" >/dev/null 2>&1 || { printf 'Release APK rejected: signature verification failed. Configure the intended release keystore and rebuild.\n' >&2; return 1; }
+  fi
+  printf 'APK validation passed: %s (%s bytes)\n' "$apk" "$bytes"
+}
+
 run_release_gradle() {
   local mode="$1"
   ensure_profile || return 1
@@ -508,6 +597,11 @@ run_release_gradle() {
   fi
   set -e
   printf '\nGradle exit code: %s\n' "$status"
+  if ((status == 0)); then
+    local verify_signing=false
+    [[ "$mode" == local && "$RELEASE_APK_REQUIRE_SIGNATURE" == true ]] && verify_signing=true
+    if ! validate_apk_artifact "$BUILD_WORKTREE_DIR/$RELEASE_APK_RELATIVE_PATH" release "$verify_signing"; then status=1; fi
+  fi
   if ((status == 0)); then
     message "Release build succeeded" "Release Gradle tasks completed.\n\nAPK: $BUILD_WORKTREE_DIR/$RELEASE_APK_RELATIVE_PATH\nAAB: $BUILD_WORKTREE_DIR/$RELEASE_AAB_RELATIVE_PATH\n\nLog: $log_file"
   else
@@ -713,6 +807,12 @@ install_apk() {
   [[ "$apk_kind" == release ]] && apk_relative="$RELEASE_APK_RELATIVE_PATH"
   local apk="$BUILD_WORKTREE_DIR/$apk_relative"
   [[ -s "$apk" ]] || { message "APK not found" "Build the APK first. Expected:\n$apk"; return 1; }
+  local require_signature=false
+  if [[ "$apk_kind" == release && "$RELEASE_APK_REQUIRE_SIGNATURE" == true ]]; then require_signature=true; fi
+  validate_apk_artifact "$apk" "$apk_kind" "$require_signature" || {
+    message "APK validation failed" "DevConsole refused to open an invalid, incomplete, incorrectly versioned or unsigned Release APK. Correct the reported validation issue and rebuild.\n\nAPK: $apk"
+    return 1
+  }
   local installed="not installed"
   if [[ -n "$ANDROID_PACKAGE" ]] && command -v pm >/dev/null 2>&1 && pm path "$ANDROID_PACKAGE" >/dev/null 2>&1; then installed="already installed"; fi
   local warning="Android will handle signing compatibility. If this APK uses a different signing key from the installed app, Android will reject the update. Do not uninstall the existing app.\n\nInstalled package status: $installed\n\nAPK: $apk"
@@ -744,6 +844,12 @@ copy_apk_to_downloads() {
   local apk="$BUILD_WORKTREE_DIR/$apk_relative"
   [[ -s "$apk" ]] || {
     printf '%s APK not found. Build it first. Expected: %s\n' "$label" "$apk" >&2
+    return 1
+  }
+  local require_signature=false
+  if [[ "$apk_kind" == release && "$RELEASE_APK_REQUIRE_SIGNATURE" == true ]]; then require_signature=true; fi
+  validate_apk_artifact "$apk" "$apk_kind" "$require_signature" || {
+    printf 'APK was not copied because validation failed. Fix the reported issue and rebuild.\n' >&2
     return 1
   }
   local downloads="$HOME/storage/downloads"
@@ -808,6 +914,11 @@ PY
     return 1
   fi
   chmod 644 "$temporary" || { rm -f -- "$temporary"; return 1; }
+  if ! cmp -s -- "$apk" "$temporary"; then
+    rm -f -- "$temporary"
+    printf 'APK copy verification failed: destination bytes do not match the build output.\n' >&2
+    return 1
+  fi
   if ! mv -f -- "$temporary" "$destination"; then
     rm -f -- "$temporary"
     printf 'Could not finalize APK in Downloads: %s\n' "$destination" >&2

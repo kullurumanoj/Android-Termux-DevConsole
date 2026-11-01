@@ -32,8 +32,15 @@ else
   printf 'UNSIGNED_ENV_OK\n'
 fi
 mkdir -p app/build/outputs/apk/release app/build/outputs/bundle/release
-: > app/build/outputs/apk/release/app-release.apk
-: > app/build/outputs/bundle/release/app-release.aab
+python3 - <<'PY'
+from pathlib import Path
+from zipfile import ZipFile, ZIP_STORED
+apk = Path("app/build/outputs/apk/release/app-release.apk")
+with ZipFile(apk, "w", ZIP_STORED) as package:
+    package.writestr("AndroidManifest.xml", b"test manifest")
+    package.writestr("classes.dex", b"dex test fixture")
+Path("app/build/outputs/bundle/release/app-release.aab").write_bytes(b"test AAB")
+PY
 GRADLE
 chmod +x "$TMP/worktree/gradlew"
 
@@ -178,7 +185,13 @@ printf 'PASS: local signing, GitHub secret upload, workflow dispatch, dashboard 
 
 # Exercise the Android Package Installer hand-off used by the Result screen.
 mkdir -p "$TMP/worktree/app/build/outputs/apk/release" "$TMP/home/.termux" "$TMP/install-capture"
-printf 'mock release APK bytes' > "$TMP/worktree/app/build/outputs/apk/release/app-release.apk"
+python3 - "$TMP/worktree/app/build/outputs/apk/release/app-release.apk" <<'PY'
+import sys
+from zipfile import ZipFile, ZIP_STORED
+with ZipFile(sys.argv[1], "w", ZIP_STORED) as package:
+    package.writestr("AndroidManifest.xml", b"test manifest")
+    package.writestr("classes.dex", b"dex test fixture")
+PY
 printf 'allow-external-apps=true\n' > "$TMP/home/.termux/termux.properties"
 cat > "$TMP/bin/termux-open" <<'TERMUX_OPEN'
 #!/usr/bin/env bash
@@ -203,6 +216,21 @@ grep -q -- '--content-type' "$TMP/install-capture/args"
 grep -q 'application/vnd.android.package-archive' "$TMP/install-capture/args"
 grep -q 'app-release.apk' "$TMP/install-capture/args"
 grep -q 'Installer hand-off request sent to Android' "$TMP/install-release-output"
+
+# A tiny Release file must be rejected before Android receives it.
+printf '\nRELEASE_APK_MIN_BYTES=20000000\n' >> "$CONFIG/profiles/signing-test.conf"
+if HOME="$TMP/home" \
+  DEVCONSOLE_INSTALL_CAPTURE="$TMP/install-capture" \
+  ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
+  ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
+  ANDROID_DEVCONSOLE_NONINTERACTIVE=1 \
+  ANDROID_DEVCONSOLE_CONFIRM=1 \
+  PATH="$TMP/bin:$PATH" \
+  bash "$ROOT/bin/android-devconsole" --web-action installrelease > "$TMP/install-release-small-output" 2>&1; then
+  echo "Expected undersized Release APK to be rejected." >&2
+  exit 1
+fi
+grep -q 'requires at least 20000000 bytes' "$TMP/install-release-small-output"
 
 if HOME="$TMP/home" \
   DEVCONSOLE_INSTALL_CAPTURE="$TMP/install-capture" \

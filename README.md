@@ -222,13 +222,17 @@ The dashboard binds only to the loopback address `127.0.0.1`; it refuses non-loo
 
 Local release passwords are entered in a masked browser dialog for each build. GitHub environment secret uploads require the local keystore to be configured and GitHub CLI (`gh`) to be authenticated. For the most sensitive SSH key creation or any operation not yet represented in the dashboard, use `android-devconsole --terminal`.
 
+## Release APK integrity checks
+
+Release APK build, copy and install actions validate that the output is a readable APK ZIP containing an Android manifest and DEX code. Profiles can require a minimum Release APK size, exact application ID/version metadata (using Android SDK Build Tools), and a verified APK signature. The LocalVault example profile enforces a 20 MB minimum, package/version verification and a valid signature, preventing a small placeholder, stale or unsigned APK from being copied as a production installer. The Downloads copy is byte-compared with the original build output before it is finalized. Other projects can tune these safeguards with `RELEASE_APK_MIN_BYTES`, `RELEASE_APK_REQUIRE_METADATA` and `RELEASE_APK_REQUIRE_SIGNATURE` in their profile.
+
 ## Build history, downloads and mobile UI
 
 Studio now keeps the latest **60 build records** in a private, atomically written history index under the configured Termux state directory. Completed, failed and cancelled records remain available after a dashboard/server restart. Any operation that was still queued or running at restart is shown as **interrupted**, because its final outcome cannot safely be inferred. Saved logs remain available; clearing history removes only the metadata records and does not delete build outputs or log files.
 
 For local builds, Studio records the configured APK/AAB outputs that exist under the build worktree and offers validated downloads from the Recent Builds panel. The server rechecks each artifact path against the worktree before serving it. GitHub Actions build records are retained too, but remote artifacts remain on GitHub and must be downloaded from their workflow run. Passwords, keystore contents, and process handles are never written to the history index. The index is bounded and stored with private file permissions.
 
-Studio uses an evergreen-and-warm-neutral palette, inline SVG icons, responsive touch-sized controls, in-app notifications and explicit confirmation dialogs. A local web-app manifest and icon are provided for browsers that support adding the dashboard to the home screen. This is a launch shortcut only: Android/browser security does not allow the offline page or installed shortcut to wake the Termux server automatically.
+Studio uses an evergreen-and-warm-neutral palette, inline SVG icons, responsive touch-sized controls, in-app notifications and explicit confirmation dialogs. The header Appearance selector offers **System**, **Light** and **Dark** modes; the preference is saved on the device, and System follows Android/browser appearance changes. A local web-app manifest and icon are provided for browsers that support adding the dashboard to the home screen. This is a launch shortcut only: Android/browser security does not allow the offline page or installed shortcut to wake the Termux server automatically.
 
 The server admits one queued/running background operation at a time, including requests made from separate browser tabs. A competing request receives HTTP 409 with the active operation's status rather than starting overlapping Git, Gradle, update or settings actions.
 
