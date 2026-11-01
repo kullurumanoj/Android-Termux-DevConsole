@@ -143,7 +143,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                    "current_task": "Build completed", "last_output_at": stamp, "elapsed_seconds": 7,
                    "mode": "online", "profile_name": PROFILE["name"], "branch": "main", "commit": "a" * 40,
                    "artifacts": [{"label": "Debug APK", "filename": "app-debug.apk",
-                                  "relative_path": "app/build/outputs/apk/debug/app-debug.apk", "size_bytes": 81920}],
+                                  "relative_path": "app/build/outputs/apk/debug/app-debug.apk", "size_bytes": 81920},
+                                 {"label": "Release AAB", "filename": "app-release.aab",
+                                  "relative_path": "app/build/outputs/bundle/release/app-release.aab", "size_bytes": 90112}],
                    "output": "BUILD SUCCESSFUL\nQA_ARTIFACT app-debug.apk"}
             self.jobs[job["id"]] = job
             self.history.append(job)
@@ -278,7 +280,30 @@ def main():
             mobile.locator("#newWorkflow").click()
             expect(mobile.locator("#historyList")).to_contain_text("Local Online: build")
             expect(mobile.locator("#historyList")).to_contain_text("app-debug.apk")
-            expect(mobile.locator("#historyList button", has_text="Download")).to_be_visible()
+            artifact_rows = mobile.locator("#historyList article", has_text="Local Online: build").locator(".history-artifacts li")
+            expect(artifact_rows).to_have_count(2)
+            artifact_downloads = artifact_rows.locator("button", has_text="Download")
+            expect(artifact_downloads).to_have_count(2)
+            for index in range(2):
+                download_button = artifact_downloads.nth(index)
+                metrics = download_button.evaluate("""node => ({
+                    whiteSpace: getComputedStyle(node).whiteSpace,
+                    width: node.getBoundingClientRect().width,
+                    scrollWidth: node.scrollWidth,
+                    clientWidth: node.clientWidth
+                })""")
+                assert metrics["whiteSpace"] == "nowrap", f"artifact download label wraps: {metrics}"
+                assert metrics["width"] >= 88, f"artifact download button is too narrow: {metrics}"
+                assert metrics["scrollWidth"] <= metrics["clientWidth"] + 1, (
+                    f"artifact download label is clipped: {metrics}"
+                )
+            history_scroll = mobile.locator("#historyList").evaluate("""node => ({
+                maxHeight: getComputedStyle(node).maxHeight,
+                overflowY: getComputedStyle(node).overflowY
+            })""")
+            assert history_scroll == {"maxHeight": "none", "overflowY": "visible"}, (
+                f"history should use the page scroll instead of a nested scroll box: {history_scroll}"
+            )
             run_link = mobile.locator("#historyList a", has_text="Open GitHub Actions run")
             expect(run_link).to_have_attribute(
                 "href", "https://github.com/example/android-app/actions/runs/123456789"
