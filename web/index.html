@@ -237,7 +237,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   }
  }
  async function enableTermuxFileSharing(){
-  if(!confirm("Enable Termux APK file sharing?\\n\\nDevConsole needs this for termux-open to share APK files. Security note: apps that have separately been granted Termux's RUN_COMMAND permission may then execute commands inside Termux. Only enable this if you trust those apps. The setting remains enabled until you change it back."))return;
+  if(!confirm("Enable Termux APK file sharing?\n\nDevConsole needs this for termux-open to share APK files. Security note: apps that have separately been granted Termux's RUN_COMMAND permission may then execute commands inside Termux. Only enable this if you trust those apps. The setting remains enabled until you change it back."))return;
   const button=$("enableTermuxFileSharing");button.disabled=true;
   $("deviceSetupFeedback").textContent="Saving the Termux setting and reloading Termux preferences…";
   try{
