@@ -229,6 +229,14 @@ def main():
             assert mobile.evaluate("localStorage.getItem('devconsole.colorTheme')") == "system"
             theme.select_option("light")
             assert mobile.locator("html").get_attribute("data-theme") == "light"
+            light_palette = mobile.evaluate("""() => ({
+                background: getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(),
+                surface: getComputedStyle(document.documentElement).getPropertyValue("--surface").trim(),
+                text: getComputedStyle(document.documentElement).getPropertyValue("--text").trim()
+            })""")
+            assert light_palette == {"background": "#f3f4f6", "surface": "#fff", "text": "#20262d"}, (
+                f"light mode should use neutral grey-white surfaces: {light_palette}"
+            )
             expect(mobile.locator("#historyHeading")).to_be_attached()
             expect(mobile.locator("#historyHeading")).not_to_be_visible()
             skip_link = mobile.locator(".skip-link")
