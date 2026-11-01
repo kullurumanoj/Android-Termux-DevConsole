@@ -173,7 +173,16 @@ def main():
             mobile.goto(base, wait_until="networkidle")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
             expect(mobile.locator("#historyList")).to_contain_text("No saved builds yet")
-            assert not mobile.locator(".skip-link").is_visible(), "skip link should only appear when keyboard-focused"
+            skip_link = mobile.locator(".skip-link")
+            initial_skip_box = skip_link.bounding_box()
+            assert initial_skip_box and initial_skip_box["x"] < -1000, "skip link should start off-canvas"
+            mobile.keyboard.press("Tab")
+            expect(skip_link).to_be_focused()
+            focused_skip_box = skip_link.bounding_box()
+            assert focused_skip_box and focused_skip_box["x"] >= 0, "keyboard focus should reveal the skip link"
+            mobile.keyboard.press("Tab")
+            next_skip_box = skip_link.bounding_box()
+            assert next_skip_box and next_skip_box["x"] < -1000, "skip link should hide after focus advances"
             expect(mobile.locator("#deviceSetupCard")).to_contain_text("APK export to Android Downloads is ready")
             mobile.locator("#enableTermuxFileSharing").click()
             expect(mobile.locator("#confirmDialog")).to_be_visible()
