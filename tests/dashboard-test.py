@@ -141,6 +141,8 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="deviceSetupCard"' in html and 'id="enableTermuxFileSharing"' in html
         assert 'id="releaseSigningPanel"' in html and 'id="configureReleaseKey"' in html
         assert 'id="installFeedback"' in html and 'id="installLog"' in html
+        assert 'id="copyDebug"' in html and 'id="copyRelease"' in html
+        assert 'async function copyApk(kind)' in html
         assert 'pollJob(started.job_id,"install")' in html
         assert 'id="signingMode"' not in html and 'id="keystoreFile"' not in html
         assert 'navigator.serviceWorker.register("/sw.js"' in html
@@ -157,8 +159,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert readiness["termux_open_available"] is False
         assert set(readiness) == {
             "termux_open_available", "termux_reload_available", "allow_external_apps",
-            "java_available", "keytool_available", "git_available", "ssh_available", "gh_available",
+            "downloads_ready", "java_available", "keytool_available", "git_available", "ssh_available", "gh_available",
         }
+        assert readiness["downloads_ready"] is False
         file_sharing_job = request(base, token, "/api/action", {
             "action": "fileshare", "inputs": [], "confirmed": True
         }, "POST")["job_id"]
@@ -232,6 +235,15 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         }, "POST")["job_id"]
         job = wait_job(base, token, job_id)
         assert job["status"] == "completed" and "GRADLE_MODE=offline" in job["output"]
+        assert "ACTION_COPYDEBUG" in job["output"]
+
+        # Manual APK export actions are registered and run as isolated dashboard jobs.
+        copy_job = request(base, token, "/api/action", {
+            "action": "copyrelease", "inputs": [], "confirmed": True
+        }, "POST")["job_id"]
+        copy_result = wait_job(base, token, copy_job)
+        assert copy_result["status"] == "completed"
+        assert "ACTION_COPYRELEASE" in copy_result["output"]
 
         # Cancellation signals the entire local process group and reports cancelled, not success.
         job_id = request(base, token, "/api/build", {
