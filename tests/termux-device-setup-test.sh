@@ -61,4 +61,54 @@ HOME="$DECLINE_HOME" PREFIX="$TEST_PREFIX" XDG_CONFIG_HOME="$DECLINE_HOME/.confi
 grep -q '^allow-external-apps = false$' "$DECLINE_HOME/.termux/termux.properties"
 ! grep -q '^allow-external-apps = true$' "$DECLINE_HOME/.termux/termux.properties"
 
-printf 'PASS: Termux APK file-sharing setup is opt-in, persistent, idempotent and preserves existing settings.\n'
+
+# Verify version-suffixed APK copies go to the shared Downloads directory.
+COPY_HOME="$TMP/copy-home"
+COPY_CONFIG="$COPY_HOME/.config/android-devconsole"
+COPY_PROJECT="$TMP/copy-project"
+COPY_BUILD="$TMP/copy-build"
+mkdir -p "$COPY_HOME/storage/downloads" "$COPY_CONFIG/profiles" "$COPY_PROJECT" \
+  "$COPY_BUILD/outputs"
+printf 'VERSION_NAME=3.5.105\nVERSION_CODE=270\n' > "$COPY_BUILD/version.properties"
+printf 'debug-apk-v1\n' > "$COPY_BUILD/outputs/app-debug.apk"
+printf 'release-apk-v1\n' > "$COPY_BUILD/outputs/app-release.apk"
+COPY_PROFILE="$COPY_CONFIG/profiles/copytest.conf"
+cat > "$COPY_PROFILE" <<PROFILE
+PROFILE_NAME="APK Copy Test"
+PROJECT_DIR="$COPY_PROJECT"
+BUILD_WORKTREE_DIR="$COPY_BUILD"
+APK_RELATIVE_PATH="outputs/app-debug.apk"
+RELEASE_APK_RELATIVE_PATH="outputs/app-release.apk"
+PROFILE
+printf '%s\n' "$COPY_PROFILE" > "$COPY_CONFIG/active-profile"
+
+run_copy() {
+  HOME="$COPY_HOME" PREFIX="$TEST_PREFIX" XDG_CONFIG_HOME="$COPY_HOME/.config" \
+    ANDROID_DEVCONSOLE_CONFIG_ROOT="$COPY_CONFIG" \
+    ANDROID_DEVCONSOLE_STATE_ROOT="$COPY_HOME/.local/state/android-devconsole" \
+    ANDROID_DEVCONSOLE_NONINTERACTIVE=1 ANDROID_DEVCONSOLE_CONFIRM=1 \
+    PATH="$FAKE_BIN:$PATH" bash "$ROOT/bin/android-devconsole" --web-action "$1"
+}
+run_copy copydebug > "$TMP/debug-copy.log"
+run_copy copyrelease > "$TMP/release-copy.log"
+[[ "$(cat "$COPY_HOME/storage/downloads/app-debug-3.5.105.apk")" == "debug-apk-v1" ]]
+[[ "$(cat "$COPY_HOME/storage/downloads/app-release-3.5.105.apk")" == "release-apk-v1" ]]
+grep -q 'APK_COPY_PATH=' "$TMP/debug-copy.log"
+grep -q 'APK_COPY_PATH=' "$TMP/release-copy.log"
+
+# Re-copying the same version replaces only the exported copy, not the build artifact.
+printf 'debug-apk-v2\n' > "$COPY_BUILD/outputs/app-debug.apk"
+run_copy copydebug > "$TMP/debug-recopy.log"
+[[ "$(cat "$COPY_HOME/storage/downloads/app-debug-3.5.105.apk")" == "debug-apk-v2" ]]
+[[ "$(cat "$COPY_BUILD/outputs/app-debug.apk")" == "debug-apk-v2" ]]
+
+# Missing shared-storage setup is reported clearly without failing the build workflow itself.
+mv "$COPY_HOME/storage" "$COPY_HOME/storage-disabled"
+set +e
+run_copy copyrelease > "$TMP/no-storage.log" 2>&1
+copy_status=$?
+set -e
+[[ "$copy_status" -ne 0 ]]
+grep -q 'termux-setup-storage' "$TMP/no-storage.log"
+
+printf 'PASS: Termux APK APK export is versioned, safe to repeat and requires shared-storage permission; Termux file-sharing setup remains opt-in and persistent.\n'
