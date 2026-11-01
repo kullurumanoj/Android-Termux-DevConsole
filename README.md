@@ -49,6 +49,14 @@ To stop its background server:
 android-devconsole --web-stop
 ```
 
+## Update DevConsole itself
+
+When the mobile dashboard opens, it checks the installed source branch on GitHub and shows whether a newer DevConsole commit is available. The check needs an internet connection; it does not fetch or change any managed Android project. Use **Check** to refresh the result or **Update** to install the available DevConsole version.
+
+The updater downloads the selected source commit, validates the CLI and Python files, then replaces only the DevConsole CLI and dashboard runtime files. It restarts the local dashboard to load the new server code. Project repositories, Git branches, profiles, signing settings, keystores and build outputs are not changed. If GitHub cannot be reached, the installed dashboard remains usable.
+
+The first update to a dashboard installation that predates this feature must be bootstrapped once from the DevConsole source checkout: switch that checkout to the desired update branch, run `git pull --ff-only`, then run `bash install.sh`. After that, the browser dashboard can check and apply later DevConsole updates itself.
+
 The former `dialog` terminal menu remains available with `android-devconsole --terminal`. The Termux:Widget shortcut now opens the browser dashboard.
 
 ## LocalVault profile
