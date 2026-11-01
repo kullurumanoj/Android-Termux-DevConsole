@@ -87,7 +87,7 @@ Review these settings:
 - Debug and Release Gradle tasks, APK/AAB paths and Android package ID
 - `GITHUB_REPO`, signing environment, workflow filename and release ref
 
-Older profiles continue to work with safe defaults. The profile fetches the selected remote branch and creates or fast-forwards a separate worktree. It never switches, resets, cleans or overwrites the original checkout.
+Older profiles continue to work with safe defaults. The profile fetches the selected remote branch and creates or fast-forwards a separate worktree. It never switches, resets, cleans or overwrites the original checkout. The branch picker sorts branches by the most recent commit date (newest first), and shows that date beside each branch name.
 
 ## Release signing: choose one of three modes
 

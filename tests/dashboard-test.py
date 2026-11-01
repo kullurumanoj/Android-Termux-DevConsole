@@ -12,8 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-def run(command, cwd=None):
-    return subprocess.run(command, cwd=cwd, check=True, capture_output=True, text=True)
+def run(command, cwd=None, env=None):
+    return subprocess.run(command, cwd=cwd, env=env, check=True, capture_output=True, text=True)
 
 def request(base, token, path, body=None, method=None, extra_headers=None, timeout=5):
     headers = {"X-DevConsole-Token": token}
@@ -55,12 +55,12 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
     run(["git", "config", "user.email", "devconsole-test@example.invalid"], cwd=source)
     (source / "README.md").write_text("main source checkout\n", encoding="utf-8")
     run(["git", "add", "README.md"], cwd=source)
-    run(["git", "commit", "-m", "Initial main"], cwd=source)
+    run(["git", "commit", "-m", "Initial main"], cwd=source, env={**os.environ, "GIT_AUTHOR_DATE": "2024-01-01T00:00:00+0000", "GIT_COMMITTER_DATE": "2024-01-01T00:00:00+0000"})
     run(["git", "push", "-u", "origin", "main"], cwd=source)
     main_sha = run(["git", "rev-parse", "HEAD"], cwd=source).stdout.strip()
     run(["git", "switch", "-c", "feature/workspace-test"], cwd=source)
     (source / "README.md").write_text("feature worktree\n", encoding="utf-8")
-    run(["git", "commit", "-am", "Feature branch"], cwd=source)
+    run(["git", "commit", "-am", "Feature branch"], cwd=source, env={**os.environ, "GIT_AUTHOR_DATE": "2024-02-01T00:00:00+0000", "GIT_COMMITTER_DATE": "2024-02-01T00:00:00+0000"})
     run(["git", "push", "-u", "origin", "feature/workspace-test"], cwd=source)
     feature_sha = run(["git", "rev-parse", "HEAD"], cwd=source).stdout.strip()
     run(["git", "switch", "main"], cwd=source)
@@ -141,6 +141,10 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="signingMode"' not in html and 'id="keystoreFile"' not in html
         assert 'navigator.serviceWorker.register("/sw.js"' in html
         assert 'sessionStorage.getItem(BUILD_JOB_STORAGE_KEY)' in html
+        assert 'return await pollJob(started.job_id,purpose)' in html
+        assert 'return await pollJob(activeJob,purpose)' not in html
+        assert 'if(error.status===404)' in html
+        assert 'last_commit_at' in html and 'sort((a,b)=>Number(b.last_commit_at||0)' in html
         assert 'async function restoreBuildProgress()' in html
         assert 'if(!jobDone||!isTerminalJob(lastBuildStatus))return' in html
         assert '$("continue5").disabled=true;$("continue5").textContent="Build running…"' in html
@@ -171,6 +175,12 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         branch_data = request(base, token, "/api/branches")
         names = {item["name"] for item in branch_data["branches"]}
         assert "main" in names and "feature/workspace-test" in names
+        branch_rows = branch_data["branches"]
+        commit_dates = [item["last_commit_at"] for item in branch_rows]
+        assert commit_dates == sorted(commit_dates, reverse=True)
+        assert next(i for i, item in enumerate(branch_rows) if item["name"] == "feature/workspace-test") < next(
+            i for i, item in enumerate(branch_rows) if item["name"] == "main"
+        )
         assert branch_data["current_branch"] == "main"
         try:
             request(base, token, "/api/branches/sync", {"branch": "../../outside"}, "POST")

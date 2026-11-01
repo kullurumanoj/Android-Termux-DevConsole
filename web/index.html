@@ -173,7 +173,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   if(options.body && !(options.body instanceof Blob)) headers["Content-Type"]="application/json";
   const response=await fetch(path,{...options,headers,cache:"no-store"});
   const payload=options.raw?await response.text():await response.json().catch(()=>({error:"Invalid server response"}));
-  if(!response.ok) throw new Error((payload&&payload.error)||("HTTP "+response.status));
+  if(!response.ok){const error=new Error((payload&&payload.error)||("HTTP "+response.status));error.status=response.status;throw error;}
   return payload;
  }
  function showStep(n){
@@ -220,7 +220,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  async function loadBranches(reload){
   if(!profile)return;$("branchCurrent").textContent="Current target: "+profile.branch;
   try{
-   const data=await api("/api/branches");branches=data.branches||[];
+   const data=await api("/api/branches");branches=(data.branches||[]).slice().sort((a,b)=>Number(b.last_commit_at||0)-Number(a.last_commit_at||0));
    if(!selectedBranch)selectedBranch=profile.branch;
    const datalist=$("branchOptions");datalist.innerHTML="";
    branches.forEach(b=>{const opt=document.createElement("option");opt.value=b.name;datalist.appendChild(opt);});
@@ -236,7 +236,8 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
    const button=document.createElement("button");button.type="button";button.className="branch-item"+(b.name===selectedBranch?" active":"");
    const left=document.createElement("span");left.style.minWidth="0";
    const name=document.createElement("span");name.className="branch-name";name.textContent=b.name;
-   const meta=document.createElement("span");meta.className="branch-meta";meta.textContent=(b.remote?"Remote":"Local cache")+" · "+(b.sha||"no SHA").slice(0,12);left.append(name,meta);
+   const meta=document.createElement("span");meta.className="branch-meta";const updated=Number(b.last_commit_at)>0?new Date(Number(b.last_commit_at)*1000).toLocaleDateString(undefined,{day:"2-digit",month:"short",year:"2-digit"}):"date unknown";
+   meta.textContent=(b.remote?"Remote":"Local cache")+" · Updated "+updated+" · "+(b.sha||"no SHA").slice(0,8);left.append(name,meta);
    const right=document.createElement("span");right.className="pill";right.textContent=b.name===profile.branch?"Current target":(b.name===selectedBranch?"Selected":"Select");
    button.append(left,right);button.onclick=()=>{selectedBranch=b.name;$("branchSelect").value=b.name;renderBranches();$("continue2").disabled=false;};list.append(button);
   });
@@ -251,9 +252,10 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
    $("progressPanel").classList.remove("hidden");$("buildLog").textContent="Starting…";
    $("continue5").disabled=true;$("continue5").textContent="Build running…";
   }
-  return await pollJob(activeJob,purpose);
+  return await pollJob(started.job_id,purpose);
  }
  async function pollJob(jobId,purpose){
+  if(!jobId)throw new Error("The server did not return a valid job ID. Refresh the workspace and retry.");
   if(polling){
    if(pollingJobId===jobId)return null;
    throw new Error("Another operation is already being monitored.");
@@ -265,6 +267,25 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
     let data;
     try{data=await api("/api/jobs/"+jobId);consecutiveErrors=0;}
     catch(error){
+     if(error.status===404){
+      const message=purpose==="source"
+       ?"Studio lost the sync-job record, usually because it restarted during synchronization. The result is unknown; refresh the workspace status and retry sync before continuing."
+       :purpose==="branch-fetch"
+       ?"Studio lost the branch-fetch job record. Refresh the branch list and retry Fetch branches."
+       :purpose==="build"
+       ?"The build-job record is no longer available, usually because Studio restarted. Its final result cannot be confirmed; check Termux/Gradle output before starting another build."
+       :"This operation's job record is no longer available. Refresh the workspace and retry if needed.";
+      if(purpose==="build"){
+       activeJob=null;forgetBuildJob();lastJobId="";lastLog="";jobDone=false;lastBuildStatus="";
+       $("progressTitle").textContent="Build status unavailable";$("progressStatus").textContent="Unknown";
+       $("buildLog").textContent=message;$("quietNotice").textContent=message;
+       $("startBuild").disabled=false;$("continue5").disabled=true;$("continue5").textContent="View result";$("cancelBuild").disabled=true;
+      }else if(purpose==="source"){
+       $("syncState").textContent="Status unknown";$("syncFeedback").textContent=message;$("continue3").disabled=true;
+      }else if(purpose==="branch-fetch")$("branchNotice").textContent=message;
+      else if(purpose==="install"){$("installFeedback").textContent=message;$("installLog").textContent=message;}
+      return {status:"missing",output:message,job_id:jobId};
+     }
      consecutiveErrors++;
      if(purpose==="build")$("quietNotice").textContent="Dashboard connection interrupted. Reconnecting to the same build…";
      if(consecutiveErrors>=20)throw new Error("Could not reconnect to this job after repeated attempts. The job may still be running; use Refresh to reconnect. "+error.message);
@@ -292,7 +313,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   let jobId=rememberedBuildJob(),jobData=null;
   if(jobId){
    try{jobData=(await api("/api/jobs/"+jobId)).job;}
-   catch(error){if(!String(error.message).includes("404"))throw error;forgetBuildJob();jobId="";}
+   catch(error){if(error.status!==404)throw error;forgetBuildJob();jobId="";lastJobId="";}
   }
   if(!jobData){
    const data=await api("/api/jobs");
@@ -433,6 +454,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   $("progressPanel").classList.remove("hidden");$("progressTitle").textContent="Submitting build…";$("progressStatus").textContent="Queued";
   try{
    const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[]},"build");
+   if(job.status==="missing")return job;
    $("progressTitle").textContent=job.status==="completed"?"Build completed":job.status==="cancelled"?"Build cancelled":"Build failed";
    $("continue5").disabled=false;return job;
   }finally{if(jobDone||!activeJob)$("startBuild").disabled=false;}
@@ -584,11 +606,21 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
    try{
     await refreshState();
     if(activeJob&&lastJobPurpose==="build"){
-     const jobId=activeJob,data=await api("/api/jobs/"+jobId),job=data.job;updateJobUi(job,"build");
-     if(isTerminalJob(job.status)){
-      jobDone=true;lastBuildStatus=job.status;lastLog=job.output||lastLog;activeJob=null;rememberBuildJob(jobId);
-      $("startBuild").disabled=false;$("continue5").disabled=false;$("continue5").textContent="View result";
-     }else if(!polling)pollJob(jobId,"build").catch(error=>{$("quietNotice").textContent=error.message;});
+     const jobId=activeJob;
+     try{
+      const data=await api("/api/jobs/"+jobId),job=data.job;updateJobUi(job,"build");
+      if(isTerminalJob(job.status)){
+       jobDone=true;lastBuildStatus=job.status;lastLog=job.output||lastLog;activeJob=null;rememberBuildJob(jobId);
+       $("startBuild").disabled=false;$("continue5").disabled=false;$("continue5").textContent="View result";
+      }else if(!polling)pollJob(jobId,"build").catch(error=>{$("quietNotice").textContent=error.message;});
+     }catch(error){
+      if(error.status!==404)throw error;
+      forgetBuildJob();activeJob=null;lastJobId="";lastLog="";jobDone=false;lastBuildStatus="";
+      const message="The previous build record is no longer available, usually because Studio restarted. Check Termux/Gradle output before starting another build.";
+      $("progressTitle").textContent="Build status unavailable";$("progressStatus").textContent="Unknown";$("buildLog").textContent=message;$("quietNotice").textContent=message;
+      $("startBuild").disabled=false;$("continue5").disabled=true;$("continue5").textContent="View result";$("cancelBuild").disabled=true;
+      await restoreBuildProgress();
+     }
     }else await restoreBuildProgress();
     if(activeStep===2)await loadBranches(false);
     if(activeStep===5)renderExecution();

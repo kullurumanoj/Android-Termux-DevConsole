@@ -392,18 +392,23 @@ class Handler(BaseHTTPRequestHandler):
                 state,values,_=self._profile_or_error(); project=state["project_dir"]; remote=values.get("REMOTE_NAME","origin"); prefix=remote+"/"
                 local={}; remote_branches={}
                 for ref in ("refs/heads",f"refs/remotes/{remote}"):
-                    result=_run_capture(["git","-C",project,"for-each-ref","--format=%(refname:short)%09%(objectname)",ref])
+                    result=_run_capture(["git","-C",project,"for-each-ref","--format=%(refname:short)%09%(objectname)%09%(committerdate:unix)",ref])
                     if result.returncode: continue
                     for line in result.stdout.splitlines():
-                        name,_,sha=line.partition("\t")
+                        name,_,details=line.partition("\t"); sha,_,timestamp_raw=details.partition("\t")
                         if not name or name.endswith("/HEAD"): continue
-                        if ref=="refs/heads": local[name]=sha
-                        elif name.startswith(prefix): remote_branches[name[len(prefix):]]=sha
+                        try: last_commit_at=int(timestamp_raw)
+                        except ValueError: last_commit_at=0
+                        branch_info={"sha":sha,"last_commit_at":last_commit_at}
+                        if ref=="refs/heads": local[name]=branch_info
+                        elif name.startswith(prefix): remote_branches[name[len(prefix):]]=branch_info
                 items=[]
-                for name in sorted(set(local)|set(remote_branches)):
+                for name in set(local)|set(remote_branches):
+                    branch_info=remote_branches.get(name) or local.get(name,{})
                     items.append({"name":name,"local":name in local,"remote":name in remote_branches,
-                                  "sha":remote_branches.get(name) or local.get(name,""),
+                                  "sha":branch_info.get("sha",""),"last_commit_at":branch_info.get("last_commit_at",0),
                                   "source":"remote" if name in remote_branches else "local","selected":name==state["branch"]})
+                items.sort(key=lambda item:(-item["last_commit_at"],item["name"].casefold()))
                 self._json(200,{"branches":items,"current_branch":state["branch"],"source_branch":state["source_branch"],
                                 "source_sha":state["source_head"],"build_sha":state["build_head"],"remote":remote})
             except (ValueError,OSError) as exc: self._json(400,{"error":str(exc)})
