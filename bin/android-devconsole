@@ -293,7 +293,7 @@ read_gradle_words() {
 
 apply_gradle_network_mode() {
   local -n gradle_args_ref="$1"
-  local mode="$ANDROID_DEVCONSOLE_GRADLE_MODE" arg found=0
+  local mode="${ANDROID_DEVCONSOLE_GRADLE_MODE:-online}" arg found=0
   local -a filtered=()
   [[ -n "$mode" ]] || mode=online
   case "$mode" in
