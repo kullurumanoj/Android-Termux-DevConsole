@@ -160,7 +160,12 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  const $=id=>document.getElementById(id);
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
  let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false;
- let updateCommit="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,jobDone=false,workflowsLoaded=false;
+ let updateCommit="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",workflowsLoaded=false;
+ const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
+ function rememberBuildJob(jobId){try{sessionStorage.setItem(BUILD_JOB_STORAGE_KEY,jobId);}catch(_){}}
+ function rememberedBuildJob(){try{return sessionStorage.getItem(BUILD_JOB_STORAGE_KEY)||"";}catch(_){return "";}}
+ function forgetBuildJob(){try{sessionStorage.removeItem(BUILD_JOB_STORAGE_KEY);}catch(_){}}
+ function isTerminalJob(status){return ["completed","failed","cancelled"].includes(status);}
  async function api(path,options={}){
   const headers={"X-DevConsole-Token":token,...(options.headers||{})};
   if(options.body && !(options.body instanceof Blob)) headers["Content-Type"]="application/json";
@@ -184,7 +189,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  }
  async function refreshState(){
   const data=await api("/api/state");profile=data.profile;
-  executionMode=profile.network_mode==="offline"?"offline":"online";
+  if(!(activeJob&&lastJobPurpose==="build"&&!jobDone))executionMode=profile.network_mode==="offline"?"offline":"online";
   const select=$("profileSelect"),previous=select.value;select.innerHTML="";
   (profile.profiles||[]).forEach(item=>{const opt=document.createElement("option");opt.value=item.slug;opt.textContent=item.name+(item.active?" · Active":"");select.appendChild(opt);});
   if(previous && [...select.options].some(o=>o.value===previous))select.value=previous;
@@ -239,35 +244,95 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  async function runJobRequest(path,payload,purpose){
   const started=await api(path,{method:"POST",body:JSON.stringify(payload||{})});
   activeJob=started.job_id;lastJobId=started.job_id;lastJobPurpose=purpose;lastLog="";jobDone=false;
-  if(purpose==="build"){$("progressPanel").classList.remove("hidden");$("buildLog").textContent="Starting…";}
+  if(purpose==="build"){
+   lastBuildStatus="queued";rememberBuildJob(started.job_id);
+   $("progressPanel").classList.remove("hidden");$("buildLog").textContent="Starting…";
+   $("continue5").disabled=true;$("continue5").textContent="Build running…";
+  }
   return await pollJob(activeJob,purpose);
  }
  async function pollJob(jobId,purpose){
-  if(polling)throw new Error("Another operation is already being monitored.");
-  polling=true;
+  if(polling){
+   if(pollingJobId===jobId)return null;
+   throw new Error("Another operation is already being monitored.");
+  }
+  polling=true;pollingJobId=jobId;
+  let consecutiveErrors=0;
   try{
    while(true){
-    const data=await api("/api/jobs/"+jobId),job=data.job;activeJob=jobId;updateJobUi(job,purpose);
-    if(["completed","failed","cancelled"].includes(job.status)){
+    let data;
+    try{data=await api("/api/jobs/"+jobId);consecutiveErrors=0;}
+    catch(error){
+     consecutiveErrors++;
+     if(purpose==="build")$("quietNotice").textContent="Dashboard connection interrupted. Reconnecting to the same build…";
+     if(consecutiveErrors>=20)throw new Error("Could not reconnect to this job after repeated attempts. The job may still be running; use Refresh to reconnect. "+error.message);
+     await new Promise(resolve=>setTimeout(resolve,1200));continue;
+    }
+    const job=data.job;activeJob=jobId;updateJobUi(job,purpose);
+    if(isTerminalJob(job.status)){
      jobDone=true;activeJob=null;lastLog=job.output||lastLog;
-     if(purpose==="build"){await refreshState().catch(()=>{});showStep(6);}
+     if(purpose==="build"){
+      lastBuildStatus=job.status;rememberBuildJob(jobId);
+      await refreshState().catch(()=>{});
+      $("startBuild").disabled=false;$("continue5").disabled=false;$("continue5").textContent="View result";
+      $("quietNotice").textContent=job.status==="completed"?"Build finished. Review the logs, then open the result.":"Build ended with status: "+job.status+". Review the logs before proceeding.";
+     }
      return job;
     }
     await new Promise(resolve=>setTimeout(resolve,900));
    }
-  }finally{polling=false;}
+  }finally{polling=false;pollingJobId="";}
+ }
+ async function restoreBuildProgress(){
+  if(polling&&activeJob&&lastJobPurpose==="build"){
+   const current=await api("/api/jobs/"+activeJob);updateJobUi(current.job,"build");return true;
+  }
+  let jobId=rememberedBuildJob(),jobData=null;
+  if(jobId){
+   try{jobData=(await api("/api/jobs/"+jobId)).job;}
+   catch(error){if(!String(error.message).includes("404"))throw error;forgetBuildJob();jobId="";}
+  }
+  if(!jobData){
+   const data=await api("/api/jobs");
+   const active=(data.jobs||[]).filter(job=>
+    ["local-build","github-build"].includes(job.action)&&["queued","running"].includes(job.status));
+   const latest=active[active.length-1];
+   if(latest){jobId=latest.id;jobData=(await api("/api/jobs/"+jobId)).job;rememberBuildJob(jobId);}
+  }
+  if(!jobData||!["local-build","github-build"].includes(jobData.action))return false;
+  activeJob=isTerminalJob(jobData.status)?null:jobId;
+  lastJobId=jobId;lastJobPurpose="build";lastLog=jobData.output||"";lastBuildStatus=jobData.status;
+  jobDone=isTerminalJob(jobData.status);
+  const label=(jobData.label||"").toLowerCase();
+  if(jobData.action==="github-build")executionMode="github";
+  else if(label.startsWith("local offline:"))executionMode="offline";
+  else executionMode="online";
+  const operation=label.split(":").pop().trim();
+  if(["build","validate","release"].includes(operation))$("buildKind").value=operation;
+  $("progressPanel").classList.remove("hidden");
+  renderMode();renderExecution();updateJobUi(jobData,"build");
+  $("startBuild").disabled=!jobDone;$("continue5").disabled=!jobDone;
+  $("continue5").textContent=jobDone?"View result":"Build running…";
+  showStep(5);
+  if(!jobDone)pollJob(jobId,"build").catch(error=>{$("quietNotice").textContent=error.message;});
+  return true;
  }
  function updateJobUi(job,purpose){
   lastLog=job.output||lastLog;
   if(purpose==="build"){
+   lastBuildStatus=job.status;lastLog=job.output||lastLog;
+   const terminal=isTerminalJob(job.status);
+   $("progressPanel").classList.remove("hidden");
    $("progressTitle").textContent=job.label||"Build running";$("progressStatus").textContent=job.status;
    $("currentTask").textContent=job.current_task||job.status;$("elapsed").textContent=formatTime(job.elapsed_seconds);
    $("lastOutput").textContent=job.last_output_at?new Date(job.last_output_at).toLocaleTimeString():"—";
    $("exitCode").textContent=job.exit_code===null?"—":String(job.exit_code);
-   $("buildLog").textContent=lastLog||"Waiting for build output…";$("buildLog").scrollTop=$("buildLog").scrollHeight;
+   $("buildLog").textContent=lastLog||job.tail||"Waiting for build output…";$("buildLog").scrollTop=$("buildLog").scrollHeight;
    const age=job.last_output_at?Math.max(0,Math.floor((Date.now()-new Date(job.last_output_at).getTime())/1000)):0;
-   $("quietNotice").textContent=job.status==="running"&&age>45?"No new output for "+age+" seconds. Gradle may be resolving or waiting on a dependency; this is not proof of a stuck job.":"";
-   $("cancelBuild").disabled=["completed","failed","cancelled"].includes(job.status);
+   if(job.status==="running"&&age>45)$("quietNotice").textContent="No new output for "+age+" seconds. Gradle may be resolving or waiting on a dependency; this is not proof that the job stopped.";
+   $("cancelBuild").disabled=terminal;
+   $("continue5").disabled=!terminal;$("continue5").textContent=terminal?"View result":"Build running…";
+   $("startBuild").disabled=!terminal;
    $("progressStatus").style.color=job.status==="failed"?"#ff8587":job.status==="completed"?"#50d5a1":"#f0bd62";
   }else if(purpose==="source"){
    $("syncState").textContent=job.status==="completed"?"Prepared":job.status;$("syncFeedback").textContent=job.output||job.label||"";
@@ -352,12 +417,14 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   if(executionMode==="github"&&!workflow)throw new Error("Select a GitHub Actions workflow.");
   if(task==="release"&&executionMode==="github"&&profile&&profile.branch!=="main")throw new Error("The configured LocalVault production GitHub workflow is restricted to main. Use Local Online or Offline with Local Termux signing for this feature branch.");
   if(executionMode!=="github"&&task==="release"&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))throw new Error("Release signing is not ready. Configure the existing production keystore in the Release signing section above, then enable Local Termux signing.");
-  $("startBuild").disabled=true;$("progressPanel").classList.remove("hidden");$("progressTitle").textContent="Submitting build…";$("progressStatus").textContent="Queued";
+  $("startBuild").disabled=true;$("continue5").disabled=true;$("continue5").textContent="Build running…";
+  lastBuildStatus="queued";jobDone=false;
+  $("progressPanel").classList.remove("hidden");$("progressTitle").textContent="Submitting build…";$("progressStatus").textContent="Queued";
   try{
    const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[]},"build");
    $("progressTitle").textContent=job.status==="completed"?"Build completed":job.status==="cancelled"?"Build cancelled":"Build failed";
    $("continue5").disabled=false;return job;
-  }finally{$("startBuild").disabled=false;}
+  }finally{if(jobDone||!activeJob)$("startBuild").disabled=false;}
  }
  async function cancelBuild(){
   if(!activeJob)return;$("cancelBuild").disabled=true;
@@ -365,7 +432,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   catch(e){$("quietNotice").textContent=e.message;$("cancelBuild").disabled=false;}
  }
  function renderResult(){
-  const status=lastJobPurpose==="build"?$("progressStatus").textContent.toLowerCase():"";
+  const status=lastJobPurpose==="build"?lastBuildStatus:"";
   const success=status==="completed";
   $("resultHeading").textContent=success?"Build completed":status==="cancelled"?"Build cancelled":status==="failed"?"Build failed":"Build result";
   $("resultSummary").textContent=success?"The operation finished successfully. Check the APK paths below.":status==="cancelled"?"The process was interrupted. Review the log for the last completed task.":status==="failed"?"The build returned a non-zero exit code. Review the logs for the failing task.":"Start a build to see APK locations and saved output.";
@@ -455,7 +522,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   $("continue2").onclick=()=>{if(branches.some(b=>b.name===selectedBranch))showStep(3);};
   $("continue3").onclick=()=>showStep(4);
   $("continue4").onclick=()=>{if(executionMode==="github"&&!$("workflowSelect").value){alert("Select a GitHub Actions workflow.");return;}showStep(5);};
-  $("continue5").onclick=()=>showStep(6);
+  $("continue5").onclick=()=>{if(!jobDone||!isTerminalJob(lastBuildStatus))return;showStep(6);};
   document.querySelectorAll("[data-back]").forEach(btn=>btn.onclick=()=>showStep(Number(btn.dataset.back)));
   $("branchSelect").addEventListener("input",renderBranches);
   $("fetchBranches").onclick=async()=>{try{$("fetchBranches").disabled=true;await fetchBranches();}catch(e){alert(e.message);}finally{$("fetchBranches").disabled=false;}};
@@ -479,7 +546,17 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   $("copyResultLog").onclick=()=>copyLogs().catch(e=>alert(e.message));$("shareResultLog").onclick=shareLogs;
   $("buildAgain").onclick=()=>{synced=true;showStep(5);};
   $("newWorkflow").onclick=()=>{synced=false;selectedBranch=profile?profile.branch:"";showStep(1);};
-  $("refresh").onclick=async()=>{try{await refreshState();if(activeStep===2)await loadBranches(false);}catch(e){alert(e.message);}};
+  $("refresh").onclick=async()=>{
+   try{
+    await refreshState();
+    if(activeJob&&lastJobPurpose==="build"){
+     const data=await api("/api/jobs/"+activeJob);updateJobUi(data.job,"build");
+     if(!polling&&!isTerminalJob(data.job.status))pollJob(activeJob,"build").catch(error=>{$("quietNotice").textContent=error.message;});
+    }else await restoreBuildProgress();
+    if(activeStep===2)await loadBranches(false);
+    if(activeStep===5)renderExecution();
+   }catch(e){alert("Refresh failed: "+e.message);}
+  };
   $("checkUpdates").onclick=()=>checkUpdates(true);$("applyUpdate").onclick=applyUpdate;
   $("uploadSecrets").onclick=async()=>{
    const a=$("ghStorePassword").value,b=$("ghAlias").value.trim(),c=$("ghKeyPassword").value;
@@ -495,7 +572,12 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   bind();
   try{await refreshState();$("branchSelect").value=profile.branch||"";selectedBranch=profile.branch||"";}
   catch(e){$("projectSummary").textContent=e.message;}
-  renderMode();renderExecution();showStep(1);checkUpdates(false);
+  renderMode();renderExecution();
+  let restored=false;
+  try{restored=await restoreBuildProgress();}
+  catch(e){$("quietNotice").textContent="Could not restore build progress: "+e.message;}
+  if(!restored)showStep(1);
+  checkUpdates(false);
  }
  init();
 })();

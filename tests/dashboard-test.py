@@ -129,6 +129,10 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert "DevConsole Studio" in html and 'id="branchSelect"' in html
         assert 'id="releaseSigningPanel"' in html and 'id="configureReleaseKey"' in html
         assert 'id="signingMode"' not in html and 'id="keystoreFile"' not in html
+        assert 'sessionStorage.getItem(BUILD_JOB_STORAGE_KEY)' in html
+        assert 'async function restoreBuildProgress()' in html
+        assert 'if(!jobDone||!isTerminalJob(lastBuildStatus))return' in html
+        assert '$("continue5").disabled=true;$("continue5").textContent="Build running…"' in html
         initial_profile = request(base, token, "/api/state")["profile"]
         assert initial_profile["local_keystore_configured"] is False
         assert initial_profile["local_keystore_alias"] == ""
@@ -203,6 +207,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
             time.sleep(0.1)
         else:
             raise AssertionError("long-running test job did not start")
+        active_jobs = request(base, token, "/api/jobs")["jobs"]
+        recovered = next((item for item in active_jobs if item["id"] == job_id), None)
+        assert recovered is not None
+        assert recovered["action"] == "local-build" and recovered["status"] == "running"
+        assert "LONG_JOB_STARTED" in request(base, token, "/api/jobs/" + job_id)["job"]["output"]
         request(base, token, "/api/jobs/" + job_id + "/cancel", {}, "POST")
         job = wait_job(base, token, job_id, timeout=8)
         assert job["status"] == "cancelled"
