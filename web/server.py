@@ -9,6 +9,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -17,6 +18,8 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
+
+from update_support import UpdateError, apply_update, check_for_updates, read_install_state
 
 ROOT = Path(__file__).resolve().parent
 HTML_PATH = ROOT / "index.html"
@@ -156,6 +159,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/state":
             self._json(200, {"profile": parse_profile(self.server.config_root), "port": self.server.server_port})
             return
+        if path == "/api/update-check":
+            try:
+                data = check_for_updates(self.server.config_root / "install-state")
+                self._json(200, {"ok": True, **data})
+            except UpdateError as exc:
+                self._json(200, {"ok": False, "error": str(exc)})
+            return
         if path == "/api/jobs":
             with JOBS_LOCK:
                 jobs = [self._public_job(v) for v in list(JOBS.values())[-12:]]
@@ -185,6 +195,31 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if not self._authorized():
             self._json(403, {"error": "Local dashboard authorization failed. Reload the page."})
+            return
+        if path == "/api/update":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 4096:
+                    self._json(400, {"error": "Invalid update request"})
+                    return
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+                self._json(400, {"error": "Invalid update request"})
+                return
+            commit_sha = payload.get("commit_sha", "")
+            if not isinstance(commit_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", commit_sha):
+                self._json(400, {"error": "Check for updates again before applying."})
+                return
+            job_id = str(uuid.uuid4())
+            log_dir = self.server.state_root / "logs"
+            log_dir.mkdir(parents=True, exist_ok=True)
+            log_file = log_dir / f"dashboard-{job_id}.log"
+            job = {"id": job_id, "action": "self-update", "status": "queued", "started_at": now_iso(), "finished_at": None, "exit_code": None, "log_file": str(log_file), "output": deque(maxlen=MAX_OUTPUT_LINES)}
+            with JOBS_LOCK:
+                JOBS[job_id] = job
+            worker = threading.Thread(target=self._run_self_update, args=(job_id, commit_sha), daemon=True)
+            worker.start()
+            self._json(202, {"job_id": job_id})
             return
         if path != "/api/action":
             self._json(404, {"error": "Not found"})
@@ -250,6 +285,44 @@ class Handler(BaseHTTPRequestHandler):
         worker = threading.Thread(target=self._run_job, args=(job_id, action, input_blob, confirmed), daemon=True)
         worker.start()
         self._json(202, {"job_id": job_id})
+
+    def _run_self_update(self, job_id: str, commit_sha: str):
+        with JOBS_LOCK:
+            job = JOBS[job_id]
+            job["status"] = "running"
+        try:
+            with open(job["log_file"], "w", encoding="utf-8") as log:
+                os.chmod(job["log_file"], 0o600)
+                def write_line(message: str):
+                    line = message.rstrip("\\n") + "\\n"
+                    log.write(line)
+                    log.flush()
+                    with JOBS_LOCK:
+                        job["output"].append(line)
+                state = read_install_state(self.server.config_root / "install-state")
+                result = apply_update(
+                    Path(self.server.cli_path), Path(__file__).resolve(), HTML_PATH,
+                    self.server.config_root / "install-state", state["UPDATE_BRANCH"],
+                    commit_sha, write_line,
+                )
+            with JOBS_LOCK:
+                job["exit_code"] = 0
+                job["status"] = "completed"
+                job["finished_at"] = now_iso()
+                job["updated_sha"] = result["commit_sha"]
+            # Replace the running server process with the newly installed Python server.
+            threading.Timer(2.0, self._restart_server).start()
+        except Exception as exc:
+            message = f"DevConsole update failed: {type(exc).__name__}: {exc}\\n"
+            with JOBS_LOCK:
+                job["output"].append(message)
+                job["exit_code"] = 1
+                job["status"] = "failed"
+                job["finished_at"] = now_iso()
+
+    @staticmethod
+    def _restart_server():
+        os.execv(sys.executable, [sys.executable, *sys.argv])
 
     def _run_job(self, job_id: str, action: str, input_blob: str, confirmed: bool):
         with JOBS_LOCK:
