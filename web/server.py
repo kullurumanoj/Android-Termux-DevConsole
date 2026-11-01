@@ -536,7 +536,8 @@ class Handler(BaseHTTPRequestHandler):
         network_mode=payload.get("network_mode","online")
         if network_mode not in ("offline","online"): self._json(400,{"error":"Invalid local Gradle network mode."}); return
         input_blob="".join(v+"\n" for v in inputs)
-        job_id=self._start_job(action,action.title(),self._cli_worker,(action,input_blob,bool(payload.get("confirmed",False)),network_mode))
+        job_id=self._start_job(action,action.title(),self._guard_worker,
+                               (self._cli_worker,action,input_blob,bool(payload.get("confirmed",False)),network_mode))
         self._json(202,{"job_id":job_id})
 
     def _cli_worker(self,job_id:str,action:str,input_blob:str,confirmed:bool,network_mode:str="online"):
