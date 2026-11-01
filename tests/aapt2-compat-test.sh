@@ -47,6 +47,7 @@ WRAPPER="$BT/aapt2-compat/aapt2"
 grep -Fqx "android.aapt2FromMavenOverride=$WRAPPER" "$GRADLE_HOME/gradle.properties"
 grep -Fqx "org.gradle.jvmargs=-Xmx1024m" "$GRADLE_HOME/gradle.properties"
 grep -Fqx "android.useAndroidX=true" "$GRADLE_HOME/gradle.properties"
+[[ -f "$CONFIG_HOME/android-devconsole/aapt2-compat-clean-required" ]]
 
 record="$TMP/argv.txt"
 AAPT2_COMPAT_RECORD="$record" "$WRAPPER" optimize \
@@ -87,5 +88,6 @@ XDG_CONFIG_HOME="$CONFIG_HOME" \
 cmp -s "$TMP/gradle.properties.original" "$GRADLE_HOME/gradle.properties"
 [[ -x "$REAL" ]]
 [[ ! -e "$WRAPPER" ]]
+[[ ! -e "$CONFIG_HOME/android-devconsole/aapt2-compat-clean-required" ]]
 
 printf 'PASS: AGP 9.x AAPT2 argument adaptation, daemon passthrough, idempotent install and safe restore.\n'
