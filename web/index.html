@@ -350,7 +350,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
     }
     const job=data.job;if(purpose==="build")activeJob=jobId;updateJobUi(job,purpose);
     if(isTerminalJob(job.status)){
-     if(purpose!=="install")lastLog=job.output||lastLog;
+     if(purpose!=="install"&&purpose!=="device")lastLog=job.output||lastLog;
      if(purpose==="build"){
       jobDone=true;activeJob=null;lastBuildStatus=job.status;rememberBuildJob(jobId);
       await refreshState().catch(()=>{});
@@ -398,7 +398,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   return true;
  }
  function updateJobUi(job,purpose){
-  if(purpose!=="install")lastLog=job.output||lastLog;
+  if(purpose!=="install"&&purpose!=="device")lastLog=job.output||lastLog;
   if(purpose==="build"){
    lastBuildStatus=job.status;lastLog=job.output||lastLog;
    const terminal=isTerminalJob(job.status);
