@@ -35,7 +35,7 @@ if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   if [[ "$candidate_branch" =~ ^[A-Za-z0-9._/-]{1,120}$ && "$candidate_branch" != *..* ]]; then UPDATE_BRANCH="$candidate_branch"; fi
   if [[ "$candidate_sha" =~ ^[0-9a-f]{40}$ ]]; then INSTALLED_SHA="$candidate_sha"; fi
 fi
-state_tmp="$CONFIG_ROOT/install-state.tmp.$"
+state_tmp="$CONFIG_ROOT/install-state.tmp"
 printf 'UPDATE_BRANCH=%s\\nINSTALLED_SHA=%s\\n' "$UPDATE_BRANCH" "$INSTALLED_SHA" > "$state_tmp"
 chmod 600 "$state_tmp"
 mv -f "$state_tmp" "$CONFIG_ROOT/install-state"
