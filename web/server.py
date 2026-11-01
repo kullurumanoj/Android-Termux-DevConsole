@@ -13,10 +13,14 @@ ROOT = Path(__file__).resolve().parent
 HTML_PATH = ROOT / "index.html"
 OFFLINE_HTML_PATH = ROOT / "offline.html"
 SERVICE_WORKER_PATH = ROOT / "sw.js"
+MANIFEST_PATH = ROOT / "manifest.webmanifest"
+APP_ICON_PATH = ROOT / "app-icon.svg"
 TOKEN = secrets.token_urlsafe(32)
 JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
 JOB_START_LOCK = threading.Lock()
+JOB_INDEX_LOCK = threading.Lock()
+MAX_HISTORY_JOBS = 60
 ALLOWED_ACTIONS = {"status","sync","build","validate","release","signmode","localkey","ghsecrets","ghstatus","install","installrelease","sshtest","remotessh","profile"}
 MAX_BODY = 32 * 1024
 MAX_KEYSTORE_BYTES = 20 * 1024 * 1024
@@ -82,6 +86,195 @@ def _git_output(project_dir: str, *args: str, timeout: int = 12) -> str:
 def _path_is_within(candidate: Path, parent: Path) -> bool:
     try: candidate.relative_to(parent); return True
     except ValueError: return False
+
+
+def _safe_job_context(value: object) -> dict:
+    """Allowlist metadata for history; secret values and runtime handles never enter the index."""
+    if not isinstance(value, dict):
+        return {}
+    safe = {}
+    limits = {"profile_slug": 64, "profile_name": 120, "branch": 240,
+              "commit": 40, "mode": 20, "task": 20, "build_dir": 4096}
+    for key, limit in limits.items():
+        item = value.get(key, "")
+        if isinstance(item, str) and len(item) <= limit:
+            safe[key] = item
+    candidates = value.get("artifact_candidates", [])
+    safe_candidates = []
+    if isinstance(candidates, list):
+        for candidate in candidates[:6]:
+            if not isinstance(candidate, dict):
+                continue
+            label, relative = candidate.get("label", ""), candidate.get("relative_path", "")
+            if not isinstance(label, str) or len(label) > 80:
+                continue
+            if not isinstance(relative, str) or not relative or len(relative) > 300 or "\\" in relative:
+                continue
+            relative_path = Path(relative)
+            if relative_path.is_absolute() or ".." in relative_path.parts or not relative_path.parts:
+                continue
+            safe_candidates.append({"label": label, "relative_path": relative})
+    safe["artifact_candidates"] = safe_candidates
+    return safe
+
+
+def _collect_job_artifacts(job: dict) -> list[dict]:
+    context = _safe_job_context(job.get("context", {}))
+    build_dir = context.get("build_dir", "")
+    if not build_dir:
+        return []
+    try:
+        root = Path(build_dir).resolve()
+    except OSError:
+        return []
+    artifacts = []
+    for candidate in context.get("artifact_candidates", []):
+        try:
+            path = (root / candidate["relative_path"]).resolve()
+            if not _path_is_within(path, root) or not path.is_file():
+                continue
+            stat = path.stat()
+            artifacts.append({"label": candidate["label"], "filename": path.name,
+                              "relative_path": candidate["relative_path"], "size_bytes": stat.st_size})
+        except (OSError, ValueError):
+            continue
+    return artifacts
+
+
+def _job_index_record(job: dict) -> dict:
+    """Serialize only non-secret, bounded job metadata; never include output or process objects."""
+    artifacts = []
+    for item in job.get("artifacts", [])[:6] if isinstance(job.get("artifacts", []), list) else []:
+        if not isinstance(item, dict):
+            continue
+        label, filename, relative = item.get("label"), item.get("filename"), item.get("relative_path")
+        size = item.get("size_bytes")
+        if (isinstance(label, str) and isinstance(filename, str) and isinstance(relative, str)
+                and isinstance(size, int) and not isinstance(size, bool) and size >= 0):
+            artifacts.append({"label": label[:80], "filename": filename[:255],
+                              "relative_path": relative[:300], "size_bytes": size})
+    return {
+        "id": job.get("id", ""),
+        "action": str(job.get("action", "unknown"))[:64],
+        "label": str(job.get("label", "Previous operation"))[:160],
+        "status": job.get("status", "interrupted"),
+        "started_at": job.get("started_at", now_iso()),
+        "finished_at": job.get("finished_at"),
+        "exit_code": job.get("exit_code"),
+        "current_task": str(job.get("current_task", ""))[:160],
+        "last_output_at": job.get("last_output_at"),
+        "remote_run_id": job.get("remote_run_id"),
+        "context": _safe_job_context(job.get("context", {})),
+        "artifacts": artifacts,
+    }
+
+
+def _persist_job_index(state_root: Path) -> bool:
+    """Atomically save private, bounded history metadata."""
+    temporary = None
+    try:
+        state_root.mkdir(parents=True, exist_ok=True)
+        os.chmod(state_root, 0o700)
+        path = state_root / "job-history.json"
+        with JOB_INDEX_LOCK:
+            with JOBS_LOCK:
+                records = [_job_index_record(job) for job in list(JOBS.values())[-MAX_HISTORY_JOBS:]]
+            temporary = path.with_name(path.name + f".tmp-{uuid.uuid4().hex}")
+            temporary.write_text(json.dumps(records, ensure_ascii=False, separators=(",", ":")) + "\n",
+                                 encoding="utf-8")
+            os.chmod(temporary, 0o600)
+            os.replace(temporary, path)
+        return True
+    except OSError:
+        if temporary is not None:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+        return False
+
+
+def _restore_job_index(state_root: Path) -> None:
+    """Restore completed history and mark jobs active at shutdown as interrupted."""
+    try:
+        state_root.mkdir(parents=True, exist_ok=True)
+        log_dir = state_root / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(state_root, 0o700)
+        os.chmod(log_dir, 0o700)
+    except OSError:
+        return
+    index_path = state_root / "job-history.json"
+    try:
+        if index_path.stat().st_size > 1024 * 1024:
+            return
+        records = json.loads(index_path.read_text(encoding="utf-8"))
+        if not isinstance(records, list):
+            return
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return
+
+    restored = []
+    allowed_statuses = {"queued", "running", "completed", "failed", "cancelled", "interrupted"}
+    for record in records[-MAX_HISTORY_JOBS:]:
+        if not isinstance(record, dict):
+            continue
+        job_id = record.get("id", "")
+        try:
+            uuid.UUID(job_id)
+        except (ValueError, TypeError, AttributeError):
+            continue
+        status = record.get("status")
+        if status not in allowed_statuses:
+            continue
+        finished_at = record.get("finished_at")
+        current_task = str(record.get("current_task", status))[:160]
+        if status in ("queued", "running"):
+            status = "interrupted"
+            finished_at = now_iso()
+            current_task = "Interrupted when Studio restarted"
+        log_file = log_dir / f"dashboard-{job_id}.log"
+        output = deque(maxlen=MAX_OUTPUT_LINES)
+        try:
+            with log_file.open("r", encoding="utf-8", errors="replace") as stream:
+                stream.seek(0, os.SEEK_END)
+                end = stream.tell()
+                stream.seek(max(0, end - MAX_RETURNED_LOG_BYTES))
+                tail = stream.read()
+            output.extend(line + "\n" for line in tail.splitlines()[-MAX_OUTPUT_LINES:])
+        except OSError:
+            pass
+        context = _safe_job_context(record.get("context", {}))
+        job = {
+            "id": job_id,
+            "action": str(record.get("action", "unknown"))[:64],
+            "label": str(record.get("label", "Previous operation"))[:160],
+            "status": status,
+            "started_at": record.get("started_at") if isinstance(record.get("started_at"), str) else now_iso(),
+            "finished_at": finished_at if isinstance(finished_at, str) else None,
+            "exit_code": record.get("exit_code") if isinstance(record.get("exit_code"), int) else None,
+            "log_file": str(log_file),
+            "output": output,
+            "current_task": current_task,
+            "last_output_at": record.get("last_output_at") if isinstance(record.get("last_output_at"), str) else None,
+            "cancel_requested": False,
+            "process": None,
+            "remote_run_id": record.get("remote_run_id"),
+            "context": context,
+            "artifacts": [],
+        }
+        if status == "completed" and job["action"] == "local-build":
+            job["artifacts"] = _collect_job_artifacts(job)
+        else:
+            raw_artifacts = record.get("artifacts", [])
+            if isinstance(raw_artifacts, list):
+                job["artifacts"] = [item for item in raw_artifacts[:6] if isinstance(item, dict)]
+        restored.append(job)
+    with JOBS_LOCK:
+        JOBS.clear()
+        for job in restored:
+            JOBS[job["id"]] = job
+    _persist_job_index(state_root)
 
 def _profile_state(config_root: Path) -> dict:
     candidate, values = _active_profile(config_root)
@@ -187,22 +380,24 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(payload, dict): raise ValueError("Invalid request object.")
         return payload
 
-    def _new_job(self, action: str, label: str) -> dict:
+    def _new_job(self, action: str, label: str, context: dict | None = None) -> dict:
         job_id = str(uuid.uuid4()); log_dir = self.server.state_root / "logs"; log_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(self.server.state_root, 0o700); os.chmod(log_dir, 0o700)
         job = {"id": job_id, "action": action, "label": label, "status": "queued",
                "started_at": now_iso(), "finished_at": None, "exit_code": None,
                "log_file": str(log_dir / f"dashboard-{job_id}.log"), "output": deque(maxlen=MAX_OUTPUT_LINES),
                "current_task": "Queued", "last_output_at": now_iso(), "cancel_requested": False,
-               "process": None, "remote_run_id": None}
+               "process": None, "remote_run_id": None, "context": _safe_job_context(context or {}), "artifacts": []}
         with JOBS_LOCK:
             JOBS[job_id] = job
-            while len(JOBS) > 20:
-                oldest = next(iter(JOBS))
-                if JOBS[oldest]["status"] in ("queued", "running"): break
-                JOBS.pop(oldest, None)
+            while len(JOBS) > MAX_HISTORY_JOBS:
+                removable = next((key for key, item in JOBS.items()
+                                  if item["status"] not in ("queued", "running")), None)
+                if removable is None: break
+                JOBS.pop(removable, None)
         return job
 
-    def _start_job(self, action: str, label: str, target, args: tuple = ()) -> str:
+    def _start_job(self, action: str, label: str, target, args: tuple = (), context: dict | None = None) -> str:
         # Admission check and job creation are atomic across browser tabs.
         with JOB_START_LOCK:
             with JOBS_LOCK:
@@ -214,7 +409,11 @@ class Handler(BaseHTTPRequestHandler):
                         f"{active_label} is still {active['status']}. "
                         "Wait for it to finish before starting another operation."
                     )
-            job = self._new_job(action, label)
+            job = self._new_job(action, label, context)
+            if not _persist_job_index(self.server.state_root):
+                with JOBS_LOCK:
+                    JOBS.pop(job["id"], None)
+                raise OSError("Cannot save job history in Termux storage. Check the DevConsole state directory permissions.")
             threading.Thread(target=target, args=(job["id"], *args), daemon=True).start()
             return job["id"]
 
@@ -224,8 +423,14 @@ class Handler(BaseHTTPRequestHandler):
                "exit_code","log_file","current_task","last_output_at","cancel_requested","remote_run_id")}
         try:
             started = datetime.fromisoformat(job["started_at"])
-            data["elapsed_seconds"] = max(0, int((datetime.now(timezone.utc) - started).total_seconds()))
+            ended_raw = job.get("finished_at")
+            ended = datetime.fromisoformat(ended_raw) if ended_raw else datetime.now(timezone.utc)
+            data["elapsed_seconds"] = max(0, int((ended - started).total_seconds()))
         except (KeyError, ValueError, TypeError): data["elapsed_seconds"] = 0
+        context = job.get("context", {})
+        for key in ("profile_slug", "profile_name", "branch", "commit", "mode", "task"):
+            data[key] = context.get(key, "")
+        data["artifacts"] = job.get("artifacts", [])
         if include_output: data["output"] = "".join(job.get("output", []))
         else: data["tail"] = "".join(list(job.get("output", []))[-8:])
         return data
@@ -240,6 +445,7 @@ class Handler(BaseHTTPRequestHandler):
             job = JOBS[job_id]
             if job["cancel_requested"]: return 130
             job["status"] = "running"; job["current_task"] = command[0] if command else "Starting"
+        _persist_job_index(self.server.state_root)
         with open(job["log_file"], "a", encoding="utf-8") as log:
             os.chmod(job["log_file"], 0o600)
             proc = subprocess.Popen(command, cwd=cwd, env=env,
@@ -268,6 +474,9 @@ class Handler(BaseHTTPRequestHandler):
             job["process"] = None
             if job["status"] != "cancelled" and job.get("current_task") in ("Queued", ""):
                 job["current_task"] = "Completed" if code == 0 else "Failed"
+            if job["status"] == "completed" and job.get("action") == "local-build":
+                job["artifacts"] = _collect_job_artifacts(job)
+        _persist_job_index(self.server.state_root)
 
     def _guard_worker(self, job_id: str, worker, *args):
         try: self._finish_job(job_id, worker(job_id, *args))
@@ -385,6 +594,14 @@ class Handler(BaseHTTPRequestHandler):
             try: html=HTML_PATH.read_text(encoding="utf-8").replace("__DEVCONSOLE_TOKEN__",TOKEN)
             except OSError: self._json(500,{"error":"Dashboard assets are missing. Run install.sh again."}); return
             self._send(200,html.encode("utf-8"),"text/html; charset=utf-8"); return
+        if path=="/manifest.webmanifest":
+            try: payload=MANIFEST_PATH.read_bytes()
+            except OSError: self._json(404,{"error":"App manifest is missing. Run install.sh again."}); return
+            self._send(200,payload,"application/manifest+json; charset=utf-8",{"Cache-Control":"no-cache"}); return
+        if path=="/app-icon.svg":
+            try: payload=APP_ICON_PATH.read_bytes()
+            except OSError: self._json(404,{"error":"App icon is missing. Run install.sh again."}); return
+            self._send(200,payload,"image/svg+xml; charset=utf-8",{"Cache-Control":"public, max-age=86400"}); return
         if path=="/offline.html":
             try: payload=OFFLINE_HTML_PATH.read_bytes()
             except OSError: self._json(404,{"error":"Offline help page is missing. Run install.sh again."}); return
@@ -440,8 +657,13 @@ class Handler(BaseHTTPRequestHandler):
                     "path":item.get("path",""),"state":item.get("state","")} for item in workflows if item.get("path")]})
             except (ValueError,OSError,json.JSONDecodeError) as exc: self._json(200,{"available":False,"workflows":[],"error":str(exc)})
             return
+        if path=="/api/history":
+            with JOBS_LOCK:
+                builds = [job for job in JOBS.values() if job.get("action") in ("local-build", "github-build")]
+                jobs = [self._public_job(job) for job in builds[-MAX_HISTORY_JOBS:]][::-1]
+            self._json(200, {"jobs": jobs, "retained": len(jobs)}); return
         if path=="/api/jobs":
-            with JOBS_LOCK: jobs=[self._public_job(job) for job in list(JOBS.values())[-12:]]
+            with JOBS_LOCK: jobs=[self._public_job(job) for job in list(JOBS.values())[-MAX_HISTORY_JOBS:]]
             self._json(200,{"jobs":jobs}); return
         match=re.fullmatch(r"/api/jobs/([a-f0-9-]{36})(/log)?",path)
         if match:
@@ -477,6 +699,17 @@ class Handler(BaseHTTPRequestHandler):
                 destination.write_bytes(content); os.chmod(destination,0o600)
                 self._json(201,{"path":str(destination),"name":Path(filename).name,"size":length})
             except (ValueError,OSError) as exc: self._json(400,{"error":str(exc)})
+            return
+        if path=="/api/history/clear":
+            with JOBS_LOCK:
+                removable = [job_id for job_id, job in JOBS.items()
+                             if job.get("status") not in ("queued", "running")]
+                for job_id in removable:
+                    JOBS.pop(job_id, None)
+            if not _persist_job_index(self.server.state_root):
+                self._json(500, {"error": "Could not persist the cleared history. No build outputs or logs were deleted."}); return
+            self._json(200, {"cleared": len(removable),
+                             "message": "History records cleared. APK/AAB outputs and saved log files were left untouched."})
             return
         if path=="/api/update":
             try: payload=self._body_json(4096)
@@ -517,15 +750,35 @@ class Handler(BaseHTTPRequestHandler):
                                 f"This project's GitHub Release ref is configured as {release_ref}. "
                                 "Select that branch or change GITHUB_RELEASE_REF in the project profile."
                             )
+                    history_context = {
+                        "profile_slug": state["slug"], "profile_name": state["name"],
+                        "branch": branch, "commit": state["build_commit"], "mode": mode, "task": task,
+                        "artifact_candidates": [
+                            {"label": "Debug APK", "relative_path": values.get("APK_RELATIVE_PATH", "app/build/outputs/apk/debug/app-debug.apk")},
+                            {"label": "Release APK", "relative_path": values.get("RELEASE_APK_RELATIVE_PATH", "app/build/outputs/apk/release/app-release.apk")},
+                            {"label": "Release AAB", "relative_path": values.get("RELEASE_AAB_RELATIVE_PATH", "app/build/outputs/bundle/release/app-release.aab")},
+                        ],
+                    }
                     job_id=self._start_job("github-build","GitHub Actions: "+task,self._guard_worker,
-                                           (self._run_gh_workflow,values.get("GITHUB_REPO",""),workflow,branch))
+                                           (self._run_gh_workflow,values.get("GITHUB_REPO",""),workflow,branch),
+                                           context=history_context)
                 else:
                     if task=="release" and state["signing_mode"]=="local" and len(inputs)!=2:
                         raise ValueError("Enter both release signing passwords in the secure prompt.")
                     if task!="release": inputs=[]
                     input_blob="".join(value+"\n" for value in inputs)
+                    history_context = {
+                        "profile_slug": state["slug"], "profile_name": state["name"],
+                        "branch": branch, "commit": state["build_commit"], "mode": mode, "task": task,
+                        "build_dir": state["build_dir"],
+                        "artifact_candidates": [
+                            {"label": "Debug APK", "relative_path": values.get("APK_RELATIVE_PATH", "app/build/outputs/apk/debug/app-debug.apk")},
+                            {"label": "Release APK", "relative_path": values.get("RELEASE_APK_RELATIVE_PATH", "app/build/outputs/apk/release/app-release.apk")},
+                            {"label": "Release AAB", "relative_path": values.get("RELEASE_AAB_RELATIVE_PATH", "app/build/outputs/bundle/release/app-release.aab")},
+                        ],
+                    }
                     job_id=self._start_job("local-build","Local "+mode.title()+": "+task,self._guard_worker,
-                                           (self._cli_worker,task,input_blob,True,mode))
+                                           (self._cli_worker,task,input_blob,True,mode),context=history_context)
                 self._json(202,{"job_id":job_id})
             except OperationBusyError as exc: self._json(409,{"error":str(exc)})
             except (ValueError,OSError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)})
@@ -538,6 +791,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not job: self._json(404,{"error":"Job not found"}); return
                 if job["status"] not in ("queued","running"): self._json(409,{"error":"This job has already finished."}); return
                 job["cancel_requested"]=True; process=job.get("process"); remote_run_id=job.get("remote_run_id"); action=job.get("action")
+            _persist_job_index(self.server.state_root)
             if process is not None:
                 try: os.killpg(process.pid,signal.SIGINT)
                 except (ProcessLookupError,PermissionError,OSError): pass
@@ -602,6 +856,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _update_worker(self,job_id:str,commit_sha:str):
         with JOBS_LOCK: JOBS[job_id]["status"]="running"
+        _persist_job_index(self.server.state_root)
         try:
             with open(JOBS[job_id]["log_file"],"a",encoding="utf-8") as log:
                 os.chmod(JOBS[job_id]["log_file"],0o600)
@@ -627,6 +882,7 @@ def main():
         raise SystemExit("DevConsole CLI was not found or is not executable. Run install.sh again.")
     server=DevConsoleServer((args.host,args.port),Handler)
     server.cli_path=args.cli; server.config_root=Path(args.config_root); server.state_root=Path(args.state_root)
+    _restore_job_index(server.state_root)
     print(f"DevConsole Studio listening on http://127.0.0.1:{args.port}",flush=True)
     server.serve_forever(poll_interval=0.5)
 

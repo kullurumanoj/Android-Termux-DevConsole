@@ -41,7 +41,7 @@ cd Android-Termux-DevConsole
 bash install.sh
 ```
 
-Run `android-devconsole` or `android-devconsole --web`. DevConsole opens a touch-friendly mobile dashboard in your Android browser. The dashboard is served by Python's standard library on `127.0.0.1:8765` only; it is not reachable from other devices on your Wi-Fi or from the internet.
+Run `android-devconsole` or `android-devconsole --web`. DevConsole opens a touch-friendly mobile dashboard in your Android browser. The dashboard is served by Python's standard library on `127.0.0.1:8765` only; it is not reachable from other devices on your Wi-Fi or from the internet. Studio includes a web app manifest and bundled SVG icon so supported Android browsers can offer **Add to Home screen**. The shortcut opens the local dashboard; it does not start Termux or the server.
 
 To stop its background server:
 
@@ -59,7 +59,7 @@ When an installation identifies itself as **DevConsole Studio** but the selected
 
 The first update to a dashboard installation that predates this feature must be bootstrapped once from the DevConsole source checkout: switch that checkout to the desired update branch, run `git pull --ff-only`, then run `bash install.sh`. After that, the browser dashboard can check and apply later DevConsole updates itself.
 
-The former `dialog` terminal menu remains available with `android-devconsole --terminal`. The Termux:Widget shortcut now opens the browser dashboard.
+The former `dialog` terminal menu remains available with `android-devconsole --terminal`. The Termux:Widget shortcut now opens the browser dashboard. The installer and browser self-updater both ship the same web manifest and app icon, and the service worker caches those small static assets along with the offline recovery page.
 
 ## LocalVault profile
 
@@ -181,6 +181,8 @@ The mobile dashboard is a six-step workspace. Each screen shows only the control
 5. **Build** — choose Debug APK, validation, or Release APK. Selecting Release automatically reveals the keystore/signing panel in this step. Configure the existing production keystore, validate its alias/password, and enable Local Termux signing here; passwords are requested only when the build starts and are never saved. Local Release builds are blocked until a real keystore file is present and Local signing is selected. Live logs include Gradle task lines when Gradle emits them, current task, elapsed time, last-output time and exit code. The interface never invents percentage progress. A quiet-output hint is only a warning, not a claim that the job is stuck. Local jobs can be cancelled by interrupting their process group. Refreshing or reloading the dashboard reconnects to the existing server-side job; it does not start over or cancel Gradle. **View result** stays disabled until the current build reaches a terminal state, including when starting a second build after a previous result.
 6. **Result** — review the result, commit, APK paths and saved logs. Install actions hand the APK to Android's package installer and do not uninstall an existing app. Logs can be copied, shared or downloaded.
 
+The Project screen also includes **Recent builds**. Studio retains up to 60 build records in the private state directory, including project, branch, commit, execution mode, outcome, duration, saved log and detected local APK/AAB names and sizes. History survives a Studio process restart. If Studio stops while an operation is queued or running, it restores that record as **Interrupted** and keeps the last saved log; it does not guess that the build succeeded. The history index is an allowlisted metadata file with private permissions. Build passwords, keystore bytes and secret environment values are never written to it. Clearing history removes finished history records only; it leaves APK/AAB outputs and saved log files untouched.
+
 The branch selector stores the chosen target in the active project profile. It stores a separate worktree root so changing branches does not make the source checkout move. Worktree edits are not removed automatically; a dirty worktree is preserved and a new branch-specific worktree is prepared instead. For GitHub Actions Release builds, the selected branch must match that project's configured `GITHUB_RELEASE_REF` (default `main`). Studio displays the configured ref and the server enforces the same rule, so the browser cannot dispatch a production Release from another branch. Other GitHub Actions build/validation workflows can use the selected synchronized branch.
 
 For a feature-branch Release build, use **Local Online** or **Local Offline** with the existing production keystore. The LocalVault production GitHub Actions release workflow is restricted to `main`; Studio warns instead of dispatching it from another branch. The keystore picker in Step 5 opens Android's native document picker; after upload, the file is stored with private Termux permissions and keytool validates its alias/password. Passwords are sent through standard input to the local DevConsole action and are not saved in the profile or logs.
@@ -223,8 +225,11 @@ bash tests/signing-integration-test.sh
 bash tests/gradle-network-mode-test.sh
 python3 tests/dashboard-test.py
 python3 tests/update-test.py
+python3 -m pip install playwright
+python3 -m playwright install chromium
+python3 tests/dashboard-browser-test.py
 ```
 
-The integration test creates a disposable test keystore and uses mocked GitHub CLI/Gradle commands. It does not access a real repository or upload real credentials. It skips automatically when `keytool` is not installed.
+The integration test creates a disposable test keystore and uses mocked GitHub CLI/Gradle commands. It does not access a real repository or upload real credentials. It skips automatically when `keytool` is not installed. The Chromium browser suite runs the real dashboard JavaScript against a local API fixture at phone (390px) and desktop (1365px) widths, checks the six-step flow and history panel, verifies there is no horizontal overflow, and saves screenshots under `artifacts/`. GitHub Actions uploads those screenshots for review.
 
 The package has not been exercised on a physical Android device. Complete first-run Termux, Widget, `keytool`, GitHub CLI and release-workflow verification on-device.

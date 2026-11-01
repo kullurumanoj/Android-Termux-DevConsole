@@ -130,7 +130,15 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         with urllib.request.urlopen(base + "/sw.js", timeout=2) as response:
             service_worker = response.read().decode("utf-8")
             assert "offline.html" in service_worker
+            assert "manifest.webmanifest" in service_worker and "app-icon.svg" in service_worker
             assert response.headers.get("Service-Worker-Allowed") == "/"
+        with urllib.request.urlopen(base + "/manifest.webmanifest", timeout=2) as response:
+            manifest = json.loads(response.read().decode("utf-8"))
+            assert response.headers.get("Content-Type", "").startswith("application/manifest+json")
+            assert manifest["name"] == "DevConsole Studio" and manifest["start_url"] == "/"
+        with urllib.request.urlopen(base + "/app-icon.svg", timeout=2) as response:
+            icon = response.read().decode("utf-8")
+            assert "<svg" in icon and "</svg>" in icon
         marker = 'name="devconsole-token" content="'
         token = html.split(marker, 1)[1].split('"', 1)[0]
         assert token and "__DEVCONSOLE_TOKEN__" not in html
@@ -138,6 +146,8 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="toastRegion"' in html and 'id="confirmDialog"' in html
         assert 'function notify(message,tone="info")' in html
         assert 'id="studio-polish"' in html and 'prefers-reduced-motion:reduce' in html
+        assert '--accent:#147968' in html and 'id="i-terminal"' in html
+        assert 'id="historyList"' in html and 'async function loadHistory()' in html
         assert 'profile.github_release_ref' in html and 'LocalVault production GitHub workflow' not in html
         assert 'id="releaseSigningPanel"' in html and 'id="configureReleaseKey"' in html
         assert 'id="installFeedback"' in html and 'id="installLog"' in html
@@ -211,6 +221,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
             assert exc.code == 400
             assert "GITHUB_RELEASE_REF" in exc.read().decode("utf-8")
         assert Path(profile_state["build_dir"]).is_dir()
+        debug_artifact = Path(profile_state["build_dir"]) / "app/build/outputs/apk/debug/app-debug.apk"
+        debug_artifact.parent.mkdir(parents=True, exist_ok=True)
+        debug_artifact.write_bytes(b"dashboard-test-apk")
         assert run(["git", "branch", "--show-current"], cwd=source).stdout.strip() == "main"
         assert run(["git", "rev-parse", "HEAD"], cwd=source).stdout.strip() == main_sha
 
@@ -228,8 +241,17 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         job_id = request(base, token, "/api/build", {
             "task": "build", "mode": "offline", "branch": "feature/workspace-test", "inputs": []
         }, "POST")["job_id"]
+        build_job_id = job_id
         job = wait_job(base, token, job_id)
         assert job["status"] == "completed" and "GRADLE_MODE=offline" in job["output"]
+        history = request(base, token, "/api/history")["jobs"]
+        build_record = next((item for item in history if item["id"] == build_job_id), None)
+        assert build_record is not None and build_record["status"] == "completed"
+        assert any(item["filename"] == "app-debug.apk" and item["size_bytes"] == len(b"dashboard-test-apk")
+                   for item in build_record["artifacts"])
+        completed_build_job = request(base, token, "/api/jobs/" + build_job_id)["job"]
+        job_index = (state / "job-history.json").read_text(encoding="utf-8")
+        assert "TEST_SECRET" not in job_index and "keystore" not in job_index.lower()
 
         # Cancellation signals the entire local process group and reports cancelled, not success.
         job_id = request(base, token, "/api/build", {
@@ -285,7 +307,60 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert profile_state["local_keystore_alias"] == "release-test-alias"
         assert str(uploaded_path) not in json.dumps(profile_state)
 
-        print("PASS: Studio routes, loopback token, profile switching API, stdin-only secrets, branch fetch/sync, isolated worktree safety, profile-aware GitHub Release ref, serialized operations, local execution mode, cancellable jobs, private keystore upload and Release signing readiness.")
+
+        # Restart Studio: completed jobs persist, active jobs are restored as interrupted.
+        server.terminate()
+        try:
+            server.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait(timeout=3)
+        fake_interrupted_id = "00000000-0000-4000-8000-000000000001"
+        history_path = state / "job-history.json"
+        saved_records = json.loads(history_path.read_text(encoding="utf-8"))
+        template = next(record for record in saved_records if record.get("id") == build_job_id)
+        interrupted = dict(template)
+        interrupted.update({
+            "id": fake_interrupted_id,
+            "action": "local-build",
+            "label": "Restart Recovery Test",
+            "status": "running",
+            "finished_at": None,
+            "current_task": "Gradle assembleDebug",
+        })
+        saved_records.append(interrupted)
+        history_path.write_text(json.dumps(saved_records), encoding="utf-8")
+        recovery_log = state / "logs" / f"dashboard-{fake_interrupted_id}.log"
+        recovery_log.write_text("RECOVERY_LOG_LINE\n", encoding="utf-8")
+        server = subprocess.Popen(
+            [sys.executable, str(ROOT / "web" / "server.py"), "--cli", str(fake_cli),
+             "--config-root", str(config), "--state-root", str(state), "--host", "127.0.0.1", "--port", str(port)],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        )
+        for _ in range(60):
+            try:
+                with urllib.request.urlopen(base + "/api/health", timeout=1) as health:
+                    assert health.status == 200
+                break
+            except Exception:
+                time.sleep(0.1)
+        else:
+            raise AssertionError("dashboard server did not restart")
+        with urllib.request.urlopen(base + "/", timeout=2) as response:
+            restarted_html = response.read().decode("utf-8")
+        token = restarted_html.split(marker, 1)[1].split('"', 1)[0]
+        restored_history = request(base, token, "/api/history")["jobs"]
+        assert any(item["id"] == build_job_id and item["status"] == "completed" for item in restored_history)
+        interrupted_job = request(base, token, "/api/jobs/" + fake_interrupted_id)["job"]
+        assert interrupted_job["status"] == "interrupted"
+        assert "RECOVERY_LOG_LINE" in interrupted_job["output"]
+        assert Path(completed_build_job["log_file"]).is_file() and debug_artifact.is_file()
+        cleared = request(base, token, "/api/history/clear", {}, "POST")
+        assert cleared["cleared"] >= 1
+        assert request(base, token, "/api/history")["jobs"] == []
+        assert Path(completed_build_job["log_file"]).is_file() and debug_artifact.is_file()
+
+        print("PASS: Studio routes, loopback token, PWA assets, persistent history, restart recovery, artifact metadata, history cleanup, privacy, stdin-only secrets, branch/worktree safety, concurrency control, release-ref enforcement, cancellable jobs and signing readiness.")
     finally:
         server.terminate()
         try:

@@ -19,7 +19,7 @@ REPOSITORY = "kullurumanoj/Android-Termux-DevConsole"
 API_ROOT = f"https://api.github.com/repos/{REPOSITORY}"
 MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
 MAX_FILE_BYTES = 2 * 1024 * 1024
-REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/index.html", "web/offline.html", "web/sw.js", "web/update_support.py")
+REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/index.html", "web/offline.html", "web/sw.js", "web/update_support.py", "web/manifest.webmanifest", "web/app-icon.svg")
 
 
 class UpdateError(RuntimeError):
@@ -161,6 +161,13 @@ def apply_update(
         html_text = files["web/index.html"].decode("utf-8")
         offline_text = files["web/offline.html"].decode("utf-8")
         service_worker_text = files["web/sw.js"].decode("utf-8")
+        manifest_text = files["web/manifest.webmanifest"].decode("utf-8")
+        icon_text = files["web/app-icon.svg"].decode("utf-8")
+        manifest = json.loads(manifest_text)
+        if manifest.get("name") != "DevConsole Studio" or manifest.get("start_url") != "/" or not manifest.get("icons"):
+            raise UpdateError("The downloaded Studio app manifest did not pass validation.")
+        if "<svg" not in icon_text or "</svg>" not in icon_text:
+            raise UpdateError("The downloaded Studio app icon did not pass validation.")
         subprocess.run(["bash", "-n"], input=cli_text, text=True, check=True, capture_output=True, timeout=10)
         compile(server_text, str(server_path), "exec")
         compile(update_text, "update_support.py", "exec")
@@ -193,6 +200,8 @@ def apply_update(
         html_path: files["web/index.html"],
         server_path.with_name("offline.html"): files["web/offline.html"],
         server_path.with_name("sw.js"): files["web/sw.js"],
+        server_path.with_name("manifest.webmanifest"): files["web/manifest.webmanifest"],
+        server_path.with_name("app-icon.svg"): files["web/app-icon.svg"],
     }
     state_path.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix="devconsole-update-"))
