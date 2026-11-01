@@ -224,14 +224,16 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
    set("deviceKeytool",data.keytool_available,"Available","Optional · required for local key validation");
    set("deviceGh",data.gh_available,"Available","Optional · needed for GitHub Actions");
    set("deviceSsh",data.ssh_available,"Available","Optional · needed for SSH remotes");
-   $("deviceSetupSummary").textContent=data.termux_open_available&&data.allow_external_apps
-    ?"APK hand-off prerequisites are ready. Android may still ask for its separate install-source approval."
-    :"Some device setup is incomplete. Resolve the items below before trying the affected action.";
+   set("deviceDownloads",data.downloads_ready,"Ready · writable","Run termux-setup-storage");
+   $("deviceSetupSummary").textContent=data.downloads_ready
+    ?"APK export to Android Downloads is ready. New local builds are copied with the app version in the filename."
+    :"APK export is not ready. Run termux-setup-storage in the Termux app, grant shared-storage access, then Recheck.";
    $("enableTermuxFileSharing").classList.toggle("hidden",data.allow_external_apps);
    $("enableTermuxFileSharing").disabled=!data.termux_open_available;
-   if(!data.termux_open_available)$("deviceSetupFeedback").textContent="Install termux-tools with pkg install termux-tools, then tap Recheck.";
-   else if(data.allow_external_apps)$("deviceSetupFeedback").textContent="Termux file sharing is enabled. It persists across Termux and DevConsole restarts.";
-   else $("deviceSetupFeedback").textContent="Tap Enable APK hand-off to review and apply this one-time Termux setting.";
+   if(!data.downloads_ready)$("deviceSetupFeedback").textContent="To copy APKs, open Termux itself (not Chrome), run termux-setup-storage, grant storage access and return here to Recheck.";
+   else if(!data.termux_open_available)$("deviceSetupFeedback").textContent="APK copies are ready. Install termux-tools with pkg install termux-tools if you also want direct installer hand-off.";
+   else if(!data.allow_external_apps)$("deviceSetupFeedback").textContent="APK copies are ready. Enable Termux file sharing only if you also want direct file hand-off to other Android apps.";
+   else $("deviceSetupFeedback").textContent="APK copies and Termux file sharing are ready.";
    return data;
   }catch(error){
    $("deviceSetupSummary").textContent="Could not read device readiness: "+error.message;
