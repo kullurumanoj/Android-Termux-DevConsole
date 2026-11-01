@@ -106,6 +106,8 @@ def _profile_state(config_root: Path) -> dict:
     aab_relative = values.get("RELEASE_AAB_RELATIVE_PATH", "app/build/outputs/bundle/release/app-release.aab")
     signing_mode = values.get("SIGNING_MODE", "unsigned")
     if signing_mode not in ("local", "github", "unsigned"): signing_mode = "unsigned"
+    local_keystore_path = _expand_path(values.get("LOCAL_KEYSTORE_PATH", ""))
+    local_keystore_configured = bool(local_keystore_path and Path(local_keystore_path).is_file())
     return {
         "name": values.get("PROFILE_NAME", candidate.stem if candidate else "No project profile"),
         "slug": candidate.stem if candidate else "", "profiles": options,
@@ -126,7 +128,8 @@ def _profile_state(config_root: Path) -> dict:
                          "validate": values.get("GRADLE_VALIDATE_TASKS", ""),
                          "release": values.get("GRADLE_RELEASE_TASKS", "assembleRelease")},
         "github_build_ready": bool(values.get("GITHUB_REPO")),
-        "local_keystore_configured": bool(values.get("LOCAL_KEYSTORE_PATH")),
+        "local_keystore_configured": local_keystore_configured,
+        "local_keystore_alias": values.get("LOCAL_KEY_ALIAS", ""),
         "github_release_workflow": values.get("GITHUB_RELEASE_WORKFLOW", "release-signed.yml"),
         "github_release_ref": values.get("GITHUB_RELEASE_REF", "main"),
     }

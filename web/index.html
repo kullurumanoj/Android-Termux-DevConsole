@@ -89,7 +89,23 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  <div class="kicker">Step 5 of 6 · Build execution</div><h1 class="heading">Run the build</h1>
  <p class="lead">Choose a configured Gradle task set and start it. Live task output, elapsed time and cancellation are shown below. Gradle does not expose a reliable overall percentage, so Studio does not invent one.</p>
  <label class="section-label" for="buildKind">Build operation</label>
- <select id="buildKind"><option value="build">Debug APK</option><option value="validate">Validation (tests, lint and build)</option><option value="release">Release build</option></select>
+ <select id="buildKind"><option value="build">Debug APK</option><option value="validate">Validation (tests, lint and build)</option><option value="release">Release APK · signed</option></select>
+ <div class="card hidden" id="releaseSigningPanel">
+  <div class="row"><div><div class="card-title">Release signing</div><p class="card-copy">This setup appears here whenever Release APK is selected. Use the same production key as the app already installed on your phone.</p></div><span class="pill" id="releaseSigningStatus">Setup required</span></div>
+  <p class="hint" id="releaseSigningContext">A signed Release APK is required to update an existing release installation.</p>
+  <div id="releaseSigningForm">
+   <div class="notice warn" id="releaseSigningNotice">Select your existing production keystore. Do not generate a new key for an app that is already installed.</div>
+   <label class="section-label" for="releaseKeystoreFile">Production keystore (.jks, .keystore, .p12, .pfx)</label><input class="field" id="releaseKeystoreFile" type="file" accept=".jks,.keystore,.p12,.pfx">
+   <label class="section-label" for="releaseKeyAlias">Key alias</label><input id="releaseKeyAlias" type="text" placeholder="Alias inside the keystore" autocomplete="off">
+   <label class="section-label" for="releaseKeystorePassword">Keystore password</label><input id="releaseKeystorePassword" type="password" autocomplete="new-password" placeholder="Used once to validate; never saved">
+   <button class="btn block" id="configureReleaseKey">Validate &amp; save existing release key</button>
+   <p class="hint" id="releaseSigningFeedback">The keystore is copied into private Termux storage after validation. The original file is not changed.</p>
+  </div>
+  <div id="releaseSigningReady" class="hidden">
+   <div class="notice ok" id="releaseSigningReadyNote">Your production keystore is configured.</div>
+   <div class="actions"><button class="btn secondary small" id="useLocalReleaseSigning">Use this key for Release builds</button><button class="btn ghost small" id="replaceReleaseKey">Replace keystore</button></div>
+  </div>
+ </div>
  <div class="card"><div class="row"><div><div class="card-title" id="executionTitle">Local Online · Debug APK</div><p class="card-copy" id="executionSub">Runs in Termux on the isolated worktree.</p></div><span class="pill" id="executionBranch">Branch: —</span></div></div>
  <button class="btn block green" id="startBuild">Start build</button>
  <div class="progress hidden" id="progressPanel" aria-live="polite">
@@ -116,18 +132,8 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 </section>
 </main>
 <details class="settings" id="settings">
- <summary>Settings · signing, keystore, SSH and GitHub</summary>
+ <summary>Advanced settings · GitHub secrets and SSH</summary>
  <div class="settings-body">
-  <div class="setting-block"><div class="card-title">Release signing</div><p class="card-copy">Signing mode is stored per project. GitHub Actions execution is selected separately in Step 4.</p>
-   <label class="section-label" for="signingMode">Signing mode</label><select id="signingMode"><option value="unsigned">Unsigned</option><option value="local">Local Termux keystore</option><option value="github">GitHub Actions signing workflow</option></select>
-   <button class="btn secondary small" id="saveSigning">Save signing mode</button><span class="hint" id="signingFeedback"></span>
-  </div>
-  <div class="setting-block"><div class="card-title">Keystore file</div><p class="card-copy">Choose a file using Android's native file picker. Studio copies it into private Termux storage after keytool validation.</p>
-   <label class="section-label" for="keystoreFile">Keystore (.jks, .keystore, .p12, .pfx)</label><input class="field" id="keystoreFile" type="file" accept=".jks,.keystore,.p12,.pfx">
-   <label class="section-label" for="keyAlias">Key alias</label><input id="keyAlias" type="text" placeholder="Alias inside the keystore">
-   <label class="section-label" for="keyPassword">Keystore password</label><input id="keyPassword" type="password" autocomplete="new-password" placeholder="Used once for validation; not saved">
-   <button class="btn secondary" id="configureKeystore">Validate &amp; save keystore</button>
-  </div>
   <div class="setting-block"><div class="card-title">GitHub signing secrets</div><p class="card-copy">Requires a validated local keystore and GitHub CLI authentication. Secret values are streamed to gh through standard input.</p>
    <label class="section-label" for="ghStorePassword">Keystore password</label><input id="ghStorePassword" type="password" autocomplete="new-password" placeholder="Not saved">
    <label class="section-label" for="ghAlias">Key alias</label><input id="ghAlias" type="text" placeholder="Key alias">
@@ -153,7 +159,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  const token=document.querySelector('meta[name="devconsole-token"]').content;
  const $=id=>document.getElementById(id);
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
- let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online";
+ let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false;
  let updateCommit="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,jobDone=false,workflowsLoaded=false;
  async function api(path,options={}){
   const headers={"X-DevConsole-Token":token,...(options.headers||{})};
@@ -182,7 +188,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   const select=$("profileSelect"),previous=select.value;select.innerHTML="";
   (profile.profiles||[]).forEach(item=>{const opt=document.createElement("option");opt.value=item.slug;opt.textContent=item.name+(item.active?" · Active":"");select.appendChild(opt);});
   if(previous && [...select.options].some(o=>o.value===previous))select.value=previous;
-  $("signingMode").value=profile.signing_mode||"unsigned";renderProject();return profile;
+  renderProject();return profile;
  }
  function renderProject(){
   if(!profile)return;
@@ -268,7 +274,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   }else if(purpose==="branch-fetch"){
    $("branchNotice").textContent=job.status==="completed"?"Remote branch list refreshed.":"Fetching remote branches: "+job.status;
   }else if(purpose==="action"){
-   $("signingFeedback").textContent=job.status==="completed"?"Completed.":job.status==="failed"?"Failed. Review the job output.":job.status;
+   $("releaseSigningFeedback").textContent=job.status==="completed"?"Completed.":job.status==="failed"?"Failed. Review the job output.":job.status;
   }
  }
  async function startAction(action,inputs,label,returnJob=false){
@@ -306,16 +312,46 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
    $("workflowHint").textContent=data.workflows.length?data.workflows.length+" workflow(s) available. Select the workflow that builds this project.":"No workflows were found in this repository.";
   }catch(e){$("workflowHint").textContent=e.message;}
  }
+ function renderReleaseSigning(){
+  const panel=$("releaseSigningPanel"),release=$("buildKind").value==="release";
+  panel.classList.toggle("hidden",!release);
+  if(!release)return;
+  const hasKey=!!(profile&&profile.local_keystore_configured);
+  const localMode=!!(profile&&profile.signing_mode==="local");
+  const showForm=!hasKey||editingReleaseKey;
+  $("releaseSigningStatus").textContent=!hasKey?"Setup required":localMode?"Ready · Local key":"Key saved · Not enabled";
+  $("releaseSigningForm").classList.toggle("hidden",!showForm);
+  $("releaseSigningReady").classList.toggle("hidden",showForm);
+  if(profile&&profile.local_keystore_alias&&!$("releaseKeyAlias").value)$("releaseKeyAlias").value=profile.local_keystore_alias;
+  if(!hasKey){
+   $("releaseSigningContext").textContent="A signed Release APK is required to update the release app already installed on this phone.";
+   $("releaseSigningNotice").textContent="Select your existing production keystore. Do not generate a new key for an app that is already installed.";
+  }else if(!localMode){
+   $("releaseSigningContext").textContent="The existing keystore is saved, but local Release signing is not enabled yet.";
+   $("releaseSigningReadyNote").textContent="Validated keystore found (alias: "+(profile.local_keystore_alias||"configured")+"). Enable Local Termux signing below before building.";
+  }else{
+   $("releaseSigningContext").textContent="Your existing production key is ready. DevConsole will ask for the passwords when you start the Release build.";
+   $("releaseSigningReadyNote").textContent="Local Termux signing is ready · alias: "+(profile.local_keystore_alias||"configured")+". The key itself stays in private Termux storage.";
+  }
+  $("useLocalReleaseSigning").classList.toggle("hidden",!hasKey||localMode);
+  $("replaceReleaseKey").classList.toggle("hidden",!hasKey||editingReleaseKey);
+  if(executionMode==="github"&&profile&&profile.branch!=="main"){
+   $("releaseSigningContext").textContent="The configured LocalVault production GitHub workflow is restricted to main. For this feature branch, use Local Online or Offline with the existing Local Termux key.";
+  }
+  $("startBuild").disabled=release&&executionMode!=="github"&&(!hasKey||!localMode);
+ }
  function renderExecution(){
   $("executionTitle").textContent=labels[executionMode]+" · "+$("buildKind").selectedOptions[0].textContent;
   $("executionSub").textContent=executionMode==="github"?"Runs remotely on GitHub Actions.":"Runs Gradle locally in the selected isolated worktree.";
   $("executionBranch").textContent="Branch: "+(profile?profile.branch:selectedBranch);
+  renderReleaseSigning();
   // Runtime fields: profile.build_dir and profile.network_mode are the server-side build context.
  }
  async function startBuild(inputs){
   const task=$("buildKind").value,workflow=$("workflowSelect").value;
   if(executionMode==="github"&&!workflow)throw new Error("Select a GitHub Actions workflow.");
-  if(executionMode!=="github"&&task==="release"&&profile.signing_mode==="github")throw new Error("This profile is set to GitHub Actions signing. Choose GitHub Actions execution in Step 4, or change signing mode in Settings.");
+  if(task==="release"&&executionMode==="github"&&profile&&profile.branch!=="main")throw new Error("The configured LocalVault production GitHub workflow is restricted to main. Use Local Online or Offline with Local Termux signing for this feature branch.");
+  if(executionMode!=="github"&&task==="release"&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))throw new Error("Release signing is not ready. Configure the existing production keystore in the Release signing section above, then enable Local Termux signing.");
   $("startBuild").disabled=true;$("progressPanel").classList.remove("hidden");$("progressTitle").textContent="Submitting build…";$("progressStatus").textContent="Queued";
   try{
    const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[]},"build");
@@ -395,12 +431,23 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   }catch(e){alert(e.message);}finally{$("applyUpdate").disabled=false;}
  }
  async function configureKeystore(){
-  const file=$("keystoreFile").files[0],alias=$("keyAlias").value.trim(),password=$("keyPassword").value;
-  if(!file||!alias||!password)throw new Error("Choose a keystore file and enter its alias and password.");
-  const uploaded=await api("/api/keystore-upload",{method:"POST",headers:{"Content-Type":"application/octet-stream","X-File-Name":encodeURIComponent(file.name)},body:file});
-  await startAction("localkey",[uploaded.path,alias,password],"Validating keystore");
-  $("keyPassword").value="";$("keystoreFile").value="";
-  $("signingFeedback").textContent="Keystore validated and copied into private Termux storage.";
+  const file=$("releaseKeystoreFile").files[0],alias=$("releaseKeyAlias").value.trim(),password=$("releaseKeystorePassword").value;
+  if(!file||!alias||!password)throw new Error("Choose your existing production keystore and enter its alias and password.");
+  $("configureReleaseKey").disabled=true;
+  $("releaseSigningFeedback").textContent="Uploading privately and validating the existing signing key…";
+  try{
+   const uploaded=await api("/api/keystore-upload",{method:"POST",headers:{"Content-Type":"application/octet-stream","X-File-Name":encodeURIComponent(file.name)},body:file});
+   await startAction("localkey",[uploaded.path,alias,password],"Validating release keystore");
+   await startAction("signmode",["local"],"Enabling Local Termux release signing");
+   $("releaseKeystorePassword").value="";$("releaseKeystoreFile").value="";
+   editingReleaseKey=false;
+   await refreshState();renderExecution();
+   $("releaseSigningFeedback").textContent="Production keystore validated and saved. Passwords are not retained.";
+  }finally{$("configureReleaseKey").disabled=false;}
+ }
+ async function enableLocalReleaseSigning(){
+  await settingsAction("signmode",["local"]);
+  await refreshState();renderExecution();
  }
  async function settingsAction(action,inputs){return await startAction(action,inputs||[],action);}
  function bind(){
@@ -415,6 +462,9 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   document.querySelectorAll('input[name="executionMode"]').forEach(input=>input.onchange=()=>{executionMode=input.value;renderMode();renderExecution();});
   $("workflowSelect").onchange=renderExecution;$("reloadWorkflows").onclick=()=>{workflowsLoaded=true;loadWorkflows();};
   $("buildKind").onchange=renderExecution;
+  $("configureReleaseKey").onclick=()=>configureKeystore().catch(e=>{$("releaseSigningFeedback").textContent=e.message;alert(e.message);});
+  $("useLocalReleaseSigning").onclick=()=>enableLocalReleaseSigning().catch(e=>alert(e.message));
+  $("replaceReleaseKey").onclick=()=>{editingReleaseKey=true;renderReleaseSigning();};
   $("syncSource").onclick=async()=>{try{await prepareSource();}catch(e){$("syncFeedback").textContent=e.message;alert(e.message);}};
   $("startBuild").onclick=async()=>{if($("buildKind").value==="release"&&profile.signing_mode==="local"){$("releaseDialog").showModal();return;}try{await startBuild([]);}catch(e){alert(e.message);}};
   $("releaseForm").onsubmit=async event=>{
@@ -431,8 +481,6 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   $("newWorkflow").onclick=()=>{synced=false;selectedBranch=profile?profile.branch:"";showStep(1);};
   $("refresh").onclick=async()=>{try{await refreshState();if(activeStep===2)await loadBranches(false);}catch(e){alert(e.message);}};
   $("checkUpdates").onclick=()=>checkUpdates(true);$("applyUpdate").onclick=applyUpdate;
-  $("saveSigning").onclick=async()=>{try{await settingsAction("signmode",[$("signingMode").value]);$("signingFeedback").textContent="Signing mode saved for "+profile.name;}catch(e){$("signingFeedback").textContent=e.message;alert(e.message);}};
-  $("configureKeystore").onclick=()=>configureKeystore().catch(e=>alert(e.message));
   $("uploadSecrets").onclick=async()=>{
    const a=$("ghStorePassword").value,b=$("ghAlias").value.trim(),c=$("ghKeyPassword").value;
    if(!a||!b||!c){alert("Enter all three GitHub signing values.");return;}

@@ -127,6 +127,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         token = html.split(marker, 1)[1].split('"', 1)[0]
         assert token and "__DEVCONSOLE_TOKEN__" not in html
         assert "DevConsole Studio" in html and 'id="branchSelect"' in html
+        assert 'id="releaseSigningPanel"' in html and 'id="configureReleaseKey"' in html
+        assert 'id="signingMode"' not in html and 'id="keystoreFile"' not in html
+        initial_profile = request(base, token, "/api/state")["profile"]
+        assert initial_profile["local_keystore_configured"] is False
+        assert initial_profile["local_keystore_alias"] == ""
 
         # The API requires the per-server token.
         req = urllib.request.Request(base + "/api/state", headers={"X-DevConsole-Token": "wrong"})
@@ -209,7 +214,23 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert uploaded_path.is_file() and uploaded_path.read_bytes() == b"test-keystore-bytes"
         assert uploaded_path.stat().st_mode & 0o777 == 0o600
 
-        print("PASS: Studio routes, loopback token, profile switching API, stdin-only secrets, branch fetch/sync, isolated worktree safety, local execution mode, cancellable jobs and private keystore upload.")
+        # Signing setup is surfaced to Step 5 without returning the private keystore path.
+        signing_dir = config / "signing"
+        signing_dir.mkdir(parents=True, exist_ok=True)
+        signing_state = signing_dir / "test.conf"
+        signing_state.write_text(
+            'SIGNING_MODE="local"\n'
+            f'LOCAL_KEYSTORE_PATH="{uploaded_path}"\n'
+            'LOCAL_KEY_ALIAS="release-test-alias"\n',
+            encoding="utf-8",
+        )
+        profile_state = request(base, token, "/api/state")["profile"]
+        assert profile_state["signing_mode"] == "local"
+        assert profile_state["local_keystore_configured"] is True
+        assert profile_state["local_keystore_alias"] == "release-test-alias"
+        assert str(uploaded_path) not in json.dumps(profile_state)
+
+        print("PASS: Studio routes, loopback token, profile switching API, stdin-only secrets, branch fetch/sync, isolated worktree safety, local execution mode, cancellable jobs, private keystore upload and Release signing readiness.")
     finally:
         server.terminate()
         try:
