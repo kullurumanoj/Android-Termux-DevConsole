@@ -2,7 +2,7 @@ name: DevConsole tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/offline-online-workspace]
   pull_request:
     branches: [main]
 
@@ -18,8 +18,12 @@ jobs:
       - name: Check shell and Python syntax
         run: |
           bash -n bin/android-devconsole install.sh tests/smoke-test.sh tests/signing-integration-test.sh
-          python3 -m py_compile web/server.py tests/dashboard-test.py
+          python3 -m py_compile web/server.py web/update_support.py tests/dashboard-test.py tests/update-test.py
       - name: Run smoke tests
         run: bash tests/smoke-test.sh
       - name: Run signing integration tests
         run: bash tests/signing-integration-test.sh
+      - name: Run dashboard integration tests
+        run: python3 tests/dashboard-test.py
+      - name: Run updater safety tests
+        run: python3 tests/update-test.py
