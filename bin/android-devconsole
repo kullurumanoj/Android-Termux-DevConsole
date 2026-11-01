@@ -587,6 +587,13 @@ run_release_gradle() {
   read_gradle_words "$GRADLE_ARGS" args
   apply_gradle_network_mode args
   ((${#tasks[@]} > 0)) || { message "No Release Gradle tasks" "Configure GRADLE_RELEASE_TASKS in the project profile."; return 1; }
+  local aapt2_clean_marker="$CONFIG_ROOT/aapt2-compat-clean-required"
+  local clean_after_aapt2_setup=false
+  if [[ -f "$aapt2_clean_marker" ]]; then
+    if [[ "${tasks[0]:-}" != clean ]]; then tasks=("clean" "${tasks[@]}"); fi
+    clean_after_aapt2_setup=true
+    say "AAPT2 compatibility changed; running one clean Release rebuild to discard old optimized resource outputs."
+  fi
   local log_file="$LOG_DIR/$(date +%Y%m%d-%H%M%S)-$$-$RANDOM-release-gradle.log"
   say "Build Release ($mode signing)"
   say "Project: $PROFILE_NAME | Commit: $(git -C "$BUILD_WORKTREE_DIR" rev-parse --short HEAD)"
@@ -645,6 +652,10 @@ run_release_gradle() {
     local verify_signing=false
     [[ "$RELEASE_APK_REQUIRE_SIGNATURE" == true ]] && verify_signing=true
     if ! validate_apk_artifact "$BUILD_WORKTREE_DIR/$RELEASE_APK_RELATIVE_PATH" release "$verify_signing"; then status=1; fi
+  fi
+  if ((status == 0)) && [[ "$clean_after_aapt2_setup" == true ]]; then
+    rm -f -- "$aapt2_clean_marker"
+    say "One-time clean Release rebuild completed; pending marker cleared."
   fi
   if ((status == 0)); then
     message "Release build succeeded" "Release Gradle tasks completed.\n\nAPK: $BUILD_WORKTREE_DIR/$RELEASE_APK_RELATIVE_PATH\nAAB: $BUILD_WORKTREE_DIR/$RELEASE_AAB_RELATIVE_PATH\n\nLog: $log_file"
