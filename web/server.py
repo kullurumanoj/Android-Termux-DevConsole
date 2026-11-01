@@ -16,6 +16,7 @@ SERVICE_WORKER_PATH = ROOT / "sw.js"
 TOKEN = secrets.token_urlsafe(32)
 JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
+JOB_START_LOCK = threading.Lock()
 ALLOWED_ACTIONS = {"status","sync","build","validate","release","signmode","localkey","ghsecrets","ghstatus","install","installrelease","sshtest","remotessh","profile"}
 MAX_BODY = 32 * 1024
 MAX_KEYSTORE_BYTES = 20 * 1024 * 1024
@@ -148,6 +149,9 @@ def _append_job(job: dict, log, text: str) -> None:
         elif last.startswith("FAILURE:"): job["current_task"] = "Build failed"
         elif last.startswith("BUILD SUCCESSFUL"): job["current_task"] = "Finishing build"
 
+class OperationBusyError(RuntimeError):
+    """Raised when another DevConsole operation is still active."""
+
 class DevConsoleServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
@@ -199,9 +203,20 @@ class Handler(BaseHTTPRequestHandler):
         return job
 
     def _start_job(self, action: str, label: str, target, args: tuple = ()) -> str:
-        job = self._new_job(action, label)
-        threading.Thread(target=target, args=(job["id"], *args), daemon=True).start()
-        return job["id"]
+        # Admission check and job creation are atomic across browser tabs.
+        with JOB_START_LOCK:
+            with JOBS_LOCK:
+                active = next((item for item in JOBS.values()
+                               if item["status"] in ("queued", "running")), None)
+                if active:
+                    active_label = active.get("label") or active.get("action") or "Another operation"
+                    raise OperationBusyError(
+                        f"{active_label} is still {active['status']}. "
+                        "Wait for it to finish before starting another operation."
+                    )
+            job = self._new_job(action, label)
+            threading.Thread(target=target, args=(job["id"], *args), daemon=True).start()
+            return job["id"]
 
     @staticmethod
     def _public_job(job: dict, include_output: bool = False) -> dict:
@@ -469,7 +484,8 @@ class Handler(BaseHTTPRequestHandler):
             commit_sha=payload.get("commit_sha","")
             if not isinstance(commit_sha,str) or not re.fullmatch(r"[0-9a-f]{40}",commit_sha):
                 self._json(400,{"error":"Check for updates again before applying."}); return
-            job_id=self._start_job("self-update","Updating DevConsole",self._update_worker,(commit_sha,))
+            try: job_id=self._start_job("self-update","Updating DevConsole",self._update_worker,(commit_sha,))
+            except OperationBusyError as exc: self._json(409,{"error":str(exc)}); return
             self._json(202,{"job_id":job_id}); return
         if path in ("/api/branches/fetch","/api/branches/sync"):
             try:
@@ -479,6 +495,7 @@ class Handler(BaseHTTPRequestHandler):
                     job_id=self._start_job("branch-sync","Prepare isolated source worktree",self._guard_worker,(self._run_sync_branch,branch))
                 else: job_id=self._start_job("branch-fetch","Fetch remote branches",self._guard_worker,(self._run_fetch_branches,))
                 self._json(202,{"job_id":job_id})
+            except OperationBusyError as exc: self._json(409,{"error":str(exc)})
             except (ValueError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)})
             return
         if path=="/api/build":
@@ -493,6 +510,13 @@ class Handler(BaseHTTPRequestHandler):
                 if mode=="github":
                     if not branch or branch!=state["branch"]: raise ValueError("The selected branch must be synchronized before a GitHub Actions build.")
                     if not workflow: raise ValueError("Select a GitHub Actions workflow.")
+                    if task=="release":
+                        release_ref=(values.get("GITHUB_RELEASE_REF","main").strip() or "main")
+                        if branch!=release_ref:
+                            raise ValueError(
+                                f"This project's GitHub Release ref is configured as {release_ref}. "
+                                "Select that branch or change GITHUB_RELEASE_REF in the project profile."
+                            )
                     job_id=self._start_job("github-build","GitHub Actions: "+task,self._guard_worker,
                                            (self._run_gh_workflow,values.get("GITHUB_REPO",""),workflow,branch))
                 else:
@@ -503,6 +527,7 @@ class Handler(BaseHTTPRequestHandler):
                     job_id=self._start_job("local-build","Local "+mode.title()+": "+task,self._guard_worker,
                                            (self._cli_worker,task,input_blob,True,mode))
                 self._json(202,{"job_id":job_id})
+            except OperationBusyError as exc: self._json(409,{"error":str(exc)})
             except (ValueError,OSError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)})
             return
         match=re.fullmatch(r"/api/jobs/([a-f0-9-]{36})/cancel",path)
@@ -556,8 +581,11 @@ class Handler(BaseHTTPRequestHandler):
         network_mode=payload.get("network_mode","online")
         if network_mode not in ("offline","online"): self._json(400,{"error":"Invalid local Gradle network mode."}); return
         input_blob="".join(v+"\n" for v in inputs)
-        job_id=self._start_job(action,action.title(),self._guard_worker,
-                               (self._cli_worker,action,input_blob,bool(payload.get("confirmed",False)),network_mode))
+        try:
+            job_id=self._start_job(action,action.title(),self._guard_worker,
+                                   (self._cli_worker,action,input_blob,bool(payload.get("confirmed",False)),network_mode))
+        except OperationBusyError as exc:
+            self._json(409,{"error":str(exc)}); return
         self._json(202,{"job_id":job_id})
 
     def _cli_worker(self,job_id:str,action:str,input_blob:str,confirmed:bool,network_mode:str="online"):
