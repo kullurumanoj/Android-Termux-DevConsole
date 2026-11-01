@@ -104,10 +104,13 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
 
+    termux_home = tmp / "termux-home"
+    termux_home.mkdir()
+    server_env = {**os.environ, "HOME": str(termux_home)}
     server = subprocess.Popen(
         [sys.executable, str(ROOT / "web" / "server.py"), "--cli", str(fake_cli),
          "--config-root", str(config), "--state-root", str(state), "--host", "127.0.0.1", "--port", str(port)],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=server_env,
     )
     base = f"http://127.0.0.1:{port}"
     try:
@@ -135,6 +138,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         token = html.split(marker, 1)[1].split('"', 1)[0]
         assert token and "__DEVCONSOLE_TOKEN__" not in html
         assert "DevConsole Studio" in html and 'id="branchSelect"' in html
+        assert 'id="deviceSetupCard"' in html and 'id="enableTermuxFileSharing"' in html
         assert 'id="releaseSigningPanel"' in html and 'id="configureReleaseKey"' in html
         assert 'id="installFeedback"' in html and 'id="installLog"' in html
         assert 'pollJob(started.job_id,"install")' in html
@@ -148,6 +152,19 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'async function restoreBuildProgress()' in html
         assert 'if(!jobDone||!isTerminalJob(lastBuildStatus))return' in html
         assert '$("continue5").disabled=true;$("continue5").textContent="Build running…"' in html
+        readiness = request(base, token, "/api/device-readiness")
+        assert readiness["allow_external_apps"] is False
+        assert readiness["termux_open_available"] is False
+        assert set(readiness) == {
+            "termux_open_available", "termux_reload_available", "allow_external_apps",
+            "java_available", "keytool_available", "git_available", "ssh_available", "gh_available",
+        }
+        file_sharing_job = request(base, token, "/api/action", {
+            "action": "fileshare", "inputs": [], "confirmed": True
+        }, "POST")["job_id"]
+        file_sharing_result = wait_job(base, token, file_sharing_job)
+        assert file_sharing_result["status"] == "completed"
+        assert "ACTION_FILESHARE" in file_sharing_result["output"]
         initial_profile = request(base, token, "/api/state")["profile"]
         assert initial_profile["local_keystore_configured"] is False
         assert initial_profile["local_keystore_alias"] == ""
