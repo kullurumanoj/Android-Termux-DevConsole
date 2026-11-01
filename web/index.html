@@ -571,7 +571,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
     $("installLog").textContent=(job.output||"The Termux installer action failed.").slice(-1800);
     return;
    }
-   $("installFeedback").textContent="Android Package Installer hand-off was requested for "+label+". Finish the install or update prompt on Android. DevConsole does not claim the app is installed until Android confirms it.";
+   $("installFeedback").textContent="Termux accepted the installer request for "+label+". If Android did not show the installer, open Downloads and tap the versioned APK copy. DevConsole does not claim the app is installed until Android confirms it.";
    $("installLog").textContent=(job.output||"Termux accepted the installer request.")+"\n\nIf Android's installer did not appear, open Downloads and tap the versioned APK copy. The request is not proof of installation.";
   }catch(error){
    $("installFeedback").textContent="Could not request Android Package Installer.";
