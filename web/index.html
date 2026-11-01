@@ -50,6 +50,21 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  <p class="lead">Pick the Android repository profile you want to work on. Project-specific paths and Gradle tasks stay with that profile.</p>
  <label class="section-label" for="profileSelect">Configured project</label><select id="profileSelect"><option>Loading projects…</option></select>
  <div class="card" id="projectSummary"><div class="card-title">Project details</div><p class="card-copy">Loading your local Termux configuration.</p></div>
+ <section class="card" id="deviceSetupCard">
+  <div class="row"><div><div class="card-title">Device readiness</div><p class="card-copy" id="deviceSetupSummary">Checking Termux tools and permissions…</p></div><button class="btn secondary small" id="refreshDeviceReadiness">Recheck</button></div>
+  <div class="stats">
+   <div class="stat"><span>APK sharing tool</span><strong id="deviceTermuxOpen">Checking…</strong></div>
+   <div class="stat"><span>Termux file sharing</span><strong id="deviceFileSharing">Checking…</strong></div>
+   <div class="stat"><span>Java runtime · local builds</span><strong id="deviceJava">Checking…</strong></div>
+   <div class="stat"><span>Keytool · local signing</span><strong id="deviceKeytool">Checking…</strong></div>
+   <div class="stat"><span>GitHub CLI · remote builds</span><strong id="deviceGh">Checking…</strong></div>
+   <div class="stat"><span>SSH · optional remote auth</span><strong id="deviceSsh">Checking…</strong></div>
+  </div>
+  <div class="actions"><button class="btn secondary small" id="enableTermuxFileSharing">Enable APK hand-off</button></div>
+  <p class="hint" id="deviceSetupFeedback">This check only reads local tool availability and the Termux setting.</p>
+  <div class="notice warn">Separate Android approval: when Android first blocks an APK, choose Settings and allow installs from Termux under Install unknown apps. Android still asks you to confirm each APK installation. DevConsole cannot grant this Android permission silently.</div>
+  <p class="hint">Enabling Termux file sharing changes allow-external-apps in ~/.termux/termux.properties. This is a security-sensitive Termux preference, so Studio asks for your approval before changing it.</p>
+ </section>
  <div class="notice">Your original Git checkout is the source anchor. Studio prepares a separate build worktree and does not switch, reset or clean the original checkout.</div>
  <div class="navrow"><span class="pill"><span class="dot"></span> Local workspace</span><button class="btn" id="continue1">Continue</button></div>
 </section>
@@ -162,7 +177,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  const $=id=>document.getElementById(id);
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
  let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false;
- let updateCommit="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",workflowsLoaded=false;
+ let updateCommit="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",workflowsLoaded=false,deviceReadiness=null;
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
  function rememberBuildJob(jobId){try{sessionStorage.setItem(BUILD_JOB_STORAGE_KEY,jobId);}catch(_){}}
  function rememberedBuildJob(){try{return sessionStorage.getItem(BUILD_JOB_STORAGE_KEY)||"";}catch(_){return "";}}
@@ -196,6 +211,48 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   (profile.profiles||[]).forEach(item=>{const opt=document.createElement("option");opt.value=item.slug;opt.textContent=item.name+(item.active?" · Active":"");select.appendChild(opt);});
   if(previous && [...select.options].some(o=>o.value===previous))select.value=previous;
   renderProject();return profile;
+ }
+ async function refreshDeviceReadiness(){
+  try{
+   const data=await api("/api/device-readiness");deviceReadiness=data;
+   const set=(id,ok,good,bad)=>{const node=$(id);node.textContent=ok?good:bad;node.style.color=ok?"#50d5a1":"#f0bd62";};
+   set("deviceTermuxOpen",data.termux_open_available,"Installed","Missing · pkg install termux-tools");
+   set("deviceFileSharing",data.allow_external_apps,"Enabled · saved","Opt-in required");
+   set("deviceJava",data.java_available,"Available","Missing · local Gradle builds need Java");
+   set("deviceKeytool",data.keytool_available,"Available","Optional · required for local key validation");
+   set("deviceGh",data.gh_available,"Available","Optional · needed for GitHub Actions");
+   set("deviceSsh",data.ssh_available,"Available","Optional · needed for SSH remotes");
+   $("deviceSetupSummary").textContent=data.termux_open_available&&data.allow_external_apps
+    ?"APK hand-off prerequisites are ready. Android may still ask for its separate install-source approval."
+    :"Some device setup is incomplete. Resolve the items below before trying the affected action.";
+   $("enableTermuxFileSharing").classList.toggle("hidden",data.allow_external_apps);
+   $("enableTermuxFileSharing").disabled=!data.termux_open_available;
+   if(!data.termux_open_available)$("deviceSetupFeedback").textContent="Install termux-tools with pkg install termux-tools, then tap Recheck.";
+   else if(data.allow_external_apps)$("deviceSetupFeedback").textContent="Termux file sharing is enabled. It persists across Termux and DevConsole restarts.";
+   else $("deviceSetupFeedback").textContent="Tap Enable APK hand-off to review and apply this one-time Termux setting.";
+   return data;
+  }catch(error){
+   $("deviceSetupSummary").textContent="Could not read device readiness: "+error.message;
+   throw error;
+  }
+ }
+ async function enableTermuxFileSharing(){
+  if(!confirm("Enable Termux APK file sharing?\\n\\nDevConsole needs this for termux-open to share APK files. Security note: apps that have separately been granted Termux's RUN_COMMAND permission may then execute commands inside Termux. Only enable this if you trust those apps. The setting remains enabled until you change it back."))return;
+  const button=$("enableTermuxFileSharing");button.disabled=true;
+  $("deviceSetupFeedback").textContent="Saving the Termux setting and reloading Termux preferences…";
+  try{
+   const started=await api("/api/action",{method:"POST",body:JSON.stringify({action:"fileshare",inputs:[],confirmed:true})});
+   const job=await pollJob(started.job_id,"device");
+   if(job.status!=="completed")throw new Error((job.output||"Termux setup failed.").slice(-1200));
+   const readiness=await refreshDeviceReadiness();
+   if(!readiness.allow_external_apps)throw new Error("The setting was not detected after the setup action. Reopen Termux and check ~/.termux/termux.properties.");
+   $("deviceSetupFeedback").textContent="APK hand-off is enabled and saved. You should not need to repeat this setup. Android may still require its separate Install unknown apps approval.";
+  }catch(error){
+   $("deviceSetupFeedback").textContent="Could not enable APK hand-off: "+error.message;
+   alert(error.message);
+  }finally{
+   button.disabled=!!(deviceReadiness&&deviceReadiness.allow_external_apps);
+  }
  }
  function renderProject(){
   if(!profile)return;
@@ -372,6 +429,8 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
    $("installLog").scrollTop=$("installLog").scrollHeight;
   }else if(purpose==="action"){
    $("releaseSigningFeedback").textContent=job.status==="completed"?"Completed.":job.status==="failed"?"Failed. Review the job output.":job.status;
+  }else if(purpose==="device"){
+   $("deviceSetupFeedback").textContent=job.output||"Applying the Termux device setting…";
   }
  }
  async function startAction(action,inputs,label,returnJob=false){
@@ -575,6 +634,8 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  async function settingsAction(action,inputs){return await startAction(action,inputs||[],action);}
  function bind(){
   $("continue1").onclick=async()=>{try{await selectProject();await loadBranches(false);showStep(2);}catch(e){alert(e.message);}};
+  $("refreshDeviceReadiness").onclick=()=>refreshDeviceReadiness().catch(e=>{$("deviceSetupFeedback").textContent=e.message;});
+  $("enableTermuxFileSharing").onclick=enableTermuxFileSharing;
   $("continue2").onclick=()=>{if(branches.some(b=>b.name===selectedBranch))showStep(3);};
   $("continue3").onclick=()=>showStep(4);
   $("continue4").onclick=()=>{if(executionMode==="github"&&!$("workflowSelect").value){alert("Select a GitHub Actions workflow.");return;}showStep(5);};
@@ -645,6 +706,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   bind();
   try{await refreshState();$("branchSelect").value=profile.branch||"";selectedBranch=profile.branch||"";}
   catch(e){$("projectSummary").textContent=e.message;}
+  await refreshDeviceReadiness().catch(()=>{});
   renderMode();renderExecution();
   let restored=false;
   try{restored=await restoreBuildProgress();}
