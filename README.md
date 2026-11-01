@@ -1,0 +1,186 @@
+# Android Termux DevConsole
+
+A reusable, local-first Termux dashboard for Android/Gradle projects. It manages multiple repositories through local profiles and supports isolated Git worktrees, Debug/Release builds, signing-mode selection, APK installer hand-off, and optional GitHub SSH setup. The primary interface is a touch-friendly mobile browser dashboard; a legacy terminal menu remains available for advanced setup.
+
+## Source repository
+
+Canonical repository: <https://github.com/kullurumanoj/Android-Termux-DevConsole> (default branch: `main`).
+
+Clone or update the project with:
+
+```bash
+git clone git@github.com:kullurumanoj/Android-Termux-DevConsole.git
+cd Android-Termux-DevConsole
+# Later updates
+git pull --ff-only origin main
+# When using the DevConsole-managed SSH key, use its configured host alias:
+git remote set-url origin git@github.com-devconsole:kullurumanoj/Android-Termux-DevConsole.git
+```
+
+The `profiles/localvault.example.conf` file is an example **consumer profile** for `kullurumanoj/LocalVault`; its `GITHUB_REPO` must remain `kullurumanoj/LocalVault` because it controls LocalVault's release workflow, not this DevConsole repository. Add other application profiles locally rather than committing machine-specific paths or signing details.
+
+## Why this is a separate project
+
+The console is generic tooling; individual Android apps are profiles. One install can manage LocalVault and other Android repositories without copying scripts into each app repository.
+
+## Requirements
+
+- Termux with Bash, Git, OpenSSH, Python 3 (installed by the setup script), `coreutils`, and `findutils`
+- `dialog` is retained for the optional legacy terminal menu
+- An existing local Git checkout and Android Gradle wrapper for each project
+- For local signing: a JDK with `keytool`
+- For GitHub Actions signing/dispatch: GitHub CLI (`gh`), authenticated with permission to manage environment secrets and run workflows
+- Optional Termux:Widget add-on for a home-screen shortcut; optional Termux:API for clipboard integration
+
+Install Termux add-ons from the same distribution source/signature as the main Termux app. Install optional tools when needed, for example `pkg install gh` and a Termux OpenJDK package that provides `keytool`.
+
+## Install and launch the mobile dashboard
+
+```bash
+cd Android-Termux-DevConsole
+bash install.sh
+```
+
+Run `android-devconsole` or `android-devconsole --web`. DevConsole opens a touch-friendly mobile dashboard in your Android browser. The dashboard is served by Python's standard library on `127.0.0.1:8765` only; it is not reachable from other devices on your Wi-Fi or from the internet.
+
+To stop its background server:
+
+```bash
+android-devconsole --web-stop
+```
+
+The former `dialog` terminal menu remains available with `android-devconsole --terminal`. The Termux:Widget shortcut now opens the browser dashboard.
+
+## LocalVault profile
+
+The installer creates `~/.config/android-devconsole/profiles/localvault.conf` from the example only when one does not already exist. Existing profiles are preserved. Review these settings:
+
+- `PROJECT_DIR`: existing LocalVault checkout (default `~/LocalVault`)
+- `TARGET_BRANCH`: `feature/money-ledger-and-swipe-fix`
+- `BUILD_WORKTREE_DIR`: separate worktree (default `~/LocalVault-termux-devconsole`)
+- Debug and Release Gradle tasks, APK/AAB paths and Android package ID
+- `GITHUB_REPO`, signing environment, workflow filename and release ref
+
+Older profiles continue to work with safe defaults. The profile fetches the selected remote branch and creates or fast-forwards a separate worktree. It never switches, resets, cleans or overwrites the original checkout.
+
+## Release signing: choose one of three modes
+
+Use the **Release signing** section in the mobile dashboard. The selection is stored per project profile under `~/.config/android-devconsole/signing/`, not in the app repository.
+
+### 1. Local Termux keystore
+
+1. If the file is in Android Downloads, run `termux-setup-storage` once and grant access. Select it from `~/storage/downloads/your-key.jks`; DevConsole validates it, then copies it into its private Termux app-storage folder. Do not keep the production keystore in the Git checkout or shared Downloads folder long-term.
+2. Expand **Configure local keystore** in the dashboard. Enter its path, alias and keystore password. `keytool` validates the file/password/alias.
+3. Choose **Local Termux keystore** in the signing-mode selector and save it.
+4. Tap **Build Release**. A masked dialog prompts for the keystore password and private-key password each time, then passes them to Gradle as environment variables for that build only.
+
+Only the keystore path and alias are saved locally. Passwords are never saved in a profile, state file, shell command line, or DevConsole log. The signing state directory is private (`700`) and its generated state files are (`600`). The target project's Gradle signing configuration must use the matching environment variable names from its profile.
+
+For LocalVault, the default mapping matches its existing build configuration:
+
+| Purpose | Environment variable |
+|---|---|
+| Keystore path | `LOCALVAULT_KEYSTORE_PATH` |
+| Keystore password | `LOCALVAULT_KEYSTORE_PASSWORD` |
+| Key alias | `LOCALVAULT_KEY_ALIAS` |
+| Private-key password | `LOCALVAULT_KEY_PASSWORD` |
+
+### 2. GitHub Actions signing
+
+This mode uploads the same locally validated keystore and its associated values directly to GitHub **environment secrets**, then dispatches the configured workflow. No secret value is written into the local profile or log.
+
+1. Ensure `gh` is installed and authenticated (`gh auth login`).
+2. In the repository profile, set `GITHUB_REPO` (owner/repository), `GITHUB_SIGNING_ENVIRONMENT`, `GITHUB_RELEASE_WORKFLOW` and `GITHUB_RELEASE_REF`.
+3. Create the named GitHub environment under **Settings → Environments** if it does not already exist. The target workflow must declare `workflow_dispatch`, reference that same GitHub environment, and use the configured secret names. For LocalVault the defaults are:
+   - Environment: `production-release`
+   - Workflow: `release-signed.yml`
+   - Ref: `main`
+   - Secrets: `LOCALVAULT_KEYSTORE_BASE64`, `LOCALVAULT_KEYSTORE_PASSWORD`, `LOCALVAULT_KEY_ALIAS`, `LOCALVAULT_KEY_PASSWORD`
+4. First configure and validate the local keystore (step 1–2 above).
+5. Expand **Upload signing secrets to GitHub** in the dashboard. Confirm the repository/environment, then enter the keystore password, alias and private-key password in password fields.
+6. Choose **GitHub Actions** as the signing mode and tap **Build Release**. DevConsole dispatches the workflow and displays its Actions URL in the activity panel. The dispatch confirmation means GitHub accepted the request; it does not mean the build or signing succeeded. Check the workflow run's final result and release artifacts in GitHub.
+
+The keystore is Base64-encoded only for transport; Base64 is not encryption. GitHub CLI sends it as a secret over the authenticated connection. DevConsole refuses this convenience flow when the encoded keystore exceeds GitHub's 48 KB secret limit. For larger keystores, use a dedicated secrets manager or GitHub's documented encrypted-file pattern. Never commit a plaintext keystore or password.
+
+GitHub mode runs the workflow on the configured remote ref; it does not build from the local uncommitted worktree. The workflow itself must enforce the production branch/release policy. For the LocalVault release workflow, keep `GITHUB_RELEASE_REF="main"` when production signing is restricted to `main`.
+
+### 3. Unsigned Release
+
+Unsigned is the default. It runs the configured Release Gradle tasks locally after removing the mapped signing variables from the Gradle process environment. Use it for testing packaging without production signing credentials. It cannot override a project's own hard-coded signing setup or differently named environment variables.
+
+### Switching modes
+
+The mode is per profile, so LocalVault can use GitHub Actions while another app uses local signing or unsigned builds. Changing a mode does not copy, rotate, delete or replace the keystore. Use the same production keystore/certificate for every release channel that must support in-place Android updates.
+
+## Add other Android projects
+
+Choose **Add reusable Android project profile** from the legacy terminal menu (`android-devconsole --terminal`). Supply the existing checkout, target branch, separate build-worktree path, Debug/Release Gradle tasks, APK paths, optional application ID and GitHub repository/environment. After creating profiles, switch between them in the mobile dashboard's project selector. Profiles are shell assignment files under `~/.config/android-devconsole/profiles/` and are sourced by Bash. Only use profiles you created or trust.
+
+Example:
+
+```bash
+PROFILE_NAME="Example App"
+PROJECT_DIR="$HOME/ExampleApp"
+GITHUB_REPO="owner/ExampleApp"
+REMOTE_NAME="origin"
+TARGET_BRANCH="main"
+BUILD_WORKTREE_DIR="$HOME/ExampleApp-devconsole"
+GRADLE_BUILD_TASKS="assembleDebug"
+GRADLE_RELEASE_TASKS="assembleRelease bundleRelease"
+GRADLE_VALIDATE_TASKS="testDebugUnitTest lintDebug assembleDebug"
+GRADLE_ARGS="--no-daemon"
+APK_RELATIVE_PATH="app/build/outputs/apk/debug/app-debug.apk"
+RELEASE_APK_RELATIVE_PATH="app/build/outputs/apk/release/app-release.apk"
+RELEASE_AAB_RELATIVE_PATH="app/build/outputs/bundle/release/app-release.aab"
+ANDROID_PACKAGE="com.example.app"
+SIGNING_MODE="unsigned"
+```
+
+Customize the signing environment variable and GitHub secret mappings in the profile when the Gradle project uses different names.
+
+## GitHub SSH setup
+
+The menu creates a dedicated key at `~/.ssh/id_ed25519_devconsole` without overwriting an existing key and adds a separate `github.com-devconsole` host alias. Add only the displayed public key (`.pub`) at <https://github.com/settings/keys> and test it. The private key is never printed or uploaded.
+
+Changing a checkout's `origin` to this alias is a separate confirmation-protected action. No PAT or password is stored.
+
+## Dashboard actions
+
+The mobile dashboard has large touch targets and responsive cards for:
+
+- Show source checkout, branch, commit, dirty entries, Debug/Release APK status and signing mode.
+- Fetch a configured branch and create or fast-forward an isolated worktree.
+- Build Debug APK and run combined tests/lint/package tasks in one Gradle invocation.
+- Choose local, GitHub Actions or unsigned Release signing; configure local keystore metadata; optionally provision GitHub environment secrets; and build/dispatch Release.
+- Install Debug or Release APK separately by handing it to Android's package installer. The manager never uninstalls an app. If signing keys differ, Android may reject an update; preserve the installed app and its data.
+- Save build logs under `~/.local/state/android-devconsole/logs/` and display APK paths/status.
+- Test the dedicated GitHub SSH key and optionally update the selected checkout's remote after browser confirmation. Generate/configure the SSH key from the legacy terminal menu (`android-devconsole --terminal`) when needed.
+- Switch profiles or add another Android Gradle profile.
+
+## Safety
+
+- No `git reset --hard`, `git clean`, force push, rebase, automatic branch switch or merge-to-main.
+- Existing tracked edits in the build worktree block sync. Untracked generated files are preserved; a fast-forward that conflicts with them is refused by Git.
+- Passwords are prompted at use time and are not written to profile/state/log files. The app's keystore itself remains under a location you control; DevConsole does not move or delete it.
+- GitHub secrets are sent through `gh secret set` via stdin. The keystore is never placed in a command argument, profile or log.
+- APK installation is only handed to Android's installer; no uninstall/downgrade bypass is attempted.
+- Logs and per-project signing metadata stay in Termux's app-private home directory.
+
+## Dashboard safety and secrets
+
+The dashboard binds only to the loopback address `127.0.0.1`; it refuses non-loopback binding. It uses a per-server random request token and validates local browser requests. Password fields are sent to the local server over standard input to the fixed DevConsole action allowlist. They are not placed in process arguments, profile files, signing-state files, or dashboard logs. The server does not accept arbitrary shell commands.
+
+Local release passwords are entered in a masked browser dialog for each build. GitHub environment secret uploads require the local keystore to be configured and GitHub CLI (`gh`) to be authenticated. For the most sensitive SSH key creation or any operation not yet represented in the dashboard, use `android-devconsole --terminal`.
+
+## Verify
+
+```bash
+bash -n bin/android-devconsole
+bash -n install.sh
+bash tests/smoke-test.sh
+bash tests/signing-integration-test.sh
+```
+
+The integration test creates a disposable test keystore and uses mocked GitHub CLI/Gradle commands. It does not access a real repository or upload real credentials. It skips automatically when `keytool` is not installed.
+
+The package has not been exercised on a physical Android device. Complete first-run Termux, Widget, `keytool`, GitHub CLI and release-workflow verification on-device.

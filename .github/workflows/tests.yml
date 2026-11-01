@@ -1,0 +1,25 @@
+name: DevConsole tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  shell-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Check shell and Python syntax
+        run: |
+          bash -n bin/android-devconsole install.sh tests/smoke-test.sh tests/signing-integration-test.sh
+          python3 -m py_compile web/server.py tests/dashboard-test.py
+      - name: Run smoke tests
+        run: bash tests/smoke-test.sh
+      - name: Run signing integration tests
+        run: bash tests/signing-integration-test.sh

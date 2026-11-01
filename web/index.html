@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111827">
+  <meta name="devconsole-token" content="__DEVCONSOLE_TOKEN__">
+  <title>Android Termux DevConsole</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b1220;--panel:#111c2e;--panel2:#17243a;--line:#263750;--text:#edf4ff;--muted:#9eb0c8;--accent:#76a9ff;--green:#53d49a;--yellow:#f3c969;--red:#ff8585;--radius:20px;font-family:Inter,Roboto,"Noto Sans",system-ui,-apple-system,sans-serif}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#172846 0,#0b1220 55%);color:var(--text);min-height:100vh;padding:calc(14px + env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom));font-size:15px}
+    .wrap{max-width:760px;margin:0 auto}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 2px 20px}.brand{display:flex;align-items:center;gap:12px}.logo{width:44px;height:44px;border-radius:15px;display:grid;place-items:center;background:linear-gradient(145deg,#82b4ff,#6577ee);color:#081327;font-weight:900;font-size:20px;box-shadow:0 8px 28px #4c79d544}.title{font-size:19px;font-weight:800;letter-spacing:-.4px}.sub{font-size:12px;color:var(--muted);margin-top:3px}.iconbtn{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:13px;padding:11px 13px;font-size:18px;min-width:44px;min-height:44px}
+    .hero{padding:20px;border:1px solid #314768;border-radius:24px;background:linear-gradient(135deg,#1b3151,#14243b 62%,#17233b);box-shadow:0 18px 46px #0004;margin-bottom:14px}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:1.3px;color:#b9d1fa;font-weight:800}.project{font-size:25px;font-weight:850;letter-spacing:-.8px;margin:6px 0}.hero p{margin:0;color:#b9cbe2;font-size:13px;line-height:1.45;overflow-wrap:anywhere}.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:15px}.chip{font-size:12px;padding:7px 10px;border:1px solid #466184;border-radius:999px;color:#e0ebff;background:#ffffff0a}
+    .section{font-size:13px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#aebfd7;margin:24px 3px 10px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.card{background:linear-gradient(180deg,#142238,#101b2d);border:1px solid var(--line);border-radius:var(--radius);padding:15px;min-width:0;box-shadow:0 6px 22px #0002}.card h3{font-size:15px;margin:0 0 5px}.card p{font-size:12px;line-height:1.45;color:var(--muted);margin:0 0 12px}.action{border:0;border-radius:13px;min-height:48px;width:100%;padding:12px 13px;background:#2c5fb0;color:#fff;font-size:14px;font-weight:750;letter-spacing:.1px;cursor:pointer;touch-action:manipulation}.action:active{transform:scale(.985)}.action.secondary{background:#233650;border:1px solid #37516f}.action.green{background:#176c55}.action.orange{background:#81551c}.action.red{background:#713b46}.action:disabled{opacity:.45;cursor:wait}.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.actions .wide{grid-column:1/-1}
+    .row{display:flex;align-items:center;justify-content:space-between;gap:10px}.label{font-size:12px;color:var(--muted)}.value{font-size:13px;font-weight:700;text-align:right;overflow-wrap:anywhere}.divider{height:1px;background:var(--line);margin:13px 0}.statusdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:7px}.statusdot.busy{background:var(--yellow)}.statusdot.bad{background:var(--red)}
+    select,input{width:100%;background:#0c1728;color:var(--text);border:1px solid #344b69;border-radius:12px;padding:13px;font:inherit;min-height:48px;outline:none}input::placeholder{color:#778ba6}label.field{display:block;font-size:12px;color:#b9c9dc;margin:12px 0 6px}input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px #76a9ff22}.details{margin-top:12px;border:1px solid var(--line);border-radius:16px;background:#0e1a2c;overflow:hidden}.details summary{padding:14px 15px;font-weight:750;cursor:pointer;list-style:none}.details summary::-webkit-details-marker{display:none}.details summary:after{content:"＋";float:right;color:var(--accent)}.details[open] summary:after{content:"−"}.detailsbody{padding:0 15px 15px}.hint{font-size:12px;color:var(--muted);line-height:1.5;margin:10px 0}.logbox{min-height:125px;max-height:350px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#07101d;border:1px solid #263952;border-radius:14px;padding:13px;font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;color:#d2e2f8}.empty{color:#7388a4}.jobline{font-size:12px;color:var(--muted);margin:8px 2px}.footer{color:#7388a4;text-align:center;font-size:11px;margin:25px 10px 6px;line-height:1.6}.tag{font-size:11px;border-radius:999px;padding:4px 8px;background:#1d3858;color:#cce0ff}.hidden{display:none!important}
+    @media(min-width:620px){body{padding-left:22px;padding-right:22px}.grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}.hero{padding:24px}.project{font-size:29px}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand"><div class="logo">AD</div><div><div class="title">DevConsole</div><div class="sub">Android project control center</div></div></div>
+    <button class="iconbtn" id="refresh" aria-label="Refresh status">↻</button>
+  </header>
+
+  <section class="hero">
+    <div class="eyebrow">Active project</div>
+    <div class="project" id="projectName">Loading project…</div>
+    <p id="projectSub">Connecting to your local Termux environment.</p>
+    <div class="chips"><span class="chip" id="branchChip">Branch: —</span><span class="chip" id="signChip">Signing: —</span><span class="chip">Local device only</span></div>
+    <div class="switchrow"><select id="profileSelect" aria-label="Choose project profile"></select><button class="action secondary" id="switchProfile">Switch</button></div>
+  </section>
+
+  <div class="section">Build &amp; source</div>
+  <div class="grid three">
+    <article class="card"><h3>Sync source</h3><p>Fetch the selected branch and safely fast-forward the isolated build worktree.</p><button class="action secondary" data-action="sync">Sync latest</button></article>
+    <article class="card"><h3>Debug APK</h3><p>Build the configured Debug APK with Gradle.</p><button class="action" data-action="build">Build Debug</button></article>
+    <article class="card"><h3>Validation</h3><p>Run configured tests, lint and package tasks in one Gradle invocation.</p><button class="action secondary" data-action="validate">Run checks</button></article>
+  </div>
+  <div class="grid" style="margin-top:10px">
+    <article class="card"><h3>Release build</h3><p>Uses the signing mode selected below. Local passwords are requested only for this build.</p><button class="action green" id="releaseBtn">Build Release</button></article>
+    <article class="card"><h3>Install APK</h3><p>Opens Android's package installer. DevConsole never uninstalls the existing app.</p><div class="actions"><button class="action secondary" data-action="install">Debug APK</button><button class="action secondary" data-action="installrelease">Release APK</button></div></article>
+  </div>
+
+  <div class="section">Release signing</div>
+  <section class="card">
+    <div class="row"><div><h3>Signing mode</h3><p style="margin:3px 0 0">Choose independently for this project.</p></div><span class="tag" id="currentMode">Unsigned</span></div>
+    <label class="field" for="signMode">Build mode</label>
+    <select id="signMode"><option value="unsigned">Unsigned Release</option><option value="local">Local Termux keystore</option><option value="github">GitHub Actions</option></select>
+    <button class="action secondary" id="saveMode" style="margin-top:10px">Save signing mode</button>
+    <details class="details"><summary>Configure local keystore</summary><div class="detailsbody">
+      <p class="hint">Choose the JKS file in your Downloads folder (for example, ~/storage/downloads/release.jks). The validated keystore is copied into Termux-private storage. Only its path and alias are saved.</p>
+      <label class="field" for="keyPath">Keystore file path</label><input id="keyPath" autocomplete="off" placeholder="~/storage/downloads/release.jks">
+      <label class="field" for="keyAlias">Key alias</label><input id="keyAlias" autocomplete="off" placeholder="release">
+      <label class="field" for="keyPassword">Keystore password</label><input id="keyPassword" type="password" autocomplete="new-password" placeholder="Not saved">
+      <button class="action" id="configureKey" style="margin-top:12px">Validate &amp; save keystore</button>
+    </div></details>
+    <details class="details"><summary>Upload signing secrets to GitHub</summary><div class="detailsbody">
+      <p class="hint">Requires GitHub CLI already authenticated in Termux and a configured local keystore. Secret values are sent to <code>gh</code> through stdin and are not saved in DevConsole files.</p>
+      <label class="field" for="ghStorePassword">Keystore password</label><input id="ghStorePassword" type="password" autocomplete="new-password" placeholder="Not saved">
+      <label class="field" for="ghAlias">Key alias</label><input id="ghAlias" autocomplete="off" placeholder="Key alias">
+      <label class="field" for="ghKeyPassword">Private-key password</label><input id="ghKeyPassword" type="password" autocomplete="new-password" placeholder="Not saved">
+      <button class="action secondary" id="uploadSecrets" style="margin-top:12px">Upload GitHub secrets</button>
+    </div></details>
+  </section>
+
+  <div class="section">GitHub &amp; connectivity</div>
+  <div class="grid">
+    <article class="card"><h3>GitHub Actions</h3><p>Check the latest Release workflow runs for the configured repository.</p><button class="action secondary" data-action="ghstatus">Check workflow</button></article>
+    <article class="card"><h3>SSH connection</h3><p>Test the dedicated DevConsole SSH key. Set it up in the terminal first if needed.</p><button class="action secondary" data-action="sshtest">Test GitHub SSH</button></article>
+    <article class="card" style="grid-column:1/-1"><h3>Update Git remote to SSH</h3><p>Optional. Changes only the selected checkout's origin URL; it does not change commits or branches.</p><button class="action orange" id="remoteSsh">Change remote to SSH</button></article>
+  </div>
+
+  <div class="section">Activity</div>
+  <section class="card">
+    <div class="row"><h3>Command output</h3><span id="jobState" class="tag">Ready</span></div>
+    <div class="jobline" id="jobLine">Your actions and build output will appear here.</div>
+    <pre class="logbox" id="output"><span class="empty">No commands run in this session yet.</span></pre>
+    <div class="actions" style="margin-top:10px"><button class="action secondary" id="statusBtn">Refresh project status</button><button class="action secondary" id="clearOutput">Clear output</button></div>
+  </section>
+  <p class="footer">DevConsole runs on 127.0.0.1 only. It is not exposed to your Wi-Fi or the internet.<br>Keep passwords out of screenshots and never share your private SSH key or keystore.</p>
+</div>
+<dialog id="releaseDialog">
+  <form id="releaseForm">
+    <h3>Release signing passwords</h3>
+    <p>These are used only for this Release build. They are sent to the local Termux process through standard input and are not saved.</p>
+    <label class="field" for="releaseStore">Keystore password</label><input id="releaseStore" type="password" autocomplete="new-password" placeholder="Keystore password" required>
+    <label class="field" for="releaseKey">Private-key password</label><input id="releaseKey" type="password" autocomplete="new-password" placeholder="Private-key password" required>
+    <div class="dialog-actions"><button type="button" class="action secondary" id="cancelRelease">Cancel</button><button type="submit" class="action green">Continue</button></div>
+  </form>
+</dialog>
+<script>
+(() => {
+  const token = document.querySelector('meta[name="devconsole-token"]').content;
+  const $ = id => document.getElementById(id);
+  let profile = null, pollTimer = null, busy = false;
+  const modeLabels = {local:'Local Termux',github:'GitHub Actions',unsigned:'Unsigned'};
+  async function api(path, options={}) {
+    const headers = {'X-DevConsole-Token':token, ...(options.headers||{})};
+    if (options.body) headers['Content-Type']='application/json';
+    const response = await fetch(path,{...options,headers,cache:'no-store'});
+    const payload = await response.json().catch(()=>({error:'Invalid server response'}));
+    if (!response.ok) throw new Error(payload.error||`HTTP ${response.status}`);
+    return payload;
+  }
+  function setBusy(value, label='Working…') {
+    busy=value;
+    document.querySelectorAll('button').forEach(b=>{ if(b.id!=='refresh'&&b.id!=='clearOutput') b.disabled=value; });
+    $('jobState').textContent=value?label:'Ready';
+    $('jobState').style.color=value?'#f3c969':'#9eb0c8';
+  }
+  async function refreshState() {
+    try {
+      const data=await api('/api/state'); profile=data.profile;
+      $('projectName').textContent=profile.name;
+      $('projectSub').textContent=profile.project_dir ? profile.project_dir : (profile.repo||'Configure a project profile in the terminal.');
+      $('branchChip').textContent='Branch: '+profile.branch;
+      $('signChip').textContent='Signing: '+(modeLabels[profile.signing_mode]||profile.signing_mode);
+      $('currentMode').textContent=modeLabels[profile.signing_mode]||'Unsigned';
+      $('signMode').value=profile.signing_mode||'unsigned';
+      const select=$('profileSelect'), previous=select.value;
+      select.innerHTML='';
+      (profile.profiles||[]).forEach(item=>{const opt=document.createElement('option');opt.value=item.slug;opt.textContent=item.name+(item.active?' · Active':'');opt.selected=item.active;select.appendChild(opt);});
+      if(previous && [...select.options].some(o=>o.value===previous)) select.value=previous;
+      $('switchProfile').disabled=(profile.profiles||[]).length<2;
+      document.querySelector('.switchrow').style.display=(profile.profiles||[]).length<2?'none':'flex';
+    } catch(e) { $('projectName').textContent='Dashboard connection error'; $('projectSub').textContent=e.message; }
+  }
+  function append(text) { $('output').textContent += text; $('output').scrollTop=$('output').scrollHeight; }
+  async function runAction(action, inputs=[], confirmed=false, label=action) {
+    if(busy) return;
+    setBusy(true,label+'…'); $('jobLine').textContent='Starting '+label+'…'; $('output').textContent='';
+    let jobId;
+    try {
+      const started=await api('/api/action',{method:'POST',body:JSON.stringify({action,inputs,confirmed})}); jobId=started.job_id;
+      clearInterval(pollTimer);
+      pollTimer=setInterval(async()=>{
+        try {
+          const data=await api('/api/jobs/'+jobId), job=data.job;
+          $('output').textContent=job.output||''; $('output').scrollTop=$('output').scrollHeight;
+          $('jobLine').textContent=job.status==='running'?'Running '+label+'…':(job.status==='completed'?'Completed successfully.':`Failed (exit ${job.exit_code}).`)+(job.log_file?' Log: '+job.log_file:'');
+          if(job.status!=='running'&&job.status!=='queued') {
+            clearInterval(pollTimer); setBusy(false); $('jobState').textContent=job.status==='completed'?'Succeeded':'Failed';
+            if(['signmode','localkey','ghsecrets','profile'].includes(action)) await refreshState();
+          }
+        } catch(e){clearInterval(pollTimer);setBusy(false);append('\n'+e.message);}
+      },800);
+    } catch(e) { setBusy(false); $('jobState').textContent='Error'; $('jobLine').textContent=e.message; append(e.message); }
+  }
+  document.querySelectorAll('[data-action]').forEach(btn=>btn.addEventListener('click', async()=>{
+    const action=btn.dataset.action; let confirmed=false;
+    if(['sync','install','installrelease','ghstatus','sshtest'].includes(action)) {
+      if(['install','installrelease'].includes(action) && !confirm('Open Android package installer? DevConsole will not uninstall your existing app.')) return;
+      confirmed=true;
+    }
+    await runAction(action,[],confirmed,btn.textContent.trim());
+  }));
+  $('refresh').addEventListener('click',refreshState);
+  $('switchProfile').addEventListener('click',()=>{
+    const slug=$('profileSelect').value;
+    if(!slug){alert('No project profile is configured yet.');return;}
+    if(!confirm('Switch DevConsole to this project profile? This changes only the active DevConsole profile; it does not switch Git branches.'))return;
+    runAction('profile',[slug],true,'Switch project profile');
+  });
+  $('statusBtn').addEventListener('click',()=>runAction('status',[],true,'Project status'));
+  $('clearOutput').addEventListener('click',()=>{$('output').textContent='';$('jobLine').textContent='Output cleared.';});
+  $('saveMode').addEventListener('click',()=>runAction('signmode',[$('signMode').value],true,'Save signing mode'));
+  $('configureKey').addEventListener('click',async()=>{
+    const values=[$('keyPath').value.trim(),$('keyAlias').value.trim(),$('keyPassword').value];
+    if(values.some(v=>!v)){alert('Enter the keystore path, key alias and keystore password.');return;}
+    if(!confirm('Validate this keystore and copy it into Termux-private storage? The original downloaded file will remain unchanged.')) return;
+    $('keyPassword').value='';
+    await runAction('localkey',values,true,'Configure local keystore');
+    values[2]='';
+  });
+  $('uploadSecrets').addEventListener('click',async()=>{
+    const values=[$('ghStorePassword').value,$('ghAlias').value.trim(),$('ghKeyPassword').value];
+    if(values.some(v=>!v)){alert('Enter the keystore password, alias and private-key password.');return;}
+    if(!confirm('Upload four signing secrets to the configured GitHub environment? Values will not be saved in DevConsole configuration.')) return;
+    await runAction('ghsecrets',values,true,'Upload GitHub secrets');
+    $('ghStorePassword').value='';$('ghAlias').value='';$('ghKeyPassword').value='';
+  });
+  function askReleasePasswords() {
+    return new Promise(resolve=>{
+      const dialog=$('releaseDialog'), form=$('releaseForm');
+      $('releaseStore').value=''; $('releaseKey').value='';
+      const finish=value=>{dialog.close();form.removeEventListener('submit',submit);$('cancelRelease').removeEventListener('click',cancel);$('releaseStore').value='';$('releaseKey').value='';resolve(value);};
+      const submit=e=>{e.preventDefault();const a=$('releaseStore').value,b=$('releaseKey').value;if(!a||!b){alert('Both passwords are required.');return;}finish([a,b]);};
+      const cancel=()=>finish(null);
+      form.addEventListener('submit',submit,{once:true});$('cancelRelease').addEventListener('click',cancel,{once:true});
+      dialog.showModal();
+    });
+  }
+  $('releaseBtn').addEventListener('click',async()=>{
+    const mode=profile?.signing_mode||'unsigned'; let inputs=[];
+    if(mode==='local') { const values=await askReleasePasswords(); if(!values)return; inputs=values; }
+    if(!confirm(mode==='github'?'Dispatch the configured GitHub Release workflow? The local checkout will not be built.':'Start the Release Gradle build using '+(modeLabels[mode]||mode)+' signing?')) return;
+    await runAction('release',inputs,true,'Build Release');
+    inputs=[];
+  });
+  $('remoteSsh').addEventListener('click',()=>{
+    if(!confirm('Change only the selected checkout remote URL to the dedicated DevConsole SSH host alias?'))return;
+    runAction('remotessh',[],true,'Change Git remote');
+  });
+  refreshState();
+  runAction('status',[],true,'Load project status');
+})();
+</script>
+</body>
+</html>
