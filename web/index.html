@@ -59,9 +59,11 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
    <div class="stat"><span>Keytool · local signing</span><strong id="deviceKeytool">Checking…</strong></div>
    <div class="stat"><span>GitHub CLI · remote builds</span><strong id="deviceGh">Checking…</strong></div>
    <div class="stat"><span>SSH · optional remote auth</span><strong id="deviceSsh">Checking…</strong></div>
+    <div class="stat"><span>Android Downloads</span><strong id="deviceDownloads">Checking…</strong></div>
   </div>
   <div class="actions"><button class="btn secondary small" id="enableTermuxFileSharing">Enable APK hand-off</button></div>
   <p class="hint" id="deviceSetupFeedback">This check only reads local tool availability and the Termux setting.</p>
+   <p class="hint">For APK copies, open the Termux app itself and run <code>termux-setup-storage</code> once. Grant shared-storage access, then tap Recheck here. The copied APK filename includes the app version.</p>
   <div class="notice warn">Separate Android approval: when Android first blocks an APK, choose Settings and allow installs from Termux under Install unknown apps. Android still asks you to confirm each APK installation. DevConsole cannot grant this Android permission silently.</div>
   <p class="hint">Enabling Termux file sharing changes allow-external-apps in ~/.termux/termux.properties. This is a security-sensitive Termux preference, so Studio asks for your approval before changing it.</p>
  </section>
@@ -136,9 +138,9 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  <div class="card"><div class="row"><div class="card-title">Execution summary</div><span class="pill" id="resultStatus">—</span></div>
   <div class="stats"><div class="stat"><span>Exit code</span><strong id="resultExit">—</strong></div><div class="stat"><span>Elapsed</span><strong id="resultElapsed">—</strong></div><div class="stat"><span>Branch</span><strong id="resultBranch">—</strong></div><div class="stat"><span>Commit</span><strong id="resultCommit">—</strong></div></div>
  </div>
- <div class="card"><div class="card-title">APK artifacts</div><p class="card-copy">Install actions open Android's package installer. Existing apps are not uninstalled.</p>
-  <div class="section-label">Debug APK</div><div class="card-copy wraptext" id="debugPath">Not available</div><div class="actions"><button class="btn secondary small" id="installDebug">Install Debug APK</button></div>
-  <div class="section-label">Release APK</div><div class="card-copy wraptext" id="releasePath">Not available</div><div class="actions"><button class="btn secondary small" id="installRelease">Install Release APK</button></div>
+ <div class="card"><div class="card-title">APK artifacts</div><p class="card-copy">Successful local builds are copied to Android Downloads when shared-storage access is ready. The filename includes the app version. Tap the downloaded APK to open Android's installer; installation still requires your confirmation.</p>
+  <div class="section-label">Debug APK</div><div class="card-copy wraptext" id="debugPath">Not available</div><div class="actions"><button class="btn secondary small" id="installDebug">Try Open Debug Installer</button><button class="btn ghost small" id="copyDebug">Copy Debug to Downloads</button></div>
+  <div class="section-label">Release APK</div><div class="card-copy wraptext" id="releasePath">Not available</div><div class="actions"><button class="btn secondary small" id="installRelease">Try Open Release Installer</button><button class="btn ghost small" id="copyRelease">Copy Release to Downloads</button></div>
   <div class="notice hidden" id="installFeedback" role="status" aria-live="polite"></div>
   <pre class="log hidden" id="installLog" aria-live="polite">No installer action yet.</pre>
  </div>
@@ -177,7 +179,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  const $=id=>document.getElementById(id);
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
  let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false;
- let updateCommit="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",workflowsLoaded=false,deviceReadiness=null;
+ let updateCommit="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
  function rememberBuildJob(jobId){try{sessionStorage.setItem(BUILD_JOB_STORAGE_KEY,jobId);}catch(_){}}
  function rememberedBuildJob(){try{return sessionStorage.getItem(BUILD_JOB_STORAGE_KEY)||"";}catch(_){return "";}}
