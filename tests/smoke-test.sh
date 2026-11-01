@@ -56,6 +56,7 @@ if grep -Eq '(^|_)(PASSWORD|PASSWD)=' "$ROOT/profiles/localvault.example.conf"; 
 fi
 
 python3 "$ROOT/tests/dashboard-test.py"
+bash "$ROOT/tests/termux-device-setup-test.sh"
 
 # Exercise the installed default command: start the loopback dashboard and stop it cleanly.
 TEST_HOME="$TMP/dashboard-home"
