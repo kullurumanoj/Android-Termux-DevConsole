@@ -1,0 +1,218 @@
+"""Safe self-update support for Android Termux DevConsole."""
+from __future__ import annotations
+
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+REPOSITORY = "kullurumanoj/Android-Termux-DevConsole"
+API_ROOT = f"https://api.github.com/repos/{REPOSITORY}"
+MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
+MAX_FILE_BYTES = 2 * 1024 * 1024
+REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/index.html")
+
+
+class UpdateError(RuntimeError):
+    """An expected, user-displayable updater failure."""
+
+
+def _request(url: str, limit: int, timeout: int = 12) -> bytes:
+    request = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Android-Termux-DevConsole-Updater",
+            "Accept": "application/vnd.github+json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            data = response.read(limit + 1)
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise UpdateError(f"Could not reach GitHub: {exc}") from exc
+    if len(data) > limit:
+        raise UpdateError("GitHub returned a file larger than the updater limit.")
+    return data
+
+
+def read_install_state(state_path: Path) -> dict[str, str]:
+    values = {"UPDATE_BRANCH": "main", "INSTALLED_SHA": ""}
+    try:
+        for line in state_path.read_text(encoding="utf-8").splitlines():
+            key, separator, value = line.partition("=")
+            if separator and key in values:
+                values[key] = value.strip()
+    except OSError:
+        pass
+    branch = values["UPDATE_BRANCH"]
+    if not re.fullmatch(r"[A-Za-z0-9._/-]{1,120}", branch) or ".." in branch.split("/"):
+        values["UPDATE_BRANCH"] = "main"
+    if not re.fullmatch(r"[0-9a-f]{40}", values["INSTALLED_SHA"]):
+        values["INSTALLED_SHA"] = ""
+    return values
+
+
+def _latest_commit(branch: str) -> dict:
+    encoded_branch = urllib.parse.quote(branch, safe="")
+    raw = _request(f"{API_ROOT}/commits/{encoded_branch}", 256 * 1024)
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise UpdateError("GitHub returned an unreadable update response.") from exc
+    sha = payload.get("sha", "")
+    if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise UpdateError("GitHub did not return a valid source commit.")
+    commit = payload.get("commit", {})
+    return {
+        "sha": sha,
+        "date": (commit.get("committer") or {}).get("date", ""),
+        "message": (commit.get("message") or "").splitlines()[0][:120],
+        "url": payload.get("html_url", ""),
+    }
+
+
+def check_for_updates(state_path: Path) -> dict:
+    state = read_install_state(state_path)
+    latest = _latest_commit(state["UPDATE_BRANCH"])
+    installed = state["INSTALLED_SHA"]
+    return {
+        "branch": state["UPDATE_BRANCH"],
+        "installed_sha": installed,
+        "installed_short": installed[:7] if installed else "unknown",
+        "latest_sha": latest["sha"],
+        "latest_short": latest["sha"][:7],
+        "latest_date": latest["date"],
+        "latest_message": latest["message"],
+        "latest_url": latest["url"],
+        "update_available": bool(installed and latest["sha"] != installed),
+        "installed_version_known": bool(installed),
+    }
+
+
+def _read_archive_files(archive_data: bytes) -> dict[str, bytes]:
+    found: dict[str, bytes] = {}
+    try:
+        with tarfile.open(fileobj=io.BytesIO(archive_data), mode="r:gz") as archive:
+            for member in archive.getmembers():
+                # GitHub archive files are rooted in one generated top-level directory.
+                parts = member.name.split("/", 1)
+                if len(parts) != 2:
+                    continue
+                relative = parts[1]
+                if relative not in REQUIRED_FILES:
+                    continue
+                if not member.isfile() or member.issym() or member.islnk():
+                    raise UpdateError(f"Refusing a non-regular update file: {relative}")
+                if member.size < 1 or member.size > MAX_FILE_BYTES:
+                    raise UpdateError(f"Update file size is invalid: {relative}")
+                stream = archive.extractfile(member)
+                if stream is None:
+                    raise UpdateError(f"Could not read update file: {relative}")
+                data = stream.read(MAX_FILE_BYTES + 1)
+                if len(data) != member.size or len(data) > MAX_FILE_BYTES:
+                    raise UpdateError(f"Update file is truncated or too large: {relative}")
+                found[relative] = data
+    except (tarfile.TarError, OSError) as exc:
+        raise UpdateError("GitHub returned an invalid source archive.") from exc
+    missing = sorted(set(REQUIRED_FILES) - set(found))
+    if missing:
+        raise UpdateError("The source archive is missing required files: " + ", ".join(missing))
+    return found
+
+
+def apply_update(
+    cli_path: Path,
+    server_path: Path,
+    html_path: Path,
+    state_path: Path,
+    branch: str,
+    commit_sha: str,
+    log,
+) -> dict:
+    if not re.fullmatch(r"[A-Za-z0-9._/-]{1,120}", branch) or ".." in branch.split("/"):
+        raise UpdateError("The configured update branch is invalid.")
+    if not re.fullmatch(r"[0-9a-f]{40}", commit_sha):
+        raise UpdateError("The requested update commit is invalid.")
+
+    log("Checking the selected GitHub commit…")
+    latest = _latest_commit(branch)
+    if latest["sha"] != commit_sha:
+        raise UpdateError("The branch changed after the check. Check for updates again before applying.")
+
+    log(f"Downloading source archive for {commit_sha[:7]}…")
+    archive_data = _request(f"{API_ROOT}/tarball/{commit_sha}", MAX_ARCHIVE_BYTES, timeout=30)
+    files = _read_archive_files(archive_data)
+
+    # Validate both scripts before touching the installed files.
+    try:
+        cli_text = files["bin/android-devconsole"].decode("utf-8")
+        server_text = files["web/server.py"].decode("utf-8")
+        html_text = files["web/index.html"].decode("utf-8")
+        subprocess.run(["bash", "-n"], input=cli_text, text=True, check=True, capture_output=True, timeout=10)
+        compile(server_text, str(server_path), "exec")
+        if "<!doctype html>" not in html_text.lower():
+            raise UpdateError("The downloaded dashboard HTML did not pass validation.")
+    except (UnicodeDecodeError, subprocess.SubprocessError, SyntaxError) as exc:
+        raise UpdateError(f"The downloaded update failed validation: {exc}") from exc
+
+    targets = {
+        cli_path: files["bin/android-devconsole"],
+        server_path: files["web/server.py"],
+        html_path: files["web/index.html"],
+    }
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix="devconsole-update-"))
+    backups: dict[Path, Path] = {}
+    staged: dict[Path, Path] = {}
+    state_backup: Path | None = None
+    try:
+        for index, (target, data) in enumerate(targets.items()):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            stage = staging / f"new-{index}"
+            stage.write_bytes(data)
+            os.chmod(stage, 0o755 if target == cli_path else 0o644)
+            staged[target] = stage
+            if target.exists():
+                backup = staging / f"backup-{index}"
+                shutil.copy2(target, backup)
+                backups[target] = backup
+
+        if state_path.exists():
+            state_backup = staging / "install-state-backup"
+            shutil.copy2(state_path, state_backup)
+
+        log("Installing the DevConsole CLI and dashboard assets…")
+        replaced: list[Path] = []
+        try:
+            for target, stage in staged.items():
+                os.replace(stage, target)
+                replaced.append(target)
+            state_tmp = staging / "install-state-new"
+            state_tmp.write_text(
+                f"UPDATE_BRANCH={branch}\nINSTALLED_SHA={commit_sha}\n",
+                encoding="utf-8",
+            )
+            os.chmod(state_tmp, 0o600)
+            os.replace(state_tmp, state_path)
+        except Exception:
+            for target in reversed(replaced):
+                backup = backups.get(target)
+                if backup and backup.exists():
+                    os.replace(backup, target)
+            if state_backup and state_backup.exists():
+                os.replace(state_backup, state_path)
+            raise
+
+        log("DevConsole files updated. The dashboard will restart to load the new server.")
+        return {"commit_sha": commit_sha, "updated_files": len(targets)}
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
