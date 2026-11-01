@@ -239,7 +239,7 @@ if HOME="$TMP/home" \
   echo "Expected undersized Release APK to be rejected." >&2
   exit 1
 fi
-if ! grep -q 'requires at least 20000000 bytes' "$TMP/install-release-small-output"; then
+if ! grep -q 'explicitly configured profile minimum is 20000000 bytes' "$TMP/install-release-small-output"; then
   cat "$TMP/install-release-small-output"
   exit 1
 fi
