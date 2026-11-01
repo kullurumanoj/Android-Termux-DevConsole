@@ -17,7 +17,7 @@ jobs:
         uses: actions/checkout@v4
       - name: Check shell and Python syntax
         run: |
-          bash -n bin/android-devconsole install.sh tests/smoke-test.sh tests/signing-integration-test.sh tests/gradle-network-mode-test.sh
+          bash -n bin/android-devconsole install.sh tests/smoke-test.sh tests/termux-device-setup-test.sh tests/signing-integration-test.sh tests/gradle-network-mode-test.sh
           python3 -m py_compile web/server.py web/update_support.py tests/dashboard-test.py tests/update-test.py
       - name: Check Studio dashboard JavaScript syntax
         run: |
@@ -43,6 +43,8 @@ jobs:
         run: bash tests/signing-integration-test.sh
       - name: Run Gradle network-mode tests
         run: bash tests/gradle-network-mode-test.sh
+      - name: Run Termux device setup tests
+        run: bash tests/termux-device-setup-test.sh
       - name: Run dashboard integration tests
         run: python3 tests/dashboard-test.py
       - name: Run updater safety tests
