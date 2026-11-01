@@ -481,7 +481,8 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("Enter both release signing passwords in the secure prompt.")
                     if task!="release": inputs=[]
                     input_blob="".join(value+"\n" for value in inputs)
-                    job_id=self._start_job("local-build","Local "+mode.title()+": "+task,self._cli_worker,(task,input_blob,True,mode))
+                    job_id=self._start_job("local-build","Local "+mode.title()+": "+task,self._guard_worker,
+                                           (self._cli_worker,task,input_blob,True,mode))
                 self._json(202,{"job_id":job_id})
             except (ValueError,OSError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)})
             return
