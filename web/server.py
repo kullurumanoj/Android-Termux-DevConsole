@@ -471,7 +471,7 @@ class Handler(BaseHTTPRequestHandler):
         else: data["tail"] = "".join(list(job.get("output", []))[-8:])
         return data
 
-    def _append_job_message(self, job_id: str, message: str):    def _append_job_message(self, job_id: str, message: str):
+    def _append_job_message(self, job_id: str, message: str):
         job = JOBS[job_id]
         with open(job["log_file"], "a", encoding="utf-8") as log: _append_job(job, log, message)
 
