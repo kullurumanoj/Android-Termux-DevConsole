@@ -200,6 +200,8 @@ def main():
             expect(mobile.locator("#continue5")).to_be_enabled()
             mobile.locator("#continue5").click()
             expect(mobile.locator("#resultHeading")).to_have_text("Build completed")
+            mobile.locator("#copyDebug").click()
+            expect(mobile.locator("#installFeedback")).to_contain_text("copied to Android Downloads")
             mobile.locator("#newWorkflow").click()
             expect(mobile.locator("#historyList")).to_contain_text("Local Online: build")
             expect(mobile.locator("#historyList")).to_contain_text("app-debug.apk")
@@ -208,8 +210,6 @@ def main():
                 mobile.locator("#historyList button", has_text="Download").click()
             download = download_info.value
             assert download.suggested_filename == "app-debug.apk"
-            mobile.locator("#copyDebug").click()
-            expect(mobile.locator("#installFeedback")).to_contain_text("copied to Android Downloads")
             assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "mobile workflow overflows horizontally"
 
             desktop = browser.new_page(viewport={"width": 1365, "height": 900}, device_scale_factor=1)
