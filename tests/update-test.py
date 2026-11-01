@@ -16,6 +16,7 @@ FILES = {
     "bin/android-devconsole": b"#!/usr/bin/env bash\nset -e\necho updated\n",
     "web/server.py": b"APP_VERSION = 'updated'\n",
     "web/index.html": b"<!doctype html><html><body>updated</body></html>",
+    "web/update_support.py": b"VALID = True\\n",
 }
 
 
@@ -79,22 +80,25 @@ class UpdateSupportTests(unittest.TestCase):
             web = root / "share" / "web"
             server = web / "server.py"
             html = web / "index.html"
+            update_support = web / "update_support.py"
             state = root / "config" / "install-state"
             cli.parent.mkdir(parents=True)
             web.mkdir(parents=True)
             cli.write_text("old cli")
             server.write_text("OLD = True\n")
             html.write_text("<!doctype html><p>old</p>")
+            update_support.write_text("OLD_UPDATER = True\\n")
             state.parent.mkdir(parents=True)
             state.write_text("UPDATE_BRANCH=main\nINSTALLED_SHA=" + "b" * 40 + "\n")
             log_lines = []
             latest = {"sha": SHA, "date": "", "message": "Update", "url": ""}
             with patch.object(updater, "_latest_commit", return_value=latest), patch.object(updater, "_request", return_value=make_archive()):
-                result = updater.apply_update(cli, server, html, state, "main", SHA, log_lines.append)
+                result = updater.apply_update(cli, server, html, update_support, state, "main", SHA, log_lines.append)
             self.assertEqual(result["commit_sha"], SHA)
             self.assertEqual(cli.read_bytes(), FILES["bin/android-devconsole"])
             self.assertEqual(server.read_bytes(), FILES["web/server.py"])
             self.assertEqual(html.read_bytes(), FILES["web/index.html"])
+            self.assertEqual(update_support.read_bytes(), FILES["web/update_support.py"])
             self.assertIn("INSTALLED_SHA=" + SHA, state.read_text())
             self.assertEqual(cli.stat().st_mode & 0o777, 0o755)
             self.assertEqual(server.stat().st_mode & 0o777, 0o644)
@@ -107,12 +111,13 @@ class UpdateSupportTests(unittest.TestCase):
             server = root / "server.py"
             html = root / "index.html"
             state = root / "install-state"
-            for path in (cli, server, html):
+            update_support = root / "update_support.py"
+            for path in (cli, server, html, update_support):
                 path.write_text("unchanged")
             stale_sha = "c" * 40
             with patch.object(updater, "_latest_commit", return_value={"sha": SHA, "date": "", "message": "", "url": ""}), patch.object(updater, "_request") as download:
                 with self.assertRaises(updater.UpdateError):
-                    updater.apply_update(cli, server, html, state, "main", stale_sha, lambda _line: None)
+                    updater.apply_update(cli, server, html, update_support, state, "main", stale_sha, lambda _line: None)
                 download.assert_not_called()
             self.assertEqual(cli.read_text(), "unchanged")
 
