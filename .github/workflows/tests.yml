@@ -17,7 +17,7 @@ jobs:
         uses: actions/checkout@v4
       - name: Check shell and Python syntax
         run: |
-          bash -n bin/android-devconsole install.sh tests/smoke-test.sh tests/termux-device-setup-test.sh tests/signing-integration-test.sh tests/gradle-network-mode-test.sh
+          bash -n bin/android-devconsole install.sh tools/setup-aapt2-compat.sh tests/smoke-test.sh tests/termux-device-setup-test.sh tests/signing-integration-test.sh tests/gradle-network-mode-test.sh tests/aapt2-compat-test.sh
           python3 -m py_compile web/server.py web/update_support.py tests/dashboard-test.py tests/dashboard-browser-test.py tests/update-test.py
       - name: Check Studio dashboard JavaScript syntax
         run: |
@@ -37,6 +37,8 @@ jobs:
                   script.flush()
                   subprocess.run(["node", "--check", script.name], check=True)
           PY
+      - name: Test Termux AAPT2 compatibility wrapper
+        run: bash tests/aapt2-compat-test.sh
       - name: Run smoke tests
         run: bash tests/smoke-test.sh
       - name: Run signing integration tests
