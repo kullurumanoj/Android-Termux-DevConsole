@@ -80,64 +80,23 @@ if [[ ! -f "$PROFILE_DIR/localvault.conf" ]]; then
   install -m 600 "$ROOT/profiles/localvault.example.conf" "$PROFILE_DIR/localvault.conf"
   echo "Installed example LocalVault profile at $PROFILE_DIR/localvault.conf"
 else
-  # Remove only the old generated heuristic size floor. Preserve every other user profile setting.
-  if grep -q '^# Reject partial/wrong Release outputs; the published LocalVault APK is roughly 50–60 MB\.
+  # Remove only the exact old heuristic default, and only when its matching generated comment remains.
+  python3 - "$PROFILE_DIR/localvault.conf" <<'PY'
+from pathlib import Path
+import sys
 
-printf '#!/data/data/com.termux/files/usr/bin/bash\nexec %q --web\n' "$BIN_DIR/android-devconsole" > "$SHORTCUT_DIR/Android Dev Console"
-chmod 700 "$SHORTCUT_DIR/Android Dev Console"
-cat <<DONE
-
-Android Termux DevConsole installed.
-Command:  $BIN_DIR/android-devconsole
-Dashboard: $BIN_DIR/android-devconsole --web
-Terminal menu (legacy): $BIN_DIR/android-devconsole --terminal
-Stop dashboard: $BIN_DIR/android-devconsole --web-stop
-Widget:   $SHORTCUT_DIR/Android Dev Console
-Profiles: $PROFILE_DIR
-
-The main command and Widget now open the mobile dashboard in your browser.
-The dashboard binds to 127.0.0.1 only and is not exposed to Wi-Fi/internet.
-Install Termux:Widget from the same distribution source as Termux to add
-its Android Dev Console shortcut to your home screen.
-Review the LocalVault profile before first use. GitHub SSH setup is optional
-and the tool only shares the public key (.pub), never the private key.
-
-The installer does not switch branches, delete files, modify signing keys,
-or uninstall apps.
-DONE
- "$PROFILE_DIR/localvault.conf" &&
-     grep -q '^RELEASE_APK_MIN_BYTES=20000000
-
-printf '#!/data/data/com.termux/files/usr/bin/bash\nexec %q --web\n' "$BIN_DIR/android-devconsole" > "$SHORTCUT_DIR/Android Dev Console"
-chmod 700 "$SHORTCUT_DIR/Android Dev Console"
-cat <<DONE
-
-Android Termux DevConsole installed.
-Command:  $BIN_DIR/android-devconsole
-Dashboard: $BIN_DIR/android-devconsole --web
-Terminal menu (legacy): $BIN_DIR/android-devconsole --terminal
-Stop dashboard: $BIN_DIR/android-devconsole --web-stop
-Widget:   $SHORTCUT_DIR/Android Dev Console
-Profiles: $PROFILE_DIR
-
-The main command and Widget now open the mobile dashboard in your browser.
-The dashboard binds to 127.0.0.1 only and is not exposed to Wi-Fi/internet.
-Install Termux:Widget from the same distribution source as Termux to add
-its Android Dev Console shortcut to your home screen.
-Review the LocalVault profile before first use. GitHub SSH setup is optional
-and the tool only shares the public key (.pub), never the private key.
-
-The installer does not switch branches, delete files, modify signing keys,
-or uninstall apps.
-DONE
- "$PROFILE_DIR/localvault.conf"; then
-    profile_tmp="$PROFILE_DIR/localvault.conf.tmp-$BASHPID"
-    sed '/^# Reject partial\/wrong Release outputs; the published LocalVault APK is roughly 50–60 MB\.$/d; /^RELEASE_APK_MIN_BYTES=20000000$/d' \
-      "$PROFILE_DIR/localvault.conf" > "$profile_tmp"
-    chmod 600 "$profile_tmp"
-    mv -f "$profile_tmp" "$PROFILE_DIR/localvault.conf"
-    echo "Removed the old inferred LocalVault APK size floor; kept the rest of the profile unchanged."
-  fi
+path = Path(sys.argv[1])
+lines = path.read_text(encoding="utf-8").splitlines()
+legacy_comment = "# Reject partial/wrong Release outputs; the published LocalVault APK is roughly 50–60 MB."
+legacy_setting = "RELEASE_APK_MIN_BYTES=20000000"
+if legacy_comment in lines and legacy_setting in lines:
+    lines = [line for line in lines if line not in (legacy_comment, legacy_setting)]
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+    temporary.chmod(0o600)
+    temporary.replace(path)
+    print("Removed the old inferred APK size floor; all other LocalVault profile settings were preserved.")
+PY
   echo "Kept existing LocalVault profile settings."
 fi
 
