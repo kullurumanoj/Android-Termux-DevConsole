@@ -12,12 +12,15 @@ python3 -m py_compile "$ROOT/web/server.py"
 STUDIO_HOME="$TMP/studio-home"
 STUDIO_PREFIX="$TMP/studio-prefix"
 STUDIO_WEB="$STUDIO_PREFIX/share/android-devconsole/web"
+STALE_SOURCE="$TMP/stale-source"
+cp -a "$ROOT" "$STALE_SOURCE"
+printf '<!doctype html><title>Android Termux DevConsole</title>\n' > "$STALE_SOURCE/web/index.html"
 mkdir -p "$STUDIO_WEB" "$STUDIO_PREFIX/bin"
 printf '<!doctype html><title>DevConsole Studio</title>\n' > "$STUDIO_WEB/index.html"
 printf 'STUDIO_SERVER_SENTINEL\n' > "$STUDIO_WEB/server.py"
 printf 'STUDIO_CLI_SENTINEL\n' > "$STUDIO_PREFIX/bin/android-devconsole"
 if HOME="$STUDIO_HOME" PREFIX="$STUDIO_PREFIX" XDG_CONFIG_HOME="$STUDIO_HOME/.config" \
-  bash "$ROOT/install.sh" > "$TMP/studio-install.log" 2>&1; then
+  bash "$STALE_SOURCE/install.sh" > "$TMP/studio-install.log" 2>&1; then
   echo 'FAIL: older source checkout replaced the installed Studio runtime.' >&2
   exit 1
 fi

@@ -154,6 +154,21 @@ The menu creates a dedicated key at `~/.ssh/id_ed25519_devconsole` without overw
 
 Changing a checkout's `origin` to this alias is a separate confirmation-protected action. No PAT or password is stored.
 
+## DevConsole Studio workflow
+
+The mobile dashboard is a six-step workspace. Each screen shows only the controls needed for that step; signing, keystore, SSH and GitHub configuration stay in the collapsed **Settings** section.
+
+1. **Project** — select a configured Android project profile.
+2. **Branch** — search local cached and remote-tracking branches. **Fetch branches** updates the remote-tracking refs over Git; this always needs network access, regardless of the Gradle mode.
+3. **Sync** — fetch the chosen branch and prepare a detached build worktree. Studio never switches the source checkout. When the configured worktree is dirty or cannot be fast-forwarded, its changes are left in place and Studio uses a separate branch-specific worktree. It does not run \`git reset --hard\` or \`git clean\`.
+4. **Mode** — choose **Local Offline**, **Local Online**, or **GitHub Actions**. Offline runs Gradle on the phone with \`--offline\`; Online runs Gradle locally and allows dependency downloads; GitHub Actions dispatches the selected repository workflow to a remote runner. Git fetching is a separate network operation.
+5. **Build** — choose Debug APK, validation, or Release. Live logs include Gradle task lines when Gradle emits them, current task, elapsed time, last-output time and exit code. The interface never invents percentage progress. A quiet-output hint is only a warning, not a claim that the job is stuck. Local jobs can be cancelled by interrupting their process group.
+6. **Result** — review the result, commit, APK paths and saved logs. Install actions hand the APK to Android's package installer and do not uninstall an existing app. Logs can be copied, shared or downloaded.
+
+The branch selector stores the chosen target in the active project profile. It stores a separate worktree root so changing branches does not make the source checkout move. Worktree edits are not removed automatically; a dirty worktree is preserved and a new branch-specific worktree is prepared instead.
+
+For release signing, choose the signing mode in **Settings**. The keystore file field opens Android's native document picker; after upload, the file is stored with private Termux permissions and keytool validates its alias/password. Passwords are sent through standard input to the local DevConsole action and are not saved in the profile or logs.
+
 ## Dashboard actions
 
 The mobile dashboard has large touch targets and responsive cards for:

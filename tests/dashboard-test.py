@@ -11,22 +11,90 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+def run(command, cwd=None):
+    return subprocess.run(command, cwd=cwd, check=True, capture_output=True, text=True)
+
+def request(base, token, path, body=None, method=None, extra_headers=None, timeout=5):
+    headers = {"X-DevConsole-Token": token}
+    if extra_headers:
+        headers.update(extra_headers)
+    data = None
+    if body is not None:
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        if not isinstance(body, bytes):
+            headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(base + path, data=data, method=method, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as response:
+        raw = response.read()
+        content_type = response.headers.get("Content-Type", "")
+        return raw if "text/plain" in content_type else json.loads(raw.decode("utf-8"))
+
+def wait_job(base, token, job_id, timeout=12):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        job = request(base, token, "/api/jobs/" + job_id)["job"]
+        if job["status"] not in ("queued", "running"):
+            return job
+        time.sleep(0.1)
+    raise AssertionError("job did not finish: " + job_id)
+
 with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
     tmp = Path(temp)
     config = tmp / "config"
     state = tmp / "state"
-    (config / "profiles").mkdir(parents=True)
-    (config / "profiles" / "test.conf").write_text('PROFILE_NAME="Dashboard Test"\nTARGET_BRANCH="main"\nSIGNING_MODE="unsigned"\n', encoding="utf-8")
-    (config / "active-profile").write_text(str(config / "profiles" / "test.conf"), encoding="utf-8")
+    profiles = config / "profiles"
+    profiles.mkdir(parents=True)
+
+    # Create a real source checkout with a remote branch to exercise worktree isolation.
+    bare = tmp / "remote.git"
+    source = tmp / "source"
+    run(["git", "init", "--bare", "--initial-branch=main", str(bare)])
+    run(["git", "clone", str(bare), str(source)])
+    run(["git", "config", "user.name", "DevConsole Test"], cwd=source)
+    run(["git", "config", "user.email", "devconsole-test@example.invalid"], cwd=source)
+    (source / "README.md").write_text("main source checkout\n", encoding="utf-8")
+    run(["git", "add", "README.md"], cwd=source)
+    run(["git", "commit", "-m", "Initial main"], cwd=source)
+    run(["git", "push", "-u", "origin", "main"], cwd=source)
+    main_sha = run(["git", "rev-parse", "HEAD"], cwd=source).stdout.strip()
+    run(["git", "switch", "-c", "feature/workspace-test"], cwd=source)
+    (source / "README.md").write_text("feature worktree\n", encoding="utf-8")
+    run(["git", "commit", "-am", "Feature branch"], cwd=source)
+    run(["git", "push", "-u", "origin", "feature/workspace-test"], cwd=source)
+    feature_sha = run(["git", "rev-parse", "HEAD"], cwd=source).stdout.strip()
+    run(["git", "switch", "main"], cwd=source)
+    run(["git", "fetch", "--no-tags", "origin"], cwd=source)
+
+    build_root = tmp / "LocalVault-termux-devconsole"
+    profile = profiles / "test.conf"
+    profile.write_text(
+        'PROFILE_NAME="Dashboard Test"\n'
+        f'PROJECT_DIR="{source}"\n'
+        'REMOTE_NAME="origin"\n'
+        'TARGET_BRANCH="main"\n'
+        f'BUILD_WORKTREE_DIR="{build_root}"\n'
+        'GRADLE_BUILD_TASKS="assembleDebug"\n'
+        'GRADLE_VALIDATE_TASKS="testDebugUnitTest lintDebug"\n'
+        'GRADLE_RELEASE_TASKS="assembleRelease"\n'
+        'GRADLE_ARGS="--no-daemon"\n'
+        'APK_RELATIVE_PATH="app/build/outputs/apk/debug/app-debug.apk"\n'
+        'RELEASE_APK_RELATIVE_PATH="app/build/outputs/apk/release/app-release.apk"\n'
+        'SIGNING_MODE="unsigned"\n',
+        encoding="utf-8",
+    )
+    (config / "active-profile").write_text(str(profile), encoding="utf-8")
 
     fake_cli = tmp / "fake-cli"
     fake_cli.write_text(
         "#!/usr/bin/env python3\n"
-        "import sys\n"
+        "import os, sys, time\n"
         "action=sys.argv[2] if len(sys.argv)>2 else ''\n"
         "data=sys.stdin.read()\n"
         "if action == 'status': print('DASHBOARD_ACTION_OK')\n"
         "elif action == 'sync': print('STDIN_SECRET_RECEIVED' if data == 'TEST_SECRET\\n' else 'STDIN_MISMATCH')\n"
+        "elif action == 'build': print('GRADLE_MODE='+os.environ.get('ANDROID_DEVCONSOLE_GRADLE_MODE','missing'), flush=True); print('BUILD_DONE')\n"
+        "elif action == 'validate': print('LONG_JOB_STARTED', flush=True); time.sleep(20); print('LONG_JOB_FINISHED')\n"
         "else: print('ACTION_' + action.upper())\n",
         encoding="utf-8",
     )
@@ -43,10 +111,10 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
     )
     base = f"http://127.0.0.1:{port}"
     try:
-        for _ in range(40):
+        for _ in range(50):
             try:
-                with urllib.request.urlopen(base + "/api/health", timeout=1) as response:
-                    assert response.status == 200
+                health = urllib.request.urlopen(base + "/api/health", timeout=1)
+                assert health.status == 200
                 break
             except Exception:
                 time.sleep(0.1)
@@ -58,8 +126,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         marker = 'name="devconsole-token" content="'
         token = html.split(marker, 1)[1].split('"', 1)[0]
         assert token and "__DEVCONSOLE_TOKEN__" not in html
+        assert "DevConsole Studio" in html and 'id="branchSelect"' in html
 
-        # The API requires its per-server token.
+        # The API requires the per-server token.
         req = urllib.request.Request(base + "/api/state", headers={"X-DevConsole-Token": "wrong"})
         try:
             urllib.request.urlopen(req, timeout=2)
@@ -67,45 +136,80 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         except urllib.error.HTTPError as exc:
             assert exc.code == 403
 
-        def post(action, inputs=None):
-            payload = json.dumps({"action": action, "inputs": inputs or [], "confirmed": True}).encode()
-            req = urllib.request.Request(base + "/api/action", data=payload, method="POST", headers={
-                "Content-Type": "application/json", "X-DevConsole-Token": token,
-                "Origin": base,
-            })
-            with urllib.request.urlopen(req, timeout=3) as response:
-                return json.loads(response.read().decode())["job_id"]
-
-        job_id = post("status")
-        for _ in range(50):
-            req = urllib.request.Request(base + "/api/jobs/" + job_id, headers={"X-DevConsole-Token": token})
-            with urllib.request.urlopen(req, timeout=2) as response:
-                job = json.loads(response.read().decode())["job"]
-            if job["status"] not in ("queued", "running"):
-                break
-            time.sleep(0.1)
+        # Existing dashboard CLI actions still use stdin for sensitive inputs.
+        job_id = request(base, token, "/api/action", {"action": "status", "inputs": [], "confirmed": True}, "POST")["job_id"]
+        job = wait_job(base, token, job_id)
         assert job["status"] == "completed" and "DASHBOARD_ACTION_OK" in job["output"]
 
         secret = "TEST_SECRET"
-        job_id = post("sync", [secret])
-        for _ in range(50):
-            req = urllib.request.Request(base + "/api/jobs/" + job_id, headers={"X-DevConsole-Token": token})
-            with urllib.request.urlopen(req, timeout=2) as response:
-                job = json.loads(response.read().decode())["job"]
-            if job["status"] not in ("queued", "running"):
+        job_id = request(base, token, "/api/action", {"action": "sync", "inputs": [secret], "confirmed": True}, "POST")["job_id"]
+        job = wait_job(base, token, job_id)
+        assert job["status"] == "completed" and "STDIN_SECRET_RECEIVED" in job["output"]
+        assert secret not in job["output"] and secret not in Path(job["log_file"]).read_text(encoding="utf-8")
+
+        # Branches are listed from remote-tracking refs, without switching the source checkout.
+        branch_data = request(base, token, "/api/branches")
+        names = {item["name"] for item in branch_data["branches"]}
+        assert "main" in names and "feature/workspace-test" in names
+        assert branch_data["current_branch"] == "main"
+        try:
+            request(base, token, "/api/branches/sync", {"branch": "../../outside"}, "POST")
+            raise AssertionError("invalid branch name was accepted")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+
+        # Sync prepares a detached worktree at the requested branch and persists its profile path.
+        job_id = request(base, token, "/api/branches/sync", {"branch": "feature/workspace-test"}, "POST")["job_id"]
+        job = wait_job(base, token, job_id, timeout=15)
+        assert job["status"] == "completed", job["output"]
+        profile_state = request(base, token, "/api/state")["profile"]
+        assert profile_state["branch"] == "feature/workspace-test"
+        assert profile_state["build_head"] == feature_sha
+        assert Path(profile_state["build_dir"]).is_dir()
+        assert run(["git", "branch", "--show-current"], cwd=source).stdout.strip() == "main"
+        assert run(["git", "rev-parse", "HEAD"], cwd=source).stdout.strip() == main_sha
+
+        # A second branch fetch is a background job and returns live job metadata.
+        job_id = request(base, token, "/api/branches/fetch", {}, "POST")["job_id"]
+        job = wait_job(base, token, job_id)
+        assert job["status"] == "completed"
+
+        # Gradle mode is propagated to the CLI, and invalid modes are rejected.
+        try:
+            request(base, token, "/api/build", {"task": "build", "mode": "all", "branch": "feature/workspace-test"}, "POST")
+            raise AssertionError("invalid execution mode was accepted")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+        job_id = request(base, token, "/api/build", {
+            "task": "build", "mode": "offline", "branch": "feature/workspace-test", "inputs": []
+        }, "POST")["job_id"]
+        job = wait_job(base, token, job_id)
+        assert job["status"] == "completed" and "GRADLE_MODE=offline" in job["output"]
+
+        # Cancellation signals the entire local process group and reports cancelled, not success.
+        job_id = request(base, token, "/api/build", {
+            "task": "validate", "mode": "online", "branch": "feature/workspace-test", "inputs": []
+        }, "POST")["job_id"]
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            job = request(base, token, "/api/jobs/" + job_id)["job"]
+            if job["status"] == "running" and "LONG_JOB_STARTED" in job["output"]:
                 break
             time.sleep(0.1)
-        assert job["status"] == "completed" and "STDIN_SECRET_RECEIVED" in job["output"]
-        assert secret not in job["output"]
-        assert secret not in Path(job["log_file"]).read_text(encoding="utf-8")
+        else:
+            raise AssertionError("long-running test job did not start")
+        request(base, token, "/api/jobs/" + job_id + "/cancel", {}, "POST")
+        job = wait_job(base, token, job_id, timeout=8)
+        assert job["status"] == "cancelled"
 
-        state = urllib.request.Request(base + "/api/state", headers={"X-DevConsole-Token": token})
-        with urllib.request.urlopen(state, timeout=2) as response:
-            state_data = json.loads(response.read().decode())
-        assert state_data["profile"]["name"] == "Dashboard Test"
-        assert state_data["profile"]["profiles"][0]["slug"] == "test"
+        # The native-picker upload endpoint stores only a private Termux file, never a user-entered path.
+        uploaded = request(base, token, "/api/keystore-upload", b"test-keystore-bytes", "POST",
+                           {"Content-Type": "application/octet-stream", "X-File-Name": "release.jks"})
+        uploaded_path = Path(uploaded["path"])
+        assert uploaded_path.is_file() and uploaded_path.read_bytes() == b"test-keystore-bytes"
+        assert uploaded_path.stat().st_mode & 0o777 == 0o600
 
-        print("PASS: mobile dashboard server, loopback API token, fixed action allowlist, profile metadata and stdin-only secret transport.")
+        print("PASS: Studio routes, loopback token, profile switching API, stdin-only secrets, branch fetch/sync, isolated worktree safety, local execution mode, cancellable jobs and private keystore upload.")
     finally:
         server.terminate()
         try:

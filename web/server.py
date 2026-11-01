@@ -1,24 +1,12 @@
 #!/usr/bin/env python3
-"""Loopback-only mobile dashboard for Android Termux DevConsole."""
+"""Loopback-only Android Termux DevConsole Studio workspace server."""
 from __future__ import annotations
-
-import argparse
-import json
-import os
-import re
-import secrets
-import shutil
-import subprocess
-import sys
-import threading
-import time
-import uuid
+import argparse, json, os, re, secrets, shlex, signal, subprocess, sys, threading, time, uuid
 from collections import deque
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
-
+from urllib.parse import unquote, urlparse
 from update_support import UpdateError, apply_update, check_for_updates, read_install_state
 
 ROOT = Path(__file__).resolve().parent
@@ -26,373 +14,571 @@ HTML_PATH = ROOT / "index.html"
 TOKEN = secrets.token_urlsafe(32)
 JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
-ALLOWED_ACTIONS = {
-    "status", "sync", "build", "validate", "release", "signmode",
-    "localkey", "ghsecrets", "ghstatus", "install", "installrelease",
-    "sshtest", "remotessh", "profile",
-}
+ALLOWED_ACTIONS = {"status","sync","build","validate","release","signmode","localkey","ghsecrets","ghstatus","install","installrelease","sshtest","remotessh","profile"}
 MAX_BODY = 32 * 1024
-MAX_OUTPUT_LINES = 160
-
+MAX_KEYSTORE_BYTES = 20 * 1024 * 1024
+MAX_OUTPUT_LINES = 4000
+MAX_RETURNED_LOG_BYTES = 1024 * 1024
+BRANCH_RE = re.compile(r"^[A-Za-z0-9._/-]{1,240}$")
+PROFILE_SLUG_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+WORKFLOW_RE = re.compile(r"^[A-Za-z0-9_./-]{1,180}$")
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
-
-def parse_profile(config_root: Path) -> dict:
-    profiles = config_root / "profiles"
-    active_file = config_root / "active-profile"
-    candidate: Path | None = None
-    try:
-        selected = active_file.read_text(encoding="utf-8").strip()
-        p = Path(selected).resolve()
-        if p.parent == profiles.resolve() and p.suffix == ".conf" and p.is_file():
-            candidate = p
-    except OSError:
-        pass
-    if candidate is None:
-        try:
-            candidate = sorted(profiles.glob("*.conf"))[0]
-        except (OSError, IndexError):
-            candidate = None
-
+def _read_profile_file(path: Path) -> dict[str, str]:
     values: dict[str, str] = {}
-    if candidate:
-        try:
-            for line in candidate.read_text(encoding="utf-8").splitlines():
-                m = re.match(r'^([A-Z][A-Z0-9_]*)="(.*)"\s*$', line)
-                if m:
-                    values[m.group(1)] = m.group(2)
-        except OSError:
-            pass
-        slug = candidate.stem
-        state = config_root / "signing" / f"{slug}.conf"
-        try:
-            for line in state.read_text(encoding="utf-8").splitlines():
-                m = re.match(r'^SIGNING_MODE=(?:"([^"]+)"|([^\s]+))', line)
-                if m:
-                    values["SIGNING_MODE"] = m.group(1) or m.group(2)
-        except OSError:
-            pass
-    profile_options = []
-    try:
-        for entry in sorted(profiles.glob("*.conf")):
-            label = entry.stem
+    try: lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError: return values
+    for line in lines:
+        match = re.match(r"^([A-Z][A-Z0-9_]*)=(.*)$", line.strip())
+        if not match: continue
+        key, raw = match.groups(); raw = raw.strip()
+        if len(raw) >= 2 and raw[0] == raw[-1] == '"':
+            value = raw[1:-1].replace(r'\"', '"').replace(r"\\", "\\")
+        else:
             try:
-                for line in entry.read_text(encoding="utf-8").splitlines():
-                    match = re.match(r'^PROFILE_NAME="(.*)"\s*$', line)
-                    if match:
-                        label = match.group(1)
-                        break
-            except OSError:
-                pass
-            profile_options.append({"slug": entry.stem, "name": label, "active": bool(candidate and entry.resolve() == candidate.resolve())})
-    except OSError:
-        pass
+                parsed = shlex.split(raw, posix=True); value = parsed[0] if parsed else ""
+            except ValueError: value = raw
+        values[key] = value
+    return values
+
+def _expand_path(value: str) -> str:
+    home = str(Path.home())
+    value = value.replace("${HOME}", home).replace("$HOME", home)
+    if value == "~": value = home
+    elif value.startswith("~/"): value = str(Path(home) / value[2:])
+    return str(Path(value).expanduser()) if value else ""
+
+def _active_profile(config_root: Path) -> tuple[Path | None, dict[str, str]]:
+    profiles = config_root / "profiles"; candidate: Path | None = None
+    try:
+        selected = (config_root / "active-profile").read_text(encoding="utf-8").strip()
+        selected_path = Path(selected).resolve()
+        if selected_path.parent == profiles.resolve() and selected_path.suffix == ".conf" and selected_path.is_file():
+            candidate = selected_path
+    except OSError: pass
+    if candidate is None:
+        try: candidate = sorted(profiles.glob("*.conf"))[0]
+        except (OSError, IndexError): candidate = None
+    if candidate is None: return None, {}
+    values = _read_profile_file(candidate)
+    state_file = config_root / "signing" / f"{candidate.stem}.conf"
+    state_values = _read_profile_file(state_file)
+    for key in ("SIGNING_MODE", "LOCAL_KEYSTORE_PATH", "LOCAL_KEY_ALIAS"):
+        if key in state_values: values[key] = state_values[key]
+    return candidate, values
+
+def _run_capture(command: list[str], cwd: str | None = None, timeout: int = 12) -> subprocess.CompletedProcess:
+    return subprocess.run(command, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout, check=False)
+
+def _git_output(project_dir: str, *args: str, timeout: int = 12) -> str:
+    result = _run_capture(["git", "-C", project_dir, *args], timeout=timeout)
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+def _path_is_within(candidate: Path, parent: Path) -> bool:
+    try: candidate.relative_to(parent); return True
+    except ValueError: return False
+
+def _profile_state(config_root: Path) -> dict:
+    candidate, values = _active_profile(config_root)
+    options = []
+    try:
+        for entry in sorted((config_root / "profiles").glob("*.conf")):
+            pv = _read_profile_file(entry)
+            options.append({"slug": entry.stem, "name": pv.get("PROFILE_NAME", entry.stem),
+                            "active": bool(candidate and entry.resolve() == candidate.resolve())})
+    except OSError: pass
+    project_dir = _expand_path(values.get("PROJECT_DIR", ""))
+    build_dir = _expand_path(values.get("BUILD_WORKTREE_DIR", ""))
+    worktree_root = _expand_path(values.get("BUILD_WORKTREE_ROOT", values.get("BUILD_WORKTREE_DIR", "")))
+    source_head = _git_output(project_dir, "rev-parse", "HEAD") if project_dir else ""
+    source_branch = _git_output(project_dir, "branch", "--show-current") if project_dir else ""
+    source_dirty = _git_output(project_dir, "status", "--short") if project_dir else ""
+    build_head = _git_output(build_dir, "rev-parse", "HEAD") if build_dir else ""
+    build_dirty = _git_output(build_dir, "status", "--short") if build_dir else ""
+    def artifact(relative: str) -> dict:
+        path = Path(build_dir) / relative if build_dir and relative else Path("")
+        exists = bool(relative and path.is_file())
+        return {"path": str(path) if relative else "", "exists": exists, "size": path.stat().st_size if exists else 0}
+    debug_relative = values.get("APK_RELATIVE_PATH", "app/build/outputs/apk/debug/app-debug.apk")
+    release_relative = values.get("RELEASE_APK_RELATIVE_PATH", "app/build/outputs/apk/release/app-release.apk")
+    aab_relative = values.get("RELEASE_AAB_RELATIVE_PATH", "app/build/outputs/bundle/release/app-release.aab")
+    signing_mode = values.get("SIGNING_MODE", "unsigned")
+    if signing_mode not in ("local", "github", "unsigned"): signing_mode = "unsigned"
     return {
         "name": values.get("PROFILE_NAME", candidate.stem if candidate else "No project profile"),
-        "profiles": profile_options,
+        "slug": candidate.stem if candidate else "", "profiles": options,
         "branch": values.get("TARGET_BRANCH", "Not configured"),
         "repo": values.get("GITHUB_REPO", "Not configured"),
-        "signing_mode": values.get("SIGNING_MODE", "unsigned"),
-        "project_dir": values.get("PROJECT_DIR", ""),
-        "profile_file": str(candidate) if candidate else "",
+        "remote": values.get("REMOTE_NAME", "origin"), "signing_mode": signing_mode,
+        "project_dir": project_dir, "profile_file": str(candidate) if candidate else "",
+        "build_worktree_dir": build_dir, "build_dir": build_dir, "build_worktree_root": worktree_root,
+        "source_branch": source_branch or "(detached)", "source_head": source_head,
+        "source_commit": source_head[:12] if source_head else "unavailable",
+        "source_dirty_count": len(source_dirty.splitlines()) if source_dirty else 0,
+        "build_head": build_head, "build_commit": build_head[:12] if build_head else "not synced",
+        "build_dirty_count": len(build_dirty.splitlines()) if build_dirty else 0,
+        "package": values.get("ANDROID_PACKAGE", ""),
+        "debug_apk": artifact(debug_relative), "release_apk": artifact(release_relative),
+        "release_aab": artifact(aab_relative), "network_mode": "online",
+        "gradle_tasks": {"build": values.get("GRADLE_BUILD_TASKS", "assembleDebug"),
+                         "validate": values.get("GRADLE_VALIDATE_TASKS", ""),
+                         "release": values.get("GRADLE_RELEASE_TASKS", "assembleRelease")},
+        "github_build_ready": bool(values.get("GITHUB_REPO")),
+        "local_keystore_configured": bool(values.get("LOCAL_KEYSTORE_PATH")),
+        "github_release_workflow": values.get("GITHUB_RELEASE_WORKFLOW", "release-signed.yml"),
+        "github_release_ref": values.get("GITHUB_RELEASE_REF", "main"),
     }
 
+def _append_job(job: dict, log, text: str) -> None:
+    if not text: return
+    if not text.endswith("\n"): text += "\n"
+    log.write(text); log.flush()
+    with JOBS_LOCK:
+        job["output"].append(text); job["last_output_at"] = now_iso()
+        last = text.rstrip(); task_match = re.search(r"> Task ([^\s]+)", last)
+        if task_match: job["current_task"] = task_match.group(1)
+        elif last.startswith("> Configure project"): job["current_task"] = "Configure project"
+        elif last.startswith("FAILURE:"): job["current_task"] = "Build failed"
+        elif last.startswith("BUILD SUCCESSFUL"): job["current_task"] = "Finishing build"
 
 class DevConsoleServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-
 class Handler(BaseHTTPRequestHandler):
-    server_version = "AndroidDevConsole/2.0"
-
-    def log_message(self, *_args):
-        # Request URLs and bodies are deliberately not written to logs.
-        return
+    server_version = "DevConsoleStudio/3.0"
+    def log_message(self, *_args): return
 
     def _send(self, status: int, payload: bytes, content_type: str, extra: dict | None = None):
-        self.send_response(status)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(payload)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:")
+        self.send_response(status); self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(payload))); self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff"); self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'")
         if extra:
-            for key, value in extra.items():
-                self.send_header(key, value)
-        self.end_headers()
-        self.wfile.write(payload)
+            for key, value in extra.items(): self.send_header(key, value)
+        self.end_headers(); self.wfile.write(payload)
 
     def _json(self, status: int, obj: dict):
         self._send(status, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
     def _authorized(self) -> bool:
-        if self.client_address[0] not in ("127.0.0.1", "::1"):
-            return False
+        if self.client_address[0] not in ("127.0.0.1", "::1"): return False
         host = self.headers.get("Host", "")
-        if host not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}", f"[::1]:{self.server.server_port}"):
-            return False
+        if host not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}", f"[::1]:{self.server.server_port}"): return False
         origin = self.headers.get("Origin")
-        if origin and origin not in (f"http://127.0.0.1:{self.server.server_port}", f"http://localhost:{self.server.server_port}"):
-            return False
+        if origin and origin not in (f"http://127.0.0.1:{self.server.server_port}", f"http://localhost:{self.server.server_port}"): return False
         return secrets.compare_digest(self.headers.get("X-DevConsole-Token", ""), TOKEN)
 
-    def do_GET(self):
-        path = urlparse(self.path).path
-        if path == "/api/health":
-            self._json(200, {"ok": True, "app": "Android Termux DevConsole"})
-            return
-        if path == "/":
-            try:
-                html = HTML_PATH.read_text(encoding="utf-8").replace("__DEVCONSOLE_TOKEN__", TOKEN)
-            except OSError:
-                self._json(500, {"error": "Dashboard assets are missing. Run install.sh again."})
-                return
-            self._send(200, html.encode("utf-8"), "text/html; charset=utf-8")
-            return
-        if path.startswith("/api/") and not self._authorized():
-            self._json(403, {"error": "Local dashboard authorization failed. Reopen it from Termux."})
-            return
-        if path == "/api/state":
-            self._json(200, {"profile": parse_profile(self.server.config_root), "port": self.server.server_port})
-            return
-        if path == "/api/update-check":
-            try:
-                data = check_for_updates(self.server.config_root / "install-state")
-                self._json(200, {"ok": True, **data})
-            except UpdateError as exc:
-                self._json(200, {"ok": False, "error": str(exc)})
-            return
-        if path == "/api/jobs":
-            with JOBS_LOCK:
-                jobs = [self._public_job(v) for v in list(JOBS.values())[-12:]]
-            self._json(200, {"jobs": jobs})
-            return
-        match = re.fullmatch(r"/api/jobs/([a-f0-9-]{36})", path)
-        if match:
-            with JOBS_LOCK:
-                job = JOBS.get(match.group(1))
-                if not job:
-                    self._json(404, {"error": "Job not found"})
-                    return
-                self._json(200, {"job": self._public_job(job, include_output=True)})
-            return
-        self._json(404, {"error": "Not found"})
+    def _body_json(self, limit: int = MAX_BODY) -> dict:
+        length = int(self.headers.get("Content-Length", "0"))
+        if length <= 0 or length > limit: raise ValueError("Request is empty or too large.")
+        payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        if not isinstance(payload, dict): raise ValueError("Invalid request object.")
+        return payload
 
-    @staticmethod
-    def _public_job(job: dict, include_output: bool = False) -> dict:
-        data = {k: job[k] for k in ("id", "action", "status", "started_at", "finished_at", "exit_code", "log_file") if k in job}
-        if include_output:
-            data["output"] = "".join(job.get("output", []))
-        else:
-            data["tail"] = "".join(list(job.get("output", []))[-8:])
-        return data
-
-    def do_POST(self):
-        path = urlparse(self.path).path
-        if not self._authorized():
-            self._json(403, {"error": "Local dashboard authorization failed. Reload the page."})
-            return
-        if path == "/api/update":
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-                if length <= 0 or length > 4096:
-                    self._json(400, {"error": "Invalid update request"})
-                    return
-                payload = json.loads(self.rfile.read(length).decode("utf-8"))
-            except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
-                self._json(400, {"error": "Invalid update request"})
-                return
-            commit_sha = payload.get("commit_sha", "")
-            if not isinstance(commit_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", commit_sha):
-                self._json(400, {"error": "Check for updates again before applying."})
-                return
-            job_id = str(uuid.uuid4())
-            log_dir = self.server.state_root / "logs"
-            log_dir.mkdir(parents=True, exist_ok=True)
-            log_file = log_dir / f"dashboard-{job_id}.log"
-            job = {"id": job_id, "action": "self-update", "status": "queued", "started_at": now_iso(), "finished_at": None, "exit_code": None, "log_file": str(log_file), "output": deque(maxlen=MAX_OUTPUT_LINES)}
-            with JOBS_LOCK:
-                JOBS[job_id] = job
-            worker = threading.Thread(target=self._run_self_update, args=(job_id, commit_sha), daemon=True)
-            worker.start()
-            self._json(202, {"job_id": job_id})
-            return
-        if path != "/api/action":
-            self._json(404, {"error": "Not found"})
-            return
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-            if length <= 0 or length > MAX_BODY:
-                self._json(413, {"error": "Request is empty or too large"})
-                return
-            payload = json.loads(self.rfile.read(length).decode("utf-8"))
-        except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
-            self._json(400, {"error": "Invalid request"})
-            return
-
-        action = payload.get("action")
-        inputs = payload.get("inputs", [])
-        if action not in ALLOWED_ACTIONS:
-            self._json(400, {"error": "Unsupported action"})
-            return
-        if not isinstance(inputs, list) or len(inputs) > 8 or any(not isinstance(x, str) or len(x) > 4096 or "\n" in x or "\r" in x for x in inputs):
-            self._json(400, {"error": "Invalid action input"})
-            return
-        if action == "localkey" and (len(inputs) != 3 or not inputs[0].strip() or not inputs[1].strip() or not inputs[2]):
-            self._json(400, {"error": "Enter the keystore path, alias and password."})
-            return
-        if action == "ghsecrets" and (len(inputs) != 3 or any(not x for x in inputs)):
-            self._json(400, {"error": "Enter all three signing secret values. The keystore must already be configured locally."})
-            return
-        if action == "signmode" and (len(inputs) != 1 or inputs[0] not in ("local", "github", "unsigned")):
-            self._json(400, {"error": "Select a valid signing mode."})
-            return
-        if action == "profile" and (len(inputs) != 1 or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", inputs[0])):
-            self._json(400, {"error": "Select a valid project profile."})
-            return
-
-        job_id = str(uuid.uuid4())
-        state_dir = self.server.state_root
-        log_dir = state_dir / "logs"
-        log_dir.mkdir(parents=True, exist_ok=True)
-        log_file = log_dir / f"dashboard-{job_id}.log"
-        job = {
-            "id": job_id,
-            "action": action,
-            "status": "queued",
-            "started_at": now_iso(),
-            "finished_at": None,
-            "exit_code": None,
-            "log_file": str(log_file),
-            "output": deque(maxlen=MAX_OUTPUT_LINES),
-        }
+    def _new_job(self, action: str, label: str) -> dict:
+        job_id = str(uuid.uuid4()); log_dir = self.server.state_root / "logs"; log_dir.mkdir(parents=True, exist_ok=True)
+        job = {"id": job_id, "action": action, "label": label, "status": "queued",
+               "started_at": now_iso(), "finished_at": None, "exit_code": None,
+               "log_file": str(log_dir / f"dashboard-{job_id}.log"), "output": deque(maxlen=MAX_OUTPUT_LINES),
+               "current_task": "Queued", "last_output_at": now_iso(), "cancel_requested": False,
+               "process": None, "remote_run_id": None}
         with JOBS_LOCK:
             JOBS[job_id] = job
             while len(JOBS) > 20:
                 oldest = next(iter(JOBS))
-                if JOBS[oldest]["status"] in ("queued", "running"):
-                    break
+                if JOBS[oldest]["status"] in ("queued", "running"): break
                 JOBS.pop(oldest, None)
+        return job
 
-        confirmed = bool(payload.get("confirmed", False))
-        # Inputs such as passwords are passed through stdin only. They are never
-        # included in argv, process titles, output, or persistent state.
-        input_blob = "".join(value + "\n" for value in inputs)
-        worker = threading.Thread(target=self._run_job, args=(job_id, action, input_blob, confirmed), daemon=True)
-        worker.start()
-        self._json(202, {"job_id": job_id})
-
-    def _run_self_update(self, job_id: str, commit_sha: str):
-        with JOBS_LOCK:
-            job = JOBS[job_id]
-            job["status"] = "running"
-        try:
-            with open(job["log_file"], "w", encoding="utf-8") as log:
-                os.chmod(job["log_file"], 0o600)
-                def write_line(message: str):
-                    line = message.rstrip("\n") + "\n"
-                    log.write(line)
-                    log.flush()
-                    with JOBS_LOCK:
-                        job["output"].append(line)
-                state = read_install_state(self.server.config_root / "install-state")
-                result = apply_update(
-                    Path(self.server.cli_path), Path(__file__).resolve(), HTML_PATH,
-                    Path(__file__).with_name("update_support.py"), self.server.config_root / "install-state", state["UPDATE_BRANCH"],
-                    commit_sha, write_line,
-                )
-            with JOBS_LOCK:
-                job["exit_code"] = 0
-                job["status"] = "completed"
-                job["finished_at"] = now_iso()
-                job["updated_sha"] = result["commit_sha"]
-            # Replace the running server process with the newly installed Python server.
-            threading.Timer(2.0, self._restart_server).start()
-        except Exception as exc:
-            message = f"DevConsole update failed: {type(exc).__name__}: {exc}\n"
-            with JOBS_LOCK:
-                job["output"].append(message)
-                job["exit_code"] = 1
-                job["status"] = "failed"
-                job["finished_at"] = now_iso()
+    def _start_job(self, action: str, label: str, target, args: tuple = ()) -> str:
+        job = self._new_job(action, label)
+        threading.Thread(target=target, args=(job["id"], *args), daemon=True).start()
+        return job["id"]
 
     @staticmethod
-    def _restart_server():
-        os.execv(sys.executable, [sys.executable, *sys.argv])
+    def _public_job(job: dict, include_output: bool = False) -> dict:
+        data = {key: job.get(key) for key in ("id","action","label","status","started_at","finished_at",
+               "exit_code","log_file","current_task","last_output_at","cancel_requested","remote_run_id")}
+        try:
+            started = datetime.fromisoformat(job["started_at"])
+            data["elapsed_seconds"] = max(0, int((datetime.now(timezone.utc) - started).total_seconds()))
+        except (KeyError, ValueError, TypeError): data["elapsed_seconds"] = 0
+        if include_output: data["output"] = "".join(job.get("output", []))
+        else: data["tail"] = "".join(list(job.get("output", []))[-8:])
+        return data
 
-    def _run_job(self, job_id: str, action: str, input_blob: str, confirmed: bool):
+    def _append_job_message(self, job_id: str, message: str):
+        job = JOBS[job_id]
+        with open(job["log_file"], "a", encoding="utf-8") as log: _append_job(job, log, message)
+
+    def _run_stream(self, job_id: str, command: list[str], cwd: str | None = None,
+                    env: dict | None = None, input_text: str | None = None) -> int:
         with JOBS_LOCK:
             job = JOBS[job_id]
-            job["status"] = "running"
-        env = os.environ.copy()
-        env["ANDROID_DEVCONSOLE_NONINTERACTIVE"] = "1"
-        env["ANDROID_DEVCONSOLE_CONFIRM"] = "1" if confirmed else "0"
-        cli = self.server.cli_path
-        try:
-            with open(job["log_file"], "w", encoding="utf-8") as log:
-                os.chmod(job["log_file"], 0o600)
-                proc = subprocess.Popen(
-                    [cli, "--web-action", action],
-                    stdin=subprocess.PIPE,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    bufsize=1,
-                    cwd=str(Path.home()),
-                    env=env,
-                )
-                assert proc.stdin is not None and proc.stdout is not None
-                try:
-                    if input_blob:
-                        proc.stdin.write(input_blob)
-                        proc.stdin.flush()
-                finally:
-                    proc.stdin.close()
-                    input_blob = ""  # drop references to any typed secrets as early as possible
-                for line in proc.stdout:
-                    log.write(line)
-                    log.flush()
-                    with JOBS_LOCK:
-                        job["output"].append(line)
-                code = proc.wait()
-            with JOBS_LOCK:
-                job["exit_code"] = code
-                job["status"] = "completed" if code == 0 else "failed"
-                job["finished_at"] = now_iso()
-        except Exception as exc:  # never include action inputs in exception text
-            safe = f"Dashboard action failed to start: {type(exc).__name__}: {exc}\n"
-            with JOBS_LOCK:
-                job["output"].append(safe)
-                job["status"] = "failed"
-                job["exit_code"] = 127
-                job["finished_at"] = now_iso()
+            if job["cancel_requested"]: return 130
+            job["status"] = "running"; job["current_task"] = command[0] if command else "Starting"
+        with open(job["log_file"], "a", encoding="utf-8") as log:
+            os.chmod(job["log_file"], 0o600)
+            proc = subprocess.Popen(command, cwd=cwd, env=env,
+                stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                errors="replace", bufsize=1, start_new_session=True)
+            with JOBS_LOCK: job["process"] = proc
+            if input_text is not None and proc.stdin is not None:
+                try: proc.stdin.write(input_text); proc.stdin.flush()
+                except (BrokenPipeError, OSError): pass
+                finally: proc.stdin.close(); input_text = None
+            assert proc.stdout is not None
+            for line in proc.stdout: _append_job(job, log, line.rstrip("\n"))
+            code = proc.wait()
+        with JOBS_LOCK: job["process"] = None
+        return code
 
+    def _finish_job(self, job_id: str, code: int, error: str = ""):
+        if error:
+            with open(JOBS[job_id]["log_file"], "a", encoding="utf-8") as log:
+                _append_job(JOBS[job_id], log, error.rstrip())
+        with JOBS_LOCK:
+            job = JOBS[job_id]
+            job["exit_code"] = code; job["finished_at"] = now_iso()
+            job["status"] = "cancelled" if job["cancel_requested"] else ("completed" if code == 0 else "failed")
+            job["process"] = None
+            if job["status"] != "cancelled" and job.get("current_task") in ("Queued", ""):
+                job["current_task"] = "Completed" if code == 0 else "Failed"
+
+    def _guard_worker(self, job_id: str, worker, *args):
+        try: self._finish_job(job_id, worker(job_id, *args))
+        except Exception as exc: self._finish_job(job_id, 1, f"DevConsole operation failed: {type(exc).__name__}: {exc}")
+
+    def _profile_or_error(self) -> tuple[dict, dict[str, str], Path]:
+        state = _profile_state(self.server.config_root); candidate, values = _active_profile(self.server.config_root)
+        if not candidate or not state["project_dir"]: raise ValueError("Select a configured project profile first.")
+        project = Path(state["project_dir"]).resolve()
+        if _run_capture(["git", "-C", str(project), "rev-parse", "--is-inside-work-tree"]).returncode:
+            raise ValueError("The configured source checkout is missing or is not a Git repository.")
+        return state, values, candidate
+
+    def _run_fetch_branches(self, job_id: str):
+        state, values, _ = self._profile_or_error(); remote = values.get("REMOTE_NAME", "origin")
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", remote): raise ValueError("The configured Git remote name is invalid.")
+        return self._run_stream(job_id, ["git","-C",state["project_dir"],"fetch","--no-tags",remote,
+                                         f"+refs/heads/*:refs/remotes/{remote}/*"], cwd=str(Path.home()))
+
+    @staticmethod
+    def _valid_branch(branch: str) -> bool:
+        return isinstance(branch, str) and bool(BRANCH_RE.fullmatch(branch)) and not (
+            branch.startswith("-") or ".." in branch or branch.endswith("/") or branch.endswith(".")
+            or any(part in ("", ".", "..") for part in branch.split("/")))
+
+    def _update_profile_source(self, profile_file: Path, branch: str, root: Path, worktree: Path):
+        original = profile_file.read_text(encoding="utf-8")
+        updates = {"TARGET_BRANCH": branch, "BUILD_WORKTREE_ROOT": str(root), "BUILD_WORKTREE_DIR": str(worktree)}
+        lines = original.splitlines(); seen = set(); out = []
+        for line in lines:
+            match = re.match(r"^([A-Z][A-Z0-9_]*)=", line)
+            if match and match.group(1) in updates:
+                key = match.group(1); out.append(f'{key}="{updates[key]}"'); seen.add(key)
+            else: out.append(line)
+        for key, value in updates.items():
+            if key not in seen: out.append(f'{key}="{value}"')
+        tmp = profile_file.with_name(profile_file.name + f".tmp-{uuid.uuid4().hex}")
+        tmp.write_text("\n".join(out).rstrip() + "\n", encoding="utf-8")
+        os.chmod(tmp, 0o600); os.replace(tmp, profile_file)
+
+    def _run_sync_branch(self, job_id: str, branch: str):
+        state, values, profile_file = self._profile_or_error()
+        if not self._valid_branch(branch): raise ValueError("The selected branch name is invalid.")
+        if _run_capture(["git","check-ref-format","--branch",branch],cwd=state["project_dir"]).returncode:
+            raise ValueError("Git rejected this branch name.")
+        project = Path(state["project_dir"]).resolve(); remote = values.get("REMOTE_NAME", "origin")
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}",remote): raise ValueError("The configured Git remote name is invalid.")
+        code = self._run_stream(job_id,["git","-C",str(project),"fetch","--no-tags",remote,
+                                       f"+refs/heads/{branch}:refs/remotes/{remote}/{branch}"],cwd=str(Path.home()))
+        if code: return code
+        target_sha = _git_output(str(project),"rev-parse",f"refs/remotes/{remote}/{branch}")
+        if not re.fullmatch(r"[0-9a-f]{40}",target_sha): raise ValueError("Git did not resolve the fetched branch to a commit.")
+        root_value = state.get("build_worktree_root") or state.get("build_worktree_dir")
+        if not root_value: raise ValueError("The profile does not define a separate build worktree path.")
+        root = Path(root_value).expanduser().resolve()
+        if root == project or _path_is_within(root,project) or _path_is_within(project,root):
+            raise ValueError("The build worktree must be separate from and outside the source checkout.")
+        slug = re.sub(r"[^A-Za-z0-9_-]+","-",branch).strip("-")[:72] or "branch"
+        branch_root = root.parent / (root.name + "-branches")
+        candidates = [root,branch_root/slug,branch_root/(slug+"-"+target_sha[:8])]
+        chosen = None
+        source_common = _git_output(str(project),"rev-parse","--path-format=absolute","--git-common-dir")
+        for candidate in candidates:
+            if candidate.exists():
+                candidate_real=candidate.resolve()
+                if candidate_real==project or _path_is_within(candidate_real,project) or _path_is_within(project,candidate_real): continue
+                if _run_capture(["git","-C",str(candidate_real),"rev-parse","--git-common-dir"]).returncode: continue
+                if source_common!=_git_output(str(candidate_real),"rev-parse","--path-format=absolute","--git-common-dir"): continue
+                head=_git_output(str(candidate_real),"rev-parse","HEAD")
+                if head==target_sha: chosen=candidate_real; break
+                dirty=_git_output(str(candidate_real),"status","--porcelain")
+                ancestor=_run_capture(["git","-C",str(candidate_real),"merge-base","--is-ancestor","HEAD",target_sha])
+                if not dirty and ancestor.returncode==0:
+                    merge_code=self._run_stream(job_id,["git","-C",str(candidate_real),"merge","--ff-only",target_sha],cwd=str(candidate_real))
+                    if merge_code==0: chosen=candidate_real; break
+            else:
+                candidate.parent.mkdir(parents=True,exist_ok=True)
+                add_code=self._run_stream(job_id,["git","-C",str(project),"worktree","add","--detach",str(candidate),target_sha],cwd=str(project))
+                if add_code==0: chosen=candidate.resolve(); break
+        if chosen is None: raise RuntimeError("Could not prepare an isolated worktree. Existing worktree changes were preserved.")
+        self._update_profile_source(profile_file,branch,root,chosen)
+        self._append_job_message(job_id,f"Prepared {remote}/{branch} at {target_sha[:12]} in {chosen}")
+        return 0
+
+    def _run_gh_workflow(self, job_id: str, repo: str, workflow: str, branch: str):
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",repo) or ".." in repo:
+            raise ValueError("The configured GitHub repository is invalid.")
+        if not WORKFLOW_RE.fullmatch(workflow) or workflow.startswith("-") or ".." in workflow.split("/"):
+            raise ValueError("Select a valid GitHub Actions workflow.")
+        code=self._run_stream(job_id,["gh","workflow","run",workflow,"--repo",repo,"--ref",branch],cwd=str(Path.home()))
+        if code: return code
+        self._append_job_message(job_id,f"GitHub accepted the workflow dispatch for {branch}. Looking up the run…")
+        for _ in range(30):
+            with JOBS_LOCK:
+                if JOBS[job_id]["cancel_requested"]: return 130
+            result=_run_capture(["gh","run","list","--repo",repo,"--workflow",workflow,"--branch",branch,"--limit","8",
+                                 "--json","databaseId,status,headBranch,createdAt,url,displayTitle"],timeout=15)
+            if result.returncode==0:
+                try: runs=json.loads(result.stdout)
+                except json.JSONDecodeError: runs=[]
+                if runs:
+                    run=runs[0]; run_id=str(run.get("databaseId",""))
+                    if run_id.isdigit():
+                        with JOBS_LOCK: JOBS[job_id]["remote_run_id"]=run_id
+                        self._append_job_message(job_id,f"GitHub Actions run {run_id}: {run.get('url','')}")
+                        return self._run_stream(job_id,["gh","run","watch",run_id,"--exit-status","--repo",repo],cwd=str(Path.home()))
+            time.sleep(2)
+        self._append_job_message(job_id,"GitHub accepted the dispatch, but Studio could not identify a workflow run to monitor. Build success is unconfirmed; open the workflow page and inspect the run.")
+        return 2
+
+    def do_GET(self):
+        path=urlparse(self.path).path
+        if path=="/api/health": self._json(200,{"ok":True,"app":"DevConsole Studio"}); return
+        if path=="/":
+            try: html=HTML_PATH.read_text(encoding="utf-8").replace("__DEVCONSOLE_TOKEN__",TOKEN)
+            except OSError: self._json(500,{"error":"Dashboard assets are missing. Run install.sh again."}); return
+            self._send(200,html.encode("utf-8"),"text/html; charset=utf-8"); return
+        if path.startswith("/api/") and not self._authorized():
+            self._json(403,{"error":"Local dashboard authorization failed. Reopen it from Termux."}); return
+        if path=="/api/state":
+            self._json(200,{"profile":_profile_state(self.server.config_root),"port":self.server.server_port}); return
+        if path=="/api/update-check":
+            try: self._json(200,{"ok":True,**check_for_updates(self.server.config_root/"install-state")})
+            except UpdateError as exc: self._json(200,{"ok":False,"error":str(exc)})
+            return
+        if path=="/api/branches":
+            try:
+                state,values,_=self._profile_or_error(); project=state["project_dir"]; remote=values.get("REMOTE_NAME","origin"); prefix=remote+"/"
+                local={}; remote_branches={}
+                for ref in ("refs/heads",f"refs/remotes/{remote}"):
+                    result=_run_capture(["git","-C",project,"for-each-ref","--format=%(refname:short)%09%(objectname)",ref])
+                    if result.returncode: continue
+                    for line in result.stdout.splitlines():
+                        name,_,sha=line.partition("\t")
+                        if not name or name.endswith("/HEAD"): continue
+                        if ref=="refs/heads": local[name]=sha
+                        elif name.startswith(prefix): remote_branches[name[len(prefix):]]=sha
+                items=[]
+                for name in sorted(set(local)|set(remote_branches)):
+                    items.append({"name":name,"local":name in local,"remote":name in remote_branches,
+                                  "sha":remote_branches.get(name) or local.get(name,""),
+                                  "source":"remote" if name in remote_branches else "local","selected":name==state["branch"]})
+                self._json(200,{"branches":items,"current_branch":state["branch"],"source_branch":state["source_branch"],
+                                "source_sha":state["source_head"],"build_sha":state["build_head"],"remote":remote})
+            except (ValueError,OSError) as exc: self._json(400,{"error":str(exc)})
+            return
+        if path=="/api/workflows":
+            try:
+                state,values,_=self._profile_or_error(); repo=values.get("GITHUB_REPO","")
+                if not repo: self._json(200,{"available":False,"workflows":[],"error":"Set GITHUB_REPO in this project profile."}); return
+                result=_run_capture(["gh","workflow","list","--repo",repo,"--json","name,path,state"],timeout=20)
+                if result.returncode:
+                    self._json(200,{"available":False,"workflows":[],"error":result.stderr.strip() or "GitHub CLI is not installed or authenticated."}); return
+                workflows=json.loads(result.stdout)
+                self._json(200,{"available":True,"workflows":[{"name":item.get("name",item.get("path","Workflow")),
+                    "path":item.get("path",""),"state":item.get("state","")} for item in workflows if item.get("path")]})
+            except (ValueError,OSError,json.JSONDecodeError) as exc: self._json(200,{"available":False,"workflows":[],"error":str(exc)})
+            return
+        if path=="/api/jobs":
+            with JOBS_LOCK: jobs=[self._public_job(job) for job in list(JOBS.values())[-12:]]
+            self._json(200,{"jobs":jobs}); return
+        match=re.fullmatch(r"/api/jobs/([a-f0-9-]{36})(/log)?",path)
+        if match:
+            with JOBS_LOCK:
+                job=JOBS.get(match.group(1))
+                if not job: self._json(404,{"error":"Job not found"}); return
+                log_file=Path(job["log_file"]); public=self._public_job(job,include_output=True)
+            if match.group(2)=="/log":
+                try: payload=log_file.read_bytes()
+                except OSError: payload=(public.get("output") or "").encode("utf-8")
+                self._send(200,payload[-MAX_RETURNED_LOG_BYTES:],"text/plain; charset=utf-8",
+                           {"Content-Disposition":'attachment; filename="devconsole-build.log"'})
+            else: self._json(200,{"job":public})
+            return
+        self._json(404,{"error":"Not found"})
+
+    def do_POST(self):
+        path=urlparse(self.path).path
+        if not self._authorized(): self._json(403,{"error":"Local dashboard authorization failed. Reload the page."}); return
+        if path=="/api/keystore-upload":
+            try:
+                length=int(self.headers.get("Content-Length","0"))
+                if length<=0 or length>MAX_KEYSTORE_BYTES: self._json(413,{"error":"Keystore must be between 1 byte and 20 MB."}); return
+                filename=unquote(self.headers.get("X-File-Name","keystore.jks")); suffix=Path(filename).suffix.lower()
+                if suffix not in (".jks",".keystore",".p12",".pfx"): self._json(400,{"error":"Choose a .jks, .keystore, .p12 or .pfx file."}); return
+                state=_profile_state(self.server.config_root); slug=state.get("slug","")
+                if not slug: self._json(400,{"error":"Select a project before uploading a keystore."}); return
+                content=self.rfile.read(length)
+                if len(content)!=length: self._json(400,{"error":"The keystore upload was incomplete."}); return
+                directory=self.server.config_root/"keystores"/slug; directory.mkdir(parents=True,exist_ok=True)
+                os.chmod(self.server.config_root,0o700); os.chmod(directory.parent,0o700); os.chmod(directory,0o700)
+                destination=directory/f"picker-{uuid.uuid4().hex}{suffix}"
+                destination.write_bytes(content); os.chmod(destination,0o600)
+                self._json(201,{"path":str(destination),"name":Path(filename).name,"size":length})
+            except (ValueError,OSError) as exc: self._json(400,{"error":str(exc)})
+            return
+        if path=="/api/update":
+            try: payload=self._body_json(4096)
+            except (ValueError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)}); return
+            commit_sha=payload.get("commit_sha","")
+            if not isinstance(commit_sha,str) or not re.fullmatch(r"[0-9a-f]{40}",commit_sha):
+                self._json(400,{"error":"Check for updates again before applying."}); return
+            job_id=self._start_job("self-update","Updating DevConsole",self._update_worker,(commit_sha,))
+            self._json(202,{"job_id":job_id}); return
+        if path in ("/api/branches/fetch","/api/branches/sync"):
+            try:
+                if path.endswith("/sync"):
+                    branch=self._body_json(4096).get("branch")
+                    if not self._valid_branch(branch): raise ValueError("Select a valid branch.")
+                    job_id=self._start_job("branch-sync","Prepare isolated source worktree",self._guard_worker,(self._run_sync_branch,branch))
+                else: job_id=self._start_job("branch-fetch","Fetch remote branches",self._guard_worker,(self._run_fetch_branches,))
+                self._json(202,{"job_id":job_id})
+            except (ValueError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)})
+            return
+        if path=="/api/build":
+            try:
+                payload=self._body_json(8192); task=payload.get("task","build"); mode=payload.get("mode","online")
+                branch=payload.get("branch",""); workflow=payload.get("workflow",""); inputs=payload.get("inputs",[])
+                if task not in ("build","validate","release"): raise ValueError("Choose a valid build task.")
+                if mode not in ("offline","online","github"): raise ValueError("Choose Local Offline, Local Online or GitHub Actions.")
+                if not isinstance(inputs,list) or len(inputs)>3 or any(not isinstance(v,str) or len(v)>4096 or "\n" in v or "\r" in v for v in inputs):
+                    raise ValueError("Invalid build input.")
+                state,values,_=self._profile_or_error()
+                if mode=="github":
+                    if not branch or branch!=state["branch"]: raise ValueError("The selected branch must be synchronized before a GitHub Actions build.")
+                    if not workflow: raise ValueError("Select a GitHub Actions workflow.")
+                    job_id=self._start_job("github-build","GitHub Actions: "+task,self._guard_worker,
+                                           (self._run_gh_workflow,values.get("GITHUB_REPO",""),workflow,branch))
+                else:
+                    if task=="release" and state["signing_mode"]=="local" and len(inputs)!=2:
+                        raise ValueError("Enter both release signing passwords in the secure prompt.")
+                    if task!="release": inputs=[]
+                    input_blob="".join(value+"\n" for value in inputs)
+                    job_id=self._start_job("local-build","Local "+mode.title()+": "+task,self._cli_worker,(task,input_blob,True,mode))
+                self._json(202,{"job_id":job_id})
+            except (ValueError,OSError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)})
+            return
+        match=re.fullmatch(r"/api/jobs/([a-f0-9-]{36})/cancel",path)
+        if match:
+            job_id=match.group(1)
+            with JOBS_LOCK:
+                job=JOBS.get(job_id)
+                if not job: self._json(404,{"error":"Job not found"}); return
+                if job["status"] not in ("queued","running"): self._json(409,{"error":"This job has already finished."}); return
+                job["cancel_requested"]=True; process=job.get("process"); remote_run_id=job.get("remote_run_id"); action=job.get("action")
+            if process is not None:
+                try: os.killpg(process.pid,signal.SIGINT)
+                except (ProcessLookupError,PermissionError,OSError): pass
+                def escalate_cancel(proc, job_ref):
+                    # Give Gradle and its workers time to stop cleanly before escalating.
+                    for _ in range(32):
+                        if proc.poll() is not None: return
+                        time.sleep(0.25)
+                    with JOBS_LOCK:
+                        still_cancelling = JOBS.get(job_ref, {}).get("cancel_requested", False)
+                    if not still_cancelling or proc.poll() is not None: return
+                    try: os.killpg(proc.pid,signal.SIGTERM)
+                    except (ProcessLookupError,PermissionError,OSError): return
+                    for _ in range(12):
+                        if proc.poll() is not None: return
+                        time.sleep(0.25)
+                    try: os.killpg(proc.pid,signal.SIGKILL)
+                    except (ProcessLookupError,PermissionError,OSError): pass
+                threading.Thread(target=escalate_cancel,args=(process,job_id),daemon=True).start()
+            if remote_run_id and action=="github-build":
+                try:
+                    _,values,_=self._profile_or_error()
+                    threading.Thread(target=lambda:_run_capture(["gh","run","cancel",str(remote_run_id),"--repo",values.get("GITHUB_REPO","")],timeout=20),daemon=True).start()
+                except ValueError: pass
+            self._json(202,{"cancel_requested":True}); return
+        if path!="/api/action": self._json(404,{"error":"Not found"}); return
+        try: payload=self._body_json()
+        except (ValueError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)}); return
+        action=payload.get("action"); inputs=payload.get("inputs",[])
+        if action not in ALLOWED_ACTIONS: self._json(400,{"error":"Unsupported action"}); return
+        if not isinstance(inputs,list) or len(inputs)>8 or any(not isinstance(v,str) or len(v)>4096 or "\n" in v or "\r" in v for v in inputs):
+            self._json(400,{"error":"Invalid action input"}); return
+        if action=="localkey" and (len(inputs)!=3 or not inputs[0].strip() or not inputs[1].strip() or not inputs[2]):
+            self._json(400,{"error":"Choose a keystore file, enter the alias and password."}); return
+        if action=="ghsecrets" and (len(inputs)!=3 or any(not v for v in inputs)):
+            self._json(400,{"error":"Enter all three signing secret values."}); return
+        if action=="signmode" and (len(inputs)!=1 or inputs[0] not in ("local","github","unsigned")):
+            self._json(400,{"error":"Select a valid signing mode."}); return
+        if action=="profile" and (len(inputs)!=1 or not PROFILE_SLUG_RE.fullmatch(inputs[0])):
+            self._json(400,{"error":"Select a valid project profile."}); return
+        network_mode=payload.get("network_mode","online")
+        if network_mode not in ("offline","online"): self._json(400,{"error":"Invalid local Gradle network mode."}); return
+        input_blob="".join(v+"\n" for v in inputs)
+        job_id=self._start_job(action,action.title(),self._cli_worker,(action,input_blob,bool(payload.get("confirmed",False)),network_mode))
+        self._json(202,{"job_id":job_id})
+
+    def _cli_worker(self,job_id:str,action:str,input_blob:str,confirmed:bool,network_mode:str="online"):
+        env=os.environ.copy(); env["ANDROID_DEVCONSOLE_NONINTERACTIVE"]="1"
+        env["ANDROID_DEVCONSOLE_CONFIRM"]="1" if confirmed else "0"
+        env["ANDROID_DEVCONSOLE_GRADLE_MODE"]=network_mode
+        try:
+            code=self._run_stream(job_id,[self.server.cli_path,"--web-action",action],cwd=str(Path.home()),env=env,input_text=input_blob)
+            with JOBS_LOCK:
+                if JOBS[job_id]["status"]!="cancelled": JOBS[job_id]["current_task"]="Finished with exit code "+str(code)
+            return code
+        except Exception as exc: raise RuntimeError(f"Dashboard action could not start: {type(exc).__name__}: {exc}") from exc
+        finally: input_blob=""
+
+    def _update_worker(self,job_id:str,commit_sha:str):
+        with JOBS_LOCK: JOBS[job_id]["status"]="running"
+        try:
+            with open(JOBS[job_id]["log_file"],"a",encoding="utf-8") as log:
+                os.chmod(JOBS[job_id]["log_file"],0o600)
+                def write_line(message:str): _append_job(JOBS[job_id],log,message.rstrip("\n"))
+                state=read_install_state(self.server.config_root/"install-state")
+                result=apply_update(Path(self.server.cli_path),Path(__file__).resolve(),HTML_PATH,
+                    Path(__file__).with_name("update_support.py"),self.server.config_root/"install-state",
+                    state["UPDATE_BRANCH"],commit_sha,write_line)
+            with JOBS_LOCK: JOBS[job_id]["updated_sha"]=result["commit_sha"]
+            self._finish_job(job_id,0); threading.Timer(2.0,self._restart_server).start()
+        except Exception as exc: self._finish_job(job_id,1,f"DevConsole update failed: {type(exc).__name__}: {exc}")
+
+    @staticmethod
+    def _restart_server(): os.execv(sys.executable,[sys.executable,*sys.argv])
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--cli", required=True)
-    parser.add_argument("--config-root", required=True)
-    parser.add_argument("--state-root", required=True)
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8765)
-    args = parser.parse_args()
-    if args.host not in ("127.0.0.1", "::1"):
-        raise SystemExit("Refusing to bind the dashboard to a non-loopback address.")
-    if not Path(args.cli).is_file() or not os.access(args.cli, os.X_OK):
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--cli",required=True); parser.add_argument("--config-root",required=True)
+    parser.add_argument("--state-root",required=True); parser.add_argument("--host",default="127.0.0.1")
+    parser.add_argument("--port",type=int,default=8765); args=parser.parse_args()
+    if args.host not in ("127.0.0.1","::1"): raise SystemExit("Refusing to bind the dashboard to a non-loopback address.")
+    if not Path(args.cli).is_file() or not os.access(args.cli,os.X_OK):
         raise SystemExit("DevConsole CLI was not found or is not executable. Run install.sh again.")
-    server = DevConsoleServer((args.host, args.port), Handler)
-    server.cli_path = args.cli
-    server.config_root = Path(args.config_root)
-    server.state_root = Path(args.state_root)
-    print(f"DevConsole dashboard listening on http://127.0.0.1:{args.port}", flush=True)
+    server=DevConsoleServer((args.host,args.port),Handler)
+    server.cli_path=args.cli; server.config_root=Path(args.config_root); server.state_root=Path(args.state_root)
+    print(f"DevConsole Studio listening on http://127.0.0.1:{args.port}",flush=True)
     server.serve_forever(poll_interval=0.5)
 
-
-if __name__ == "__main__":
-    main()
+if __name__=="__main__": main()
