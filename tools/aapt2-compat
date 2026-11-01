@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""DEVCONSOLE_AAPT2_COMPAT_WRAPPER
+
+AGP 9.x passes --resource-path-shortening-map=<path> during release resource
+optimization. Some public-AOSP AAPT2 builds expect the option and value as
+separate arguments. Translate only that option, and exec the original native
+AAPT2 binary so stdin/stdout/stderr and exit status remain unchanged.
+"""
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+
+def main() -> None:
+    wrapper_dir = Path(__file__).resolve().parent
+    real_aapt2 = (wrapper_dir.parent / "aapt2").resolve()
+
+    if not real_aapt2.is_file() or not os.access(real_aapt2, os.X_OK):
+        print(
+            f"aapt2 compatibility wrapper: native AAPT2 is missing or not executable: {real_aapt2}",
+            file=sys.stderr,
+        )
+        raise SystemExit(127)
+
+    args = sys.argv[1:]
+
+    # AGP's persistent AAPT2 daemon protocol is not a CLI argument list.
+    # Pass daemon invocations through byte-for-byte without rewriting.
+    if args and args[0] in {"m", "daemon"}:
+        os.execv(str(real_aapt2), [str(real_aapt2), *args])
+
+    translated: list[str] = []
+    for arg in args:
+        prefix = "--resource-path-shortening-map="
+        if arg.startswith(prefix) and len(arg) > len(prefix):
+            translated.extend(("--resource-path-shortening-map", arg[len(prefix):]))
+        else:
+            translated.append(arg)
+
+    os.execv(str(real_aapt2), [str(real_aapt2), *translated])
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except OSError as error:
+        print(f"aapt2 compatibility wrapper: cannot execute native AAPT2: {error}", file=sys.stderr)
+        raise SystemExit(127)
