@@ -70,8 +70,18 @@ COPY_BUILD="$TMP/copy-build"
 mkdir -p "$COPY_HOME/storage/downloads" "$COPY_CONFIG/profiles" "$COPY_PROJECT" \
   "$COPY_BUILD/outputs"
 printf 'VERSION_NAME=3.5.105\nVERSION_CODE=270\n' > "$COPY_BUILD/version.properties"
-printf 'debug-apk-v1\n' > "$COPY_BUILD/outputs/app-debug.apk"
-printf 'release-apk-v1\n' > "$COPY_BUILD/outputs/app-release.apk"
+write_test_apk() {
+  python3 - "$1" "$2" <<'PY'
+import sys
+from zipfile import ZipFile, ZIP_STORED
+with ZipFile(sys.argv[1], "w", ZIP_STORED) as package:
+    package.writestr("AndroidManifest.xml", b"Termux export test manifest")
+    package.writestr("classes.dex", b"dex test fixture")
+    package.writestr("assets/test-payload.txt", sys.argv[2].encode())
+PY
+}
+write_test_apk "$COPY_BUILD/outputs/app-debug.apk" "debug-apk-v1"
+write_test_apk "$COPY_BUILD/outputs/app-release.apk" "release-apk-v1"
 COPY_PROFILE="$COPY_CONFIG/profiles/copytest.conf"
 cat > "$COPY_PROFILE" <<PROFILE
 PROFILE_NAME="APK Copy Test"
@@ -91,16 +101,15 @@ run_copy() {
 }
 run_copy copydebug > "$TMP/debug-copy.log"
 run_copy copyrelease > "$TMP/release-copy.log"
-[[ "$(cat "$COPY_HOME/storage/downloads/app-debug-3.5.105.apk")" == "debug-apk-v1" ]]
-[[ "$(cat "$COPY_HOME/storage/downloads/app-release-3.5.105.apk")" == "release-apk-v1" ]]
+cmp -s "$COPY_BUILD/outputs/app-debug.apk" "$COPY_HOME/storage/downloads/app-debug-3.5.105.apk"
+cmp -s "$COPY_BUILD/outputs/app-release.apk" "$COPY_HOME/storage/downloads/app-release-3.5.105.apk"
 grep -q 'APK_COPY_PATH=' "$TMP/debug-copy.log"
 grep -q 'APK_COPY_PATH=' "$TMP/release-copy.log"
 
 # Re-copying the same version replaces only the exported copy, not the build artifact.
-printf 'debug-apk-v2\n' > "$COPY_BUILD/outputs/app-debug.apk"
+write_test_apk "$COPY_BUILD/outputs/app-debug.apk" "debug-apk-v2"
 run_copy copydebug > "$TMP/debug-recopy.log"
-[[ "$(cat "$COPY_HOME/storage/downloads/app-debug-3.5.105.apk")" == "debug-apk-v2" ]]
-[[ "$(cat "$COPY_BUILD/outputs/app-debug.apk")" == "debug-apk-v2" ]]
+cmp -s "$COPY_BUILD/outputs/app-debug.apk" "$COPY_HOME/storage/downloads/app-debug-3.5.105.apk"
 
 # Missing shared-storage setup is reported clearly without failing the build workflow itself.
 mv "$COPY_HOME/storage" "$COPY_HOME/storage-disabled"
