@@ -340,6 +340,12 @@ function formatBytes(bytes){
    }catch(error){notify(error.message,"error");}
    finally{button.disabled=false;button.textContent=original;}
   }
+  function safeGitHubRunUrl(value){
+   try{
+    const url=new URL(String(value));
+    return url.protocol==="https:"&&url.hostname==="github.com"&&!url.username&&!url.password&&!url.search&&!url.hash&&/^\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/actions\/runs\/[0-9]+$/.test(url.pathname)?url.href:"";
+   }catch(_){return "";}
+  }
   async function loadHistory(){
    const list=$("historyList");if(!list)return;
    list.replaceChildren();
@@ -357,6 +363,14 @@ function formatBytes(bytes){
      const mode={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"}[job.mode]||"Execution mode unavailable";
      meta.textContent=[job.profile_name||"Project",job.branch||"Branch unavailable",job.commit?"#"+job.commit.slice(0,8):"",mode,date,formatTime(job.elapsed_seconds||0)].filter(Boolean).join(" · ");
      item.append(top,meta);
+     const runUrl=safeGitHubRunUrl(job.remote_run_url);
+     if(runUrl){
+      const runActions=document.createElement("div");runActions.className="history-controls";
+      const openRun=document.createElement("a");openRun.className="btn secondary small";openRun.href=runUrl;
+      openRun.target="_blank";openRun.rel="noopener noreferrer";openRun.textContent="Open GitHub Actions run";
+      openRun.setAttribute("aria-label","Open the matching GitHub Actions run in a new tab");
+      runActions.append(openRun);item.append(runActions);
+     }
      const artifacts=Array.isArray(job.artifacts)?job.artifacts:[];
      if(artifacts.length){
       const artifactList=document.createElement("ul");artifactList.className="history-artifacts";

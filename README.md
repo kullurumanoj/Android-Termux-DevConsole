@@ -74,8 +74,8 @@ If the command is missing, update and reinstall from the existing checkout:
 
 ```bash
 cd ~/Android-Termux-DevConsole
-git switch feature/offline-online-workspace
-git pull --ff-only origin feature/offline-online-workspace
+git switch main
+git pull --ff-only origin main
 bash install.sh
 android-devconsole --web
 ```
@@ -250,7 +250,9 @@ Release APK build, copy and install actions validate the ZIP directory, CRC of e
 
 Studio now keeps the latest **60 build records** in a private, atomically written history index under the configured Termux state directory. Completed, failed and cancelled records remain available after a dashboard/server restart. Any operation that was still queued or running at restart is shown as **interrupted**, because its final outcome cannot safely be inferred. Saved logs remain available; clearing history removes only the metadata records and does not delete build outputs or log files.
 
-For local builds, Studio records the configured APK/AAB outputs that exist under the build worktree and offers validated downloads from the Recent Builds panel. The server rechecks each artifact path against the worktree before serving it. GitHub Actions build records are retained too, but remote artifacts remain on GitHub and must be downloaded from their workflow run. Passwords, keystore contents, and process handles are never written to the history index. The index is bounded and stored with private file permissions.
+For local builds, Studio records the configured APK/AAB outputs that exist under the build worktree and offers validated downloads from the Recent Builds panel. The server rechecks each artifact path against the worktree before serving it. GitHub Actions build records are retained too, and Studio links to the exact matching run only after it identifies a new `workflow_dispatch` run created after that dispatch. Remote artifacts remain on GitHub and must be downloaded from that run. Passwords, keystore contents, and process handles are never written to the history index. The index is bounded and stored with private file permissions.
+
+Before a production release, complete the [Android device acceptance checklist](docs/DEVICE-ACCEPTANCE.md). CI can exercise Chromium accessibility and offline recovery, but it cannot replace TalkBack, Android Downloads, or package-installer testing on a physical device.
 
 Studio uses an evergreen-and-warm-neutral palette, inline SVG icons, responsive touch-sized controls, in-app notifications and explicit confirmation dialogs. The header Appearance selector offers **System**, **Light** and **Dark** modes; the preference is saved on the device, and System follows Android/browser appearance changes. A local web-app manifest and icon are provided for browsers that support adding the dashboard to the home screen. This is a launch shortcut only: Android/browser security does not allow the offline page or installed shortcut to wake the Termux server automatically.
 
