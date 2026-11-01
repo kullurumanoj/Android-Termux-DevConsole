@@ -243,9 +243,9 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  }
  async function runJobRequest(path,payload,purpose){
   const started=await api(path,{method:"POST",body:JSON.stringify(payload||{})});
-  activeJob=started.job_id;lastJobId=started.job_id;lastJobPurpose=purpose;lastLog="";jobDone=false;
+  activeJob=purpose==="build"?started.job_id:null;lastJobId=started.job_id;lastJobPurpose=purpose;lastLog="";
   if(purpose==="build"){
-   lastBuildStatus="queued";rememberBuildJob(started.job_id);
+   jobDone=false;lastBuildStatus="queued";rememberBuildJob(started.job_id);
    $("progressPanel").classList.remove("hidden");$("buildLog").textContent="Starting…";
    $("continue5").disabled=true;$("continue5").textContent="Build running…";
   }
@@ -268,11 +268,11 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
      if(consecutiveErrors>=20)throw new Error("Could not reconnect to this job after repeated attempts. The job may still be running; use Refresh to reconnect. "+error.message);
      await new Promise(resolve=>setTimeout(resolve,1200));continue;
     }
-    const job=data.job;activeJob=jobId;updateJobUi(job,purpose);
+    const job=data.job;if(purpose==="build")activeJob=jobId;updateJobUi(job,purpose);
     if(isTerminalJob(job.status)){
-     jobDone=true;activeJob=null;lastLog=job.output||lastLog;
+     lastLog=job.output||lastLog;
      if(purpose==="build"){
-      lastBuildStatus=job.status;rememberBuildJob(jobId);
+      jobDone=true;activeJob=null;lastBuildStatus=job.status;rememberBuildJob(jobId);
       await refreshState().catch(()=>{});
       $("startBuild").disabled=false;$("continue5").disabled=false;$("continue5").textContent="View result";
       $("quietNotice").textContent=job.status==="completed"?"Build finished. Review the logs, then open the result.":"Build ended with status: "+job.status+". Review the logs before proceeding.";
@@ -550,8 +550,11 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
    try{
     await refreshState();
     if(activeJob&&lastJobPurpose==="build"){
-     const data=await api("/api/jobs/"+activeJob);updateJobUi(data.job,"build");
-     if(!polling&&!isTerminalJob(data.job.status))pollJob(activeJob,"build").catch(error=>{$("quietNotice").textContent=error.message;});
+     const jobId=activeJob,data=await api("/api/jobs/"+jobId),job=data.job;updateJobUi(job,"build");
+     if(isTerminalJob(job.status)){
+      jobDone=true;lastBuildStatus=job.status;lastLog=job.output||lastLog;activeJob=null;rememberBuildJob(jobId);
+      $("startBuild").disabled=false;$("continue5").disabled=false;$("continue5").textContent="View result";
+     }else if(!polling)pollJob(jobId,"build").catch(error=>{$("quietNotice").textContent=error.message;});
     }else await restoreBuildProgress();
     if(activeStep===2)await loadBranches(false);
     if(activeStep===5)renderExecution();
