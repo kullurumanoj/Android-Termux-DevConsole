@@ -634,6 +634,79 @@ show_status() {
   message "Project status" "$body"
 }
 
+is_termux_file_sharing_enabled() {
+  python3 - "$HOME/.termux/termux.properties" <<'PY'
+import sys
+from pathlib import Path
+path = Path(sys.argv[1])
+enabled = False
+try:
+    lines = path.read_text(encoding="utf-8").splitlines()
+except OSError:
+    lines = []
+for line in lines:
+    stripped = line.lstrip()
+    if not stripped or stripped.startswith("#"):
+        continue
+    key, separator, value = stripped.partition("=")
+    if separator and key.strip() == "allow-external-apps":
+        enabled = value.split("#", 1)[0].strip().lower() == "true"
+raise SystemExit(0 if enabled else 1)
+PY
+}
+
+enable_termux_file_sharing() {
+  command -v termux-open >/dev/null 2>&1 || {
+    message "APK hand-off tool missing" "Install termux-tools first: pkg install termux-tools"
+    return 127
+  }
+  local properties="$HOME/.termux/termux.properties"
+  if ! is_termux_file_sharing_enabled; then
+    confirm "Enable Termux APK file sharing?\\n\\nDevConsole needs allow-external-apps=true so termux-open can share an APK with Android's Package Installer. Security note: apps separately granted Termux's RUN_COMMAND permission may then execute commands inside Termux. Only enable this if you trust those apps. This setting remains enabled until you turn it off." || {
+      message "No changes made" "Termux file sharing remains disabled. You can enable it later from Step 1 > Device readiness."
+      return 0
+    }
+    mkdir -p "$HOME/.termux"
+    chmod 700 "$HOME/.termux"
+    python3 - "$properties" <<'PY' || return 1
+import os
+import re
+import sys
+from pathlib import Path
+path = Path(sys.argv[1])
+if path.is_symlink():
+    raise SystemExit("Refusing to overwrite a symbolic-link termux.properties file.")
+try:
+    lines = path.read_text(encoding="utf-8").splitlines()
+except FileNotFoundError:
+    lines = []
+except OSError as exc:
+    raise SystemExit(f"Could not read {path}: {exc}")
+lines = [line for line in lines if not re.match(r"^\\s*allow-external-apps\\s*=", line)]
+lines.append("allow-external-apps = true")
+temporary = path.with_name(path.name + f".tmp-{os.getpid()}")
+try:
+    temporary.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+    os.chmod(temporary, 0o600)
+    os.replace(temporary, path)
+finally:
+    try:
+        temporary.unlink()
+    except FileNotFoundError:
+        pass
+PY
+    chmod 600 "$properties"
+  fi
+  if command -v termux-reload-settings >/dev/null 2>&1; then
+    if termux-reload-settings >/dev/null 2>&1; then
+      message "APK hand-off is ready" "Termux file sharing is enabled and saved. You should not need to repeat this setting. Android may still require its separate Install unknown apps approval and confirmation for each APK."
+      return 0
+    fi
+    message "Setting saved; restart Termux" "allow-external-apps=true was saved, but Termux could not reload preferences. Fully close and reopen Termux before retrying."
+    return 0
+  fi
+  message "Setting saved; restart Termux" "allow-external-apps=true was saved. Fully close and reopen Termux before retrying."
+}
 install_apk() {
   ensure_profile || return 1
   local apk_kind="${1:-debug}" apk_relative="$APK_RELATIVE_PATH"
@@ -649,8 +722,8 @@ install_apk() {
     return 127
   }
   local properties="$HOME/.termux/termux.properties"
-  if ! grep -Eq '^[[:space:]]*allow-external-apps[[:space:]]*=[[:space:]]*true([[:space:]]*(#.*)?)?$' "$properties" 2>/dev/null; then
-    message "Termux file sharing is disabled" "termux-open shares the APK through Termux's content provider. Enable allow-external-apps=true in ~/.termux/termux.properties, then run termux-reload-settings or restart Termux and retry.\n\nThis setting enables external-app integrations with Termux. Only enable it if you are comfortable granting that capability."
+  if ! is_termux_file_sharing_enabled; then
+    message "Termux file sharing is disabled" "Open Step 1 > Device readiness > Enable APK hand-off, review the security note and approve the one-time setup. Then retry this install."
     return 1
   fi
   say "Requesting Android Package Installer"
@@ -954,6 +1027,7 @@ run_web_action() {
     ghstatus) check_github_release_status ;;
     install) install_apk debug ;;
     installrelease) install_apk release ;;
+    fileshare) enable_termux_file_sharing ;;
     sshtest) test_ssh ;;
     remotessh) configure_remote_ssh ;;
     *) printf 'Unsupported dashboard action: %s\n' "$action" >&2; return 2 ;;
