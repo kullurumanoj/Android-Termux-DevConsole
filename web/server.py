@@ -302,7 +302,7 @@ class Handler(BaseHTTPRequestHandler):
                 state = read_install_state(self.server.config_root / "install-state")
                 result = apply_update(
                     Path(self.server.cli_path), Path(__file__).resolve(), HTML_PATH,
-                    self.server.config_root / "install-state", state["UPDATE_BRANCH"],
+                    Path(__file__).with_name("update_support.py"), self.server.config_root / "install-state", state["UPDATE_BRANCH"],
                     commit_sha, write_line,
                 )
             with JOBS_LOCK:
