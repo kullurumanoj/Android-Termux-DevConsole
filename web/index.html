@@ -354,7 +354,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
     }
     const job=data.job;if(purpose==="build")activeJob=jobId;updateJobUi(job,purpose);
     if(isTerminalJob(job.status)){
-     if(purpose!=="install"&&purpose!=="device")lastLog=job.output||lastLog;
+     if(purpose!=="install"&&purpose!=="device"&&purpose!=="copy")lastLog=job.output||lastLog;
      if(purpose==="build"){
       jobDone=true;activeJob=null;lastBuildStatus=job.status;rememberBuildJob(jobId);
       await refreshState().catch(()=>{});
@@ -402,7 +402,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   return true;
  }
  function updateJobUi(job,purpose){
-  if(purpose!=="install"&&purpose!=="device")lastLog=job.output||lastLog;
+  if(purpose!=="install"&&purpose!=="device"&&purpose!=="copy")lastLog=job.output||lastLog;
   if(purpose==="build"){
    lastBuildStatus=job.status;lastLog=job.output||lastLog;
    const terminal=isTerminalJob(job.status);
@@ -435,11 +435,19 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
    $("releaseSigningFeedback").textContent=job.status==="completed"?"Completed.":job.status==="failed"?"Failed. Review the job output.":job.status;
   }else if(purpose==="device"){
    $("deviceSetupFeedback").textContent=job.output||"Applying the Termux device setting…";
+  }else if(purpose==="copy"){
+   const label=lastCopyAction==="copyrelease"?"Release APK":"Debug APK";
+   $("installFeedback").classList.remove("hidden");
+   $("installFeedback").textContent=isTerminalJob(job.status)
+    ?(job.status==="completed"?label+" copied to Android Downloads. Open Downloads and tap the versioned APK to install it.":label+" could not be copied. Check the setup details below.")
+    :"Copying "+label+" to Android Downloads…";
+   $("installLog").classList.remove("hidden");
+   $("installLog").textContent=job.output||"Preparing the versioned APK copy…";
   }
  }
- async function startAction(action,inputs,label,returnJob=false){
+ async function startAction(action,inputs,label,returnJob=false,purpose="action"){
   const started=await api("/api/action",{method:"POST",body:JSON.stringify({action,inputs:inputs||[],confirmed:true})});
-  const result=await pollJob(started.job_id,"action");
+  const result=await pollJob(started.job_id,purpose);
   if(["profile","signmode","localkey"].includes(action))await refreshState().catch(()=>{});
   if(result.status!=="completed")throw new Error((result.output||label+" failed").slice(-1200));
   return returnJob?result:{status:result.status,job:result};
@@ -539,6 +547,8 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   $("releasePath").textContent=profile&&profile.release_apk?profile.release_apk.path:"Not configured";
   $("installDebug").disabled=!(profile&&profile.debug_apk&&profile.debug_apk.exists);
   $("installRelease").disabled=!(profile&&profile.release_apk&&profile.release_apk.exists);
+   $("copyDebug").disabled=!(profile&&profile.debug_apk&&profile.debug_apk.exists);
+   $("copyRelease").disabled=!(profile&&profile.release_apk&&profile.release_apk.exists);
   $("resultLog").textContent=lastLog||"No logs for this operation.";
   $("resultLogState").textContent="Saved in Termux";
  }
@@ -562,9 +572,34 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
     return;
    }
    $("installFeedback").textContent="Android Package Installer hand-off was requested for "+label+". Finish the install or update prompt on Android. DevConsole does not claim the app is installed until Android confirms it.";
-   $("installLog").textContent=job.output||"Termux accepted the installer request. Check Android for the Package Installer screen.";
+   $("installLog").textContent=(job.output||"Termux accepted the installer request.")+"\n\nIf Android's installer did not appear, open Downloads and tap the versioned APK copy. The request is not proof of installation.";
   }catch(error){
    $("installFeedback").textContent="Could not request Android Package Installer.";
+   $("installLog").textContent=error.message;
+  }finally{
+   button.disabled=!(artifact&&artifact.exists);
+  }
+ }
+ async function copyApk(kind){
+  const release=kind==="release",action=release?"copyrelease":"copydebug";
+  const artifact=release?profile.release_apk:profile.debug_apk;
+  const button=release?$("copyRelease"):$("copyDebug");
+  const label=release?"Release APK":"Debug APK";
+  if(!artifact||!artifact.exists){alert(label+" is not present at the configured artifact path.");return;}
+  lastCopyAction=action;button.disabled=true;
+  $("installFeedback").classList.remove("hidden");$("installLog").classList.remove("hidden");
+  $("installFeedback").textContent="Copying "+label+" into Android Downloads…";
+  $("installLog").textContent="Creating a versioned copy. The original build artifact will not be changed.";
+  try{
+   const result=await startAction(action,[],label,true,"copy");
+   const pathLine=(result.output||"").split(/\r?\n/).find(line=>line.startsWith("APK_COPY_PATH="));
+   if(result.status==="completed"){
+    $("installFeedback").textContent=label+" copied to Android Downloads"+(pathLine?": "+pathLine.slice("APK_COPY_PATH=".length):"")+". Tap the APK in Downloads to install it.";
+    $("installLog").textContent=result.output||"Copy completed.";
+    await refreshDeviceReadiness().catch(()=>{});
+   }
+  }catch(error){
+   $("installFeedback").textContent="Could not copy "+label+" to Downloads.";
    $("installLog").textContent=error.message;
   }finally{
    button.disabled=!(artifact&&artifact.exists);
@@ -664,6 +699,8 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   $("copyLiveLog").onclick=()=>{lastLog=$("buildLog").textContent;copyLogs().catch(e=>alert(e.message));};
   $("installDebug").onclick=()=>runInstall("install");
   $("installRelease").onclick=()=>runInstall("installrelease");
+  $("copyDebug").onclick=()=>copyApk("debug");
+  $("copyRelease").onclick=()=>copyApk("release");
   $("copyResultLog").onclick=()=>copyLogs().catch(e=>alert(e.message));$("shareResultLog").onclick=shareLogs;
   $("buildAgain").onclick=()=>{synced=true;showStep(5);};
   $("newWorkflow").onclick=()=>{synced=false;selectedBranch=profile?profile.branch:"";showStep(1);};
