@@ -80,7 +80,24 @@ if [[ ! -f "$PROFILE_DIR/localvault.conf" ]]; then
   install -m 600 "$ROOT/profiles/localvault.example.conf" "$PROFILE_DIR/localvault.conf"
   echo "Installed example LocalVault profile at $PROFILE_DIR/localvault.conf"
 else
-  echo "Kept existing LocalVault profile unchanged."
+  # Remove only the exact old heuristic default, and only when its matching generated comment remains.
+  python3 - "$PROFILE_DIR/localvault.conf" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+lines = path.read_text(encoding="utf-8").splitlines()
+legacy_comment = "# Reject partial/wrong Release outputs; the published LocalVault APK is roughly 50–60 MB."
+legacy_setting = "RELEASE_APK_MIN_BYTES=20000000"
+if legacy_comment in lines and legacy_setting in lines:
+    lines = [line for line in lines if line not in (legacy_comment, legacy_setting)]
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    temporary.chmod(0o600)
+    temporary.replace(path)
+    print("Removed the old inferred APK size floor; all other LocalVault profile settings were preserved.")
+PY
+  echo "Kept existing LocalVault profile settings."
 fi
 
 printf '#!/data/data/com.termux/files/usr/bin/bash\nexec %q --web\n' "$BIN_DIR/android-devconsole" > "$SHORTCUT_DIR/Android Dev Console"

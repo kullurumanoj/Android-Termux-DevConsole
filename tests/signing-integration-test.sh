@@ -68,6 +68,11 @@ GH
 chmod +x "$TMP/bin/gh"
 mkdir -p "$TMP/gh-capture"
 
+# Simulate a stale/corrupt APK left in Gradle's outputs. DevConsole must invalidate
+# this artifact before Gradle runs, so packageRelease cannot stay falsely UP-TO-DATE.
+mkdir -p "$TMP/worktree/app/build/outputs/apk/release"
+printf 'stale non-APK output' > "$TMP/worktree/app/build/outputs/apk/release/app-release.apk"
+
 cat > "$TMP/profile.conf" <<PROFILE
 PROFILE_NAME="Signing Test"
 GITHUB_REPO="example/SigningTest"
@@ -153,6 +158,7 @@ cmp -s "$TMP/downloaded-test.jks" "$PRIVATE_COPY"
 grep -q 'SIGNING_ENV_OK' "$TMP/state/logs"/*-release-gradle.log
 grep -q '\[REDACTED\]' "$TMP/state/logs"/*-release-gradle.log
 grep -q 'UNSIGNED_ENV_OK' "$TMP/state/logs"/*-release-gradle.log
+grep -q 'Existing Release APK failed integrity validation; removing only that APK' "$TMP/console-output"
 
 # Ensure secrets are transmitted unchanged to the mocked GitHub CLI and are not
 # persisted into the local profile or signing-state file.
@@ -233,7 +239,7 @@ if HOME="$TMP/home" \
   echo "Expected undersized Release APK to be rejected." >&2
   exit 1
 fi
-if ! grep -q 'requires at least 20000000 bytes' "$TMP/install-release-small-output"; then
+if ! grep -q 'explicitly configured profile minimum is 20000000 bytes' "$TMP/install-release-small-output"; then
   cat "$TMP/install-release-small-output"
   exit 1
 fi
