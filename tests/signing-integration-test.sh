@@ -202,14 +202,17 @@ printf '%s\n' "$@" > "$DEVCONSOLE_INSTALL_CAPTURE/args"
 TERMUX_OPEN
 chmod +x "$TMP/bin/termux-open"
 
-HOME="$TMP/home" \
+if ! HOME="$TMP/home" \
 DEVCONSOLE_INSTALL_CAPTURE="$TMP/install-capture" \
 ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
 ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
 ANDROID_DEVCONSOLE_NONINTERACTIVE=1 \
 ANDROID_DEVCONSOLE_CONFIRM=1 \
 PATH="$TMP/bin:$PATH" \
-  bash "$ROOT/bin/android-devconsole" --web-action installrelease > "$TMP/install-release-output" 2>&1
+  bash "$ROOT/bin/android-devconsole" --web-action installrelease > "$TMP/install-release-output" 2>&1; then
+  cat "$TMP/install-release-output"
+  exit 1
+fi
 
 grep -q -- '--view' "$TMP/install-capture/args"
 grep -q -- '--content-type' "$TMP/install-capture/args"
@@ -230,7 +233,10 @@ if HOME="$TMP/home" \
   echo "Expected undersized Release APK to be rejected." >&2
   exit 1
 fi
-grep -q 'requires at least 20000000 bytes' "$TMP/install-release-small-output"
+if ! grep -q 'requires at least 20000000 bytes' "$TMP/install-release-small-output"; then
+  cat "$TMP/install-release-small-output"
+  exit 1
+fi
 
 if HOME="$TMP/home" \
   DEVCONSOLE_INSTALL_CAPTURE="$TMP/install-capture" \
