@@ -642,11 +642,26 @@ install_apk() {
   [[ -s "$apk" ]] || { message "APK not found" "Build the APK first. Expected:\n$apk"; return 1; }
   local installed="not installed"
   if [[ -n "$ANDROID_PACKAGE" ]] && command -v pm >/dev/null 2>&1 && pm path "$ANDROID_PACKAGE" >/dev/null 2>&1; then installed="already installed"; fi
-  local warning="The Android package installer will handle signing compatibility. If the APK is signed with a different key than the installed app, Android will reject the update. Do not uninstall your existing app to work around that.\n\nInstalled package status: $installed\n\nAPK: $apk"
-  confirm "$warning\n\nOpen the Android installer now?" || return 0
-  if command -v termux-open >/dev/null 2>&1; then termux-open "$apk"
-  else am start -a android.intent.action.VIEW -d "file://$apk" -t application/vnd.android.package-archive
+  local warning="Android will handle signing compatibility. If this APK uses a different signing key from the installed app, Android will reject the update. Do not uninstall the existing app.\n\nInstalled package status: $installed\n\nAPK: $apk"
+  confirm "$warning\n\nSend this APK to Android Package Installer?" || { printf 'Installer hand-off cancelled by user.\n'; return 0; }
+  command -v termux-open >/dev/null 2>&1 || {
+    message "Termux file hand-off unavailable" "The termux-open command is missing. Install it with: pkg install termux-tools\n\nNo file:// fallback is used because Android cannot reliably read an APK directly from Termux private storage using that URI."
+    return 127
+  }
+  local properties="$HOME/.termux/termux.properties"
+  if ! grep -Eq '^[[:space:]]*allow-external-apps[[:space:]]*=[[:space:]]*true([[:space:]]*(#.*)?)?$' "$properties" 2>/dev/null; then
+    message "Termux file sharing is disabled" "termux-open shares the APK through Termux's content provider. Enable allow-external-apps=true in ~/.termux/termux.properties, then run termux-reload-settings or restart Termux and retry.\n\nThis setting enables external-app integrations with Termux. Only enable it if you are comfortable granting that capability."
+    return 1
   fi
+  say "Requesting Android Package Installer"
+  printf 'APK: %s\n' "$apk"
+  local open_status=0
+  termux-open --view --content-type application/vnd.android.package-archive "$apk" || open_status=$?
+  if ((open_status != 0)); then
+    message "Package Installer hand-off failed" "termux-open returned exit code $open_status. Check Termux external-app access and retry.\n\nAPK: $apk"
+    return "$open_status"
+  fi
+  printf 'Installer hand-off request sent to Android. Complete the confirmation in the Package Installer; this command does not confirm installation.\n'
 }
 
 setup_ssh() {

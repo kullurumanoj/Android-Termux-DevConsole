@@ -174,3 +174,60 @@ grep -q '\[REDACTED\]' "$TMP/state/logs"/*-release-gradle.log
 ! grep -R -E 'test-store-pass|test-key-pass' "$CONFIG/profiles" "$CONFIG/signing" "$TMP/state/logs" >/dev/null
 
 printf 'PASS: local signing, GitHub secret upload, workflow dispatch, dashboard actions and secret non-persistence.\n'
+
+
+# Exercise the Android Package Installer hand-off used by the Result screen.
+mkdir -p "$TMP/worktree/app/build/outputs/apk/release" "$TMP/home/.termux" "$TMP/install-capture"
+printf 'mock release APK bytes' > "$TMP/worktree/app/build/outputs/apk/release/app-release.apk"
+printf 'allow-external-apps=true\n' > "$TMP/home/.termux/termux.properties"
+cat > "$TMP/bin/termux-open" <<'TERMUX_OPEN'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+printf '%s\n' "$@" > "$DEVCONSOLE_INSTALL_CAPTURE/args"
+[[ -s "${@: -1}" ]]
+[[ "${DEVCONSOLE_TERMUX_OPEN_EXIT:-0}" == 0 ]] || exit "$DEVCONSOLE_TERMUX_OPEN_EXIT"
+TERMUX_OPEN
+chmod +x "$TMP/bin/termux-open"
+
+HOME="$TMP/home" \
+DEVCONSOLE_INSTALL_CAPTURE="$TMP/install-capture" \
+ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
+ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
+ANDROID_DEVCONSOLE_NONINTERACTIVE=1 \
+ANDROID_DEVCONSOLE_CONFIRM=1 \
+PATH="$TMP/bin:$PATH" \
+  bash "$ROOT/bin/android-devconsole" --web-action installrelease > "$TMP/install-release-output" 2>&1
+
+grep -q -- '--view' "$TMP/install-capture/args"
+grep -q -- '--content-type' "$TMP/install-capture/args"
+grep -q 'application/vnd.android.package-archive' "$TMP/install-capture/args"
+grep -q 'app-release.apk' "$TMP/install-capture/args"
+grep -q 'Installer hand-off request sent to Android' "$TMP/install-release-output"
+
+if HOME="$TMP/home" \
+  DEVCONSOLE_INSTALL_CAPTURE="$TMP/install-capture" \
+  ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
+  ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
+  ANDROID_DEVCONSOLE_NONINTERACTIVE=1 \
+  ANDROID_DEVCONSOLE_CONFIRM=1 \
+  DEVCONSOLE_TERMUX_OPEN_EXIT=23 \
+  PATH="$TMP/bin:$PATH" \
+  bash "$ROOT/bin/android-devconsole" --web-action installrelease > "$TMP/install-release-failed-output" 2>&1; then
+  echo "Expected termux-open failure to be propagated." >&2
+  exit 1
+fi
+grep -q 'termux-open returned exit code 23' "$TMP/install-release-failed-output"
+
+mv "$TMP/home/.termux/termux.properties" "$TMP/home/.termux/termux.properties.disabled"
+if HOME="$TMP/home" \
+  DEVCONSOLE_INSTALL_CAPTURE="$TMP/install-capture" \
+  ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
+  ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
+  ANDROID_DEVCONSOLE_NONINTERACTIVE=1 \
+  ANDROID_DEVCONSOLE_CONFIRM=1 \
+  PATH="$TMP/bin:$PATH" \
+  bash "$ROOT/bin/android-devconsole" --web-action installrelease > "$TMP/install-release-blocked-output" 2>&1; then
+  echo "Expected disabled Termux file sharing to be rejected." >&2
+  exit 1
+fi
+grep -q 'allow-external-apps=true' "$TMP/install-release-blocked-output"

@@ -124,6 +124,8 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  <div class="card"><div class="card-title">APK artifacts</div><p class="card-copy">Install actions open Android's package installer. Existing apps are not uninstalled.</p>
   <div class="section-label">Debug APK</div><div class="card-copy wraptext" id="debugPath">Not available</div><div class="actions"><button class="btn secondary small" id="installDebug">Install Debug APK</button></div>
   <div class="section-label">Release APK</div><div class="card-copy wraptext" id="releasePath">Not available</div><div class="actions"><button class="btn secondary small" id="installRelease">Install Release APK</button></div>
+  <div class="notice hidden" id="installFeedback" role="status" aria-live="polite"></div>
+  <pre class="log hidden" id="installLog" aria-live="polite">No installer action yet.</pre>
  </div>
  <div class="card"><div class="row"><div class="card-title">Build logs</div><span class="pill" id="resultLogState">Saved locally</span></div><pre class="log" id="resultLog"><span class="empty">No logs for this operation.</span></pre>
   <div class="actions"><button class="btn secondary small" id="copyResultLog">Copy logs</button><button class="btn secondary small" id="shareResultLog">Share / download logs</button></div>
@@ -160,7 +162,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  const $=id=>document.getElementById(id);
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
  let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false;
- let updateCommit="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",workflowsLoaded=false;
+ let updateCommit="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",workflowsLoaded=false;
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
  function rememberBuildJob(jobId){try{sessionStorage.setItem(BUILD_JOB_STORAGE_KEY,jobId);}catch(_){}}
  function rememberedBuildJob(){try{return sessionStorage.getItem(BUILD_JOB_STORAGE_KEY)||"";}catch(_){return "";}}
@@ -270,7 +272,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
     }
     const job=data.job;if(purpose==="build")activeJob=jobId;updateJobUi(job,purpose);
     if(isTerminalJob(job.status)){
-     lastLog=job.output||lastLog;
+     if(purpose!=="install")lastLog=job.output||lastLog;
      if(purpose==="build"){
       jobDone=true;activeJob=null;lastBuildStatus=job.status;rememberBuildJob(jobId);
       await refreshState().catch(()=>{});
@@ -318,7 +320,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   return true;
  }
  function updateJobUi(job,purpose){
-  lastLog=job.output||lastLog;
+  if(purpose!=="install")lastLog=job.output||lastLog;
   if(purpose==="build"){
    lastBuildStatus=job.status;lastLog=job.output||lastLog;
    const terminal=isTerminalJob(job.status);
@@ -338,6 +340,15 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
    $("syncState").textContent=job.status==="completed"?"Prepared":job.status;$("syncFeedback").textContent=job.output||job.label||"";
   }else if(purpose==="branch-fetch"){
    $("branchNotice").textContent=job.status==="completed"?"Remote branch list refreshed.":"Fetching remote branches: "+job.status;
+  }else if(purpose==="install"){
+   const label=lastInstallAction==="installrelease"?"Release APK":"Debug APK";
+   $("installFeedback").classList.remove("hidden");
+   $("installFeedback").textContent=isTerminalJob(job.status)
+    ?(job.status==="completed"?"Hand-off request sent for "+label+". Complete the confirmation in Android's Package Installer.":"Could not open the Android Package Installer for "+label+". Check the details below.")
+    :"Preparing "+label+" hand-off · "+job.status+"…";
+   $("installLog").classList.remove("hidden");
+   $("installLog").textContent=job.output||job.tail||"Waiting for Termux to request the Android installer…";
+   $("installLog").scrollTop=$("installLog").scrollHeight;
   }else if(purpose==="action"){
    $("releaseSigningFeedback").textContent=job.status==="completed"?"Completed.":job.status==="failed"?"Failed. Review the job output.":job.status;
   }
@@ -447,9 +458,32 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   $("resultLogState").textContent="Saved in Termux";
  }
  async function runInstall(action){
-  const started=await api("/api/action",{method:"POST",body:JSON.stringify({action:action,inputs:[],confirmed:true})});
-  const job=await pollJob(started.job_id,"action");
-  if(job.status!=="completed")throw new Error((job.output||"Install action failed").slice(-1000));
+  lastInstallAction=action;
+  const button=action==="installrelease"?$("installRelease"):$("installDebug");
+  const artifact=action==="installrelease"?profile.release_apk:profile.debug_apk;
+  const label=action==="installrelease"?"Release APK":"Debug APK";
+  if(!artifact||!artifact.exists)throw new Error(label+" is not present at the configured artifact path.");
+  button.disabled=true;
+  $("installFeedback").classList.remove("hidden");
+  $("installLog").classList.remove("hidden");
+  $("installFeedback").textContent="Requesting Android Package Installer for "+label+"…";
+  $("installLog").textContent="Starting Termux installer hand-off…";
+  try{
+   const started=await api("/api/action",{method:"POST",body:JSON.stringify({action:action,inputs:[],confirmed:true})});
+   const job=await pollJob(started.job_id,"install");
+   if(job.status!=="completed"){
+    $("installFeedback").textContent="Installer hand-off failed. See the diagnostic output below.";
+    $("installLog").textContent=(job.output||"The Termux installer action failed.").slice(-1800);
+    return;
+   }
+   $("installFeedback").textContent="Android Package Installer hand-off was requested for "+label+". Finish the install or update prompt on Android. DevConsole does not claim the app is installed until Android confirms it.";
+   $("installLog").textContent=job.output||"Termux accepted the installer request. Check Android for the Package Installer screen.";
+  }catch(error){
+   $("installFeedback").textContent="Could not request Android Package Installer.";
+   $("installLog").textContent=error.message;
+  }finally{
+   button.disabled=!(artifact&&artifact.exists);
+  }
  }
  async function fetchFullLogs(){
   if(lastJobId){
@@ -541,8 +575,8 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   };
   $("cancelRelease").onclick=()=>$("releaseDialog").close();$("cancelBuild").onclick=cancelBuild;
   $("copyLiveLog").onclick=()=>{lastLog=$("buildLog").textContent;copyLogs().catch(e=>alert(e.message));};
-  $("installDebug").onclick=()=>runInstall("install").catch(e=>alert(e.message));
-  $("installRelease").onclick=()=>runInstall("installrelease").catch(e=>alert(e.message));
+  $("installDebug").onclick=()=>runInstall("install");
+  $("installRelease").onclick=()=>runInstall("installrelease");
   $("copyResultLog").onclick=()=>copyLogs().catch(e=>alert(e.message));$("shareResultLog").onclick=shareLogs;
   $("buildAgain").onclick=()=>{synced=true;showStep(5);};
   $("newWorkflow").onclick=()=>{synced=false;selectedBranch=profile?profile.branch:"";showStep(1);};

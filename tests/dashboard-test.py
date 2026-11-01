@@ -128,6 +128,8 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert token and "__DEVCONSOLE_TOKEN__" not in html
         assert "DevConsole Studio" in html and 'id="branchSelect"' in html
         assert 'id="releaseSigningPanel"' in html and 'id="configureReleaseKey"' in html
+        assert 'id="installFeedback"' in html and 'id="installLog"' in html
+        assert 'pollJob(started.job_id,"install")' in html
         assert 'id="signingMode"' not in html and 'id="keystoreFile"' not in html
         assert 'sessionStorage.getItem(BUILD_JOB_STORAGE_KEY)' in html
         assert 'async function restoreBuildProgress()' in html

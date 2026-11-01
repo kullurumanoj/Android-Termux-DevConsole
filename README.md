@@ -177,7 +177,7 @@ The mobile dashboard has large touch targets and responsive cards for:
 - Fetch a configured branch and create or fast-forward an isolated worktree.
 - Build Debug APK and run combined tests/lint/package tasks in one Gradle invocation.
 - Choose local, GitHub Actions or unsigned Release signing; configure local keystore metadata; optionally provision GitHub environment secrets; and build/dispatch Release.
-- Install Debug or Release APK separately by handing it to Android's package installer. The manager never uninstalls an app. If signing keys differ, Android may reject an update; preserve the installed app and its data.
+- Install Debug or Release APK separately by handing it to Android's package installer through Termux `termux-open`. This requires `termux-tools` and Termux `allow-external-apps=true` in `~/.termux/termux.properties`; apply it with `termux-reload-settings` or restart Termux. The Result screen displays the hand-off job and diagnostics. A successful hand-off means the request was sent, not that Android installation was confirmed. The manager never uninstalls an app. If signing keys differ, Android may reject an update; preserve the installed app and its data.
 - Save build logs under `~/.local/state/android-devconsole/logs/` and display APK paths/status.
 - Test the dedicated GitHub SSH key and optionally update the selected checkout's remote after browser confirmation. Generate/configure the SSH key from the legacy terminal menu (`android-devconsole --terminal`) when needed.
 - Switch profiles or add another Android Gradle profile.
