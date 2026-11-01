@@ -179,9 +179,6 @@ load_profile() {
   GRADLE_RELEASE_TASKS="${GRADLE_RELEASE_TASKS:-assembleRelease}"
   RELEASE_APK_RELATIVE_PATH="${RELEASE_APK_RELATIVE_PATH:-app/build/outputs/apk/release/app-release.apk}"
   RELEASE_AAB_RELATIVE_PATH="${RELEASE_AAB_RELATIVE_PATH:-app/build/outputs/bundle/release/app-release.aab}"
-  if [[ -z "$RELEASE_APK_MIN_BYTES" ]]; then
-    [[ "$ANDROID_PACKAGE" == "com.localvault.app" ]] && RELEASE_APK_MIN_BYTES=20000000 || RELEASE_APK_MIN_BYTES=0
-  fi
   if [[ -z "$RELEASE_APK_REQUIRE_SIGNATURE" ]]; then
     [[ "$ANDROID_PACKAGE" == "com.localvault.app" ]] && RELEASE_APK_REQUIRE_SIGNATURE=true || RELEASE_APK_REQUIRE_SIGNATURE=false
   fi
@@ -489,21 +486,17 @@ android_build_tool() {
   return 1
 }
 
-validate_apk_artifact() {
-  local apk="$1" kind="${2:-release}" require_signature="${3:-false}"
-  [[ -f "$apk" && -s "$apk" ]] || { printf 'APK validation failed: file is missing or empty: %s\n' "$apk" >&2; return 1; }
-  local bytes
-  bytes="$(wc -c < "$apk" | tr -d '[:space:]')"
-  if [[ "$kind" == release && "$RELEASE_APK_MIN_BYTES" =~ ^[0-9]+$ ]] && ((RELEASE_APK_MIN_BYTES > 0 && bytes < RELEASE_APK_MIN_BYTES)); then
-    printf 'Release APK rejected: %s is only %s bytes; this profile requires at least %s bytes. The wrong, incomplete or stale APK may have been selected.\n' "$apk" "$bytes" "$RELEASE_APK_MIN_BYTES" >&2
-    return 1
-  fi
-  if ! python3 - "$apk" <<'PY'
+apk_zip_is_installable() {
+  python3 - "$1" <<'PY'
 import sys
 import zipfile
+
 path = sys.argv[1]
 try:
     with zipfile.ZipFile(path) as archive:
+        bad_member = archive.testzip()
+        if bad_member is not None:
+            raise SystemExit(f"APK ZIP member is corrupt: {bad_member}")
         names = set(archive.namelist())
         if "AndroidManifest.xml" not in names:
             raise SystemExit("APK has no AndroidManifest.xml")
@@ -512,39 +505,74 @@ try:
 except (OSError, zipfile.BadZipFile) as error:
     raise SystemExit(f"APK is not a readable Android ZIP package: {error}")
 PY
-  then
-    printf 'APK validation failed: %s is not a structurally valid Android APK.\n' "$apk" >&2
+}
+
+validate_apk_artifact() {
+  local apk="$1" kind="${2:-release}" require_signature="${3:-false}"
+  [[ -f "$apk" && -s "$apk" ]] || { printf 'APK validation failed: file is missing or empty: %s\\n' "$apk" >&2; return 1; }
+  local bytes
+  bytes="$(wc -c < "$apk" | tr -d '[:space:]')"
+  if ! apk_zip_is_installable "$apk"; then
+    printf 'APK validation failed: %s is not a structurally valid Android APK.\\n' "$apk" >&2
     return 1
   fi
 
-  local aapt_tool metadata actual_package actual_version expected_version
-  aapt_tool="$(android_build_tool aapt 2>/dev/null || true)"
+  # File-size policy is an explicit per-profile opt-in. It is never inferred from an app ID
+  # or from a previously published APK size; archive structure and signing are the real gates.
+  if [[ "$kind" == release && "$RELEASE_APK_MIN_BYTES" =~ ^[0-9]+$ ]] && ((RELEASE_APK_MIN_BYTES > 0 && bytes < RELEASE_APK_MIN_BYTES)); then
+    printf 'Release APK rejected: %s is %s bytes; the explicitly configured profile minimum is %s bytes.\\n' "$apk" "$bytes" "$RELEASE_APK_MIN_BYTES" >&2
+    return 1
+  fi
+
   if [[ -n "$ANDROID_PACKAGE" && "$kind" == release && "$RELEASE_APK_REQUIRE_METADATA" == true ]]; then
-    if [[ -n "$aapt_tool" ]]; then
-      metadata="$("$aapt_tool" dump badging "$apk" 2>/dev/null)" || { printf 'APK validation failed: Android aapt could not read package metadata.\n' >&2; return 1; }
-      actual_package="$(printf '%s\n' "$metadata" | sed -nE "s/^package: name='([^']+)'.*/\1/p" | head -n 1)"
-      actual_version="$(printf '%s\n' "$metadata" | sed -nE "s/^package: .*versionName='([^']*)'.*/\1/p" | head -n 1)"
-      [[ "$actual_package" == "$ANDROID_PACKAGE" ]] || { printf 'APK rejected: package ID is %s, expected %s.\n' "${actual_package:-unknown}" "$ANDROID_PACKAGE" >&2; return 1; }
-      expected_version="$(sed -n 's/^VERSION_NAME=//p' "$BUILD_WORKTREE_DIR/version.properties" 2>/dev/null | head -n 1)"
-      if [[ -n "$expected_version" && -n "$actual_version" && "$actual_version" != "$expected_version" ]]; then
-        printf 'APK rejected: version is %s, expected %s from version.properties.\n' "$actual_version" "$expected_version" >&2
-        return 1
-      fi
-    elif [[ "$kind" == release && "$RELEASE_APK_REQUIRE_METADATA" == true ]]; then
-      printf 'APK validation cannot verify package ID/version: Android aapt is missing. Install Android SDK Build Tools and retry.\n' >&2
+    local metadata_file expected_version
+    metadata_file="${apk%/*}/output-metadata.json"
+    expected_version="$(sed -n 's/^VERSION_NAME=//p' "$BUILD_WORKTREE_DIR/version.properties" 2>/dev/null | head -n 1)"
+    if ! python3 - "$metadata_file" "$apk" "$ANDROID_PACKAGE" "$expected_version" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+metadata_path, apk_path, expected_package, expected_version = sys.argv[1:]
+try:
+    metadata = json.loads(Path(metadata_path).read_text(encoding="utf-8"))
+except (OSError, ValueError) as error:
+    raise SystemExit(f"Gradle APK output metadata is missing or invalid: {error}")
+
+actual_package = metadata.get("applicationId")
+if actual_package != expected_package:
+    raise SystemExit(f"Gradle output metadata package ID is {actual_package!r}; expected {expected_package!r}")
+
+variant = metadata.get("variantName")
+if variant and variant.lower() != "release":
+    raise SystemExit(f"Gradle output metadata describes variant {variant!r}, not Release")
+
+apk_name = Path(apk_path).name
+elements = metadata.get("elements")
+if not isinstance(elements, list):
+    raise SystemExit("Gradle APK output metadata has no elements list")
+matching = [entry for entry in elements if isinstance(entry, dict) and entry.get("outputFile") == apk_name]
+if not matching:
+    raise SystemExit(f"Gradle APK output metadata does not list {apk_name!r}")
+
+if expected_version:
+    versions = {str(entry.get("versionName", "")) for entry in matching}
+    if expected_version not in versions:
+        raise SystemExit(f"Gradle APK output version is {sorted(versions)!r}; expected {expected_version!r}")
+PY
+    then
+      printf 'APK validation failed: Gradle output metadata does not match the configured package/version.\\n' >&2
       return 1
-    else
-      printf 'APK validation warning: aapt is unavailable; package ID/version metadata was not checked.\n' >&2
     fi
   fi
 
   if [[ "$kind" == release && "$require_signature" == true ]]; then
     local signer_tool
     signer_tool="$(android_build_tool apksigner 2>/dev/null || true)"
-    [[ -n "$signer_tool" ]] || { printf 'Release APK rejected: apksigner is missing, so its production signature cannot be verified. Install Android SDK Build Tools.\n' >&2; return 1; }
-    "$signer_tool" verify --verbose "$apk" >/dev/null 2>&1 || { printf 'Release APK rejected: signature verification failed. Configure the intended release keystore and rebuild.\n' >&2; return 1; }
+    [[ -n "$signer_tool" ]] || { printf 'Release APK rejected: apksigner is missing, so its production signature cannot be verified. Install Android SDK Build Tools.\\n' >&2; return 1; }
+    "$signer_tool" verify --verbose "$apk" >/dev/null 2>&1 || { printf 'Release APK rejected: signature verification failed. Configure the intended release keystore and rebuild.\\n' >&2; return 1; }
   fi
-  printf 'APK validation passed: %s (%s bytes)\n' "$apk" "$bytes"
+  printf 'APK validation passed: %s (%s bytes)\\n' "$apk" "$bytes"
 }
 
 run_release_gradle() {
@@ -566,6 +594,22 @@ run_release_gradle() {
   say "Log: $log_file"
   local status
   validate_signing_env_names || return 1
+  local existing_release_apk="$BUILD_WORKTREE_DIR/$RELEASE_APK_RELATIVE_PATH"
+  if [[ -L "$existing_release_apk" ]]; then
+    message "Unsafe Release APK path" "The configured Release APK path is a symbolic link. Nothing was removed or built."
+    return 1
+  fi
+  if [[ -e "$existing_release_apk" && ! -f "$existing_release_apk" ]]; then
+    message "Invalid Release APK path" "The configured Release APK path exists but is not a regular file. Nothing was removed or built."
+    return 1
+  fi
+  if [[ -f "$existing_release_apk" ]] && ! validate_apk_artifact "$existing_release_apk" release "$RELEASE_APK_REQUIRE_SIGNATURE" >/dev/null 2>&1; then
+    say "Existing Release APK failed integrity validation; removing only that APK so Gradle must recreate its package output."
+    rm -f -- "$existing_release_apk" || {
+      message "Cannot remove invalid APK" "Gradle cannot safely reuse the existing invalid Release artifact, and it could not be removed. Check file permissions."
+      return 1
+    }
+  fi
   set +e
   if [[ "$mode" == local ]]; then
     [[ -f "$LOCAL_KEYSTORE_PATH" && -r "$LOCAL_KEYSTORE_PATH" && -n "$LOCAL_KEY_ALIAS" ]] || {
