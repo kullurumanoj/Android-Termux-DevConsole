@@ -692,16 +692,25 @@ class Handler(BaseHTTPRequestHandler):
         ]
         previous_run_ids: set[str] = set()
         baseline = _run_capture(list_command, timeout=15)
-        if baseline.returncode == 0:
-            try:
-                previous = json.loads(baseline.stdout)
-                if isinstance(previous, list):
-                    previous_run_ids = {
-                        str(item.get("databaseId")) for item in previous
-                        if isinstance(item, dict) and str(item.get("databaseId", "")).isdigit()
-                    }
-            except json.JSONDecodeError:
-                pass
+        if baseline.returncode != 0:
+            raise RuntimeError(
+                "Could not list existing GitHub Actions runs before dispatch. "
+                "Check GitHub CLI authentication and workflow read access; no workflow was dispatched."
+            )
+        try:
+            previous = json.loads(baseline.stdout)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(
+                "GitHub returned invalid workflow-run data before dispatch; no workflow was dispatched."
+            ) from exc
+        if not isinstance(previous, list):
+            raise RuntimeError(
+                "GitHub returned an unexpected workflow-run response before dispatch; no workflow was dispatched."
+            )
+        previous_run_ids = {
+            str(item.get("databaseId")) for item in previous
+            if isinstance(item, dict) and str(item.get("databaseId", "")).isdigit()
+        }
 
         dispatch_started_at = datetime.now(timezone.utc).replace(microsecond=0)
         code = self._run_stream(

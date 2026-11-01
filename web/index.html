@@ -682,7 +682,11 @@ function formatBytes(bytes){
  function renderReleaseSigning(){
   const panel=$("releaseSigningPanel"),release=$("buildKind").value==="release";
   panel.classList.toggle("hidden",!release);
-  if(!release)return;
+  if(!release){
+   // Leaving Release must also clear the release-only disabled state.
+   $("startBuild").disabled=false;
+   return;
+  }
   const hasKey=!!(profile&&profile.local_keystore_configured);
   const localMode=!!(profile&&profile.signing_mode==="local");
   const showForm=!hasKey||editingReleaseKey;
