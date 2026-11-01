@@ -737,6 +737,86 @@ install_apk() {
   printf 'Installer hand-off request sent to Android. Complete the confirmation in the Package Installer; this command does not confirm installation.\n'
 }
 
+copy_apk_to_downloads() {
+  ensure_profile || return 1
+  local apk_kind="${1:-debug}" apk_relative="$APK_RELATIVE_PATH" label="Debug"
+  if [[ "$apk_kind" == release ]]; then apk_relative="$RELEASE_APK_RELATIVE_PATH"; label="Release"; fi
+  local apk="$BUILD_WORKTREE_DIR/$apk_relative"
+  [[ -s "$apk" ]] || {
+    printf '%s APK not found. Build it first. Expected: %s\n' "$label" "$apk" >&2
+    return 1
+  }
+  local downloads="$HOME/storage/downloads"
+  [[ -d "$downloads" && -w "$downloads" ]] || {
+    printf 'APK was not copied. Shared Downloads access is not ready.\n\n'
+    printf 'Open the Termux app itself (not Chrome) and run:\n  termux-setup-storage\n\n'
+    printf 'Grant the requested storage permission, then return to DevConsole and retry. The build APK remains unchanged at:\n%s\n' "$apk"
+    return 1
+  }
+  local version
+  version="$(python3 - "$BUILD_WORKTREE_DIR" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+version = ""
+for relative in ("version.properties", "gradle.properties"):
+    file = root / relative
+    try:
+        lines = file.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        continue
+    for line in lines:
+        if line.lstrip().startswith("#"):
+            continue
+        match = re.match(r"^\s*VERSION_NAME\s*=\s*(.*?)\s*$", line)
+        if match:
+            version = match.group(1).strip().strip("\"'")
+            if version:
+                break
+    if version:
+        break
+if not version:
+    for relative in ("app/build.gradle.kts", "app/build.gradle", "build.gradle.kts", "build.gradle"):
+        try:
+            source = (root / relative).read_text(encoding="utf-8")
+        except OSError:
+            continue
+        match = re.search(r"\bversionName\s*(?:=\s*)?[\"']([^\"']+)[\"']", source)
+        if match:
+            version = match.group(1).strip()
+            break
+version = re.sub(r"[^A-Za-z0-9._+-]+", "-", version).strip(".-+")
+if version:
+    print(version)
+PY
+)" || return 1
+  [[ -n "$version" ]] || {
+    printf 'Could not determine VERSION_NAME for this APK. Add VERSION_NAME to version.properties or a literal versionName to the app Gradle file.\n' >&2
+    return 1
+  }
+  local filename stem destination temporary
+  stem="${apk##*/}"
+  stem="${stem%.apk}"
+  filename="$stem-$version.apk"
+  destination="$downloads/$filename"
+  temporary="$downloads/.${filename}.tmp-${BASHPID}"
+  if ! cp -- "$apk" "$temporary"; then
+    rm -f -- "$temporary"
+    printf 'Could not copy APK into Android Downloads. Check Termux shared-storage permission and available space.\n' >&2
+    return 1
+  fi
+  chmod 644 "$temporary" || { rm -f -- "$temporary"; return 1; }
+  if ! mv -f -- "$temporary" "$destination"; then
+    rm -f -- "$temporary"
+    printf 'Could not finalize APK in Downloads: %s\n' "$destination" >&2
+    return 1
+  fi
+  printf 'APK_COPY_FILENAME=%s\n' "$filename"
+  printf 'APK_COPY_PATH=%s\n' "$destination"
+  printf '%s APK copied to Android Downloads: %s\n' "$label" "$filename"
+}
 setup_ssh() {
   command -v ssh-keygen >/dev/null 2>&1 || { message "OpenSSH missing" "Install it with: pkg install openssh"; return 1; }
   mkdir -p "$HOME/.ssh"; chmod 700 "$HOME/.ssh"
@@ -1028,6 +1108,8 @@ run_web_action() {
     install) install_apk debug ;;
     installrelease) install_apk release ;;
     fileshare) enable_termux_file_sharing ;;
+    copydebug) copy_apk_to_downloads debug ;;
+    copyrelease) copy_apk_to_downloads release ;;
     sshtest) test_ssh ;;
     remotessh) configure_remote_ssh ;;
     *) printf 'Unsupported dashboard action: %s\n' "$action" >&2; return 2 ;;
