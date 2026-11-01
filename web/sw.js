@@ -1,12 +1,16 @@
 "use strict";
 
-const CACHE_NAME = "devconsole-studio-offline-v1";
+const CACHE_NAME = "devconsole-studio-offline-v2";
 const OFFLINE_URL = new URL("/offline.html", self.registration.scope).toString();
 
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    await cache.add(new Request(OFFLINE_URL, { cache: "reload" }));
+    await cache.addAll([
+      new Request(OFFLINE_URL, { cache: "reload" }),
+      new Request(new URL("/manifest.webmanifest", self.registration.scope), { cache: "reload" }),
+      new Request(new URL("/app-icon.svg", self.registration.scope), { cache: "reload" })
+    ]);
     await self.skipWaiting();
   })());
 });

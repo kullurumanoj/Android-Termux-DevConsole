@@ -27,6 +27,12 @@ MAX_KEYSTORE_BYTES = 20 * 1024 * 1024
 MAX_OUTPUT_LINES = 4000
 MAX_RETURNED_LOG_BYTES = 1024 * 1024
 MAX_HISTORY_INDEX_BYTES = 1024 * 1024
+
+
+class OperationBusyError(RuntimeError):
+    """Raised when another background Studio operation is already active."""
+
+
 BRANCH_RE = re.compile(r"^[A-Za-z0-9._/-]{1,240}$")
 PROFILE_SLUG_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 WORKFLOW_RE = re.compile(r"^[A-Za-z0-9_./-]{1,180}$")

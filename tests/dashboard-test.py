@@ -133,7 +133,15 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         with urllib.request.urlopen(base + "/sw.js", timeout=2) as response:
             service_worker = response.read().decode("utf-8")
             assert "offline.html" in service_worker
+            assert "manifest.webmanifest" in service_worker and "app-icon.svg" in service_worker
             assert response.headers.get("Service-Worker-Allowed") == "/"
+        with urllib.request.urlopen(base + "/manifest.webmanifest", timeout=2) as response:
+            manifest = json.loads(response.read().decode("utf-8"))
+            assert response.headers.get("Content-Type", "").startswith("application/manifest+json")
+            assert manifest["name"] == "DevConsole Studio" and manifest["start_url"] == "/"
+        with urllib.request.urlopen(base + "/app-icon.svg", timeout=2) as response:
+            icon = response.read().decode("utf-8")
+            assert "<svg" in icon and "</svg>" in icon
         marker = 'name="devconsole-token" content="'
         token = html.split(marker, 1)[1].split('"', 1)[0]
         assert token and "__DEVCONSOLE_TOKEN__" not in html
@@ -143,6 +151,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="installFeedback"' in html and 'id="installLog"' in html
         assert 'id="copyDebug"' in html and 'id="copyRelease"' in html
         assert 'async function copyApk(kind)' in html
+        assert '--accent:#147968' in html and 'id="i-terminal"' in html
+        assert 'id="historyList"' in html and 'async function loadHistory()' in html
+        assert 'function confirmAction' in html and 'function notify' in html
         assert 'pollJob(started.job_id,"install")' in html
         assert 'id="signingMode"' not in html and 'id="keystoreFile"' not in html
         assert 'navigator.serviceWorker.register("/sw.js"' in html
@@ -216,6 +227,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert profile_state["branch"] == "feature/workspace-test"
         assert profile_state["build_head"] == feature_sha
         assert Path(profile_state["build_dir"]).is_dir()
+        debug_artifact = Path(profile_state["build_dir"]) / "app/build/outputs/apk/debug/app-debug.apk"
+        debug_artifact.parent.mkdir(parents=True, exist_ok=True)
+        debug_artifact.write_bytes(b"dashboard-test-apk")
         assert run(["git", "branch", "--show-current"], cwd=source).stdout.strip() == "main"
         assert run(["git", "rev-parse", "HEAD"], cwd=source).stdout.strip() == main_sha
 
@@ -233,9 +247,27 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         job_id = request(base, token, "/api/build", {
             "task": "build", "mode": "offline", "branch": "feature/workspace-test", "inputs": []
         }, "POST")["job_id"]
+        build_job_id = job_id
         job = wait_job(base, token, job_id)
         assert job["status"] == "completed" and "GRADLE_MODE=offline" in job["output"]
         assert "ACTION_COPYDEBUG" in job["output"]
+        history = request(base, token, "/api/history")["jobs"]
+        build_record = next((item for item in history if item["id"] == build_job_id), None)
+        assert build_record is not None and build_record["status"] == "completed"
+        assert build_record["branch"] == "feature/workspace-test" and build_record["mode"] == "offline"
+        assert any(item["filename"] == "app-debug.apk" and item["size_bytes"] == len(b"dashboard-test-apk")
+                   for item in build_record["artifacts"])
+        artifact_request = urllib.request.Request(
+            base + "/api/history/" + build_job_id + "/artifacts/0",
+            headers={"X-DevConsole-Token": token},
+        )
+        with urllib.request.urlopen(artifact_request, timeout=3) as artifact_response:
+            assert artifact_response.headers.get("Content-Disposition", "").endswith('filename="app-debug.apk"')
+            assert artifact_response.read() == b"dashboard-test-apk"
+        history_index = state / "job-history.json"
+        assert history_index.is_file() and history_index.stat().st_mode & 0o777 == 0o600
+        saved_history = history_index.read_text(encoding="utf-8")
+        assert "TEST_SECRET" not in saved_history and "release-test-alias" not in saved_history
 
         # Manual APK export actions are registered and run as isolated dashboard jobs.
         copy_job = request(base, token, "/api/action", {
@@ -262,6 +294,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert recovered is not None
         assert recovered["action"] == "local-build" and recovered["status"] == "running"
         assert "LONG_JOB_STARTED" in request(base, token, "/api/jobs/" + job_id)["job"]["output"]
+        try:
+            request(base, token, "/api/action", {"action": "status", "inputs": [], "confirmed": True}, "POST")
+            raise AssertionError("a second background operation was admitted while a build was running")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 409
         request(base, token, "/api/jobs/" + job_id + "/cancel", {}, "POST")
         job = wait_job(base, token, job_id, timeout=8)
         assert job["status"] == "cancelled"
@@ -289,7 +326,58 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert profile_state["local_keystore_alias"] == "release-test-alias"
         assert str(uploaded_path) not in json.dumps(profile_state)
 
-        print("PASS: Studio routes, loopback token, profile switching API, stdin-only secrets, branch fetch/sync, isolated worktree safety, local execution mode, cancellable jobs, private keystore upload and Release signing readiness.")
+
+        # Restart recovery: retained completed builds survive, in-flight records are marked interrupted.
+        server.terminate()
+        try:
+            server.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait(timeout=3)
+        recovery_id = "00000000-0000-4000-8000-000000000001"
+        records = json.loads(history_index.read_text(encoding="utf-8"))
+        template = next(item for item in records if item.get("id") == build_job_id)
+        interrupted = dict(template)
+        interrupted.update({
+            "id": recovery_id,
+            "action": "local-build",
+            "label": "Restart Recovery Test",
+            "status": "running",
+            "finished_at": None,
+            "current_task": "Gradle assembleDebug",
+        })
+        records.append(interrupted)
+        history_index.write_text(json.dumps(records), encoding="utf-8")
+        recovery_log = state / "logs" / f"dashboard-{recovery_id}.log"
+        recovery_log.write_text("RECOVERY_LOG_LINE\n", encoding="utf-8")
+        server = subprocess.Popen(
+            [sys.executable, str(ROOT / "web" / "server.py"), "--cli", str(fake_cli),
+             "--config-root", str(config), "--state-root", str(state), "--host", "127.0.0.1", "--port", str(port)],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=server_env,
+        )
+        for _ in range(60):
+            try:
+                with urllib.request.urlopen(base + "/api/health", timeout=1) as health:
+                    assert health.status == 200
+                break
+            except Exception:
+                time.sleep(0.1)
+        else:
+            raise AssertionError("dashboard server did not restart")
+        with urllib.request.urlopen(base + "/", timeout=2) as response:
+            restarted_html = response.read().decode("utf-8")
+        token = restarted_html.split(marker, 1)[1].split('"', 1)[0]
+        restored = request(base, token, "/api/history")["jobs"]
+        assert any(item["id"] == build_job_id and item["status"] == "completed" for item in restored)
+        recovered = request(base, token, "/api/jobs/" + recovery_id)["job"]
+        assert recovered["status"] == "interrupted"
+        assert "RECOVERY_LOG_LINE" in recovered["output"]
+        cleared = request(base, token, "/api/history/clear", {}, "POST")
+        assert cleared["cleared"] >= 1
+        assert request(base, token, "/api/history")["jobs"] == []
+        assert debug_artifact.is_file() and Path(job["log_file"]).is_file()
+
+        print("PASS: Studio routes, PWA assets, redesigned UI, Termux readiness and APK export, private persistent job history, restart recovery, artifact downloads, concurrency control, branch/worktree safety, cancellation, private keystore upload and signing readiness.")
     finally:
         server.terminate()
         try:

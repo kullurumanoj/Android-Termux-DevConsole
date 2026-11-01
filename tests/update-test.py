@@ -19,6 +19,8 @@ FILES = {
     "web/offline.html": b"<!doctype html><html><body>DevConsole is not running</body></html>",
     "web/sw.js": b"self.addEventListener('fetch', () => {}); // offline.html\n",
     "web/update_support.py": b"VALID = True\n",
+    "web/manifest.webmanifest": b'{"name":"DevConsole Studio","start_url":"/","icons":[{"src":"/app-icon.svg"}]}\n',
+    "web/app-icon.svg": b'<svg xmlns="http://www.w3.org/2000/svg"></svg>\n',
 }
 
 
@@ -87,6 +89,8 @@ class UpdateSupportTests(unittest.TestCase):
             offline = web / "offline.html"
             service_worker = web / "sw.js"
             update_support = web / "update_support.py"
+            manifest = web / "manifest.webmanifest"
+            app_icon = web / "app-icon.svg"
             state = root / "config" / "install-state"
             cli.parent.mkdir(parents=True)
             web.mkdir(parents=True)
@@ -96,6 +100,8 @@ class UpdateSupportTests(unittest.TestCase):
             offline.write_text("<!doctype html><p>old offline</p>")
             service_worker.write_text("OLD_SW = True\n")
             update_support.write_text("OLD_UPDATER = True\n")
+            manifest.write_text("OLD_MANIFEST = True\n")
+            app_icon.write_text("OLD_ICON = True\n")
             state.parent.mkdir(parents=True)
             state.write_text("UPDATE_BRANCH=main\nINSTALLED_SHA=" + "b" * 40 + "\n")
             log_lines = []
@@ -109,6 +115,8 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(offline.read_bytes(), FILES["web/offline.html"])
             self.assertEqual(service_worker.read_bytes(), FILES["web/sw.js"])
             self.assertEqual(update_support.read_bytes(), FILES["web/update_support.py"])
+            self.assertEqual(manifest.read_bytes(), FILES["web/manifest.webmanifest"])
+            self.assertEqual(app_icon.read_bytes(), FILES["web/app-icon.svg"])
             self.assertIn("INSTALLED_SHA=" + SHA, state.read_text())
             self.assertEqual(cli.stat().st_mode & 0o777, 0o755)
             self.assertEqual(server.stat().st_mode & 0o777, 0o644)
@@ -124,6 +132,8 @@ class UpdateSupportTests(unittest.TestCase):
             offline = web / "offline.html"
             service_worker = web / "sw.js"
             update_support = web / "update_support.py"
+            manifest = web / "manifest.webmanifest"
+            app_icon = web / "app-icon.svg"
             state = root / "config" / "install-state"
             web.mkdir(parents=True)
             cli.parent.mkdir(parents=True)
@@ -137,6 +147,8 @@ class UpdateSupportTests(unittest.TestCase):
             offline.write_text("KEEP_OFFLINE_PAGE", encoding="utf-8")
             service_worker.write_text("KEEP_SERVICE_WORKER", encoding="utf-8")
             update_support.write_text("KEEP_STUDIO_UPDATER", encoding="utf-8")
+            manifest.write_text("KEEP_STUDIO_MANIFEST", encoding="utf-8")
+            app_icon.write_text("KEEP_STUDIO_ICON", encoding="utf-8")
             state.parent.mkdir(parents=True)
             state.write_text("UPDATE_BRANCH=feature/offline-online-workspace\nINSTALLED_SHA=" + "b" * 40 + "\n", encoding="utf-8")
             latest = {"sha": SHA, "date": "", "message": "Older dashboard", "url": ""}
@@ -149,6 +161,8 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(offline.read_text(encoding="utf-8"), "KEEP_OFFLINE_PAGE")
             self.assertEqual(service_worker.read_text(encoding="utf-8"), "KEEP_SERVICE_WORKER")
             self.assertEqual(update_support.read_text(encoding="utf-8"), "KEEP_STUDIO_UPDATER")
+            self.assertEqual(manifest.read_text(encoding="utf-8"), "KEEP_STUDIO_MANIFEST")
+            self.assertEqual(app_icon.read_text(encoding="utf-8"), "KEEP_STUDIO_ICON")
             self.assertIn("INSTALLED_SHA=" + "b" * 40, state.read_text(encoding="utf-8"))
 
     def test_apply_update_refuses_stale_commit_before_download(self):

@@ -1,0 +1,19 @@
+{
+  "name": "DevConsole Studio",
+  "short_name": "DevConsole",
+  "description": "A private, local Android build workspace for Termux.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f3f6f4",
+  "theme_color": "#147968",
+  "icons": [
+    {
+      "src": "/app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

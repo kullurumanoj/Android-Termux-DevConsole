@@ -18,7 +18,7 @@ jobs:
       - name: Check shell and Python syntax
         run: |
           bash -n bin/android-devconsole install.sh tests/smoke-test.sh tests/termux-device-setup-test.sh tests/signing-integration-test.sh tests/gradle-network-mode-test.sh
-          python3 -m py_compile web/server.py web/update_support.py tests/dashboard-test.py tests/update-test.py
+          python3 -m py_compile web/server.py web/update_support.py tests/dashboard-test.py tests/dashboard-browser-test.py tests/update-test.py
       - name: Check Studio dashboard JavaScript syntax
         run: |
           python3 - <<'PY'
@@ -49,3 +49,16 @@ jobs:
         run: python3 tests/dashboard-test.py
       - name: Run updater safety tests
         run: python3 tests/update-test.py
+      - name: Install Chromium browser test dependencies
+        run: |
+          python3 -m pip install --disable-pip-version-check playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Run Studio browser tests at mobile and desktop sizes
+        run: python3 tests/dashboard-browser-test.py
+      - name: Upload Studio UI screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: devconsole-studio-ui
+          path: artifacts/studio-*.png
+          if-no-files-found: ignore

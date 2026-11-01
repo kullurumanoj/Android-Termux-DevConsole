@@ -58,6 +58,8 @@ install -m 644 "$ROOT/web/server.py" "$SHARE_DIR/server.py"
 install -m 644 "$ROOT/web/index.html" "$SHARE_DIR/index.html"
 install -m 644 "$ROOT/web/offline.html" "$SHARE_DIR/offline.html"
 install -m 644 "$ROOT/web/sw.js" "$SHARE_DIR/sw.js"
+install -m 644 "$ROOT/web/manifest.webmanifest" "$SHARE_DIR/manifest.webmanifest"
+install -m 644 "$ROOT/web/app-icon.svg" "$SHARE_DIR/app-icon.svg"
 install -m 644 "$ROOT/web/update_support.py" "$SHARE_DIR/update_support.py"
 
 # Record the source branch and commit this install came from. No project profile,
