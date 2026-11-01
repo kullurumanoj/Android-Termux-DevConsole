@@ -313,7 +313,7 @@ def main():
             invalid_fixture = mobile.locator("#historyList article", has_text="Invalid run link fixture")
             expect(invalid_fixture.locator("a", has_text="Open GitHub Actions run")).to_have_count(0)
             with mobile.expect_download(timeout=5000) as download_info:
-                mobile.locator("#historyList button", has_text="Download").click()
+                mobile.locator("#historyList button", has_text="Download").first.click()
             download = download_info.value
             assert download.suggested_filename == "app-debug.apk"
             assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "mobile workflow overflows horizontally"
