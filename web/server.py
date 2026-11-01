@@ -783,7 +783,8 @@ class Handler(BaseHTTPRequestHandler):
             commit_sha=payload.get("commit_sha","")
             if not isinstance(commit_sha,str) or not re.fullmatch(r"[0-9a-f]{40}",commit_sha):
                 self._json(400,{"error":"Check for updates again before applying."}); return
-            job_id=self._start_job("self-update","Updating DevConsole",self._update_worker,(commit_sha,))
+            try: job_id=self._start_job("self-update","Updating DevConsole",self._update_worker,(commit_sha,))
+            except OperationBusyError as exc: self._json(409,{"error":str(exc)}); return
             self._json(202,{"job_id":job_id}); return
         if path in ("/api/branches/fetch","/api/branches/sync"):
             try:
@@ -793,6 +794,7 @@ class Handler(BaseHTTPRequestHandler):
                     job_id=self._start_job("branch-sync","Prepare isolated source worktree",self._guard_worker,(self._run_sync_branch,branch))
                 else: job_id=self._start_job("branch-fetch","Fetch remote branches",self._guard_worker,(self._run_fetch_branches,))
                 self._json(202,{"job_id":job_id})
+            except OperationBusyError as exc: self._json(409,{"error":str(exc)})
             except (ValueError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)})
             return
         if path=="/api/build":
@@ -807,16 +809,44 @@ class Handler(BaseHTTPRequestHandler):
                 if mode=="github":
                     if not branch or branch!=state["branch"]: raise ValueError("The selected branch must be synchronized before a GitHub Actions build.")
                     if not workflow: raise ValueError("Select a GitHub Actions workflow.")
+                    if task=="release":
+                        release_ref=(values.get("GITHUB_RELEASE_REF","main").strip() or "main")
+                        if branch!=release_ref:
+                            raise ValueError(
+                                f"This project's GitHub Release ref is configured as {release_ref}. "
+                                "Select that branch or change GITHUB_RELEASE_REF in the project profile."
+                            )
+                    history_context = {
+                        "profile_slug": state["slug"], "profile_name": state["name"],
+                        "branch": branch, "commit": state["build_commit"], "mode": mode, "task": task,
+                        "artifact_candidates": [
+                            {"label": "Debug APK", "relative_path": values.get("APK_RELATIVE_PATH", "app/build/outputs/apk/debug/app-debug.apk")},
+                            {"label": "Release APK", "relative_path": values.get("RELEASE_APK_RELATIVE_PATH", "app/build/outputs/apk/release/app-release.apk")},
+                            {"label": "Release AAB", "relative_path": values.get("RELEASE_AAB_RELATIVE_PATH", "app/build/outputs/bundle/release/app-release.aab")},
+                        ],
+                    }
                     job_id=self._start_job("github-build","GitHub Actions: "+task,self._guard_worker,
-                                           (self._run_gh_workflow,values.get("GITHUB_REPO",""),workflow,branch))
+                                           (self._run_gh_workflow,values.get("GITHUB_REPO",""),workflow,branch),
+                                           context=history_context)
                 else:
                     if task=="release" and state["signing_mode"]=="local" and len(inputs)!=2:
                         raise ValueError("Enter both release signing passwords in the secure prompt.")
                     if task!="release": inputs=[]
                     input_blob="".join(value+"\n" for value in inputs)
+                    history_context = {
+                        "profile_slug": state["slug"], "profile_name": state["name"],
+                        "branch": branch, "commit": state["build_commit"], "mode": mode, "task": task,
+                        "build_dir": state["build_dir"],
+                        "artifact_candidates": [
+                            {"label": "Debug APK", "relative_path": values.get("APK_RELATIVE_PATH", "app/build/outputs/apk/debug/app-debug.apk")},
+                            {"label": "Release APK", "relative_path": values.get("RELEASE_APK_RELATIVE_PATH", "app/build/outputs/apk/release/app-release.apk")},
+                            {"label": "Release AAB", "relative_path": values.get("RELEASE_AAB_RELATIVE_PATH", "app/build/outputs/bundle/release/app-release.aab")},
+                        ],
+                    }
                     job_id=self._start_job("local-build","Local "+mode.title()+": "+task,self._guard_worker,
-                                           (self._cli_worker,task,input_blob,True,mode))
+                                           (self._cli_worker,task,input_blob,True,mode),context=history_context)
                 self._json(202,{"job_id":job_id})
+            except OperationBusyError as exc: self._json(409,{"error":str(exc)})
             except (ValueError,OSError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)})
             return
         match=re.fullmatch(r"/api/jobs/([a-f0-9-]{36})/cancel",path)
@@ -827,6 +857,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not job: self._json(404,{"error":"Job not found"}); return
                 if job["status"] not in ("queued","running"): self._json(409,{"error":"This job has already finished."}); return
                 job["cancel_requested"]=True; process=job.get("process"); remote_run_id=job.get("remote_run_id"); action=job.get("action")
+            _persist_job_index(self.server.state_root)
             if process is not None:
                 try: os.killpg(process.pid,signal.SIGINT)
                 except (ProcessLookupError,PermissionError,OSError): pass
@@ -872,8 +903,10 @@ class Handler(BaseHTTPRequestHandler):
         network_mode=payload.get("network_mode","online")
         if network_mode not in ("offline","online"): self._json(400,{"error":"Invalid local Gradle network mode."}); return
         input_blob="".join(v+"\n" for v in inputs)
-        job_id=self._start_job(action,action.title(),self._guard_worker,
-                               (self._cli_worker,action,input_blob,bool(payload.get("confirmed",False)),network_mode))
+        try:
+            job_id=self._start_job(action,action.title(),self._guard_worker,
+                                   (self._cli_worker,action,input_blob,bool(payload.get("confirmed",False)),network_mode))
+        except OperationBusyError as exc: self._json(409,{"error":str(exc)}); return
         self._json(202,{"job_id":job_id})
 
     def _cli_worker(self,job_id:str,action:str,input_blob:str,confirmed:bool,network_mode:str="online"):
@@ -901,6 +934,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _update_worker(self,job_id:str,commit_sha:str):
         with JOBS_LOCK: JOBS[job_id]["status"]="running"
+        _persist_job_index(self.server.state_root)
         try:
             with open(JOBS[job_id]["log_file"],"a",encoding="utf-8") as log:
                 os.chmod(JOBS[job_id]["log_file"],0o600)
@@ -926,6 +960,7 @@ def main():
         raise SystemExit("DevConsole CLI was not found or is not executable. Run install.sh again.")
     server=DevConsoleServer((args.host,args.port),Handler)
     server.cli_path=args.cli; server.config_root=Path(args.config_root); server.state_root=Path(args.state_root)
+    _restore_job_index(server.state_root)
     print(f"DevConsole Studio listening on http://127.0.0.1:{args.port}",flush=True)
     server.serve_forever(poll_interval=0.5)
 
