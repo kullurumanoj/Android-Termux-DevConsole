@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Loopback-only Android Termux DevConsole Studio workspace server."""
 from __future__ import annotations
-import argparse, json, os, re, secrets, shlex, signal, subprocess, sys, threading, time, uuid
+import argparse, json, os, re, secrets, shlex, shutil, signal, subprocess, sys, threading, time, uuid
 from collections import deque
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,7 +16,7 @@ SERVICE_WORKER_PATH = ROOT / "sw.js"
 TOKEN = secrets.token_urlsafe(32)
 JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
-ALLOWED_ACTIONS = {"status","sync","build","validate","release","signmode","localkey","ghsecrets","ghstatus","install","installrelease","sshtest","remotessh","profile"}
+ALLOWED_ACTIONS = {"status","sync","build","validate","release","signmode","localkey","ghsecrets","ghstatus","install","installrelease","fileshare","sshtest","remotessh","profile"}
 MAX_BODY = 32 * 1024
 MAX_KEYSTORE_BYTES = 20 * 1024 * 1024
 MAX_OUTPUT_LINES = 4000
@@ -27,6 +27,36 @@ WORKFLOW_RE = re.compile(r"^[A-Za-z0-9_./-]{1,180}$")
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+def _termux_external_apps_enabled() -> bool:
+    properties = Path.home() / ".termux" / "termux.properties"
+    enabled = False
+    try:
+        lines = properties.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    for line in lines:
+        stripped = line.lstrip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        key, separator, value = stripped.partition("=")
+        if separator and key.strip() == "allow-external-apps":
+            enabled = value.split("#", 1)[0].strip().lower() == "true"
+    return enabled
+
+
+def _device_readiness() -> dict:
+    return {
+        "termux_open_available": shutil.which("termux-open") is not None,
+        "termux_reload_available": shutil.which("termux-reload-settings") is not None,
+        "allow_external_apps": _termux_external_apps_enabled(),
+        "java_available": shutil.which("java") is not None,
+        "keytool_available": shutil.which("keytool") is not None,
+        "git_available": shutil.which("git") is not None,
+        "ssh_available": shutil.which("ssh") is not None,
+        "gh_available": shutil.which("gh") is not None,
+    }
+
 
 def _read_profile_file(path: Path) -> dict[str, str]:
     values: dict[str, str] = {}
@@ -383,6 +413,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(403,{"error":"Local dashboard authorization failed. Reopen it from Termux."}); return
         if path=="/api/state":
             self._json(200,{"profile":_profile_state(self.server.config_root),"port":self.server.server_port}); return
+        if path=="/api/device-readiness":
+            self._json(200,_device_readiness()); return
         if path=="/api/update-check":
             try: self._json(200,{"ok":True,**check_for_updates(self.server.config_root/"install-state")})
             except UpdateError as exc: self._json(200,{"ok":False,"error":str(exc)})
@@ -545,6 +577,8 @@ class Handler(BaseHTTPRequestHandler):
         if action not in ALLOWED_ACTIONS: self._json(400,{"error":"Unsupported action"}); return
         if not isinstance(inputs,list) or len(inputs)>8 or any(not isinstance(v,str) or len(v)>4096 or "\n" in v or "\r" in v for v in inputs):
             self._json(400,{"error":"Invalid action input"}); return
+        if action=="fileshare" and inputs:
+            self._json(400,{"error":"The Termux file-sharing setup does not accept input values."}); return
         if action=="localkey" and (len(inputs)!=3 or not inputs[0].strip() or not inputs[1].strip() or not inputs[2]):
             self._json(400,{"error":"Choose a keystore file, enter the alias and password."}); return
         if action=="ghsecrets" and (len(inputs)!=3 or any(not v for v in inputs)):
