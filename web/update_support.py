@@ -164,6 +164,19 @@ def apply_update(
         compile(update_text, "update_support.py", "exec")
         if "<!doctype html>" not in html_text.lower():
             raise UpdateError("The downloaded dashboard HTML did not pass validation.")
+
+        # A locally installed Studio UI can be newer than the selected source
+        # branch. Refuse a downgrade before staging or replacing any runtime file.
+        try:
+            installed_html = html_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            installed_html = ""
+        if "DevConsole Studio" in installed_html and "DevConsole Studio" not in html_text:
+            raise UpdateError(
+                "The installed DevConsole Studio dashboard is newer than this source commit. "
+                "The update was stopped to protect Studio. Update the source branch to a "
+                "commit that includes DevConsole Studio before retrying."
+            )
     except (UnicodeDecodeError, subprocess.SubprocessError, SyntaxError) as exc:
         raise UpdateError(f"The downloaded update failed validation: {exc}") from exc
 

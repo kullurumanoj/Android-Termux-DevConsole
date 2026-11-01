@@ -7,6 +7,19 @@ PROFILE_DIR="$CONFIG_ROOT/profiles"
 SHORTCUT_DIR="$HOME/.shortcuts"
 SHARE_DIR="${PREFIX:-/data/data/com.termux/files/usr}/share/android-devconsole/web"
 umask 077
+
+# Do not let an older checkout replace a locally installed DevConsole Studio UI.
+# The newer Studio source may not yet be present on the selected GitHub branch.
+if [[ -f "$SHARE_DIR/index.html" ]] &&
+   grep -Fq 'DevConsole Studio' "$SHARE_DIR/index.html" &&
+   ! grep -Fq 'DevConsole Studio' "$ROOT/web/index.html"; then
+  printf '%s\n' \
+    'Refusing to downgrade the installed DevConsole Studio dashboard.' \
+    'This source checkout does not contain the Studio UI. No installed files were changed.' \
+    'Update this source checkout to a commit containing DevConsole Studio, then retry.' >&2
+  exit 1
+fi
+
 mkdir -p "$BIN_DIR" "$CONFIG_ROOT" "$PROFILE_DIR" "$SHORTCUT_DIR" "$SHARE_DIR"
 chmod 700 "$CONFIG_ROOT" "$PROFILE_DIR" "$SHORTCUT_DIR"
 

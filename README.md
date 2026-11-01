@@ -55,6 +55,8 @@ When the mobile dashboard opens, it checks the installed source branch on GitHub
 
 The updater downloads the selected source commit, validates the CLI and Python files, then replaces only the DevConsole CLI and dashboard runtime files. It restarts the local dashboard to load the new server code. Project repositories, Git branches, profiles, signing settings, keystores and build outputs are not changed. If GitHub cannot be reached, the installed dashboard remains usable.
 
+When an installation identifies itself as **DevConsole Studio** but the selected source commit does not contain the Studio UI, both the browser updater and installer refuse the downgrade before replacing installed runtime files. This protects a newer local Studio build while its source is reconciled to the GitHub development branch.
+
 The first update to a dashboard installation that predates this feature must be bootstrapped once from the DevConsole source checkout: switch that checkout to the desired update branch, run `git pull --ff-only`, then run `bash install.sh`. After that, the browser dashboard can check and apply later DevConsole updates itself.
 
 The former `dialog` terminal menu remains available with `android-devconsole --terminal`. The Termux:Widget shortcut now opens the browser dashboard.

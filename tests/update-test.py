@@ -104,6 +104,37 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(server.stat().st_mode & 0o777, 0o644)
             self.assertGreaterEqual(len(log_lines), 3)
 
+    def test_apply_update_refuses_to_downgrade_devconsole_studio(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            cli = root / "bin" / "android-devconsole"
+            web = root / "share" / "web"
+            server = web / "server.py"
+            html = web / "index.html"
+            update_support = web / "update_support.py"
+            state = root / "config" / "install-state"
+            web.mkdir(parents=True)
+            cli.parent.mkdir(parents=True)
+            studio_html = (
+                "<!doctype html><html><head><title>DevConsole Studio</title></head>"
+                "<body><select id=\"branchSelect\"></select></body></html>"
+            )
+            cli.write_text("KEEP_STUDIO_CLI", encoding="utf-8")
+            server.write_text("KEEP_STUDIO_SERVER", encoding="utf-8")
+            html.write_text(studio_html, encoding="utf-8")
+            update_support.write_text("KEEP_STUDIO_UPDATER", encoding="utf-8")
+            state.parent.mkdir(parents=True)
+            state.write_text("UPDATE_BRANCH=feature/offline-online-workspace\nINSTALLED_SHA=" + "b" * 40 + "\n", encoding="utf-8")
+            latest = {"sha": SHA, "date": "", "message": "Older dashboard", "url": ""}
+            with patch.object(updater, "_latest_commit", return_value=latest), patch.object(updater, "_request", return_value=make_archive()):
+                with self.assertRaisesRegex(updater.UpdateError, "newer than this source commit"):
+                    updater.apply_update(cli, server, html, update_support, state, "feature/offline-online-workspace", SHA, lambda _line: None)
+            self.assertEqual(cli.read_text(encoding="utf-8"), "KEEP_STUDIO_CLI")
+            self.assertEqual(server.read_text(encoding="utf-8"), "KEEP_STUDIO_SERVER")
+            self.assertEqual(html.read_text(encoding="utf-8"), studio_html)
+            self.assertEqual(update_support.read_text(encoding="utf-8"), "KEEP_STUDIO_UPDATER")
+            self.assertIn("INSTALLED_SHA=" + "b" * 40, state.read_text(encoding="utf-8"))
+
     def test_apply_update_refuses_stale_commit_before_download(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
