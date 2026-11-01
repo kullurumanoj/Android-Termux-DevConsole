@@ -25,8 +25,9 @@ The console is generic tooling; individual Android apps are profiles. One instal
 
 ## Requirements
 
-- Termux with Bash, Git, OpenSSH, Python 3 (installed by the setup script), `coreutils`, and `findutils`
-- `dialog` is retained for the optional legacy terminal menu
+- Termux with Bash, Git, OpenSSH, Python 3 (installed by the setup script), `coreutils`, `findutils`, and `termux-tools` (for APK hand-off)
+- A project-compatible OpenJDK/JDK for local Gradle builds; `keytool` is used for local Release signing
+- `dialog` is optional and retained for the legacy terminal menu
 - An existing local Git checkout and Android Gradle wrapper for each project
 - For local signing: a JDK with `keytool`
 - For GitHub Actions signing/dispatch: GitHub CLI (`gh`), authenticated with permission to manage environment secrets and run workflows
@@ -88,6 +89,10 @@ Review these settings:
 - `GITHUB_REPO`, signing environment, workflow filename and release ref
 
 Older profiles continue to work with safe defaults. The profile fetches the selected remote branch and creates or fast-forwards a separate worktree. It never switches, resets, cleans or overwrites the original checkout. The branch picker sorts branches by the most recent commit date (newest first), and shows that date beside each branch name.
+
+The Step 1 **Device readiness** card checks the local Termux tools needed by the dashboard. The installer maps package names to their actual executables and includes `termux-tools` for APK sharing. When APK hand-off is needed, tap **Enable APK hand-off** and review the security explanation; DevConsole updates `~/.termux/termux.properties` safely and runs `termux-reload-settings` when available. This is a one-time, persistent Termux preference. It is deliberately opt-in: Termux warns that external apps granted its separate `RUN_COMMAND` permission can execute commands inside the Termux environment.
+
+Android's separate **Install unknown apps** approval cannot be granted by a shell script or browser dashboard. When Android first blocks an APK from Termux, use the Settings button in the system prompt to allow installs from Termux. Android will still display an installation confirmation for each APK.
 
 ## Release signing: choose one of three modes
 
@@ -193,7 +198,7 @@ The mobile dashboard has large touch targets and responsive cards for:
 - Fetch a configured branch and create or fast-forward an isolated worktree.
 - Build Debug APK and run combined tests/lint/package tasks in one Gradle invocation.
 - Choose local, GitHub Actions or unsigned Release signing; configure local keystore metadata; optionally provision GitHub environment secrets; and build/dispatch Release.
-- Install Debug or Release APK separately by handing it to Android's package installer through Termux `termux-open`. This requires `termux-tools` and Termux `allow-external-apps=true` in `~/.termux/termux.properties`; apply it with `termux-reload-settings` or restart Termux. The Result screen displays the hand-off job and diagnostics. A successful hand-off means the request was sent, not that Android installation was confirmed. The manager never uninstalls an app. If signing keys differ, Android may reject an update; preserve the installed app and its data.
+- Install Debug or Release APK separately by handing it to Android's package installer through Termux `termux-open`. The installer installs `termux-tools` when it can, and Step 1 Device readiness offers a security-reviewed, one-time opt-in for `allow-external-apps=true`. Android's Install unknown apps approval remains a separate user-controlled setting; Android also asks for confirmation for each APK. The Result screen displays the hand-off job and diagnostics. A successful hand-off means the request was sent, not that Android installation was confirmed. The manager never uninstalls an app. If signing keys differ, Android may reject an update; preserve the installed app and its data.
 - Save build logs under `~/.local/state/android-devconsole/logs/` and display APK paths/status.
 - Test the dedicated GitHub SSH key and optionally update the selected checkout's remote after browser confirmation. Generate/configure the SSH key from the legacy terminal menu (`android-devconsole --terminal`) when needed.
 - Switch profiles or add another Android Gradle profile.
@@ -216,11 +221,12 @@ Local release passwords are entered in a masked browser dialog for each build. G
 ## Verify
 
 ```bash
-bash -n bin/android-devconsole install.sh tests/smoke-test.sh tests/signing-integration-test.sh tests/gradle-network-mode-test.sh
+bash -n bin/android-devconsole install.sh tests/smoke-test.sh tests/termux-device-setup-test.sh tests/signing-integration-test.sh tests/gradle-network-mode-test.sh
 python3 -m py_compile web/server.py web/update_support.py tests/dashboard-test.py tests/update-test.py
 bash tests/smoke-test.sh
 bash tests/signing-integration-test.sh
 bash tests/gradle-network-mode-test.sh
+bash tests/termux-device-setup-test.sh
 python3 tests/dashboard-test.py
 python3 tests/update-test.py
 ```
