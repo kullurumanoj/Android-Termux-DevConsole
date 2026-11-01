@@ -13,6 +13,8 @@ ROOT = Path(__file__).resolve().parent
 HTML_PATH = ROOT / "index.html"
 OFFLINE_HTML_PATH = ROOT / "offline.html"
 SERVICE_WORKER_PATH = ROOT / "sw.js"
+MANIFEST_PATH = ROOT / "manifest.webmanifest"
+APP_ICON_PATH = ROOT / "app-icon.svg"
 TOKEN = secrets.token_urlsafe(32)
 JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
@@ -622,6 +624,14 @@ class Handler(BaseHTTPRequestHandler):
             try: html=HTML_PATH.read_text(encoding="utf-8").replace("__DEVCONSOLE_TOKEN__",TOKEN)
             except OSError: self._json(500,{"error":"Dashboard assets are missing. Run install.sh again."}); return
             self._send(200,html.encode("utf-8"),"text/html; charset=utf-8"); return
+        if path=="/manifest.webmanifest":
+            try: payload=MANIFEST_PATH.read_bytes()
+            except OSError: self._json(404,{"error":"App manifest is missing. Run install.sh again."}); return
+            self._send(200,payload,"application/manifest+json; charset=utf-8",{"Cache-Control":"no-cache"}); return
+        if path=="/app-icon.svg":
+            try: payload=APP_ICON_PATH.read_bytes()
+            except OSError: self._json(404,{"error":"App icon is missing. Run install.sh again."}); return
+            self._send(200,payload,"image/svg+xml; charset=utf-8",{"Cache-Control":"public, max-age=86400"}); return
         if path=="/offline.html":
             try: payload=OFFLINE_HTML_PATH.read_bytes()
             except OSError: self._json(404,{"error":"Offline help page is missing. Run install.sh again."}); return
@@ -679,9 +689,48 @@ class Handler(BaseHTTPRequestHandler):
                     "path":item.get("path",""),"state":item.get("state","")} for item in workflows if item.get("path")]})
             except (ValueError,OSError,json.JSONDecodeError) as exc: self._json(200,{"available":False,"workflows":[],"error":str(exc)})
             return
+        if path=="/api/history":
+            with JOBS_LOCK:
+                builds = [job for job in JOBS.values() if job.get("action") in ("local-build", "github-build")]
+                jobs = [self._public_job(job) for job in builds[-MAX_HISTORY_JOBS:]][::-1]
+            self._json(200, {"jobs": jobs, "retained": len(jobs)}); return
         if path=="/api/jobs":
-            with JOBS_LOCK: jobs=[self._public_job(job) for job in list(JOBS.values())[-12:]]
+            with JOBS_LOCK: jobs=[self._public_job(job) for job in list(JOBS.values())[-MAX_HISTORY_JOBS:]]
             self._json(200,{"jobs":jobs}); return
+        if path=="/api/jobs":
+            with JOBS_LOCK: jobs=[self._public_job(job) for job in list(JOBS.values())[-MAX_HISTORY_JOBS:]]
+            self._json(200,{"jobs":jobs}); return
+        artifact_match = re.fullmatch(r"/api/history/([a-f0-9-]{36})/artifacts/([0-5])", path)
+        if artifact_match:
+            with JOBS_LOCK:
+                job = JOBS.get(artifact_match.group(1))
+                if not job or job.get("action") != "local-build" or job.get("status") != "completed":
+                    self._json(404, {"error": "Build artifact not found."}); return
+                context = _safe_job_context(job.get("context", {}))
+                artifacts = job.get("artifacts", [])
+                artifact_index = int(artifact_match.group(2))
+                if not isinstance(artifacts, list) or artifact_index >= len(artifacts):
+                    self._json(404, {"error": "Build artifact not found."}); return
+                selected = artifacts[artifact_index]
+            try:
+                root = Path(context.get("build_dir", "")).resolve()
+                relative = selected.get("relative_path", "")
+                candidate = Path(relative)
+                if not relative or candidate.is_absolute() or ".." in candidate.parts:
+                    self._json(404, {"error": "Build artifact path is invalid."}); return
+                artifact_path = (root / candidate).resolve()
+                if not _path_is_within(artifact_path, root) or not artifact_path.is_file():
+                    self._json(404, {"error": "Build artifact is no longer available."}); return
+                size = artifact_path.stat().st_size
+                if size > 256 * 1024 * 1024:
+                    self._json(413, {"error": "Artifact exceeds the 256 MB download limit."}); return
+                payload = artifact_path.read_bytes()
+                safe_name = re.sub(r"[^A-Za-z0-9._-]", "_", artifact_path.name)[:180] or "devconsole-artifact.apk"
+                self._send(200, payload, "application/octet-stream",
+                           {"Content-Disposition": f'attachment; filename="{safe_name}"'})
+            except OSError:
+                self._json(404, {"error": "Could not read the saved build artifact."})
+            return
         match=re.fullmatch(r"/api/jobs/([a-f0-9-]{36})(/log)?",path)
         if match:
             with JOBS_LOCK:
@@ -716,6 +765,17 @@ class Handler(BaseHTTPRequestHandler):
                 destination.write_bytes(content); os.chmod(destination,0o600)
                 self._json(201,{"path":str(destination),"name":Path(filename).name,"size":length})
             except (ValueError,OSError) as exc: self._json(400,{"error":str(exc)})
+            return
+        if path=="/api/history/clear":
+            with JOBS_LOCK:
+                removable = [job_id for job_id, job in JOBS.items()
+                             if job.get("status") not in ("queued", "running")]
+                for job_id in removable:
+                    JOBS.pop(job_id, None)
+            if not _persist_job_index(self.server.state_root):
+                self._json(500, {"error": "Could not persist the cleared history. No build outputs or logs were deleted."}); return
+            self._json(200, {"cleared": len(removable),
+                             "message": "History records cleared. APK/AAB outputs and saved log files were left untouched."})
             return
         if path=="/api/update":
             try: payload=self._body_json(4096)
