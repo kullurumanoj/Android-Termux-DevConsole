@@ -92,7 +92,7 @@ legacy_setting = "RELEASE_APK_MIN_BYTES=20000000"
 if legacy_comment in lines and legacy_setting in lines:
     lines = [line for line in lines if line not in (legacy_comment, legacy_setting)]
     temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+    temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
     temporary.chmod(0o600)
     temporary.replace(path)
     print("Removed the old inferred APK size floor; all other LocalVault profile settings were preserved.")
