@@ -599,7 +599,7 @@ run_release_gradle() {
   printf '\nGradle exit code: %s\n' "$status"
   if ((status == 0)); then
     local verify_signing=false
-    [[ "$mode" == local && "$RELEASE_APK_REQUIRE_SIGNATURE" == true ]] && verify_signing=true
+    [[ "$RELEASE_APK_REQUIRE_SIGNATURE" == true ]] && verify_signing=true
     if ! validate_apk_artifact "$BUILD_WORKTREE_DIR/$RELEASE_APK_RELATIVE_PATH" release "$verify_signing"; then status=1; fi
   fi
   if ((status == 0)); then
