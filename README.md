@@ -222,6 +222,26 @@ The dashboard binds only to the loopback address `127.0.0.1`; it refuses non-loo
 
 Local release passwords are entered in a masked browser dialog for each build. GitHub environment secret uploads require the local keystore to be configured and GitHub CLI (`gh`) to be authenticated. For the most sensitive SSH key creation or any operation not yet represented in the dashboard, use `android-devconsole --terminal`.
 
+## Termux AAPT2 compatibility for AGP 9.x
+
+Some native public-AOSP AAPT2 builds used on Termux do not accept AGP 9.x's equals-form `--resource-path-shortening-map=<path>` option during Release resource optimization. That mismatch can leave an APK without `AndroidManifest.xml` or `resources.arsc` even when Gradle reports success. DevConsole includes a narrow compatibility wrapper for this one CLI argument. It passes AAPT2 daemon mode through unchanged and executes the existing native AAPT2 binary directly; it does not replace or download the binary and does not disable R8 or resource shrinking.
+
+After updating and reinstalling DevConsole, enable the wrapper against the currently configured native AAPT2:
+
+```bash
+android-devconsole-aapt2-compat
+```
+
+The command updates only the `android.aapt2FromMavenOverride` entry in the Gradle user properties file, stores a private restore record, and queues a one-time clean Release rebuild in DevConsole. The next Release action automatically prepends Gradle's `clean` task so old optimized resource outputs are not reused. It does not touch the application source, keystore, APK downloads or native AAPT2 binary.
+
+Restore the previous Gradle override at any time with:
+
+```bash
+android-devconsole-aapt2-compat --restore
+```
+
+The wrapper's argument translation and install/restore behavior are covered by an automated test. Physical-device verification is still required for the LocalVault Release build.
+
 ## Release APK integrity checks
 
 Release APK build, copy and install actions validate the ZIP directory, CRC of every archive member, Android manifest, DEX bytecode, optional Gradle `output-metadata.json` package/version details, and production APK signature. No minimum APK size is inferred from the application ID or from a previously published artifact; `RELEASE_APK_MIN_BYTES` is an optional profile policy only when a project has a documented minimum. Before a local Release build, DevConsole validates any existing APK output and removes that file only when it is invalid, forcing Gradle to recreate the package output instead of reusing a corrupt file as `UP-TO-DATE`. Package/version metadata is read from Gradle's JSON output rather than invoking host Android SDK binaries that may not execute on Termux. The Downloads copy is byte-compared with the original build output before it is finalized. Profiles can enable metadata and signature checks with `RELEASE_APK_REQUIRE_METADATA` and `RELEASE_APK_REQUIRE_SIGNATURE`.
