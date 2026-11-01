@@ -16,7 +16,7 @@ FILES = {
     "bin/android-devconsole": b"#!/usr/bin/env bash\nset -e\necho updated\n",
     "web/server.py": b"APP_VERSION = 'updated'\n",
     "web/index.html": b"<!doctype html><html><body>updated</body></html>",
-    "web/update_support.py": b"VALID = True\\n",
+    "web/update_support.py": b"VALID = True\n",
 }
 
 
@@ -87,7 +87,7 @@ class UpdateSupportTests(unittest.TestCase):
             cli.write_text("old cli")
             server.write_text("OLD = True\n")
             html.write_text("<!doctype html><p>old</p>")
-            update_support.write_text("OLD_UPDATER = True\\n")
+            update_support.write_text("OLD_UPDATER = True\n")
             state.parent.mkdir(parents=True)
             state.write_text("UPDATE_BRANCH=main\nINSTALLED_SHA=" + "b" * 40 + "\n")
             log_lines = []
