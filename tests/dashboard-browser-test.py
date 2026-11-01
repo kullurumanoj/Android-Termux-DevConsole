@@ -173,6 +173,7 @@ def main():
             mobile.goto(base, wait_until="networkidle")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
             expect(mobile.locator("#historyList")).to_contain_text("No saved builds yet")
+            assert not mobile.locator(".skip-link").is_visible(), "skip link should only appear when keyboard-focused"
             expect(mobile.locator("#deviceSetupCard")).to_contain_text("APK export to Android Downloads is ready")
             mobile.locator("#enableTermuxFileSharing").click()
             expect(mobile.locator("#confirmDialog")).to_be_visible()
