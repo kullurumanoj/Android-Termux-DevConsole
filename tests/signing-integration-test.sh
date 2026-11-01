@@ -230,4 +230,4 @@ if HOME="$TMP/home" \
   echo "Expected disabled Termux file sharing to be rejected." >&2
   exit 1
 fi
-grep -q 'allow-external-apps=true' "$TMP/install-release-blocked-output"
+grep -q 'Device readiness' "$TMP/install-release-blocked-output"
