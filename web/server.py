@@ -294,7 +294,7 @@ class Handler(BaseHTTPRequestHandler):
             with open(job["log_file"], "w", encoding="utf-8") as log:
                 os.chmod(job["log_file"], 0o600)
                 def write_line(message: str):
-                    line = message.rstrip("\\n") + "\\n"
+                    line = message.rstrip("\n") + "\n"
                     log.write(line)
                     log.flush()
                     with JOBS_LOCK:
@@ -313,7 +313,7 @@ class Handler(BaseHTTPRequestHandler):
             # Replace the running server process with the newly installed Python server.
             threading.Timer(2.0, self._restart_server).start()
         except Exception as exc:
-            message = f"DevConsole update failed: {type(exc).__name__}: {exc}\\n"
+            message = f"DevConsole update failed: {type(exc).__name__}: {exc}\n"
             with JOBS_LOCK:
                 job["output"].append(message)
                 job["exit_code"] = 1
