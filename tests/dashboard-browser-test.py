@@ -214,6 +214,14 @@ def main():
             expect(theme.locator("option").nth(0)).to_have_text("System")
             theme.select_option("dark")
             assert mobile.locator("html").get_attribute("data-theme") == "dark"
+            dark_palette = mobile.evaluate("""() => ({
+                background: getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(),
+                surface: getComputedStyle(document.documentElement).getPropertyValue("--surface").trim(),
+                text: getComputedStyle(document.documentElement).getPropertyValue("--text").trim()
+            })""")
+            assert dark_palette == {"background": "#121519", "surface": "#1b2025", "text": "#edf0f3"}, (
+                f"dark mode should use neutral graphite surfaces: {dark_palette}"
+            )
             assert mobile.evaluate("localStorage.getItem('devconsole.colorTheme')") == "dark"
             mobile.screenshot(path=str(artifacts / "studio-mobile-dark.png"), full_page=True)
             theme.select_option("system")
@@ -221,7 +229,8 @@ def main():
             assert mobile.evaluate("localStorage.getItem('devconsole.colorTheme')") == "system"
             theme.select_option("light")
             assert mobile.locator("html").get_attribute("data-theme") == "light"
-            expect(mobile.locator("#historyList")).to_contain_text("No saved builds yet")
+            expect(mobile.locator("#historyHeading")).to_be_attached()
+            expect(mobile.locator("#historyHeading")).not_to_be_visible()
             skip_link = mobile.locator(".skip-link")
             initial_skip_box = skip_link.bounding_box()
             assert initial_skip_box and initial_skip_box["x"] < -1000, "skip link should start off-canvas"
@@ -232,6 +241,16 @@ def main():
             mobile.keyboard.press("Tab")
             next_skip_box = skip_link.bounding_box()
             assert next_skip_box and next_skip_box["x"] < -1000, "skip link should hide after focus advances"
+            expect(mobile.locator("#deviceSetupCard")).to_be_attached()
+            expect(mobile.locator("#deviceSetupCard")).not_to_be_visible()
+            expect(mobile.locator("#historyHeading")).to_be_attached()
+            expect(mobile.locator("#historyHeading")).not_to_be_visible()
+            expect(mobile.locator("#continue1")).to_be_visible()
+            mobile.locator("#workspaceTools").click()
+            expect(mobile.locator("#utilities-content")).to_be_visible()
+            expect(mobile.locator("#stepper")).not_to_be_visible()
+            mobile.locator("#openDeviceTools").click()
+            expect(mobile.locator("#deviceChecksView")).to_be_visible()
             expect(mobile.locator("#deviceSetupCard")).to_contain_text("APK export to Android Downloads is ready")
             file_sharing_button = mobile.locator("#enableTermuxFileSharing")
             file_sharing_button.click()
@@ -244,6 +263,14 @@ def main():
             mobile.keyboard.press("Escape")
             expect(dialog).not_to_be_visible()
             expect(file_sharing_button).to_be_focused()
+            mobile.locator("#deviceChecksView [data-workflow-return]").click()
+            expect(mobile.locator("#step1")).to_be_visible()
+            mobile.locator("#workspaceTools").click()
+            mobile.locator("#openAdvancedTools").click()
+            expect(mobile.locator("#advancedView")).to_be_visible()
+            expect(mobile.locator("#settings")).to_be_attached()
+            mobile.locator("#advancedView [data-workflow-return]").click()
+            expect(mobile.locator("#step1")).to_be_visible()
             mobile.screenshot(path=str(artifacts / "studio-mobile.png"), full_page=True)
             assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "mobile viewport overflows horizontally"
             assert mobile.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()") == "#147968"
@@ -278,6 +305,10 @@ def main():
             mobile.locator("#copyDebug").click()
             expect(mobile.locator("#installFeedback")).to_contain_text("copied to Android Downloads")
             mobile.locator("#newWorkflow").click()
+            expect(mobile.locator("#step1")).to_be_visible()
+            mobile.locator("#workspaceTools").click()
+            mobile.locator("#openHistoryTools").click()
+            expect(mobile.locator("#historyView")).to_be_visible()
             expect(mobile.locator("#historyList")).to_contain_text("Local Online: build")
             expect(mobile.locator("#historyList")).to_contain_text("app-debug.apk")
             artifact_rows = mobile.locator("#historyList article", has_text="Local Online: build").locator(".history-artifacts li")

@@ -11,8 +11,8 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <style id="studio-polish">
 
-:root{color-scheme:light;--bg:#f3f6f4;--surface:#fff;--surface-soft:#f8fbf9;--surface-raised:#edf3ef;--line:#d9e4dd;--line-strong:#c4d3ca;--text:#182720;--muted:#62736a;--accent:#147968;--accent-strong:#0d5f53;--accent-soft:#e6f3ef;--warm:#c77b35;--warm-soft:#fff3e6;--success:#18734f;--success-soft:#e8f5ed;--warning:#92601d;--warning-soft:#fff5df;--danger:#b64a54;--danger-soft:#fff0f0;--shadow:0 18px 48px rgba(28,57,43,.09);--shadow-soft:0 7px 22px rgba(28,57,43,.065);font-family:Inter,Roboto,"Noto Sans",system-ui,-apple-system,sans-serif}
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;min-height:100vh;padding:calc(18px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:radial-gradient(ellipse at 4% -10%,rgba(20,121,104,.09),transparent 34rem),radial-gradient(ellipse at 94% 0%,rgba(199,123,53,.08),transparent 30rem),var(--bg);color:var(--text);font-size:15px}
+:root{color-scheme:light;--bg:#f3f4f6;--surface:#fff;--surface-soft:#f8f9fb;--surface-raised:#eef0f3;--line:#dce1e6;--line-strong:#c6cdd5;--text:#20262d;--muted:#66717d;--accent:#147968;--accent-strong:#0d5f53;--accent-soft:#e7f2ef;--warm:#c77b35;--warm-soft:#fff3e6;--success:#18734f;--success-soft:#e8f5ed;--warning:#92601d;--warning-soft:#fff5df;--danger:#b64a54;--danger-soft:#fff0f0;--shadow:0 18px 48px rgba(30,38,48,.09);--shadow-soft:0 7px 22px rgba(30,38,48,.065);font-family:Inter,Roboto,"Noto Sans",system-ui,-apple-system,sans-serif}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;min-height:100vh;padding:calc(18px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:radial-gradient(ellipse at 4% -10%,rgba(43,55,70,.045),transparent 34rem),radial-gradient(ellipse at 94% 0%,rgba(43,55,70,.035),transparent 30rem),var(--bg);color:var(--text);font-size:15px}
 button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer}.icon-sprite{position:absolute;width:0;height:0;overflow:hidden}.icon{width:17px;height:17px;flex:0 0 auto;display:inline-block;vertical-align:-3px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.icon.small{width:15px;height:15px}.icon.large{width:22px;height:22px}
 .wrap{max-width:1080px;margin:0 auto}.top{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:2px 0 20px}.brand{display:flex;align-items:center;gap:13px;min-width:0}.logo{width:50px;height:50px;border-radius:17px;background:linear-gradient(145deg,#238c78,#105f55);display:grid;place-items:center;color:#fff;box-shadow:0 9px 24px rgba(20,121,104,.20)}.logo-mark{width:27px;height:27px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.title{font-size:21px;font-weight:850;letter-spacing:-.55px}.subtitle{font-size:12px;color:var(--muted);margin-top:4px;letter-spacing:.1px}.iconbtn{display:grid;place-items:center;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:14px;padding:10px;min-width:46px;min-height:46px;box-shadow:var(--shadow-soft);transition:background .16s ease,border-color .16s ease,transform .16s ease}.iconbtn:hover{background:var(--surface-raised);border-color:var(--line-strong)}.iconbtn:active{transform:scale(.97)}
 .updatebar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px;margin:0 0 16px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(110deg,#fff 0%,#f1f7f3 100%);box-shadow:var(--shadow-soft)}.update-title{font-size:13px;font-weight:850}.update-copy{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5}.update-actions{display:flex;gap:8px;flex-shrink:0}
@@ -37,26 +37,27 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 
 /* User-selectable appearance: evergreen light theme remains the default, with a complete dark palette. */
 .top-actions{display:flex;align-items:center;gap:8px}.theme-control{display:flex;align-items:center;gap:7px;min-height:46px;padding:0 10px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--muted);box-shadow:var(--shadow-soft);font-size:12px;font-weight:750}.theme-control select{width:auto;min-width:92px;min-height:40px;padding:7px 24px 7px 8px;border:0;background:transparent;color:var(--text);font-size:12px;font-weight:800;box-shadow:none}.theme-control select:focus{outline:2px solid var(--accent);outline-offset:2px}
-:root[data-theme="dark"]{color-scheme:dark;--bg:#0b1511;--surface:#14221b;--surface-soft:#192a21;--surface-raised:#20352a;--line:#2b4034;--line-strong:#3b5647;--text:#e8f1eb;--muted:#a4b6aa;--accent:#62c6a7;--accent-strong:#9be4c9;--accent-soft:#1b4033;--warm:#e6a45e;--warm-soft:#3f2e1e;--success:#75d39c;--success-soft:#193d2a;--warning:#e8bd6b;--warning-soft:#40331d;--danger:#f08e98;--danger-soft:#48252a;--shadow:0 18px 48px rgba(0,0,0,.30);--shadow-soft:0 7px 22px rgba(0,0,0,.22)}
-:root[data-theme="dark"] body{background:radial-gradient(ellipse at 4% -10%,rgba(98,198,167,.10),transparent 34rem),radial-gradient(ellipse at 94% 0%,rgba(230,164,94,.07),transparent 30rem),var(--bg)}
-:root[data-theme="dark"] .updatebar{background:linear-gradient(110deg,#172820 0%,#1b3025 100%)}
-:root[data-theme="dark"] .stepmark{background:rgba(26,41,33,.82);color:var(--muted)}
-:root[data-theme="dark"] .stepmark .num{background:#2a3d32;color:#cfdfd4}
-:root[data-theme="dark"] .stepmark.done{background:#1b3527;border-color:#355d43;color:#9bdab1}
-:root[data-theme="dark"] .stepmark.done .num{background:#294b36;color:#a5e2b9}
+
+:root[data-theme="dark"]{color-scheme:dark;--bg:#121519;--surface:#1b2025;--surface-soft:#22282e;--surface-raised:#2a3138;--line:#363e46;--line-strong:#4a545f;--text:#edf0f3;--muted:#aab3bd;--accent:#72bdb0;--accent-strong:#a0d8ce;--accent-soft:#243936;--warm:#e6a45e;--warm-soft:#3f3021;--success:#75d39c;--success-soft:#193d2a;--warning:#e8bd6b;--warning-soft:#40331d;--danger:#f08e98;--danger-soft:#48252a;--shadow:0 18px 48px rgba(0,0,0,.34);--shadow-soft:0 7px 22px rgba(0,0,0,.24)}
+:root[data-theme="dark"] body{background:radial-gradient(ellipse at 4% -10%,rgba(114,189,176,.045),transparent 34rem),var(--bg)}
+:root[data-theme="dark"] .updatebar{background:linear-gradient(110deg,#20272d 0%,#252d34 100%)}
+:root[data-theme="dark"] .stepmark{background:rgba(34,40,46,.92);color:var(--muted)}
+:root[data-theme="dark"] .stepmark .num{background:#303840;color:#d1d8df}
+:root[data-theme="dark"] .stepmark.done{background:#253532;border-color:#45615a;color:#a9d7cc}
+:root[data-theme="dark"] .stepmark.done .num{background:#304640;color:#b6e1d6}
 :root[data-theme="dark"] .section-label{color:var(--text)}
 :root[data-theme="dark"] .field,:root[data-theme="dark"] select,:root[data-theme="dark"] input[type=text],:root[data-theme="dark"] input[type=password],:root[data-theme="dark"] input[type=search]{background:var(--surface);color:var(--text);border-color:var(--line-strong)}
-:root[data-theme="dark"] input::placeholder{color:#82978a}
+:root[data-theme="dark"] input::placeholder{color:#89939e}
 :root[data-theme="dark"] .card{background:linear-gradient(145deg,var(--surface),var(--surface-soft))}
 :root[data-theme="dark"] .pill{background:var(--surface-raised);color:var(--muted)}
 :root[data-theme="dark"] .btn.secondary{background:var(--surface-raised);border-color:var(--line);color:var(--text)}
 :root[data-theme="dark"] .btn.ghost{color:var(--muted)}
-:root[data-theme="dark"] .notice{border-color:#315344;background:#183226;color:#b9dfca}
-:root[data-theme="dark"] .notice.warn{border-color:#68502e;background:#382d1c;color:#f0d29a}
+:root[data-theme="dark"] .notice{border-color:#414a54;background:#232a31;color:#d0d7de}
+:root[data-theme="dark"] .notice.warn{border-color:#68502e;background:#382d1f;color:#f0d29a}
 :root[data-theme="dark"] .notice.ok{border-color:#315b42;background:#183627;color:#b1e2c1}
 :root[data-theme="dark"] .branch-item,:root[data-theme="dark"] .mode-choice{background:var(--surface-soft);color:var(--text)}
-:root[data-theme="dark"] .branch-item.active,:root[data-theme="dark"] .mode-choice.selected{background:#1d4033;border-color:#477b64}
-:root[data-theme="dark"] .branch-item:hover{background:#20392d;border-color:#4a705a}
+:root[data-theme="dark"] .branch-item.active,:root[data-theme="dark"] .mode-choice.selected{background:#263a39;border-color:#426c66}
+:root[data-theme="dark"] .branch-item:hover{background:#2a343a;border-color:#53636a}
 :root[data-theme="dark"] .progress{background:var(--surface-soft)}
 :root[data-theme="dark"] .stat{background:var(--surface-raised);border-color:var(--line)}
 :root[data-theme="dark"] .settings,:root[data-theme="dark"] .history-panel{background:var(--surface)}
@@ -65,17 +66,31 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 :root[data-theme="dark"] .history-status.completed{background:var(--success-soft);color:var(--success)}
 :root[data-theme="dark"] .history-status.failed{background:var(--danger-soft);color:var(--danger)}
 :root[data-theme="dark"] .history-status.cancelled,:root[data-theme="dark"] .history-status.interrupted{background:var(--warning-soft);color:var(--warning)}
-:root[data-theme="dark"] .history-artifacts li{color:#b5d8c3}
+:root[data-theme="dark"] .history-artifacts li{color:#c1cbd4}
 :root[data-theme="dark"] .history-empty{background:var(--surface-soft);border-color:var(--line-strong)}
 :root[data-theme="dark"] .modal{background:var(--surface);color:var(--text);border-color:var(--line-strong)}
 :root[data-theme="dark"] .toast{background:var(--surface);color:var(--text)}
 :root[data-theme="dark"] .toast.success{background:#183627;border-color:#315b42}
 :root[data-theme="dark"] .toast.error{background:#3b2025;border-color:#704047}
 :root[data-theme="dark"] .toast.warning{background:#3c301d;border-color:#68502e}
-:root[data-theme="dark"] .history-log pre{background:#101a15}
-:root[data-theme="dark"] .empty{color:#8da497}
-@media(max-width:560px){.theme-control{gap:4px;padding:0 7px}.theme-control span{display:none}.theme-control select{min-width:82px;padding-left:4px}}
+:root[data-theme="dark"] .history-log pre{background:#15191e}
+:root[data-theme="dark"] .empty{color:#97a2ad}
+@media(max-width:560px){.top-actions{gap:6px}.theme-control{gap:4px;padding:0 7px;min-height:42px}.theme-control .icon{display:none}.theme-control span{display:none}.theme-control select{min-width:68px;padding:6px 18px 6px 4px}.iconbtn{min-width:42px;min-height:42px;padding:8px}}
 
+
+.utility-options{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:18px}
+.utility-option{display:grid;grid-template-columns:46px minmax(0,1fr) 16px;gap:12px;align-items:center;width:100%;min-width:0;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--text);text-align:left;box-shadow:var(--shadow-soft)}
+.utility-option:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.utility-option-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--accent-soft);color:var(--accent)}
+.utility-option strong{display:block;font-size:14px;font-weight:850;line-height:1.35}
+.utility-option small{display:block;margin-top:4px;color:var(--muted);font-size:12px;line-height:1.5}
+.utility-arrow{color:var(--muted);font-size:24px;line-height:1}
+#utilities-content .utility-view>.navrow{margin-top:22px}
+#utilities-content .settings{margin-top:16px}
+#utilities-content .history-panel{margin-top:14px}
+#utilities-content .history-list{max-height:none;overflow:visible}
+:root[data-theme="dark"] .utility-option{background:var(--surface-soft);border-color:var(--line);color:var(--text)}
+:root[data-theme="dark"] .utility-option-icon{background:var(--accent-soft);color:var(--accent)}
 </style>
 </head>
 <body>
@@ -94,6 +109,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16m-10 4v7m4-7v7M6 7l1 14h10l1-14M9 7V4h6v3"/></symbol>
 <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></symbol>
 <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 20 6v5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
 <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></symbol>
 </svg>
 <a class="skip-link" href="#workspace-content">Skip to workflow</a>
@@ -105,6 +121,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
    <select id="themeSelect" aria-label="Color theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
   </label>
   <button class="iconbtn" id="refresh" aria-label="Refresh workspace"><svg class="icon large" aria-hidden="true"><use href="#i-refresh"></use></svg></button>
+  <button class="iconbtn" id="workspaceTools" aria-label="Open workspace tools" title="Workspace tools"><svg class="icon large" aria-hidden="true"><use href="#i-sliders"></use></svg></button>
  </div>
 </header>
 <section class="updatebar" aria-live="polite">
@@ -125,29 +142,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  <p class="lead">Pick the Android repository profile you want to work on. Project-specific paths and Gradle tasks stay with that profile.</p>
  <label class="section-label" for="profileSelect">Configured project</label><select id="profileSelect"><option>Loading projects…</option></select>
  <div class="card" id="projectSummary"><div class="card-title">Project details</div><p class="card-copy">Loading your local Termux configuration.</p></div>
- <section class="card" id="deviceSetupCard">
-  <div class="row"><div><div class="card-title">Device readiness</div><p class="card-copy" id="deviceSetupSummary">Checking Termux tools and permissions…</p></div><button class="btn secondary small" id="refreshDeviceReadiness">Recheck</button></div>
-  <div class="stats">
-   <div class="stat"><span>APK sharing tool</span><strong id="deviceTermuxOpen">Checking…</strong></div>
-   <div class="stat"><span>Termux file sharing</span><strong id="deviceFileSharing">Checking…</strong></div>
-   <div class="stat"><span>Java runtime · local builds</span><strong id="deviceJava">Checking…</strong></div>
-   <div class="stat"><span>Keytool · local signing</span><strong id="deviceKeytool">Checking…</strong></div>
-   <div class="stat"><span>GitHub CLI · remote builds</span><strong id="deviceGh">Checking…</strong></div>
-   <div class="stat"><span>SSH · optional remote auth</span><strong id="deviceSsh">Checking…</strong></div>
-    <div class="stat"><span>Android Downloads</span><strong id="deviceDownloads">Checking…</strong></div>
-  </div>
-  <div class="actions"><button class="btn secondary small" id="enableTermuxFileSharing">Enable APK hand-off</button></div>
-  <p class="hint" id="deviceSetupFeedback">This check only reads local tool availability and the Termux setting.</p>
-   <p class="hint">For APK copies, open the Termux app itself and run <code>termux-setup-storage</code> once. Grant shared-storage access, then tap Recheck here. The copied APK filename includes the app version.</p>
-  <div class="notice warn">Separate Android approval: when Android first blocks an APK, choose Settings and allow installs from Termux under Install unknown apps. Android still asks you to confirm each APK installation. DevConsole cannot grant this Android permission silently.</div>
-  <p class="hint">Enabling Termux file sharing changes allow-external-apps in ~/.termux/termux.properties. This is a security-sensitive Termux preference, so Studio asks for your approval before changing it.</p>
- </section>
- <section class="history-panel" aria-labelledby="historyHeading">
-  <div class="row"><div><h2 class="history-heading" id="historyHeading"><svg class="icon" aria-hidden="true"><use href="#i-history"></use></svg> Recent builds</h2><div class="history-subtitle">Your latest 60 local and GitHub builds, retained across Studio restarts.</div></div>
-   <div class="history-controls"><button class="btn secondary small" id="refreshHistory"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Refresh</button><button class="btn ghost small" id="clearHistory"><svg class="icon small" aria-hidden="true"><use href="#i-trash"></use></svg>Clear history</button></div>
-  </div>
-  <div class="history-list" id="historyList" aria-live="polite" aria-relevant="additions text"><div class="history-empty">Loading build history…</div></div>
- </section>
+ 
  <div class="notice"><svg class="icon small" aria-hidden="true"><use href="#i-shield"></use></svg> Your original Git checkout is the source anchor. Studio prepares a separate build worktree and does not switch, reset or clean the original checkout.</div>
  <div class="navrow"><span class="pill"><span class="dot"></span> Local workspace</span><button class="btn" id="continue1">Continue</button></div>
 </section>
@@ -231,9 +226,57 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  <div class="actions"><button class="btn secondary" id="buildAgain">Build again</button><button class="btn" id="newWorkflow">Start new workflow</button></div>
 </section>
 </main>
-<details class="settings" id="settings">
- <summary>Advanced settings · GitHub secrets and SSH</summary>
- <div class="settings-body">
+
+<main class="panel hidden" id="utilities-content" tabindex="-1" aria-label="Workspace tools">
+ <section class="utility-view" id="utilityHome">
+  <div class="kicker">Workspace tools</div><h1 class="heading" tabindex="-1">Manage your workspace</h1>
+  <p class="lead">Setup checks, previous builds and optional integrations live here, separate from your build workflow.</p>
+  <div class="utility-options">
+   <button class="utility-option" id="openDeviceTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-shield"></use></svg></span><span><strong>Pre-build checks</strong><small>Termux tools, Java, storage access and APK hand-off readiness.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
+   <button class="utility-option" id="openHistoryTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-history"></use></svg></span><span><strong>Build history</strong><small>Browse previous builds, download APK/AAB files and inspect saved logs.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
+   <button class="utility-option" id="openAdvancedTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-sliders"></use></svg></span><span><strong>Advanced settings</strong><small>GitHub signing secrets, SSH and optional remote connectivity.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
+  </div>
+  <div class="navrow"><button class="btn secondary" id="returnToWorkflow">Back to workflow</button></div>
+ </section>
+ <section class="utility-view hidden" id="deviceChecksView">
+  <div class="kicker">Workspace tools · Setup</div><h1 class="heading" tabindex="-1">Pre-build checks</h1>
+  <p class="lead">Check the tools and Android permissions used for local builds, signing and APK hand-off. Remote builds only need the optional GitHub tools.</p>
+  <section class="card" id="deviceSetupCard">
+  <div class="row"><div><div class="card-title">Device readiness</div><p class="card-copy" id="deviceSetupSummary">Checking Termux tools and permissions…</p></div><button class="btn secondary small" id="refreshDeviceReadiness">Recheck</button></div>
+  <div class="stats">
+   <div class="stat"><span>APK sharing tool</span><strong id="deviceTermuxOpen">Checking…</strong></div>
+   <div class="stat"><span>Termux file sharing</span><strong id="deviceFileSharing">Checking…</strong></div>
+   <div class="stat"><span>Java runtime · local builds</span><strong id="deviceJava">Checking…</strong></div>
+   <div class="stat"><span>Keytool · local signing</span><strong id="deviceKeytool">Checking…</strong></div>
+   <div class="stat"><span>GitHub CLI · remote builds</span><strong id="deviceGh">Checking…</strong></div>
+   <div class="stat"><span>SSH · optional remote auth</span><strong id="deviceSsh">Checking…</strong></div>
+    <div class="stat"><span>Android Downloads</span><strong id="deviceDownloads">Checking…</strong></div>
+  </div>
+  <div class="actions"><button class="btn secondary small" id="enableTermuxFileSharing">Enable APK hand-off</button></div>
+  <p class="hint" id="deviceSetupFeedback">This check only reads local tool availability and the Termux setting.</p>
+   <p class="hint">For APK copies, open the Termux app itself and run <code>termux-setup-storage</code> once. Grant shared-storage access, then tap Recheck here. The copied APK filename includes the app version.</p>
+  <div class="notice warn">Separate Android approval: when Android first blocks an APK, choose Settings and allow installs from Termux under Install unknown apps. Android still asks you to confirm each APK installation. DevConsole cannot grant this Android permission silently.</div>
+  <p class="hint">Enabling Termux file sharing changes allow-external-apps in ~/.termux/termux.properties. This is a security-sensitive Termux preference, so Studio asks for your approval before changing it.</p>
+ </section>
+  <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
+ </section>
+ <section class="utility-view hidden" id="historyView">
+  <div class="kicker">Workspace tools · Activity</div><h1 class="heading" tabindex="-1">Build history</h1>
+  <p class="lead">Your latest 60 local and GitHub builds, retained across Studio restarts.</p>
+  <section class="history-panel" aria-labelledby="historyHeading">
+  <div class="row"><div><h2 class="history-heading" id="historyHeading"><svg class="icon" aria-hidden="true"><use href="#i-history"></use></svg> Recent builds</h2><div class="history-subtitle">Your latest 60 local and GitHub builds, retained across Studio restarts.</div></div>
+   <div class="history-controls"><button class="btn secondary small" id="refreshHistory"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Refresh</button><button class="btn ghost small" id="clearHistory"><svg class="icon small" aria-hidden="true"><use href="#i-trash"></use></svg>Clear history</button></div>
+  </div>
+  <div class="history-list" id="historyList" aria-live="polite" aria-relevant="additions text"><div class="history-empty">Loading build history…</div></div>
+ </section>
+  <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
+ </section>
+ <section class="utility-view hidden" id="advancedView">
+  <div class="kicker">Workspace tools · Configuration</div><h1 class="heading" tabindex="-1">Advanced settings</h1>
+  <p class="lead">Optional integrations for GitHub signing and SSH access. Normal build workflows do not need you to open this page.</p>
+  <details class="settings" id="settings">
+   <summary>GitHub secrets and SSH</summary>
+   <div class="settings-body"><div class="settings-body">
   <div class="setting-block"><div class="card-title">GitHub signing secrets</div><p class="card-copy">Requires a validated local keystore and GitHub CLI authentication. Secret values are streamed to gh through standard input.</p>
    <label class="section-label" for="ghStorePassword">Keystore password</label><input id="ghStorePassword" type="password" autocomplete="new-password" placeholder="Not saved">
    <label class="section-label" for="ghAlias">Key alias</label><input id="ghAlias" type="text" placeholder="Key alias">
@@ -245,7 +288,11 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
    <p class="hint">Advanced SSH setup remains available from the Termux command <code>android-devconsole --terminal</code>.</p>
   </div>
  </div>
-</details>
+</details></div>
+  </details>
+  <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
+ </section>
+</main>
 <p class="footer">Loopback only · 127.0.0.1 · No Wi-Fi exposure<br>Studio keeps source checkouts and signing material separate. Never share private keys or keystore passwords.</p>
 </div>
 <div class="toast-region" id="toastRegion" role="region" aria-label="Notifications" aria-live="polite" aria-atomic="false"></div>
@@ -307,6 +354,10 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  }
  function showStep(n,focusHeading=true){
    activeStep=n;
+   $("workspace-content").classList.remove("hidden");
+   $("utilities-content").classList.add("hidden");
+   $("stepper").classList.remove("hidden");
+   document.querySelectorAll(".utility-view").forEach(view=>view.classList.add("hidden"));
    for(let i=1;i<=6;i++) $("step"+i).classList.toggle("hidden",i!==n);
    document.querySelectorAll(".stepmark").forEach(node=>{
     const k=Number(node.dataset.step);node.classList.toggle("active",k===n);node.classList.toggle("done",k<n);if(k===n)node.setAttribute("aria-current","step");else node.removeAttribute("aria-current");
@@ -316,6 +367,18 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
    const heading=document.querySelector("#step"+n+" .heading");
    if(heading&&focusHeading){heading.setAttribute("tabindex","-1");heading.focus({preventScroll:true});}
   }
+  function showToolsView(viewId="utilityHome"){
+   $("workspace-content").classList.add("hidden");
+   $("utilities-content").classList.remove("hidden");
+   $("stepper").classList.add("hidden");
+   document.querySelectorAll(".utility-view").forEach(view=>view.classList.toggle("hidden",view.id!==viewId));
+   window.scrollTo({top:0,behavior:"smooth"});
+   const heading=document.querySelector("#"+viewId+" .heading");
+   if(heading){heading.setAttribute("tabindex","-1");heading.focus({preventScroll:true});}
+   if(viewId==="deviceChecksView")refreshDeviceReadiness().catch(error=>{$("deviceSetupFeedback").textContent=error.message;});
+   if(viewId==="historyView")loadHistory();
+  }
+  function openWorkspaceTools(){showToolsView("utilityHome");}
   function formatTime(seconds){
   const s=Math.max(0,Number(seconds)||0),m=Math.floor(s/60),r=s%60,h=Math.floor(m/60);
   return h?String(h).padStart(2,"0")+":"+String(m%60).padStart(2,"0")+":"+String(r).padStart(2,"0"):String(m).padStart(2,"0")+":"+String(r).padStart(2,"0");
@@ -881,6 +944,13 @@ function formatBytes(bytes){
  }
  async function settingsAction(action,inputs){return await startAction(action,inputs||[],action);}
  function bind(){
+  $("workspaceTools").onclick=openWorkspaceTools;
+  $("openDeviceTools").onclick=()=>showToolsView("deviceChecksView");
+  $("openHistoryTools").onclick=()=>showToolsView("historyView");
+  $("openAdvancedTools").onclick=()=>showToolsView("advancedView");
+  $("returnToWorkflow").onclick=()=>showStep(activeStep);
+  document.querySelectorAll("[data-tool-home]").forEach(button=>button.onclick=()=>showToolsView("utilityHome"));
+  document.querySelectorAll("[data-workflow-return]").forEach(button=>button.onclick=()=>showStep(activeStep));
   const themeSelect=$("themeSelect");
   if(themeSelect){
    themeSelect.value=readThemePreference();
@@ -967,9 +1037,8 @@ function formatBytes(bytes){
     .catch(error=>console.warn("Offline recovery page could not be cached",error));
   }
   bind();
-  try{await refreshState();$("branchSelect").value=profile.branch||"";selectedBranch=profile.branch||"";await loadHistory();}
+  try{await refreshState();$("branchSelect").value=profile.branch||"";selectedBranch=profile.branch||"";}
   catch(e){$("projectSummary").textContent=e.message;}
-  await refreshDeviceReadiness().catch(()=>{});
   renderMode();renderExecution();
   let restored=false;
   try{restored=await restoreBuildProgress();}
