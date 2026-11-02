@@ -1,6 +1,6 @@
 # Android Termux DevConsole — Product, UX and Engineering Audit
 
-**Audit baseline:** `main` at `e38913e1479b19e4470f60920f07b33a02a23769`  
+**Audit baseline:** `main` at `8fbc220f1fe13a19ccae4c6b2e3b101b36f08bca`  
 **Review date:** 2026-11-02  
 **Scope:** Termux CLI, Python loopback server, mobile dashboard, offline recovery, updater, release-signing paths, tests and CI.
 
@@ -66,9 +66,9 @@ A web app manifest, product SVG icon and service-worker cache support are now in
 Repository CI can validate shell syntax, server behavior, API security, worktree handling, signing flows, network modes and updater safeguards. It cannot prove visual quality or Android installer hand-off on every device/browser. This audit does not claim physical-device validation; complete the recommended Android phone/tablet pass before calling the UI fully production-verified.
 
 
-## 2026-11-02 hardening pass
+## 2026-11-02 hardening pass — present on `main`
 
-This follow-up stages remaining source-level remediations on a dedicated branch:
+The following source-level remediations are included in the canonical `main` branch at `8fbc220f1fe13a19ccae4c6b2e3b101b36f08bca`: 
 
 | Area | Change |
 |---|---|
@@ -83,6 +83,6 @@ This follow-up stages remaining source-level remediations on a dedicated branch:
 
 ### Repository setting requiring an owner action
 
-The connected GitHub integration available to this session can create branches, commits and pull requests, but it does not expose repository-administration writes for branch-protection rules. A repository owner must enable the `main` ruleset described in [docs/BRANCH-PROTECTION.md](docs/BRANCH-PROTECTION.md), requiring the `shell-tests` status check before merge. This setting cannot be changed from the source tree itself.
+The `main` protection setting is a repository-level GitHub configuration, not a source-file setting. A repository owner should review and enable the rules described in [docs/BRANCH-PROTECTION.md](docs/BRANCH-PROTECTION.md), including the required `shell-tests` status check. Keep this as an explicit governance action rather than treating a documentation change as proof that protection is enabled.
 
-This remediation is a pull request proposal, not a direct update to `main`. Merge only after CI succeeds and the change is reviewed. Physical Android acceptance remains a separate manual gate.
+The hardening changes are already present on `main`. The associated GitHub Actions run completed successfully: [DevConsole tests — run 41465666316](https://github.com/kullurumanoj/Android-Termux-DevConsole/actions/runs/41465666316). Physical Android acceptance remains a separate manual gate; complete [docs/DEVICE-ACCEPTANCE.md](docs/DEVICE-ACCEPTANCE.md) before describing the release as device-verified.
