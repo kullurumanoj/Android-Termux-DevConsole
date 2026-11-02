@@ -1,88 +1,96 @@
-# Publish this project to GitHub from Termux
+# Maintainer workflow from Termux
 
-Repository: https://github.com/kullurumanoj/Android-Termux-DevConsole
-Default branch: `main`
+This guide covers cloning, installing and publishing changes to the existing Android Termux DevConsole repository. The repository is already initialized on GitHub; do **not** run `git init` or add a second `origin`.
 
-The repository was created empty. Follow these steps once, in order.
+Repository: <https://github.com/kullurumanoj/Android-Termux-DevConsole>  
+Canonical branch: `main`
 
-## 1. Download and extract the project
+## 1. Install the Termux prerequisites
 
-Download `Android-Termux-DevConsole-GitHub-ready.zip` on your Android phone. In Termux, run:
+Use Termux from the same distribution source as its add-ons:
 
 ```bash
 pkg update
-pkg install -y unzip git openssh dialog python
-termux-setup-storage
-cd "$HOME"
-unzip -o "$HOME/storage/downloads/Android-Termux-DevConsole-GitHub-ready.zip"
-cd "$HOME/Android-Termux-DevConsole"
+pkg install -y git openssh python
 ```
 
-When Android asks, allow Termux access to files. The commands extract the project into Termux's private home directory (not the shared Downloads folder), which is the right place for Git operations.
+The DevConsole installer checks the required commands and can offer to install missing Termux packages. `dialog` is optional; the mobile browser dashboard is the primary interface.
 
-## 2. Install DevConsole
+## 2. Clone and install
 
-From the same directory, run:
+The repository is public, so HTTPS avoids requiring SSH setup just to get started:
 
 ```bash
+cd "$HOME"
+git clone https://github.com/kullurumanoj/Android-Termux-DevConsole.git
+cd Android-Termux-DevConsole
+git switch main
+git pull --ff-only origin main
 bash install.sh
 ```
 
-## 3. Set up SSH once
+Launch the dashboard with:
 
-Open the legacy terminal menu for this one-time setup:
+```bash
+android-devconsole
+```
+
+The dashboard binds to `127.0.0.1` only. Do not change it to listen on Wi-Fi or a public interface.
+
+## 3. Optional dedicated GitHub SSH setup
+
+For authenticated pushes, open the legacy terminal menu:
 
 ```bash
 android-devconsole --terminal
 ```
 
-Choose **Generate a dedicated GitHub SSH key / configure host alias**. Set a passphrase when prompted (recommended). DevConsole creates a dedicated key without replacing any existing SSH key, and configures the `github.com-devconsole` host alias.
+Choose **Generate a dedicated GitHub SSH key / configure host alias**. DevConsole creates a separate key without replacing existing SSH keys and configures the `github.com-devconsole` host alias.
 
-The terminal menu displays the **public key** and copies it to the clipboard when Termux:API clipboard support is available. On your phone, open <https://github.com/settings/keys>, choose **New SSH key**, use a title such as `Termux DevConsole`, choose **Authentication Key**, paste the full public key line, and save it. Never share or upload the private key (the file without `.pub`).
+Add only the displayed public key (the `.pub` file) at <https://github.com/settings/keys>. Never share or upload the private key. Return to Studio and use **Test GitHub SSH**. Continue after GitHub confirms authentication.
 
-Return to Termux, open the mobile dashboard with `android-devconsole`, and use **Test GitHub SSH**. Continue only after the dashboard confirms that GitHub successfully authenticated.
-
-## 4. Push the project for the first time
-
-Run these commands in Termux. Make sure you are in `~/Android-Termux-DevConsole`:
+After SSH is configured, change this repository's remote once:
 
 ```bash
 cd "$HOME/Android-Termux-DevConsole"
-git init -b main
-git add -A
-git status --short
-git commit -m "Initial Android Termux DevConsole"
-git remote add origin git@github.com-devconsole:kullurumanoj/Android-Termux-DevConsole.git
-git push -u origin main
+git remote set-url origin git@github.com-devconsole:kullurumanoj/Android-Termux-DevConsole.git
+git remote -v
 ```
 
-The `git status --short` output should list the project files only. The `.gitignore` excludes common signing files (`.jks`, `.keystore`, `.p12`) and `.env` files. Do not add keystores, passwords, local signing state, or app-specific private configuration.
+HTTPS remains a valid option; SSH is not required to run DevConsole.
 
-Open <https://github.com/kullurumanoj/Android-Termux-DevConsole> and verify that the README and project files appear. GitHub Actions will run the repository checks after the push.
+## 4. Publish a change
 
-If Git asks for your commit identity, set it once (use your own GitHub display name and email):
+Use a feature branch and a pull request into `main`:
 
 ```bash
-git config --global user.name "Your Name"
-git config --global user.email "your-github-email@example.com"
+cd "$HOME/Android-Termux-DevConsole"
+git switch main
+git pull --ff-only origin main
+git switch -c docs/describe-your-change
+# Edit files, then review what will be committed:
+git status --short
+git diff
+git add README.md AUDIT.md CONTRIBUTING.md PUBLISH.md docs/
+git diff --cached
+git commit -m "Update DevConsole documentation"
+git push -u origin docs/describe-your-change
 ```
 
-## 5. Push future changes
+Open a pull request with base `main`. Wait for the **DevConsole tests / shell-tests** check, review the rendered Markdown and diff, then merge according to the repository's branch rules. For non-documentation changes, stage only the intended files rather than copying the example command verbatim.
 
-After editing and testing the project, run these commands from `~/Android-Termux-DevConsole`:
+For subsequent updates:
 
 ```bash
-git add -A
-git status --short
-git commit -m "Describe the change"
-git push
+git switch main
+git pull --ff-only origin main
 ```
 
-Do not run `git init` or `git remote add` again after the first successful push.
+## 5. Keep secrets and consumer profiles out of Git
 
-## Important notes
+- `profiles/localvault.example.conf` is a sample consumer profile for the separate `kullurumanoj/LocalVault` project. Its `GITHUB_REPO` and LocalVault-specific signing variable names are intentional example values; DevConsole itself must remain generic.
+- Add your own machine-specific profiles under `~/.config/android-devconsole/profiles/`, not to the repository.
+- Never commit keystores, passwords, GitHub tokens, private SSH keys, local signing state, build outputs, Gradle caches or logs.
+- The repository's `.gitignore` excludes common signing-key and environment-file patterns, but always inspect `git status --short` before committing.
 
-- `profiles/localvault.example.conf` is a sample profile for managing the separate `kullurumanoj/LocalVault` app. Its `GITHUB_REPO` must stay `kullurumanoj/LocalVault`; it is not the DevConsole source remote.
-- App profiles, signing state, keystores, credentials, Gradle caches and build logs belong outside this repository.
-- This repository is the canonical source for DevConsole changes.
-- The connected ChatGPT GitHub integration currently allows repository reads but returned HTTP 403 for write operations. The initial push above uses your Termux SSH key. For ChatGPT to push changes directly in future sessions, re-authorize its GitHub connection with **Contents: Read and write** access to this repository.
+See [README.md](README.md) for installation and feature documentation, [CONTRIBUTING.md](CONTRIBUTING.md) for required checks, and [docs/BRANCH-PROTECTION.md](docs/BRANCH-PROTECTION.md) for the recommended `main` branch rules.
