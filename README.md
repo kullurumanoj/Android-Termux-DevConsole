@@ -32,10 +32,11 @@ The console is generic tooling; individual Android apps are profiles. One instal
 - `dialog` is optional and retained for the legacy terminal menu
 - An existing local Git checkout and Android Gradle wrapper for each project
 - For local signing: a JDK with `keytool`
-- For GitHub Actions signing/dispatch: GitHub CLI (`gh`), authenticated with permission to manage environment secrets and run workflows
+- GitHub CLI (`gh`), authenticated with read access to this private DevConsole repository; the Studio self-updater uses the existing CLI login
+- For GitHub Actions signing/dispatch: the same CLI account additionally needs permission to manage environment secrets and run workflows
 - Optional Termux:Widget add-on for a home-screen shortcut; optional Termux:API for clipboard integration
 
-Install Termux add-ons from the same distribution source/signature as the main Termux app. Install optional tools when needed, for example `pkg install gh` and a Termux OpenJDK package that provides `keytool`.
+Install Termux add-ons from the same distribution source/signature as the main Termux app. Install the updater/Actions CLI with `pkg install gh`; install a Termux OpenJDK package that provides `keytool` for local signing.
 
 ## Install and launch the mobile dashboard
 
