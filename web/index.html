@@ -91,6 +91,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 #utilities-content .history-list{max-height:none;overflow:visible}
 :root[data-theme="dark"] .utility-option{background:var(--surface-soft);border-color:var(--line);color:var(--text)}
 :root[data-theme="dark"] .utility-option-icon{background:var(--accent-soft);color:var(--accent)}
+ .branch-row-left{min-width:0}.status-success{color:var(--success)}.status-warning{color:var(--warning)}.status-danger{color:var(--danger)}.status-result-success{color:#50d5a1}.status-result-danger{color:#ff7f87}.status-result-warning{color:#f0bd62}
 </style>
 </head>
 <body>
@@ -478,7 +479,7 @@ function formatBytes(bytes){
  async function refreshDeviceReadiness(){
   try{
    const data=await api("/api/device-readiness");deviceReadiness=data;
-   const set=(id,ok,good,bad)=>{const node=$(id);node.textContent=ok?good:bad;node.style.color=ok?"var(--success)":"var(--warning)";};
+   const set=(id,ok,good,bad)=>{const node=$(id);node.textContent=ok?good:bad;node.classList.toggle("status-success",ok);node.classList.toggle("status-warning",!ok);};
    set("deviceTermuxOpen",data.termux_open_available,"Installed","Missing · pkg install termux-tools");
    set("deviceFileSharing",data.allow_external_apps,"Enabled · saved","Opt-in required");
    set("deviceJava",data.java_available,"Available","Missing · local Gradle builds need Java");
@@ -556,7 +557,7 @@ function formatBytes(bytes){
   if(!filtered.length){const msg=document.createElement("p");msg.className="card-copy";msg.textContent="No matching cached branch. Fetch remote branches or refine the search.";list.append(msg);}
   filtered.forEach(b=>{
    const button=document.createElement("button");button.type="button";button.className="branch-item"+(b.name===selectedBranch?" active":"");
-   const left=document.createElement("span");left.style.minWidth="0";
+   const left=document.createElement("span");left.className="branch-row-left";
    const name=document.createElement("span");name.className="branch-name";name.textContent=b.name;
    const meta=document.createElement("span");meta.className="branch-meta";const updated=Number(b.last_commit_at)>0?new Date(Number(b.last_commit_at)*1000).toLocaleDateString(undefined,{day:"2-digit",month:"short",year:"2-digit"}):"date unknown";
    meta.textContent=(b.remote?"Remote":"Local cache")+" · Updated "+updated+" · "+(b.sha||"no SHA").slice(0,8);left.append(name,meta);
@@ -678,7 +679,7 @@ function formatBytes(bytes){
    $("cancelBuild").disabled=terminal;
    $("continue5").disabled=!terminal;$("continue5").textContent=terminal?"View result":"Build running…";
    $("startBuild").disabled=!terminal;
-   $("progressStatus").style.color=job.status==="failed"?"var(--danger)":job.status==="completed"?"var(--success)":"var(--warning)";
+   const progressTone=job.status==="failed"?"status-danger":job.status==="completed"?"status-success":"status-warning";$("progressStatus").classList.remove("status-danger","status-success","status-warning");$("progressStatus").classList.add(progressTone);
   }else if(purpose==="source"){
    $("syncState").textContent=job.status==="completed"?"Prepared":job.status;$("syncFeedback").textContent=job.output||job.label||"";
   }else if(purpose==="branch-fetch"){
@@ -811,7 +812,7 @@ function formatBytes(bytes){
   const success=status==="completed";
   $("resultHeading").textContent=success?"Build completed":status==="cancelled"?"Build cancelled":status==="failed"?"Build failed":"Build result";
   $("resultSummary").textContent=success?"The operation finished successfully. Check the APK paths below.":status==="cancelled"?"The process was interrupted. Review the log for the last completed task.":status==="failed"?"The build returned a non-zero exit code. Review the logs for the failing task.":"Start a build to see APK locations and saved output.";
-  $("resultStatus").textContent=status||"No build run";$("resultStatus").style.color=success?"#50d5a1":status==="failed"?"#ff7f87":"#f0bd62";
+  $("resultStatus").textContent=status||"No build run";const resultTone=success?"status-result-success":status==="failed"?"status-result-danger":"status-result-warning";$("resultStatus").classList.remove("status-result-success","status-result-danger","status-result-warning");$("resultStatus").classList.add(resultTone);
   $("resultExit").textContent=$("exitCode").textContent;$("resultElapsed").textContent=$("elapsed").textContent;
   $("resultBranch").textContent=profile?profile.branch:"—";$("resultCommit").textContent=profile?profile.build_commit:"—";
   $("debugPath").textContent=profile&&profile.debug_apk?profile.debug_apk.path:"Not configured";

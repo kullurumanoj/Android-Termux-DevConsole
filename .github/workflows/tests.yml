@@ -2,7 +2,6 @@ name: DevConsole tests
 
 on:
   push:
-    branches: [main, feature/offline-online-workspace, feat/studio-experience-refinement]
   pull_request:
     branches: [main]
 
@@ -18,7 +17,7 @@ jobs:
       - name: Check shell and Python syntax
         run: |
           bash -n bin/android-devconsole install.sh tools/setup-aapt2-compat.sh tests/smoke-test.sh tests/termux-device-setup-test.sh tests/signing-integration-test.sh tests/gradle-network-mode-test.sh tests/aapt2-compat-test.sh
-          python3 -m py_compile web/server.py web/update_support.py tests/dashboard-test.py tests/dashboard-browser-test.py tests/update-test.py tests/github-run-correlation-test.py
+          python3 -m py_compile web/server.py web/update_support.py tests/dashboard-test.py tests/dashboard-browser-test.py tests/update-test.py tests/github-run-correlation-test.py tests/job-history-test.py
       - name: Check Studio dashboard JavaScript syntax
         run: |
           python3 - <<'PY'
@@ -53,6 +52,8 @@ jobs:
         run: python3 tests/update-test.py
       - name: Test GitHub Actions dispatch correlation
         run: python3 tests/github-run-correlation-test.py
+      - name: Test bounded job history log retention
+        run: python3 tests/job-history-test.py
       - name: Install Chromium browser test dependencies
         run: |
           python3 -m pip install --disable-pip-version-check playwright

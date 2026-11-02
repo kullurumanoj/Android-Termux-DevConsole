@@ -75,6 +75,17 @@ profile_files() {
   find "$PROFILE_DIR" -maxdepth 1 -type f -name '*.conf' -print 2>/dev/null | sort
 }
 
+valid_relative_artifact_path() {
+  local path="$1"
+  [[ -n "$path" && "$path" != /* && "$path" != *\\* ]] || return 1
+  case "/$path/" in *"/../"*|*"/./"*) return 1 ;; esac
+}
+
+valid_gradle_task_list() {
+  local raw="$1"
+  [[ "$raw" =~ ^[[:space:]]*:?[A-Za-z0-9_.:-]+([[:space:]]+:?[A-Za-z0-9_.:-]+)*[[:space:]]*$ ]]
+}
+
 PROFILE_FILE=""
 PROFILE_NAME=""
 PROJECT_DIR=""
@@ -207,6 +218,27 @@ load_profile() {
   fi
   [[ -n "$PROJECT_DIR" && -n "$BUILD_WORKTREE_DIR" ]] || {
     message "Invalid profile" "PROJECT_DIR and BUILD_WORKTREE_DIR are required in $file."
+    return 1
+  }
+  local artifact_path
+  for artifact_path in "$APK_RELATIVE_PATH" "$RELEASE_APK_RELATIVE_PATH" "$RELEASE_AAB_RELATIVE_PATH"; do
+    valid_relative_artifact_path "$artifact_path" || {
+      message "Invalid profile" "APK/AAB paths must be relative to the build worktree and cannot contain .. segments. Check $file."
+      return 1
+    }
+  done
+  valid_gradle_task_list "$GRADLE_BUILD_TASKS" || {
+    message "Invalid profile" "GRADLE_BUILD_TASKS must contain valid Gradle task names. Check $file."
+    return 1
+  }
+  if [[ -n "$GRADLE_VALIDATE_TASKS" ]]; then
+    valid_gradle_task_list "$GRADLE_VALIDATE_TASKS" || {
+      message "Invalid profile" "GRADLE_VALIDATE_TASKS must contain valid Gradle task names. Check $file."
+      return 1
+    }
+  fi
+  valid_gradle_task_list "$GRADLE_RELEASE_TASKS" || {
+    message "Invalid profile" "GRADLE_RELEASE_TASKS must contain valid Gradle task names. Check $file."
     return 1
   }
   printf '%s\n' "$file" > "$ACTIVE_FILE"

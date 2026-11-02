@@ -15,7 +15,7 @@ SHA = "a" * 40
 FILES = {
     "bin/android-devconsole": b"#!/usr/bin/env bash\nset -e\necho updated\n",
     "web/server.py": b"APP_VERSION = 'updated'\n",
-    "web/index.html": b"<!doctype html><html><body>updated</body></html>",
+    "web/index.html": b"<!doctype html><html><body><script>const updated = true;</script>updated</body></html>",
     "web/offline.html": b"<!doctype html><html><body>DevConsole is not running</body></html>",
     "web/sw.js": b"self.addEventListener('fetch', () => {}); // offline.html\n",
     "web/update_support.py": b"VALID = True\n",
@@ -78,6 +78,57 @@ class UpdateSupportTests(unittest.TestCase):
     def test_archive_missing_required_file_is_rejected(self):
         with self.assertRaises(updater.UpdateError):
             updater._read_archive_files(make_archive({"web/index.html": FILES["web/index.html"]}))
+
+    @unittest.skipUnless(__import__("shutil").which("node"), "Node.js is unavailable")
+    def test_javascript_validation_rejects_malformed_dashboard(self):
+        with self.assertRaisesRegex(updater.UpdateError, "JavaScript failed syntax validation"):
+            updater._validate_javascript_sources(
+                "<!doctype html><script>function ( {</script>",
+                "self.addEventListener('fetch', () => {}); // offline.html",
+                lambda _line: None,
+            )
+
+    def test_apply_update_rolls_back_new_files_after_state_write_failure(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            cli = root / "bin" / "android-devconsole"
+            web = root / "share" / "web"
+            server = web / "server.py"
+            html = web / "index.html"
+            update = web / "update_support.py"
+            state = root / "config" / "install-state"
+            cli.parent.mkdir(parents=True)
+            web.mkdir(parents=True)
+            state.parent.mkdir(parents=True)
+            cli.write_text("OLD_CLI")
+            server.write_text("OLD_SERVER")
+            update.write_text("OLD_UPDATER")
+            old_html = "<!doctype html><title>Old dashboard</title>"
+            html.write_text(old_html)
+            state.write_text("UPDATE_BRANCH=main\nINSTALLED_SHA=" + "b" * 40 + "\n")
+            latest = {"sha": SHA, "date": "", "message": "Update", "url": ""}
+            real_replace = updater.os.replace
+            failures = {"count": 0}
+
+            def fail_state_once(source, destination):
+                if Path(destination) == state and failures["count"] == 0:
+                    failures["count"] += 1
+                    raise OSError("simulated install-state write failure")
+                return real_replace(source, destination)
+
+            with patch.object(updater, "_latest_commit", return_value=latest), \
+                 patch.object(updater, "_request", return_value=make_archive()), \
+                 patch.object(updater.os, "replace", side_effect=fail_state_once):
+                with self.assertRaisesRegex(OSError, "simulated install-state"):
+                    updater.apply_update(cli, server, html, update, state, "main", SHA, lambda _line: None)
+
+            self.assertEqual(cli.read_text(), "OLD_CLI")
+            self.assertEqual(server.read_text(), "OLD_SERVER")
+            self.assertEqual(update.read_text(), "OLD_UPDATER")
+            self.assertEqual(html.read_text(), old_html)
+            for name in ("offline.html", "sw.js", "manifest.webmanifest", "app-icon.svg"):
+                self.assertFalse((web / name).exists(), name)
+            self.assertIn("INSTALLED_SHA=" + "b" * 40, state.read_text())
 
     def test_apply_update_validates_and_installs_files(self):
         with tempfile.TemporaryDirectory() as temp:

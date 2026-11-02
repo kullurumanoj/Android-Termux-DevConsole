@@ -129,6 +129,27 @@ def _read_archive_files(archive_data: bytes) -> dict[str, bytes]:
     return found
 
 
+
+def _validate_javascript_sources(html_text: str, service_worker_text: str, log) -> None:
+    """Syntax-check dashboard JavaScript with Node.js when available."""
+    node = shutil.which("node")
+    if not node:
+        log("Node.js unavailable; repository CI performs the mandatory JavaScript syntax check.")
+        return
+    scripts = re.findall(r"<script\b[^>]*>(.*?)</script\s*>", html_text, flags=re.I | re.S)
+    if len(scripts) != 1:
+        raise UpdateError(f"Expected exactly one inline dashboard script; found {len(scripts)}.")
+    for label, source in (("dashboard", scripts[0]), ("service worker", service_worker_text)):
+        with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as stream:
+            stream.write(source)
+            stream.flush()
+            try:
+                subprocess.run([node, "--check", stream.name], check=True, capture_output=True, text=True, timeout=15)
+            except subprocess.CalledProcessError as exc:
+                detail = (exc.stderr or exc.stdout or "Syntax check failed").strip()[:500]
+                raise UpdateError(f"The downloaded {label} JavaScript failed syntax validation: {detail}") from exc
+
+
 def apply_update(
     cli_path: Path,
     server_path: Path,
@@ -177,6 +198,7 @@ def apply_update(
             raise UpdateError("The downloaded offline recovery page did not pass validation.")
         if "addEventListener" not in service_worker_text or "offline.html" not in service_worker_text:
             raise UpdateError("The downloaded offline service worker did not pass validation.")
+        _validate_javascript_sources(html_text, service_worker_text, log)
 
         # A locally installed Studio UI can be newer than the selected source
         # branch. Refuse a downgrade before staging or replacing any runtime file.
@@ -242,6 +264,8 @@ def apply_update(
                 backup = backups.get(target)
                 if backup and backup.exists():
                     os.replace(backup, target)
+                else:
+                    target.unlink(missing_ok=True)
             if state_backup and state_backup.exists():
                 os.replace(state_backup, state_path)
             raise

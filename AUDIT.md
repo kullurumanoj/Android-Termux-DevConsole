@@ -1,7 +1,7 @@
 # Android Termux DevConsole — Product, UX and Engineering Audit
 
-**Audit baseline:** `main` at `d415913b4f0a33188c798816f802d372f0fff309`  
-**Review date:** 2026-11-01  
+**Audit baseline:** `main` at `e38913e1479b19e4470f60920f07b33a02a23769`  
+**Review date:** 2026-11-02  
 **Scope:** Termux CLI, Python loopback server, mobile dashboard, offline recovery, updater, release-signing paths, tests and CI.
 
 ## Executive assessment
@@ -64,3 +64,25 @@ A web app manifest, product SVG icon and service-worker cache support are now in
 ## Verification boundary
 
 Repository CI can validate shell syntax, server behavior, API security, worktree handling, signing flows, network modes and updater safeguards. It cannot prove visual quality or Android installer hand-off on every device/browser. This audit does not claim physical-device validation; complete the recommended Android phone/tablet pass before calling the UI fully production-verified.
+
+
+## 2026-11-02 hardening pass
+
+This follow-up stages remaining source-level remediations on a dedicated branch:
+
+| Area | Change |
+|---|---|
+| Browser security | Replaced `unsafe-inline` script/style allowances with per-response nonces for the dashboard and offline page; added `frame-ancestors 'none'`, `form-action 'self'` and disabled inline event/style attributes. |
+| Signing uploads | The temporary native-picker upload is removed after the local-key configuration attempt, on success or failure. Unused picker uploads older than 24 hours are cleaned on the next upload. Permanent signing copies are not removed. |
+| Build history | Orphaned `dashboard-<job-id>.log` files are removed whenever bounded history is persisted. Clearing history removes those logs while preserving APK/AAB outputs. |
+| Remote cancellation | A cancellation received before GitHub exposes the run ID keeps polling; once the matching run appears, Studio cancels it. If GitHub never exposes it, the job log warns that manual cancellation may still be required. |
+| Updater | Failed self-updates now remove files newly created during the failed install, and check dashboard/service-worker JavaScript syntax when Node.js is available. Repository CI remains the mandatory syntax gate. |
+| Profile safety | APK/AAB paths must remain relative to the build worktree; Gradle task lists are constrained to task-name tokens. |
+| Dashboard/PWA | Removed the portrait-only manifest restriction, refreshed offline recovery styling to match Studio's neutral/evergreen palettes, and removed a duplicate `/api/jobs` handler. |
+| CI/repository hygiene | Push CI now runs on every branch; duplicate ignore patterns were consolidated. Regression tests cover nonce CSP, temporary keystore cleanup, history-log retention, updater rollback and delayed remote cancellation. |
+
+### Repository setting requiring an owner action
+
+The connected GitHub integration available to this session can create branches, commits and pull requests, but it does not expose repository-administration writes for branch-protection rules. A repository owner must enable the `main` ruleset described in [docs/BRANCH-PROTECTION.md](docs/BRANCH-PROTECTION.md), requiring the `shell-tests` status check before merge. This setting cannot be changed from the source tree itself.
+
+This remediation is a pull request proposal, not a direct update to `main`. Merge only after CI succeeds and the change is reviewed. Physical Android acceptance remains a separate manual gate.

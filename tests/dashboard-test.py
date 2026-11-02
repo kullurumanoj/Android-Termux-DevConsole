@@ -126,8 +126,10 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
 
         with urllib.request.urlopen(base + "/", timeout=2) as response:
             html = response.read().decode("utf-8")
+            dashboard_csp = response.headers.get("Content-Security-Policy", "")
         with urllib.request.urlopen(base + "/offline.html", timeout=2) as response:
             offline_html = response.read().decode("utf-8")
+            offline_csp = response.headers.get("Content-Security-Policy", "")
             assert "DevConsole is not running" in offline_html
             assert "android-devconsole --web" in offline_html
         with urllib.request.urlopen(base + "/sw.js", timeout=2) as response:
@@ -139,13 +141,23 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
             manifest = json.loads(response.read().decode("utf-8"))
             assert response.headers.get("Content-Type", "").startswith("application/manifest+json")
             assert manifest["name"] == "DevConsole Studio" and manifest["start_url"] == "/"
+            assert "orientation" not in manifest
         with urllib.request.urlopen(base + "/app-icon.svg", timeout=2) as response:
             icon = response.read().decode("utf-8")
             assert "<svg" in icon and "</svg>" in icon
         marker = 'name="devconsole-token" content="'
         token = html.split(marker, 1)[1].split('"', 1)[0]
+        dashboard_nonce = dashboard_csp.split("nonce-", 1)[1].split("'", 1)[0]
+        offline_nonce = offline_csp.split("nonce-", 1)[1].split("'", 1)[0]
+        assert dashboard_nonce and f'<script nonce="{dashboard_nonce}">' in html
+        assert f'<style id="studio-polish" nonce="{dashboard_nonce}">' in html
+        assert offline_nonce and f'<style nonce="{offline_nonce}">' in offline_html
+        for policy in (dashboard_csp, offline_csp):
+            assert "unsafe-inline" not in policy and "frame-ancestors 'none'" in policy
+            assert "script-src-attr 'none'" in policy and "style-src-attr 'none'" in policy
         assert token and "__DEVCONSOLE_TOKEN__" not in html
         assert "DevConsole Studio" in html and 'id="branchSelect"' in html
+        assert ".style.color" not in html and ".style.minWidth" not in html
         assert 'id="deviceSetupCard"' in html and 'id="enableTermuxFileSharing"' in html
         assert 'id="releaseSigningPanel"' in html and 'id="configureReleaseKey"' in html
         assert 'id="installFeedback"' in html and 'id="installLog"' in html
@@ -326,6 +338,12 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert profile_state["local_keystore_alias"] == "release-test-alias"
         assert str(uploaded_path) not in json.dumps(profile_state)
 
+        # The local-key action must consume and remove its transient picker upload.
+        local_key_job = request(base, token, "/api/action", {
+            "action": "localkey", "inputs": [str(uploaded_path), "release-test-alias", "TEST_PASSWORD"], "confirmed": True
+        }, "POST")["job_id"]
+        assert wait_job(base, token, local_key_job)["status"] == "completed"
+        assert not uploaded_path.exists()
 
         # Restart recovery: retained completed builds survive, in-flight records are marked interrupted.
         server.terminate()
@@ -375,7 +393,8 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         cleared = request(base, token, "/api/history/clear", {}, "POST")
         assert cleared["cleared"] >= 1
         assert request(base, token, "/api/history")["jobs"] == []
-        assert debug_artifact.is_file() and Path(job["log_file"]).is_file()
+        assert debug_artifact.is_file() and not Path(job["log_file"]).exists()
+        assert not recovery_log.exists()
 
         print("PASS: Studio routes, PWA assets, redesigned UI, Termux readiness and APK export, private persistent job history, restart recovery, artifact downloads, concurrency control, branch/worktree safety, cancellation, private keystore upload and signing readiness.")
     finally:

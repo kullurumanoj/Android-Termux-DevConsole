@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Loopback-only Android Termux DevConsole Studio workspace server."""
 from __future__ import annotations
-import argparse, json, os, re, secrets, shlex, shutil, signal, subprocess, sys, threading, time, uuid
+import argparse, base64, json, os, re, secrets, shlex, shutil, signal, subprocess, sys, threading, time, uuid
 from collections import deque
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,6 +27,9 @@ MAX_KEYSTORE_BYTES = 20 * 1024 * 1024
 MAX_OUTPUT_LINES = 4000
 MAX_RETURNED_LOG_BYTES = 1024 * 1024
 MAX_HISTORY_INDEX_BYTES = 1024 * 1024
+DEFAULT_CSP = ("default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
+               "form-action 'self'; connect-src 'self'; img-src 'self' data:; "
+               "script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'")
 
 
 class OperationBusyError(RuntimeError):
@@ -217,6 +220,14 @@ def _safe_job_context(value: object) -> dict:
     return safe
 
 
+def _safe_artifact_relative_path(value: object) -> bool:
+    """Accept only relative output paths contained by the selected build worktree."""
+    if not isinstance(value, str) or not value or len(value) > 300 or "\\" in value or "\x00" in value:
+        return False
+    parts = value.split("/")
+    return not value.startswith("/") and all(part not in ("", ".", "..") for part in parts)
+
+
 def _collect_job_artifacts(job: dict) -> list[dict]:
     context = _safe_job_context(job.get("context", {}))
     build_dir = context.get("build_dir", "")
@@ -284,6 +295,29 @@ def _job_index_record(job: dict) -> dict:
     }
 
 
+def _prune_job_logs(state_root: Path, records: list[dict]) -> None:
+    """Remove only orphaned DevConsole dashboard job logs after index persistence."""
+    keep = set()
+    for record in records:
+        job_id = record.get("id") if isinstance(record, dict) else None
+        try:
+            uuid.UUID(job_id)
+        except (ValueError, TypeError, AttributeError):
+            continue
+        keep.add(f"dashboard-{job_id}.log")
+    log_dir = state_root / "logs"
+    pattern = re.compile(r"dashboard-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.log$")
+    try:
+        for path in log_dir.glob("dashboard-*.log"):
+            if pattern.fullmatch(path.name) and path.name not in keep and not path.is_symlink():
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
+    except OSError:
+        pass
+
+
 def _persist_job_index(state_root: Path) -> bool:
     """Atomically save private, bounded history metadata."""
     temporary = None
@@ -299,6 +333,7 @@ def _persist_job_index(state_root: Path) -> bool:
                                  encoding="utf-8")
             os.chmod(temporary, 0o600)
             os.replace(temporary, path)
+        _prune_job_logs(state_root, records)
         return True
     except OSError:
         if temporary is not None:
@@ -411,6 +446,7 @@ def _profile_state(config_root: Path) -> dict:
     build_head = _git_output(build_dir, "rev-parse", "HEAD") if build_dir else ""
     build_dirty = _git_output(build_dir, "status", "--short") if build_dir else ""
     def artifact(relative: str) -> dict:
+        if not _safe_artifact_relative_path(relative): return {"path": "", "exists": False, "size": 0}
         path = Path(build_dir) / relative if build_dir and relative else Path("")
         exists = bool(relative and path.is_file())
         return {"path": str(path) if relative else "", "exists": exists, "size": path.stat().st_size if exists else 0}
@@ -467,13 +503,29 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "DevConsoleStudio/3.0"
     def log_message(self, *_args): return
 
+    def _html_with_nonce(self, html: str) -> tuple[str, str]:
+        nonce = base64.b64encode(secrets.token_bytes(18)).decode("ascii")
+        def add_nonce(match):
+            tag, attributes = match.group(1), match.group(2)
+            if re.search(r"\bnonce\s*=", attributes, flags=re.I):
+                return match.group(0)
+            return f'<{tag}{attributes} nonce="{nonce}">'
+        html = re.sub(r"<(script|style)(\b[^>]*)>", add_nonce, html, flags=re.I)
+        policy = ("default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
+                  "form-action 'self'; connect-src 'self'; img-src 'self' data:; "
+                  f"script-src 'self' 'nonce-{nonce}'; script-src-attr 'none'; "
+                  f"style-src 'self' 'nonce-{nonce}'; style-src-attr 'none'")
+        return html, policy
+
     def _send(self, status: int, payload: bytes, content_type: str, extra: dict | None = None):
         self.send_response(status); self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(payload))); self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff"); self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'")
+        csp_value = next((value for key, value in (extra or {}).items() if key.lower() == "content-security-policy"), DEFAULT_CSP)
+        self.send_header("Content-Security-Policy", csp_value)
         if extra:
-            for key, value in extra.items(): self.send_header(key, value)
+            for key, value in extra.items():
+                if key.lower() != "content-security-policy": self.send_header(key, value)
         self.end_headers(); self.wfile.write(payload)
 
     def _json(self, status: int, obj: dict):
@@ -722,9 +774,6 @@ class Handler(BaseHTTPRequestHandler):
             return code
         self._append_job_message(job_id, f"GitHub accepted the workflow dispatch for {branch}. Looking up this run…")
         for _ in range(30):
-            with JOBS_LOCK:
-                if JOBS[job_id]["cancel_requested"]:
-                    return 130
             result = _run_capture(list_command, timeout=15)
             if result.returncode == 0:
                 try:
@@ -741,18 +790,21 @@ class Handler(BaseHTTPRequestHandler):
                         JOBS[job_id]["remote_run_id"] = run_id
                         JOBS[job_id]["remote_run_url"] = run_url
                     _persist_job_index(self.server.state_root)
+                    with JOBS_LOCK: cancel_requested=JOBS[job_id]["cancel_requested"]
+                    if cancel_requested:
+                        cancelled=_run_capture(["gh","run","cancel",run_id,"--repo",repo],timeout=20)
+                        self._append_job_message(job_id,f"Cancellation was requested before run discovery completed; GitHub cancellation {'succeeded' if cancelled.returncode==0 else 'was not confirmed'} for run {run_id}.")
+                        return 130
                     self._append_job_message(job_id, f"Matching GitHub Actions run {run_id}: {run_url}")
-                    return self._run_stream(
-                        job_id,
-                        ["gh", "run", "watch", run_id, "--exit-status", "--repo", repo],
-                        cwd=str(Path.home()),
-                    )
+                    return self._run_stream(job_id,["gh","run","watch",run_id,"--exit-status","--repo",repo],cwd=str(Path.home()))
+            with JOBS_LOCK: cancel_requested=JOBS[job_id]["cancel_requested"]
+            if cancel_requested: self._append_job_message(job_id,"Cancellation requested. Waiting for GitHub to expose the new run ID so Studio can cancel it…")
             time.sleep(2)
-        self._append_job_message(
-            job_id,
-            "GitHub accepted the dispatch, but Studio could not identify a new matching workflow_dispatch run. "
-            "Build success is unconfirmed; open the workflow page and verify the run manually.",
-        )
+        with JOBS_LOCK: cancel_requested=JOBS[job_id]["cancel_requested"]
+        if cancel_requested:
+            self._append_job_message(job_id,"Cancellation was requested, but GitHub did not expose the matching run within 60 seconds. The remote workflow may still be running; cancel it manually from Actions.")
+            return 130
+        self._append_job_message(job_id,"GitHub accepted the dispatch, but Studio could not identify a new matching workflow_dispatch run. Build success is unconfirmed; open the workflow page and verify the run manually.")
         return 2
 
     def do_GET(self):
@@ -761,7 +813,8 @@ class Handler(BaseHTTPRequestHandler):
         if path=="/":
             try: html=HTML_PATH.read_text(encoding="utf-8").replace("__DEVCONSOLE_TOKEN__",TOKEN)
             except OSError: self._json(500,{"error":"Dashboard assets are missing. Run install.sh again."}); return
-            self._send(200,html.encode("utf-8"),"text/html; charset=utf-8"); return
+            html,csp_value=self._html_with_nonce(html)
+            self._send(200,html.encode("utf-8"),"text/html; charset=utf-8",{"Content-Security-Policy":csp_value}); return
         if path=="/manifest.webmanifest":
             try: payload=MANIFEST_PATH.read_bytes()
             except OSError: self._json(404,{"error":"App manifest is missing. Run install.sh again."}); return
@@ -771,9 +824,10 @@ class Handler(BaseHTTPRequestHandler):
             except OSError: self._json(404,{"error":"App icon is missing. Run install.sh again."}); return
             self._send(200,payload,"image/svg+xml; charset=utf-8",{"Cache-Control":"public, max-age=86400"}); return
         if path=="/offline.html":
-            try: payload=OFFLINE_HTML_PATH.read_bytes()
+            try: html=OFFLINE_HTML_PATH.read_text(encoding="utf-8")
             except OSError: self._json(404,{"error":"Offline help page is missing. Run install.sh again."}); return
-            self._send(200,payload,"text/html; charset=utf-8",{"Cache-Control":"no-cache"}); return
+            html,csp_value=self._html_with_nonce(html)
+            self._send(200,html.encode("utf-8"),"text/html; charset=utf-8",{"Cache-Control":"no-cache","Content-Security-Policy":csp_value}); return
         if path=="/sw.js":
             try: payload=SERVICE_WORKER_PATH.read_bytes()
             except OSError: self._json(404,{"error":"Offline service worker is missing. Run install.sh again."}); return
@@ -832,9 +886,6 @@ class Handler(BaseHTTPRequestHandler):
                 builds = [job for job in JOBS.values() if job.get("action") in ("local-build", "github-build")]
                 jobs = [self._public_job(job) for job in builds[-MAX_HISTORY_JOBS:]][::-1]
             self._json(200, {"jobs": jobs, "retained": len(jobs)}); return
-        if path=="/api/jobs":
-            with JOBS_LOCK: jobs=[self._public_job(job) for job in list(JOBS.values())[-MAX_HISTORY_JOBS:]]
-            self._json(200,{"jobs":jobs}); return
         if path=="/api/jobs":
             with JOBS_LOCK: jobs=[self._public_job(job) for job in list(JOBS.values())[-MAX_HISTORY_JOBS:]]
             self._json(200,{"jobs":jobs}); return
@@ -899,6 +950,13 @@ class Handler(BaseHTTPRequestHandler):
                 if len(content)!=length: self._json(400,{"error":"The keystore upload was incomplete."}); return
                 directory=self.server.config_root/"keystores"/slug; directory.mkdir(parents=True,exist_ok=True)
                 os.chmod(self.server.config_root,0o700); os.chmod(directory.parent,0o700); os.chmod(directory,0o700)
+                cutoff=time.time()-24*60*60
+                for prior in directory.glob("picker-*"):
+                    try:
+                        if re.fullmatch(r"picker-[0-9a-f]{32}\.(jks|keystore|p12|pfx)",prior.name) and prior.is_file() and not prior.is_symlink() and prior.stat().st_mtime<cutoff:
+                            prior.unlink()
+                    except OSError:
+                        pass
                 destination=directory/f"picker-{uuid.uuid4().hex}{suffix}"
                 destination.write_bytes(content); os.chmod(destination,0o600)
                 self._json(201,{"path":str(destination),"name":Path(filename).name,"size":length})
@@ -913,7 +971,7 @@ class Handler(BaseHTTPRequestHandler):
             if not _persist_job_index(self.server.state_root):
                 self._json(500, {"error": "Could not persist the cleared history. No build outputs or logs were deleted."}); return
             self._json(200, {"cleared": len(removable),
-                             "message": "History records cleared. APK/AAB outputs and saved log files were left untouched."})
+                             "message": "History records and their saved DevConsole logs were cleared. APK/AAB build outputs were left untouched."})
             return
         if path=="/api/update":
             try: payload=self._body_json(4096)
@@ -944,6 +1002,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(inputs,list) or len(inputs)>3 or any(not isinstance(v,str) or len(v)>4096 or "\n" in v or "\r" in v for v in inputs):
                     raise ValueError("Invalid build input.")
                 state,values,_=self._profile_or_error()
+                artifact_defaults = {"APK_RELATIVE_PATH": "app/build/outputs/apk/debug/app-debug.apk",
+                    "RELEASE_APK_RELATIVE_PATH": "app/build/outputs/apk/release/app-release.apk",
+                    "RELEASE_AAB_RELATIVE_PATH": "app/build/outputs/bundle/release/app-release.aab"}
+                for key, default in artifact_defaults.items():
+                    if not _safe_artifact_relative_path(values.get(key, default)):
+                        raise ValueError(f"{key} must be a relative path inside the build worktree.")
                 if mode=="github":
                     if not branch or branch!=state["branch"]: raise ValueError("The selected branch must be synchronized before a GitHub Actions build.")
                     if not workflow: raise ValueError("Select a GitHub Actions workflow.")
@@ -1047,6 +1111,24 @@ class Handler(BaseHTTPRequestHandler):
         except OperationBusyError as exc: self._json(409,{"error":str(exc)}); return
         self._json(202,{"job_id":job_id})
 
+    def _cleanup_uploaded_keystore(self, input_blob: str) -> None:
+        """Delete a transient native-picker upload, never a permanent signing copy."""
+        try:
+            source = input_blob.splitlines()[0] if input_blob else ""
+            slug = _profile_state(self.server.config_root).get("slug", "")
+            if not source or not slug:
+                return
+            directory = (self.server.config_root / "keystores" / slug).resolve()
+            candidate = Path(os.path.abspath(source))
+            if candidate.parent.resolve() != directory or candidate.is_symlink():
+                return
+            if not re.fullmatch(r"picker-[0-9a-f]{32}\.(jks|keystore|p12|pfx)", candidate.name):
+                return
+            if candidate.is_file():
+                candidate.unlink()
+        except (OSError, ValueError, IndexError):
+            pass
+
     def _cli_worker(self,job_id:str,action:str,input_blob:str,confirmed:bool,network_mode:str="online"):
         env=os.environ.copy(); env["ANDROID_DEVCONSOLE_NONINTERACTIVE"]="1"
         env["ANDROID_DEVCONSOLE_CONFIRM"]="1" if confirmed else "0"
@@ -1068,7 +1150,9 @@ class Handler(BaseHTTPRequestHandler):
                 if JOBS[job_id]["status"]!="cancelled": JOBS[job_id]["current_task"]="Finished with exit code "+str(code)
             return code
         except Exception as exc: raise RuntimeError(f"Dashboard action could not start: {type(exc).__name__}: {exc}") from exc
-        finally: input_blob=""
+        finally:
+            if action=="localkey": self._cleanup_uploaded_keystore(input_blob)
+            input_blob=""
 
     def _update_worker(self,job_id:str,commit_sha:str):
         with JOBS_LOCK: JOBS[job_id]["status"]="running"
