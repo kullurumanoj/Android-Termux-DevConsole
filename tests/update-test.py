@@ -103,7 +103,7 @@ class UpdateSupportTests(unittest.TestCase):
             cli.write_text("OLD_CLI")
             server.write_text("OLD_SERVER")
             update.write_text("OLD_UPDATER")
-            old_html = "<!doctype html><title>DevConsole Studio</title>"
+            old_html = "<!doctype html><title>Old dashboard</title>"
             html.write_text(old_html)
             state.write_text("UPDATE_BRANCH=main\nINSTALLED_SHA=" + "b" * 40 + "\n")
             latest = {"sha": SHA, "date": "", "message": "Update", "url": ""}
