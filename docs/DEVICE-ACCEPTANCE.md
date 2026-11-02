@@ -12,7 +12,9 @@ Use this checklist before calling a DevConsole Studio release production-verifie
 
 ## Install, launch, and offline recovery
 
+- [ ] Authenticate GitHub CLI in Termux (`gh auth login`) with an account that can read the private DevConsole repository.
 - [ ] Install/update DevConsole from the canonical `main` branch and run `bash install.sh`.
+- [ ] Confirm **Studio updates** can check the private repository and identify the current source commit.
 - [ ] Open Studio from Termux and confirm the address remains `127.0.0.1`; do not expose the server on Wi-Fi.
 - [ ] Open the dashboard once while online and confirm the service worker becomes active.
 - [ ] Add the dashboard to the Android home screen if the browser offers that option; record the actual shortcut name/icon and launch behavior.
