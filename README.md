@@ -4,14 +4,18 @@ A reusable, local-first Termux dashboard for Android/Gradle projects. It manages
 
 ## Source repository
 
-Canonical repository: <https://github.com/kullurumanoj/Android-Termux-DevConsole> (default branch: `main`).
+Canonical repository: <https://github.com/kullurumanoj/Android-Termux-DevConsole> (default branch: `main`). This repository is private.
 
-Clone or update the project with:
+Authenticate once in Termux, then clone and install:
 
 ```bash
-git clone https://github.com/kullurumanoj/Android-Termux-DevConsole.git
+pkg install git gh
+gh auth login --hostname github.com --git-protocol https --web
+gh auth setup-git
+gh repo clone kullurumanoj/Android-Termux-DevConsole
 cd Android-Termux-DevConsole
-# Later updates
+bash install.sh
+# Later source-checkout updates
 git pull --ff-only origin main
 ```
 
