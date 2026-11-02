@@ -68,7 +68,7 @@ Repository CI can validate shell syntax, server behavior, API security, worktree
 
 ## 2026-11-02 hardening pass — present on `main`
 
-The following source-level remediations are included in the canonical `main` branch at `8fbc220f1fe13a19ccae4c6b2e3b101b36f08bca`: 
+The following source-level remediations are included in the canonical `main` branch at `8fbc220f1fe13a19ccae4c6b2e3b101b36f08bca`.
 
 | Area | Change |
 |---|---|
@@ -83,6 +83,6 @@ The following source-level remediations are included in the canonical `main` bra
 
 ### Repository setting requiring an owner action
 
-The `main` protection setting is a repository-level GitHub configuration, not a source-file setting. A repository owner should review and enable the rules described in [docs/BRANCH-PROTECTION.md](docs/BRANCH-PROTECTION.md), including the required `shell-tests` status check. Keep this as an explicit governance action rather than treating a documentation change as proof that protection is enabled.
+GitHub reports `main` as unprotected (`protected: false`) as of 2026-11-02. A repository owner should enable the rules described in [docs/BRANCH-PROTECTION.md](docs/BRANCH-PROTECTION.md), including the required `shell-tests` status check. The guide documents the required action; it does not enable protection automatically.
 
 The hardening changes are already present on `main`. The associated GitHub Actions run completed successfully: [DevConsole tests — run 41465666316](https://github.com/kullurumanoj/Android-Termux-DevConsole/actions/runs/41465666316). Physical Android acceptance remains a separate manual gate; complete [docs/DEVICE-ACCEPTANCE.md](docs/DEVICE-ACCEPTANCE.md) before describing the release as device-verified.
