@@ -274,6 +274,22 @@ def main():
             mobile.locator("#deviceChecksView [data-workflow-return]").click()
             expect(mobile.locator("#step1")).to_be_visible()
             mobile.locator("#workspaceTools").click()
+            expect(mobile.locator("#utilities-content")).to_be_visible()
+            mobile.locator("#openGuideTools").click()
+            expect(mobile.locator("#guideView")).to_be_visible()
+            expect(mobile.locator("#guideView h1")).to_have_text("How to use Studio")
+            for section in ("guide-setup", "guide-workflow", "guide-signing", "guide-results",
+                            "guide-tools", "guide-updates", "guide-troubleshoot"):
+                expect(mobile.locator("#" + section)).to_be_attached()
+            expect(mobile.locator("#guideView")).to_contain_text("Local Offline")
+            expect(mobile.locator("#guideView")).to_contain_text("GITHUB_RELEASE_REF")
+            expect(mobile.locator("#guideView")).to_contain_text("android-devconsole --web")
+            assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), (
+                "in-app guide should not overflow the mobile viewport horizontally"
+            )
+            mobile.locator("#guideView [data-workflow-return]").click()
+            expect(mobile.locator("#step1")).to_be_visible()
+            mobile.locator("#workspaceTools").click()
             mobile.locator("#openAdvancedTools").click()
             expect(mobile.locator("#advancedView")).to_be_visible()
             expect(mobile.locator("#settings")).to_be_attached()
