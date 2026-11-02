@@ -2,7 +2,6 @@ name: DevConsole tests
 
 on:
   push:
-    branches: [main, feature/offline-online-workspace, feat/studio-experience-refinement]
   pull_request:
     branches: [main]
 

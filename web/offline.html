@@ -3,22 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#09111f">
+<meta name="theme-color" content="#f3f4f6">
 <title>DevConsole · Offline help</title>
 <style>
-:root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#09111f;color:#edf4ff}
+:root{color-scheme:light;--bg:#f3f4f6;--surface:#fff;--line:#dce1e6;--text:#20262d;--muted:#66717d;--accent:#147968;--warm:#c77b35;font-family:Inter,Roboto,"Noto Sans",system-ui,-apple-system,sans-serif}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;padding:24px 16px;background:radial-gradient(ellipse at top,#172947 0,#09111f 60%)}
-main{max-width:620px;margin:6vh auto;background:#14243a;border:1px solid #304766;border-radius:22px;padding:24px;box-shadow:0 16px 45px #0005}
-.logo{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:14px;background:#75a9ff;color:#081327;font-weight:900}
-h1{font-size:25px;line-height:1.15;margin:18px 0 8px}
-p,li{font-size:14px;line-height:1.6;color:#bdcce1}
+body{margin:0;min-height:100vh;padding:24px 16px;background:radial-gradient(ellipse at 4% -10%,rgba(43,55,70,.045),transparent 34rem),var(--bg);color:var(--text)}
+main{max-width:640px;margin:6vh auto;padding:clamp(22px,5vw,34px);background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:0 18px 48px rgba(30,38,48,.09)}
+.logo{display:inline-grid;place-items:center;width:46px;height:46px;border-radius:15px;background:linear-gradient(145deg,#238c78,#105f55);color:#fff;font-weight:900;letter-spacing:-1px}
+h1{font-size:clamp(24px,5vw,30px);line-height:1.15;letter-spacing:-.7px;margin:19px 0 9px}
+p,li{font-size:14px;line-height:1.65;color:var(--muted)}
 ol{padding-left:22px}
 code,pre{font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#071321;border:1px solid #304766;border-radius:13px;padding:14px;color:#d9e8ff}
-.note{border-left:3px solid #f0bd62;padding:9px 12px;background:#2a241a;border-radius:4px 10px 10px 4px}
-a.button{display:inline-block;text-decoration:none;background:#356dca;color:white;font-weight:800;font-size:13px;padding:13px 17px;border-radius:12px;margin-top:6px}
-.small{font-size:12px;color:#91a7c4}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f8f9fb;border:1px solid var(--line);border-radius:13px;padding:14px;color:#36414b}
+.note{border-left:3px solid var(--warm);padding:10px 13px;background:#fff7ed;border-radius:4px 12px 12px 4px}
+a.button{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;background:var(--accent);color:white;font-weight:850;font-size:13px;padding:13px 17px;border-radius:12px;margin-top:6px;min-height:46px}
+.small{font-size:12px}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#121519;--surface:#1b2025;--line:#363e46;--text:#edf0f3;--muted:#aab3bd;--accent:#72bdb0;--warm:#e6a45e}body{background:radial-gradient(ellipse at 4% -10%,rgba(114,189,176,.045),transparent 34rem),var(--bg)}main{box-shadow:0 18px 48px rgba(0,0,0,.34)}pre{background:#22282e;border-color:var(--line);color:#d1d8df}.note{background:#3f3021;color:#f0d29a}}
 </style>
 </head>
 <body>
