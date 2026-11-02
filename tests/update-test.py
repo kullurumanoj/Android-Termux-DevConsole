@@ -35,6 +35,33 @@ def make_archive(files=FILES):
 
 
 class UpdateSupportTests(unittest.TestCase):
+    def test_private_updates_require_authenticated_github_cli(self):
+        result = type('Result', (), {'stdout': 'ghp_test_token'})()
+        with patch.object(updater.shutil, 'which', return_value='/usr/bin/gh'), patch.object(updater.subprocess, 'run', return_value=result) as run:
+            self.assertEqual(updater._github_token(), 'ghp_test_token')
+        run.assert_called_once_with(
+            ['/usr/bin/gh', 'auth', 'token', '--hostname', 'github.com'],
+            check=True, capture_output=True, text=True, timeout=10,
+        )
+
+    def test_private_updates_explain_missing_github_cli(self):
+        with patch.object(updater.shutil, 'which', return_value=None):
+            with self.assertRaisesRegex(updater.UpdateError, 'gh auth login'):
+                updater._github_token()
+
+    def test_private_update_request_uses_token_and_strips_it_on_cross_host_redirect(self):
+        with patch.object(updater, '_github_token', return_value='secret-test-token'), patch.object(updater.urllib.request, 'build_opener') as build_opener:
+            opener = build_opener.return_value
+            opener.open.return_value = io.BytesIO(b'ok')
+            self.assertEqual(updater._request('https://api.github.com/repos/example/repo/commits/main', 100), b'ok')
+        request = opener.open.call_args.args[0]
+        self.assertEqual(request.get_header('Authorization'), 'Bearer secret-test-token')
+        handler = build_opener.call_args.args[0]
+        redirected = handler.redirect_request(request, None, 302, 'Found', {}, 'https://codeload.github.com/example/repo/tar.gz/main')
+        self.assertIsNotNone(redirected)
+        self.assertIsNone(redirected.get_header('Authorization'))
+        same_host = handler.redirect_request(request, None, 302, 'Found', {}, 'https://api.github.com/repos/example/repo/next')
+        self.assertEqual(same_host.get_header('Authorization'), 'Bearer secret-test-token')
     def test_install_state_defaults_and_validation(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "install-state"
