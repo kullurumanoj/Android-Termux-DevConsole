@@ -91,6 +91,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         "import os, sys, time\n"
         "action=sys.argv[2] if len(sys.argv)>2 else ''\n"
         "data=sys.stdin.read()\n"
+        "if action == 'localkey': sys.exit(7 if 'FAIL_LOCALKEY' in data else 0)\\n"
         "if action == 'status': print('DASHBOARD_ACTION_OK')\n"
         "elif action == 'sync': print('STDIN_SECRET_RECEIVED' if data == 'TEST_SECRET\\n' else 'STDIN_MISMATCH')\n"
         "elif action == 'build': print('GRADLE_MODE='+os.environ.get('ANDROID_DEVCONSOLE_GRADLE_MODE','missing'), flush=True); print('BUILD_DONE')\n"
@@ -344,6 +345,16 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         }, "POST")["job_id"]
         assert wait_job(base, token, local_key_job)["status"] == "completed"
         assert not uploaded_path.exists()
+
+        # A failed local-key action must also remove its transient native-picker upload.
+        retry_upload = request(base, token, "/api/keystore-upload", b"temporary-failure-keystore", "POST",
+                               {"Content-Type": "application/octet-stream", "X-File-Name": "release.jks"})
+        failed_upload = Path(retry_upload["path"])
+        failed_key_job = request(base, token, "/api/action", {
+            "action": "localkey", "inputs": [str(failed_upload), "FAIL_LOCALKEY", "TEST_PASSWORD"], "confirmed": True
+        }, "POST")["job_id"]
+        assert wait_job(base, token, failed_key_job)["status"] == "failed"
+        assert not failed_upload.exists()
 
         # Restart recovery: retained completed builds survive, in-flight records are marked interrupted.
         server.terminate()
