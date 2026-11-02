@@ -137,6 +137,8 @@ The Appearance selector in the top bar supports **System**, **Light** and **Dark
 
 The **Studio updates** strip checks the source branch and commit recorded by the installation. **Check** refreshes that check; **Update** installs the selected DevConsole source version after confirmation. This updates DevConsole's own CLI/dashboard runtime files, not your managed app repositories, branches, profiles, keystores or build outputs. If the source branch is a development branch, updates continue to track that branch until you reinstall from another branch.
 
+Because the DevConsole source repository is private, the updater requires GitHub CLI (`gh`) to be installed and authenticated in Termux. Authenticate once with `gh auth login`; the active account must have read access to `kullurumanoj/Android-Termux-DevConsole`. The updater reads the credential from `gh` when it makes a request, keeps it in process memory, and does not expose it to the browser or save another copy. If the update check reports 401/403/404, run `gh auth status` in Termux and sign in again with `gh auth login` if needed.
+
 ## 6. Offline recovery
 
 The service worker caches a small offline recovery page, the web-app manifest and the app icon. It does not cache API responses, job status, logs, profile data or the full dashboard for offline operation.
