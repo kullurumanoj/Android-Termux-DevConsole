@@ -16,4 +16,4 @@ The workflow runs on every branch push and on pull requests targeting `main`. Ke
 
 Use a feature branch for source changes, wait for the required CI check, review the diff, then merge the pull request to `main`. Never commit keystores, signing passwords, local profile files or build outputs.
 
-Physical Android acceptance (Termux installation, browser behavior, TalkBack, Downloads and APK installation) remains a separate release gate documented in [DEVICE-ACCEPTANCE.md](DEVICE-ACCEPTANCE.md).
+Physical Android acceptance (Termux installation, browser behavior, TalkBack, Downloads and APK installation) remains a separate release gate documented in [DEVICE-ACCEPTANCE.md](DEVICE-ACCEPTANCE.md). For the operational walkthrough that testers should follow, see [USAGE-GUIDE.md](USAGE-GUIDE.md) or open **Workspace tools → How to use Studio** in the app.
