@@ -1,6 +1,6 @@
 # Android device acceptance checklist
 
-Use this checklist before calling a DevConsole Studio release production-verified. GitHub Actions runs Chromium tests, but CI cannot prove Android OEM browser behavior, TalkBack output, the Downloads hand-off, or the package-installer flow.
+Use this checklist before calling a DevConsole Studio release production-verified. Follow [the detailed usage guide](USAGE-GUIDE.md) or open **Workspace tools → How to use Studio** in the app while exercising the screens. GitHub Actions runs Chromium tests, but CI cannot prove Android OEM browser behavior, TalkBack output, the Downloads hand-off, or the package-installer flow.
 
 ## Record the test environment
 
