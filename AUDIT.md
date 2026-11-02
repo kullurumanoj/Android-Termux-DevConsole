@@ -27,7 +27,8 @@ The most important gaps found in the original review were consistency and produc
 | Feedback | Native `alert()` calls interrupt the workflow and look inconsistent with the product. | Medium | Replaced with in-app toast feedback and a product-styled confirmation dialog for update installation. |
 | Accessibility | Keyboard focus, reduced-motion behavior and active-step semantics were inconsistent. | Medium | Added a skip link, visible focus treatment, reduced-motion support and `aria-current="step"`. Full WCAG verification remains outstanding. |
 | Job durability | Job metadata is in server memory; logs persist, but a process restart can make final job state unavailable to the browser. | Medium | Implemented: private atomic job index, bounded 60-build retention, restart recovery as `interrupted`, and a Recent Builds view with artifact metadata and saved logs. |
-| Browser QA | API tests alone did not exercise the real dashboard interactions or responsive layout. | Medium | Added a Chromium Playwright smoke workflow at phone and desktop widths, testing all six steps, build completion, history and overflow, with screenshots uploaded as CI artifacts. Physical-device/TalkBack validation remains necessary. |
+| Browser QA | API tests alone did not exercise the real dashboard interactions or responsive layout. | Medium | Added a Chromium Playwright smoke workflow at phone and desktop widths, testing all six steps, build completion, history and overflow, with screenshots uploaded as CI artifacts. The suite also verifies the in-app usage guide can be opened, navigated and read without mobile horizontal overflow. Physical-device/TalkBack validation remains necessary. |
+| In-app help | Core workflow and advanced controls were discoverable but lacked a single detailed usage reference inside the dashboard. | Medium | Added **Workspace tools → How to use Studio**, covering setup, all six steps, signing, APK hand-off, history, updates, offline recovery and troubleshooting; mirrored the guide in `docs/USAGE-GUIDE.md`. |
 | Repository governance | Documentation still pointed users to the older `feature/offline-online-workspace` line even though GitHub's default branch is `main` and contains the newer Studio implementation. | High | Corrected README bootstrap and offline-recovery instructions to `main`. Older Studio branches were not merged because they are behind/diverged from the canonical line. |
 | Remote run correlation | The monitor could select the newest workflow/branch run even when it predated the current dispatch; history retained the run ID but not a navigable, verified URL. | High | Snapshot prior run IDs, match only a new post-dispatch `workflow_dispatch` run for the selected branch, validate the canonical URL, persist it, and expose an accessible Open run link in Recent Builds. |
 
@@ -52,6 +53,10 @@ The history list exposes downloads for validated local APK/AAB outputs and now l
 ### P2 — Finish accessibility validation
 
 CI now checks keyboard entry, confirmation-dialog focus containment/return, reduced motion, 200% text scaling and landscape reflow in Chromium. Complete the manual device checks in `docs/DEVICE-ACCEPTANCE.md`: TalkBack announcements, actual Android browser focus return, text scaling, contrast in light/dark themes and screen-reader status behavior.
+
+### P2 — Keep the user guide synchronized
+
+The detailed help reference is available both inside Studio at **Workspace tools → How to use Studio** and in `docs/USAGE-GUIDE.md`. Update both when workflow steps, profile settings, signing or artifact behavior changes; the Chromium suite checks that the in-app guide remains accessible.
 
 ### P2 — Keep reusable policy in project profiles
 
