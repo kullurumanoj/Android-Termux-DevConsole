@@ -8,7 +8,7 @@ DevConsole manages one or more project profiles. Each profile stores the source 
 
 The original checkout is a source anchor. Studio prepares and builds in a separate Git worktree so it does not need to switch the branch in your normal checkout. It does not run `git reset --hard` or `git clean`. When the configured build worktree is dirty or cannot be fast-forwarded safely, Studio preserves it and prepares a separate branch-specific worktree instead.
 
-The tracked `profiles/localvault.example.conf` is only an example profile for the separate LocalVault Android app. DevConsole itself is generic; add other app profiles locally rather than baking application-specific paths or signing settings into the shared tool.
+The tracked `profiles/localvault.example.conf` is only an example profile for the separate LocalVault Android app. Its default target is now LocalVault's canonical `main` branch. Select a feature branch only when you deliberately want to test that branch; the example does not update an already-created local profile. DevConsole itself is generic; add other app profiles locally rather than baking application-specific paths or signing settings into the shared tool.
 
 ## 2. First launch and device readiness
 
@@ -33,7 +33,7 @@ Switching profiles changes which project Studio operates on. A profile is local 
 
 Search the locally cached branch list and select a branch. Studio sorts branches by latest commit date and shows whether each entry is a remote branch or local cache, the update date and a short commit SHA.
 
-Use **Fetch branches** to refresh remote-tracking branches from Git. This requires internet access even when you intend to use **Local Offline** for Gradle. If a branch is not listed, fetch first and search again. The selected branch is stored in the active profile.
+Use **Fetch branches** to refresh remote-tracking branches from Git. This requires internet access even when you intend to use **Local Offline** for Gradle. If a branch is not listed, fetch first and search again. The selected branch is stored in the active profile. For the LocalVault profile, use `main` for the current integrated release; choose `feature/money-ledger-visual-polish-20261101` only when intentionally testing that identical feature-branch snapshot.
 
 ### Step 3 — Sync
 
