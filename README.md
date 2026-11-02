@@ -83,7 +83,7 @@ android-devconsole --web
 Review these settings:
 
 - `PROJECT_DIR`: existing LocalVault checkout (default `~/LocalVault`)
-- `TARGET_BRANCH`: `feature/money-ledger-and-swipe-fix`
+- `TARGET_BRANCH`: `main` (LocalVault's canonical integration/release branch; choose a feature branch only for intentional branch testing)
 - `BUILD_WORKTREE_DIR`: separate worktree (default `~/LocalVault-termux-devconsole`)
 - Debug and Release Gradle tasks, APK/AAB paths and Android package ID
 - `GITHUB_REPO`, signing environment, workflow filename and release ref
@@ -92,7 +92,7 @@ Older profiles continue to work with safe defaults. The profile fetches the sele
 
 The Step 1 **Device readiness** card checks the local Termux tools, Termux file-sharing preference and shared Android Downloads access. To enable APK exports, open the Termux app itself (not Chrome), run `termux-setup-storage` once and grant Android's shared-storage permission. Return to Studio and tap **Recheck**. DevConsole never requests this permission silently.
 
-After a successful local Debug or Release build, Studio automatically copies the APK to `~/storage/downloads` when that folder is writable. The copy is named with the Gradle project's version name appended before `.apk`, for example `app-release-3.5.105.apk`. The source build artifact is left unchanged; rebuilding the same app version replaces the existing versioned copy. The Result screen also offers **Copy Debug to Downloads** and **Copy Release to Downloads** to retry or export an existing artifact. If storage access is not ready, the build still succeeds and the Result log explains how to enable it.
+After a successful local Debug or Release build, Studio automatically copies the APK to `~/storage/downloads` when that folder is writable. The copy is named with the Gradle project's version name appended before `.apk`, for example `app-release-<version>.apk`. The source build artifact is left unchanged; rebuilding the same app version replaces the existing versioned copy. The Result screen also offers **Copy Debug to Downloads** and **Copy Release to Downloads** to retry or export an existing artifact. If storage access is not ready, the build still succeeds and the Result log explains how to enable it.
 
 The **Enable APK hand-off** control is a separate optional integration. It updates `~/.termux/termux.properties` only after your confirmation and applies it using `termux-reload-settings` when available. This preference persists, but has security implications: Termux warns that external apps also granted its separate `RUN_COMMAND` permission can execute commands inside the Termux environment.
 
