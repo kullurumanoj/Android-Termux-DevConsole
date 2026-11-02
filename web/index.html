@@ -91,7 +91,8 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 #utilities-content .history-list{max-height:none;overflow:visible}
 :root[data-theme="dark"] .utility-option{background:var(--surface-soft);border-color:var(--line);color:var(--text)}
 :root[data-theme="dark"] .utility-option-icon{background:var(--accent-soft);color:var(--accent)}
- .branch-row-left{min-width:0}.status-success{color:var(--success)}.status-warning{color:var(--warning)}.status-danger{color:var(--danger)}.status-result-success{color:#50d5a1}.status-result-danger{color:#ff7f87}.status-result-warning{color:#f0bd62}
+ .guide-toc{display:flex;flex-wrap:wrap;gap:7px;margin:14px 0 4px}.guide-toc a{display:inline-flex;align-items:center;min-height:34px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface-soft);color:var(--accent-strong);font-size:12px;font-weight:750;text-decoration:none}.guide-toc a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.guide-section{margin-top:14px;padding:18px;scroll-margin-top:16px}.guide-section h2{margin:0 0 9px;font-size:18px;letter-spacing:-.2px}.guide-section h3{margin:15px 0 6px;font-size:14px}.guide-section p,.guide-section li{font-size:13px;line-height:1.65;color:var(--muted)}.guide-section p{margin:7px 0}.guide-section ul,.guide-section ol{padding-left:21px;margin:7px 0}.guide-section li+li{margin-top:5px}.guide-section strong{color:var(--text)}.guide-step-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}.guide-step{min-width:0;padding:13px;border:1px solid var(--line);border-radius:14px;background:var(--surface-soft)}.guide-step .guide-number{display:inline-grid;place-items:center;width:25px;height:25px;border-radius:8px;background:var(--accent-soft);color:var(--accent-strong);font-size:12px;font-weight:850}.guide-step h3{margin:8px 0 5px}.guide-table{width:100%;border-collapse:collapse;margin:10px 0;font-size:12px}.guide-table th,.guide-table td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.guide-table th{color:var(--text);font-weight:800}.guide-table td{color:var(--muted);line-height:1.5}.guide-section code{overflow-wrap:anywhere}.guide-endnote{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-soft);font-size:13px;line-height:1.6;color:var(--muted)}@media(max-width:620px){.guide-step-grid{grid-template-columns:minmax(0,1fr)}.guide-section{padding:14px}.guide-table{font-size:11px}.guide-table th,.guide-table td{padding:7px 5px}}:root[data-theme="dark"] .guide-toc a{background:var(--surface-raised);color:var(--accent-strong)}
+.branch-row-left{min-width:0}.status-success{color:var(--success)}.status-warning{color:var(--warning)}.status-danger{color:var(--danger)}.status-result-success{color:#50d5a1}.status-result-danger{color:#ff7f87}.status-result-warning{color:#f0bd62}
 </style>
 </head>
 <body>
@@ -111,6 +112,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></symbol>
 <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 20 6v5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z"/><path d="m9 12 2 2 4-4"/></symbol>
 <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+<symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 7v14m0-14C10.5 5.5 8.5 5 5 5H3v14h3c2.5 0 4.5.5 6 2m0-14c1.5-1.5 3.5-2 7-2h2v14h-3c-2.5 0-4.5.5-6 2"/></symbol>
 <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></symbol>
 </svg>
 <a class="skip-link" href="#workspace-content">Skip to workflow</a>
@@ -233,12 +235,103 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   <div class="kicker">Workspace tools</div><h1 class="heading" tabindex="-1">Manage your workspace</h1>
   <p class="lead">Setup checks, previous builds and optional integrations live here, separate from your build workflow.</p>
   <div class="utility-options">
+   <button class="utility-option" id="openGuideTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-book-open"></use></svg></span><span><strong>How to use Studio</strong><small>Step-by-step help for projects, branches, builds, signing and APK installation.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
    <button class="utility-option" id="openDeviceTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-shield"></use></svg></span><span><strong>Pre-build checks</strong><small>Termux tools, Java, storage access and APK hand-off readiness.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
    <button class="utility-option" id="openHistoryTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-history"></use></svg></span><span><strong>Build history</strong><small>Browse previous builds, download APK/AAB files and inspect saved logs.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
    <button class="utility-option" id="openAdvancedTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-sliders"></use></svg></span><span><strong>Advanced settings</strong><small>GitHub signing secrets, SSH and optional remote connectivity.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
   </div>
   <div class="navrow"><button class="btn secondary" id="returnToWorkflow">Back to workflow</button></div>
  </section>
+ <section class="utility-view hidden" id="guideView">
+  <div class="kicker">Workspace tools · Help</div><h1 class="heading" tabindex="-1">How to use Studio</h1>
+  <p class="lead">A practical guide to the complete Android build workflow. Keep it open while you work, or return here whenever you need help.</p>
+  <div class="notice"><strong>Core idea:</strong> Studio builds in a separate Git worktree. Your original project checkout is kept as the source anchor; Studio does not switch, reset or clean it.</div>
+  <nav class="guide-toc" aria-label="Guide contents">
+   <a href="#guide-setup">First launch</a><a href="#guide-workflow">Six steps</a><a href="#guide-signing">Release signing</a><a href="#guide-results">Results &amp; APKs</a><a href="#guide-tools">Workspace tools</a><a href="#guide-updates">Updates &amp; offline</a><a href="#guide-troubleshoot">Troubleshooting</a>
+  </nav>
+  <section class="card guide-section" id="guide-setup">
+   <h2>1. First launch and preparation</h2>
+   <p>Install DevConsole from its Git checkout with <code>bash install.sh</code>, then run <code>android-devconsole</code>. The mobile dashboard opens in your Android browser and listens on <code>127.0.0.1:8765</code> on this phone only.</p>
+   <ol>
+    <li>Open <strong>Workspace tools → Pre-build checks</strong> and tap <strong>Recheck</strong>.</li>
+    <li>For local Gradle builds, install a project-compatible JDK. <code>keytool</code> is needed to validate a local signing key.</li>
+    <li>For APK copies, open Termux itself and run <code>termux-setup-storage</code> once. Grant Android's storage permission, return to Studio and Recheck.</li>
+    <li>GitHub Actions requires the optional GitHub CLI (<code>gh</code>) to be installed and authenticated. SSH is optional.</li>
+    <li>Android's <strong>Install unknown apps</strong> approval is separate. Android still asks you to confirm each APK installation.</li>
+   </ol>
+   <p>The tracked LocalVault profile is only a sample profile for a separate app. DevConsole itself is reusable; each project has its own profile and paths.</p>
+  </section>
+  <section class="card guide-section" id="guide-workflow">
+   <h2>2. Follow the six workflow steps</h2>
+   <div class="guide-step-grid">
+    <article class="guide-step"><span class="guide-number">1</span><h3>Project</h3><p>Choose a configured Android project profile. Its summary shows the repository, original checkout and separate build-worktree path. A profile must point to an existing Git checkout with a Gradle wrapper.</p></article>
+    <article class="guide-step"><span class="guide-number">2</span><h3>Branch</h3><p>Search cached local and remote-tracking branches. The list shows branch type, last commit date and short SHA. Use <strong>Fetch branches</strong> to refresh remote branches; this needs internet even when Gradle will run offline.</p></article>
+    <article class="guide-step"><span class="guide-number">3</span><h3>Sync</h3><p>Tap <strong>Fetch &amp; prepare build worktree</strong>. Studio fetches the selected branch and creates or safely fast-forwards its isolated worktree. Dirty worktrees are preserved; Studio does not run <code>git reset --hard</code> or <code>git clean</code>.</p></article>
+    <article class="guide-step"><span class="guide-number">4</span><h3>Mode</h3><p><strong>Local Offline</strong> runs Gradle with <code>--offline</code>; <strong>Local Online</strong> allows Gradle to download dependencies; <strong>GitHub Actions</strong> dispatches a selected workflow to a remote runner. Git fetch remains a separate network operation.</p></article>
+    <article class="guide-step"><span class="guide-number">5</span><h3>Build</h3><p>Choose Debug APK, Validation (configured tests/lint/package tasks), or Release APK. Release signing appears inline when Release is selected. Live output shows tasks, elapsed time, last output and exit code—not an invented percentage.</p></article>
+    <article class="guide-step"><span class="guide-number">6</span><h3>Result</h3><p>Review status, commit, logs and APK paths. Local APKs are copied to Downloads when storage access is ready. Use the Copy actions to retry, or ask Android to open the APK installer.</p></article>
+   </div>
+   <div class="guide-endnote"><strong>Branch safety:</strong> The source checkout does not move when you select another branch. If the configured worktree has edits or cannot be fast-forwarded safely, Studio preserves it and prepares a separate branch-specific worktree. Review the displayed commit before you build.</div>
+  </section>
+  <section class="card guide-section" id="guide-signing">
+   <h2>3. Release signing</h2>
+   <h3>Local Release build</h3>
+   <ol>
+    <li>Select <strong>Release APK</strong> in Step 5. The Release signing panel appears.</li>
+    <li>Choose your existing production keystore, enter its alias and keystore password, then select <strong>Validate &amp; save existing release key</strong>.</li>
+    <li>DevConsole copies it into private Termux storage and validates it with <code>keytool</code>. The original file is not changed.</li>
+    <li>If the key is saved but not active, tap <strong>Use this key for Release builds</strong>.</li>
+    <li>Start the build. A masked dialog requests the keystore and private-key passwords for that build only.</li>
+   </ol>
+   <div class="notice warn">Use the same signing certificate as the app already installed when you need an in-place update. Do not generate a new key for an existing app. Passwords are not saved to profiles, state files or logs.</div>
+   <h3>GitHub Actions Release</h3>
+   <p>Select GitHub Actions, choose the repository workflow and select the profile's configured <code>GITHUB_RELEASE_REF</code>. Release dispatches from other branches are rejected. The workflow must use the matching GitHub environment and configured secret names. Dispatch acceptance is not build success—open the workflow run and check its final result.</p>
+   <p>Uploading GitHub environment secrets is an optional Advanced settings action. It requires a locally validated keystore and authenticated GitHub CLI.</p>
+  </section>
+  <section class="card guide-section" id="guide-results">
+   <h2>4. Results, APK Downloads and logs</h2>
+   <ul>
+    <li><strong>Copy Debug/Release to Downloads</strong> retries an export. Filenames include the app version; the original build output remains in the worktree.</li>
+    <li><strong>Try Open Installer</strong> asks Termux to hand the APK to Android. A successful hand-off does not prove installation completed.</li>
+    <li>If Android does not show the installer, open Downloads and tap the versioned APK. Android may require Install unknown apps approval and confirmation.</li>
+    <li>Use <strong>Copy logs</strong> or <strong>Share / download logs</strong> for diagnostics. If Android rejects an update because the signing key differs, DevConsole will not uninstall the current app or bypass that restriction.</li>
+   </ul>
+   <h3>During a running job</h3>
+   <p><strong>Cancel safely</strong> requests cancellation. Refreshing or reloading reconnects to the existing job; it does not start over. Only one queued/running operation is allowed across tabs. A competing request is rejected instead of overlapping Git, Gradle, update or settings operations.</p>
+  </section>
+  <section class="card guide-section" id="guide-tools">
+   <h2>5. Workspace tools</h2>
+   <h3>Pre-build checks</h3><p>Shows Java, keytool, GitHub CLI, SSH, Termux file-sharing and Downloads readiness. <strong>Enable APK hand-off</strong> is optional and changes the Termux <code>allow-external-apps</code> setting only after confirmation; consider its security implications.</p>
+   <h3>Build history</h3><p>Keeps the latest 60 local and GitHub build records across Studio restarts. Local APK/AAB artifacts can be downloaded from their recorded worktree. GitHub records link to the exact matched Actions run; remote artifacts remain on GitHub. Clearing history deletes records and associated DevConsole logs, not APK/AAB build outputs.</p>
+   <h3>Advanced settings</h3><p>Contains optional GitHub secrets and SSH operations. You can upload signing secrets after validating a local key, test the dedicated GitHub SSH key, change a source remote to the DevConsole SSH alias after confirmation, and check release workflow status. Generating the SSH key is available from <code>android-devconsole --terminal</code>; add only its public <code>.pub</code> key to GitHub.</p>
+  </section>
+  <section class="card guide-section" id="guide-updates">
+   <h2>6. Appearance, updates and offline recovery</h2>
+   <p>The top-bar Appearance selector supports <strong>System</strong>, <strong>Light</strong> and <strong>Dark</strong>. The preference is stored in this browser on this device.</p>
+   <p><strong>Studio updates</strong> checks the source branch recorded when DevConsole was installed. Use Check to refresh and Update to install after confirmation. This updates DevConsole's own CLI/dashboard runtime—not managed app repositories, branches, profiles, keystores or build outputs. Install from another branch only when you deliberately want to track that development branch.</p>
+   <p>The service worker caches a small offline recovery page, manifest and icon; it does not cache build status, job logs, profile data or API responses. If the dashboard server is stopped, open Termux and run:</p>
+   <p><code>android-devconsole --web</code></p>
+   <p>The offline page cannot start Termux or wake the server automatically. To stop it intentionally, run <code>android-devconsole --web-stop</code>. Use <code>android-devconsole --terminal</code> for the legacy menu, profile creation and initial SSH key setup.</p>
+  </section>
+  <section class="card guide-section" id="guide-troubleshoot">
+   <h2>7. Troubleshooting</h2>
+   <ul>
+    <li><strong>No project appears:</strong> create a profile in the terminal menu and verify its checkout path.</li>
+    <li><strong>Branch is missing:</strong> connect to the internet, tap Fetch branches and search again.</li>
+    <li><strong>Sync does not advance:</strong> inspect the displayed worktree commit/state. Dirty worktrees are deliberately preserved.</li>
+    <li><strong>Offline build cannot resolve a dependency:</strong> run Local Online once to download it, then retry Local Offline.</li>
+    <li><strong>Local build cannot start:</strong> check Java and confirm the project's Gradle wrapper exists.</li>
+    <li><strong>Release build is disabled:</strong> validate the existing production key and enable Local Termux signing, or select GitHub Actions with the configured release ref.</li>
+    <li><strong>APK is missing from Downloads:</strong> run <code>termux-setup-storage</code> in Termux, grant access, Recheck and retry Copy from the Result screen.</li>
+    <li><strong>Installer does not open:</strong> open Downloads and tap the APK; inspect Android's Install unknown apps setting.</li>
+    <li><strong>Another operation is running:</strong> refresh and inspect the current job; the server intentionally rejects overlapping actions.</li>
+    <li><strong>Dashboard is stopped:</strong> open Termux and run <code>android-devconsole --web</code>.</li>
+   </ul>
+   <div class="guide-endnote">For full command and profile reference, see the repository README and <a href="https://github.com/kullurumanoj/Android-Termux-DevConsole/blob/main/docs/USAGE-GUIDE.md" target="_blank" rel="noopener noreferrer">complete usage guide</a>. Complete the Android device acceptance checklist before calling a release device-verified.</div>
+  </section>
+  <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
+ </section>
+
  <section class="utility-view hidden" id="deviceChecksView">
   <div class="kicker">Workspace tools · Setup</div><h1 class="heading" tabindex="-1">Pre-build checks</h1>
   <p class="lead">Check the tools and Android permissions used for local builds, signing and APK hand-off. Remote builds only need the optional GitHub tools.</p>
@@ -945,6 +1038,7 @@ function formatBytes(bytes){
  async function settingsAction(action,inputs){return await startAction(action,inputs||[],action);}
  function bind(){
   $("workspaceTools").onclick=openWorkspaceTools;
+  $("openGuideTools").onclick=()=>showToolsView("guideView");
   $("openDeviceTools").onclick=()=>showToolsView("deviceChecksView");
   $("openHistoryTools").onclick=()=>showToolsView("historyView");
   $("openAdvancedTools").onclick=()=>showToolsView("advancedView");

@@ -37,4 +37,6 @@ Run it locally where Playwright and Chromium are available. A green source-level
 - Preserve safe Git behavior: no hard resets, clean operations, force pushes, automatic merges or branch switching in managed application checkouts.
 - Keep the dashboard loopback-only. Do not add arbitrary shell execution or weaken request-origin, token or Content Security Policy protections.
 - Add regression tests for security-sensitive behavior, updater rollback, credential handling, artifact path validation, cancellation and retention changes.
-- Update the README and audit documentation when behavior, configuration, test coverage or release requirements change.
+- Update the README, audit report and `docs/USAGE-GUIDE.md` when behavior, configuration, test coverage or release requirements change.
+- Keep the in-app **Workspace tools → How to use Studio** content in `web/index.html` synchronized with the standalone usage guide.
+- Add or update browser regression coverage when the guide entry point or documented UI flow changes.

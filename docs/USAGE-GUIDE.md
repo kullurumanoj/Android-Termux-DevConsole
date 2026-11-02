@@ -1,0 +1,186 @@
+# DevConsole Studio — in-app usage guide
+
+This guide explains the mobile dashboard from first launch through build, signing, APK hand-off, history and recovery. The dashboard is a local control panel for existing Android/Gradle projects; it is not an Android IDE and it does not replace Git, Gradle or Android's package installer.
+
+## 1. Understand the workspace model
+
+DevConsole manages one or more project profiles. Each profile stores the source checkout path, target branch, separate build-worktree path, Gradle task names, artifact paths and optional GitHub/signing settings.
+
+The original checkout is a source anchor. Studio prepares and builds in a separate Git worktree so it does not need to switch the branch in your normal checkout. It does not run `git reset --hard` or `git clean`. When the configured build worktree is dirty or cannot be fast-forwarded safely, Studio preserves it and prepares a separate branch-specific worktree instead.
+
+The tracked `profiles/localvault.example.conf` is only an example profile for the separate LocalVault Android app. DevConsole itself is generic; add other app profiles locally rather than baking application-specific paths or signing settings into the shared tool.
+
+## 2. First launch and device readiness
+
+1. Install Termux from a distribution source compatible with its add-ons. Open Termux and clone the DevConsole repository, then run `bash install.sh`. See the repository [README](../README.md) for the current installation commands.
+2. Launch the dashboard with `android-devconsole` or `android-devconsole --web`. It opens in your Android browser and listens on `127.0.0.1:8765` only.
+3. Tap the Workspace tools icon in the upper-right corner, then open **Pre-build checks**. Tap **Recheck** to inspect the local tools and Android permissions.
+4. For local Gradle builds, install a project-compatible JDK. The dashboard's local signing flow also needs `keytool`. GitHub Actions and SSH are optional and need GitHub CLI (`gh`) or OpenSSH respectively.
+5. For APK copies to Android Downloads, open the Termux app itself and run `termux-setup-storage` once. Grant the Android permission, return to Studio and tap **Recheck**. DevConsole does not request this permission silently.
+6. Android's **Install unknown apps** permission is separate. When Android blocks an APK, use its Settings prompt to allow installs from the app that opens the downloaded file. Android still asks you to confirm each installation.
+
+The readiness card reports missing tools; it does not install every optional integration automatically. Fix the relevant item, then recheck.
+
+## 3. The six-step build workflow
+
+### Step 1 — Project
+
+Choose the configured project profile from the selector. The summary shows the repository, source checkout and active target/build-worktree paths.
+
+Switching profiles changes which project Studio operates on. A profile is local configuration, not a clone: its `PROJECT_DIR` must already be a Git checkout containing the project's Gradle wrapper. Use the legacy terminal menu to add a new reusable profile.
+
+### Step 2 — Branch
+
+Search the locally cached branch list and select a branch. Studio sorts branches by latest commit date and shows whether each entry is a remote branch or local cache, the update date and a short commit SHA.
+
+Use **Fetch branches** to refresh remote-tracking branches from Git. This requires internet access even when you intend to use **Local Offline** for Gradle. If a branch is not listed, fetch first and search again. The selected branch is stored in the active profile.
+
+### Step 3 — Sync
+
+Tap **Fetch & prepare build worktree**. Studio fetches the selected branch and prepares its isolated build worktree. The screen displays the original checkout and build-worktree commits.
+
+A dirty worktree is not wiped. If it cannot be fast-forwarded safely, Studio leaves it alone and creates or selects another branch-specific worktree. Review the displayed commit before building. Continue only when the state shows the worktree is prepared.
+
+### Step 4 — Mode
+
+Choose how the selected task will run:
+
+| Mode | Where it runs | Network behavior |
+|---|---|---|
+| **Local Offline** | On the Android phone, in Termux | Gradle uses `--offline` and cached dependencies only |
+| **Local Online** | On the Android phone, in Termux | Gradle may download missing dependencies |
+| **GitHub Actions** | On a GitHub-hosted runner | Requires GitHub CLI authentication, repository access and a workflow in that repository |
+
+Git branch fetching/synchronization is a separate Git operation. **Local Offline** only changes Gradle's dependency-network behavior; it does not make Git fetch work offline.
+
+When **GitHub Actions** is selected, choose the workflow that builds the project. Use **Refresh workflows** if the list is stale. The workflow must exist in the selected repository and be dispatchable by the authenticated GitHub CLI account.
+
+### Step 5 — Build
+
+Choose the configured operation:
+
+- **Debug APK** builds the profile's Debug APK.
+- **Validation** runs the profile's configured test, lint and package task list.
+- **Release APK** runs the profile's Release task list.
+
+Task names and APK/AAB output paths are profile settings. Studio does not guess the Gradle tasks for every Android app.
+
+**Release signing in the dashboard**
+
+For a local Release build, the dashboard requires a configured local keystore and **Local Termux** signing:
+
+1. Select **Release APK**. The Release signing panel appears in this step.
+2. Choose the existing production keystore file, enter its key alias and keystore password, then tap **Validate & save existing release key**.
+3. DevConsole copies the selected key into private Termux storage and validates it with `keytool`. The original file is not changed.
+4. Tap **Use this key for Release builds** when the key is saved but local signing is not enabled.
+5. Tap **Start build**. A masked dialog asks for the keystore and private-key passwords for this build only.
+
+Use the same signing certificate as the installed app when you need Android to accept an in-place update. Do not generate a replacement key for an app that is already installed. Passwords are not retained in profiles, state files, command-line arguments or logs. Only the local keystore path and alias are saved.
+
+For a GitHub Actions Release, select the workflow and the branch configured as `GITHUB_RELEASE_REF` in the profile. Studio and the server both reject a Release dispatch from another branch. The target workflow must use the matching GitHub environment and secret names. A successful dispatch only means GitHub accepted the request; check the workflow run's final status and artifacts.
+
+**During a build**
+
+The progress panel shows the job status, current task (when Gradle emits it), elapsed time, last-output time, exit code and log output. Gradle does not provide a reliable overall percentage, so Studio does not display a made-up progress bar. A quiet-output message is a warning, not proof that Gradle is stuck.
+
+Use **Cancel safely** to request cancellation. Local jobs are stopped through their process group. GitHub jobs are correlated with the newly-dispatched run before cancellation is sent; if GitHub never exposes that run, the log may advise cancelling it in GitHub manually.
+
+Refreshing the page reconnects to the existing server-side job; it does not start a second build or cancel the first one. Only one queued/running background operation is admitted at a time across tabs. A competing operation is rejected rather than allowed to overlap Git, Gradle, update or settings actions.
+
+### Step 6 — Result
+
+After the job reaches a terminal state, tap **View result**. Review its status, exit code, elapsed time, branch, commit and saved log.
+
+For local builds, successful APK output is copied to Android Downloads when shared-storage access is ready. The exported filename includes the app version. The original build output stays in the worktree.
+
+- **Copy Debug to Downloads** or **Copy Release to Downloads** retries an export.
+- **Try Open Debug Installer** or **Try Open Release Installer** asks Termux to hand the APK to Android. A successful hand-off is not proof that the app was installed.
+- If the installer does not appear, open Android Downloads and tap the versioned APK.
+- Android still requires user confirmation. A different signing key may cause Android to reject an update; DevConsole does not uninstall the existing app or bypass the installer.
+
+Use **Copy logs** or **Share / download logs** to retain diagnostic output. The original local build artifact remains in the build worktree.
+
+## 4. Workspace tools
+
+Open Workspace tools from the upper-right toolbar.
+
+### How to use Studio
+
+The built-in guide is available here for quick reference without leaving the dashboard. Use it to revisit the workflow, signing and troubleshooting steps.
+
+### Pre-build checks
+
+Shows availability of the APK-sharing command, Termux file-sharing preference, Java, keytool, GitHub CLI, SSH and Android Downloads. **Enable APK hand-off** is a separate opt-in Termux setting; it changes `allow-external-apps` in `~/.termux/termux.properties` and requires confirmation. Consider its security implications before enabling it.
+
+### Build history
+
+Studio keeps the latest 60 local and GitHub build records across server restarts. Each record includes project, branch, commit, mode, status, duration and available log/artifact metadata.
+
+For local builds, use **Download** beside a listed APK/AAB to retrieve the artifact from its recorded worktree. The server revalidates the path before serving it. For GitHub builds, use **Open GitHub Actions run** to visit the exact run matched to that dispatch; remote artifacts remain on GitHub.
+
+Use **Refresh** to reload records. **Clear history** removes the saved records and their associated DevConsole job logs; it does not delete APK/AAB build outputs. History is bounded, and old matching logs are pruned as records are evicted.
+
+### Advanced settings
+
+Most builds do not require this page. It contains optional GitHub signing-secret and SSH/remote-connectivity actions:
+
+- **Upload signing secrets** requires a locally validated keystore and authenticated GitHub CLI. Secret values are sent to GitHub through standard input; they are not written to the profile or log.
+- **Test GitHub SSH** checks the dedicated DevConsole SSH key.
+- **Change source remote to SSH** changes the selected project's remote URL only after confirmation. It does not move or rewrite commits.
+- **Check release workflow** asks GitHub CLI for recent release workflow status.
+
+Generating the dedicated SSH key itself is available from `android-devconsole --terminal`; only add the public key (`.pub`) to GitHub.
+
+## 5. Appearance and Studio updates
+
+The Appearance selector in the top bar supports **System**, **Light** and **Dark**. The selected preference is saved in the browser on that device. System follows the Android/browser appearance preference.
+
+The **Studio updates** strip checks the source branch and commit recorded by the installation. **Check** refreshes that check; **Update** installs the selected DevConsole source version after confirmation. This updates DevConsole's own CLI/dashboard runtime files, not your managed app repositories, branches, profiles, keystores or build outputs. If the source branch is a development branch, updates continue to track that branch until you reinstall from another branch.
+
+## 6. Offline recovery
+
+The service worker caches a small offline recovery page, the web-app manifest and the app icon. It does not cache API responses, job status, logs, profile data or the full dashboard for offline operation.
+
+If the dashboard server is stopped, open Termux and run:
+
+```bash
+android-devconsole --web
+```
+
+The offline page cannot start Termux or wake the local server automatically. To stop a running dashboard intentionally, run:
+
+```bash
+android-devconsole --web-stop
+```
+
+## 7. Legacy terminal commands
+
+The mobile dashboard is the primary interface. The legacy menu remains available for profile creation and SSH key setup:
+
+| Command | Purpose |
+|---|---|
+| `android-devconsole` | Open the mobile dashboard |
+| `android-devconsole --web` | Start/open the mobile dashboard explicitly |
+| `android-devconsole --web-stop` | Stop the dashboard server |
+| `android-devconsole --terminal` | Open the legacy terminal menu |
+| `android-devconsole --help` | Show command usage |
+| `android-devconsole --self-check` | Check basic Bash and Git availability |
+
+## 8. Troubleshooting
+
+- **The project selector is empty:** create a profile from the terminal menu and verify its checkout path. The profile must point to an existing Git repository.
+- **The branch is missing:** tap **Fetch branches** while online; the list is based on cached local/remote-tracking refs.
+- **Sync does not advance:** inspect the worktree status and commit shown on Step 3. Studio intentionally preserves dirty worktrees rather than resetting them.
+- **Local Offline build fails resolving dependencies:** switch to Local Online once to download required dependencies, then retry offline.
+- **Local build cannot start:** check Java and the Gradle wrapper in Pre-build checks and confirm the project has a working `gradlew`.
+- **Release build is disabled:** configure and validate the existing production keystore, then enable Local Termux signing. For remote release signing, choose GitHub Actions and the configured release ref/workflow.
+- **APK does not appear in Downloads:** run `termux-setup-storage` in Termux, grant the permission and tap Recheck. Use the Result screen's Copy action to retry.
+- **Android does not open the installer:** open Downloads and tap the APK directly. Review Android's Install unknown apps permission for the app opening it.
+- **An operation is already running:** wait for it to reach a terminal state or inspect the existing job. The server deliberately rejects overlapping operations.
+- **The dashboard is offline/stopped:** reopen Termux and run `android-devconsole --web`. The offline page cannot wake Termux itself.
+
+## 9. Safety boundaries
+
+DevConsole binds to loopback only and exposes a fixed action allowlist rather than arbitrary shell execution. Passwords are requested only when needed and are not saved. The manager does not force-push, reset or clean managed checkouts, merge application branches, uninstall apps or bypass Android's package installer.
+
+Before describing a release as device-verified, complete the [Android device acceptance checklist](DEVICE-ACCEPTANCE.md), including TalkBack, device scaling/orientation, Termux, Downloads and APK installer hand-off.

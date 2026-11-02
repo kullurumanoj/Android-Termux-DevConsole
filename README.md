@@ -40,6 +40,8 @@ cd Android-Termux-DevConsole
 bash install.sh
 ```
 
+For an end-to-end walkthrough of every screen, local and GitHub build modes, Release signing, APK hand-off, history and troubleshooting, open **Workspace tools → How to use Studio** in the dashboard or read the [detailed Studio usage guide](docs/USAGE-GUIDE.md).
+
 Run `android-devconsole` or `android-devconsole --web`. DevConsole opens a touch-friendly mobile dashboard in your Android browser. The dashboard is served by Python's standard library on `127.0.0.1:8765` only; it is not reachable from other devices on your Wi-Fi or from the internet.
 
 To stop its background server:
@@ -179,7 +181,9 @@ Changing a checkout's `origin` to this alias is a separate confirmation-protecte
 
 ## DevConsole Studio workflow
 
-The mobile dashboard is a six-step workspace. Each screen shows only the controls needed for that step. Release signing is deliberately shown inline in Step 5 whenever **Release APK** is selected; users do not need to remember a separate Settings drawer for this critical setup. The UI uses a responsive light evergreen-and-ivory palette, inline SVG icons and touch-sized controls. A local web-app manifest and bundled icon support Add to Home screen where the Android browser allows it. A small service worker caches the offline recovery page and app-shell assets. After opening Studio once with this version, revisiting the local dashboard URL while the Termux server is stopped displays instructions for starting it again. The offline page cannot start Termux or the server automatically. Advanced settings contains GitHub signing secrets, SSH and optional remote-connectivity controls.
+The in-app **Workspace tools → How to use Studio** page explains the complete workflow and the behavior of each optional integration. The same reference is maintained in [docs/USAGE-GUIDE.md](docs/USAGE-GUIDE.md).
+
+The mobile dashboard is a six-step workspace. Each screen shows only the controls needed for that step. Release signing is deliberately shown inline in Step 5 whenever **Release APK** is selected; users do not need to remember a separate Settings drawer for this critical setup. The UI uses a responsive light evergreen-and-ivory palette, inline SVG icons and touch-sized controls. A local web-app manifest and bundled icon support Add to Home screen where the Android browser allows it. A small service worker caches the offline recovery page, web-app manifest and app icon; it does not cache the dashboard API, job status or project data. After opening Studio once with this version, revisiting the local dashboard URL while the Termux server is stopped displays instructions for starting it again. The offline page cannot start Termux or the server automatically. Advanced settings contains GitHub signing secrets, SSH and optional remote-connectivity controls.
 
 1. **Project** — select a configured Android project profile.
 2. **Branch** — search local cached and remote-tracking branches. **Fetch branches** updates the remote-tracking refs over Git; this always needs network access, regardless of the Gradle mode.
