@@ -26,17 +26,70 @@ class UpdateError(RuntimeError):
     """An expected, user-displayable updater failure."""
 
 
+def _github_token() -> str:
+    """Read the existing GitHub CLI credential without persisting or logging it."""
+    gh = shutil.which("gh")
+    if not gh:
+        raise UpdateError(
+            "Private DevConsole updates require GitHub CLI (gh). "
+            "Install it in Termux, then run `gh auth login`."
+        )
+    try:
+        result = subprocess.run(
+            [gh, "auth", "token", "--hostname", "github.com"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise UpdateError(
+            "GitHub CLI is not authenticated. In Termux, run `gh auth login` "
+            "with an account that can read kullurumanoj/Android-Termux-DevConsole."
+        ) from exc
+    token = result.stdout.strip()
+    if not token:
+        raise UpdateError(
+            "GitHub CLI did not provide an authenticated token. "
+            "In Termux, run `gh auth login` and retry."
+        )
+    return token
+
+
+class _SafeGitHubRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Do not forward the GitHub API credential to a different redirect host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is not None:
+            old_host = urllib.parse.urlsplit(req.full_url).hostname
+            new_host = urllib.parse.urlsplit(newurl).hostname
+            if old_host != new_host:
+                redirected.remove_header("Authorization")
+        return redirected
+
+
 def _request(url: str, limit: int, timeout: int = 12) -> bytes:
     request = urllib.request.Request(
         url,
         headers={
             "User-Agent": "Android-Termux-DevConsole-Updater",
             "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {_github_token()}",
         },
     )
+    opener = urllib.request.build_opener(_SafeGitHubRedirectHandler())
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with opener.open(request, timeout=timeout) as response:
             data = response.read(limit + 1)
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403, 404):
+            raise UpdateError(
+                "GitHub denied access to the private DevConsole repository. "
+                "Run `gh auth status` in Termux, then `gh auth login` if needed; "
+                "the signed-in account must have repository read access."
+            ) from exc
+        raise UpdateError(f"GitHub request failed with HTTP {exc.code}.") from exc
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise UpdateError(f"Could not reach GitHub: {exc}") from exc
     if len(data) > limit:
