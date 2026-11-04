@@ -13,6 +13,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPOSITORY = "kullurumanoj/Android-Termux-DevConsole"
@@ -120,6 +121,22 @@ def read_install_state(state_path: Path) -> dict[str, str]:
     return values
 
 
+def _commit_metadata(commit_sha: str) -> tuple[str, str]:
+    """Fetch full metadata for a branch tip because /branches omits commit details."""
+    raw = _request(f"{API_ROOT}/commits/{commit_sha}", 256 * 1024)
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise UpdateError("GitHub returned unreadable branch commit metadata.") from exc
+    commit = payload.get("commit", {}) if isinstance(payload, dict) else {}
+    if not isinstance(commit, dict):
+        return "", ""
+    committer = commit.get("committer", {})
+    date = committer.get("date", "") if isinstance(committer, dict) else ""
+    message = commit.get("message", "")
+    first_line = message.splitlines()[0][:120] if isinstance(message, str) and message.splitlines() else ""
+    return (date if isinstance(date, str) else "", first_line)
+
 def list_source_branches(state_path: Path) -> dict:
     """List private repository branches without exposing the GitHub credential."""
     state = read_install_state(state_path)
@@ -151,6 +168,21 @@ def list_source_branches(state_path: Path) -> dict:
         })
     if not branches:
         raise UpdateError("No valid source branches were returned for the private DevConsole repository.")
+
+    # GitHub's /branches response normally includes only the commit SHA and URL.
+    # Resolve missing dates/messages from the commit endpoint so the UI can show
+    # an accurate per-branch last-updated timestamp. Bound concurrency for larger repos.
+    missing_metadata = [item for item in branches if not item["last_commit_at"] or not item["message"]]
+    if missing_metadata:
+        workers = min(8, len(missing_metadata))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            metadata = list(pool.map(lambda item: _commit_metadata(item["sha"]), missing_metadata))
+        for item, (date, message) in zip(missing_metadata, metadata):
+            if not item["last_commit_at"]:
+                item["last_commit_at"] = date
+            if not item["message"]:
+                item["message"] = message
+
     branches.sort(key=lambda item: (item["name"] != state["UPDATE_BRANCH"], item["name"].casefold()))
     return {"installed_branch": state["UPDATE_BRANCH"], "branches": branches}
 
