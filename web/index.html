@@ -93,6 +93,32 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 :root[data-theme="dark"] .utility-option-icon{background:var(--accent-soft);color:var(--accent)}
  .guide-toc{display:flex;flex-wrap:wrap;gap:7px;margin:14px 0 4px}.guide-toc a{display:inline-flex;align-items:center;min-height:34px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface-soft);color:var(--accent-strong);font-size:12px;font-weight:750;text-decoration:none}.guide-toc a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.guide-section{margin-top:14px;padding:18px;scroll-margin-top:16px}.guide-section h2{margin:0 0 9px;font-size:18px;letter-spacing:-.2px}.guide-section h3{margin:15px 0 6px;font-size:14px}.guide-section p,.guide-section li{font-size:13px;line-height:1.65;color:var(--muted)}.guide-section p{margin:7px 0}.guide-section ul,.guide-section ol{padding-left:21px;margin:7px 0}.guide-section li+li{margin-top:5px}.guide-section strong{color:var(--text)}.guide-step-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}.guide-step{min-width:0;padding:13px;border:1px solid var(--line);border-radius:14px;background:var(--surface-soft)}.guide-step .guide-number{display:inline-grid;place-items:center;width:25px;height:25px;border-radius:8px;background:var(--accent-soft);color:var(--accent-strong);font-size:12px;font-weight:850}.guide-step h3{margin:8px 0 5px}.guide-table{width:100%;border-collapse:collapse;margin:10px 0;font-size:12px}.guide-table th,.guide-table td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.guide-table th{color:var(--text);font-weight:800}.guide-table td{color:var(--muted);line-height:1.5}.guide-section code{overflow-wrap:anywhere}.guide-endnote{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-soft);font-size:13px;line-height:1.6;color:var(--muted)}@media(max-width:620px){.guide-step-grid{grid-template-columns:minmax(0,1fr)}.guide-section{padding:14px}.guide-table{font-size:11px}.guide-table th,.guide-table td{padding:7px 5px}}:root[data-theme="dark"] .guide-toc a{background:var(--surface-raised);color:var(--accent-strong)}
 .branch-row-left{min-width:0}.status-success{color:var(--success)}.status-warning{color:var(--warning)}.status-danger{color:var(--danger)}.status-result-success{color:#50d5a1}.status-result-danger{color:#ff7f87}.status-result-warning{color:#f0bd62}
+
+/* Studio source picker: in-page, keyboard accessible and sized for phone screens. */
+.updatebar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:center;row-gap:8px}
+.update-intro{min-width:0}.update-actions{position:relative;min-width:0;justify-content:flex-end}
+.branch-picker{position:relative;flex:1;min-width:0;max-width:360px}
+.branch-picker-trigger{display:flex;align-items:center;gap:10px;width:100%;min-width:0;min-height:48px;padding:8px 11px;border:1px solid var(--line-strong);border-radius:13px;background:var(--surface);color:var(--text);text-align:left;box-shadow:var(--shadow-soft)}
+.branch-picker-trigger:focus-visible,.branch-option:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.branch-picker-trigger:disabled{opacity:.65;cursor:wait}
+.branch-trigger-icon{width:19px;height:19px;flex:none;color:var(--accent)}
+.branch-trigger-copy{display:flex;flex:1;flex-direction:column;gap:2px;min-width:0}
+.branch-trigger-copy strong{font-size:12px;font-weight:850;line-height:1.35;overflow-wrap:anywhere}
+.branch-trigger-copy small{font-size:10.5px;line-height:1.25;color:var(--muted)}
+.branch-trigger-caret{width:16px;height:16px;flex:none;color:var(--muted);fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .16s ease}
+.branch-picker-trigger[aria-expanded=true] .branch-trigger-caret{transform:rotate(180deg)}
+.branch-picker-menu{position:absolute;z-index:60;top:calc(100% + 7px);left:0;right:0;min-width:min(320px,calc(100vw - 40px));max-height:min(380px,58vh);overflow:auto;border:1px solid var(--line-strong);border-radius:15px;background:var(--surface);box-shadow:0 16px 38px rgba(0,0,0,.22);overscroll-behavior:contain}
+.branch-picker-heading{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:11px 13px;border-bottom:1px solid var(--line);font-size:11px;color:var(--muted)}
+.branch-picker-heading strong{font-size:12px;color:var(--text);font-weight:850}.branch-picker-options{display:grid}
+.branch-option{display:grid;gap:4px;width:100%;min-width:0;padding:11px 13px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--text);text-align:left}
+.branch-option:last-child{border-bottom:0}.branch-option:hover,.branch-option.selected{background:var(--accent-soft)}
+.branch-option-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0}
+.branch-option-name{min-width:0;font-size:12px;font-weight:800;line-height:1.4;overflow-wrap:anywhere}
+.branch-installed-badge{flex:none;padding:3px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent-strong);font-size:9px;font-weight:850}
+.branch-option-date{font-size:10.5px;color:var(--muted);line-height:1.35}.branch-option-message{font-size:10px;color:var(--muted);line-height:1.35;overflow-wrap:anywhere}
+.selected-branch-meta{grid-column:1/-1;min-width:0;font-size:10.5px;color:var(--muted);line-height:1.35;margin-top:-2px}
+:root[data-theme=dark] .branch-picker-menu{box-shadow:0 18px 40px rgba(0,0,0,.55)}
+@media(max-width:560px){.updatebar{grid-template-columns:minmax(0,1fr);gap:9px}.update-actions{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:stretch;gap:6px;width:100%}.branch-picker{max-width:none}.branch-picker-trigger{min-height:44px;padding:7px 9px}.branch-trigger-copy strong{font-size:11.5px}.update-actions .btn{min-height:44px;padding:8px 10px}.selected-branch-meta{margin-top:-3px}.branch-picker-menu{max-height:55vh;min-width:0}.update-intro{width:100%}}
 </style>
 </head>
 <body>
@@ -127,9 +153,24 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   <button class="iconbtn" id="workspaceTools" aria-label="Open workspace tools" title="Workspace tools"><svg class="icon large" aria-hidden="true"><use href="#i-sliders"></use></svg></button>
  </div>
 </header>
-<section class="updatebar" aria-live="polite">
- <div><div class="update-title">Studio updates</div><div class="update-copy" id="updateText">Checking source version…</div></div>
- <div class="update-actions"><select id="updateBranch" class="update-branch-select" aria-label="DevConsole source branch" disabled><option value="">Loading branches…</option></select><button class="btn secondary small" id="checkUpdates"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Check</button><button class="btn green small hidden" id="applyUpdate"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Update</button></div>
+<section class="updatebar" id="studioUpdates" aria-label="Studio updates">
+ <div class="update-intro"><div class="update-title">Studio updates</div><div class="update-copy" id="updateText" aria-live="polite">Checking source version…</div></div>
+ <div class="update-actions">
+  <div class="branch-picker" id="updateBranchPicker">
+   <button class="branch-picker-trigger" id="updateBranch" type="button" aria-label="DevConsole source branch" aria-haspopup="menu" aria-expanded="false" disabled>
+    <svg class="icon branch-trigger-icon" aria-hidden="true"><use href="#i-git-branch"></use></svg>
+    <span class="branch-trigger-copy"><strong id="updateBranchLabel">Loading branches…</strong><small id="updateBranchSubtext">Private repository branches</small></span>
+    <svg class="icon branch-trigger-caret" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+   </button>
+   <div class="branch-picker-menu hidden" id="updateBranchMenu" role="menu" aria-label="DevConsole source branches">
+    <div class="branch-picker-heading"><strong>DevConsole source</strong><span id="updateBranchCount">Loading…</span></div>
+    <div id="updateBranchOptions" class="branch-picker-options"></div>
+   </div>
+  </div>
+  <button class="btn secondary small" id="checkUpdates"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Check</button>
+  <button class="btn green small hidden" id="applyUpdate"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Update</button>
+ </div>
+ <div class="selected-branch-meta" id="updateBranchMeta">Last updated —</div>
 </section>
 <nav class="stepper" id="stepper" aria-label="Build workflow">
  <div class="stepmark active" data-step="1"><span class="num"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg></span><span class="stepname">Project</span></div>
@@ -142,52 +183,57 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 <main class="panel" id="workspace-content" tabindex="-1">
 <section class="step-panel" id="step1">
  <div class="kicker">Step 1 of 6 · Workspace</div><h1 class="heading">Choose a project</h1>
- <p class="lead">Pick the Android repository profile you want to work on. Project-specific paths and Gradle tasks stay with that profile.</p>
+ <p class="lead">Choose the Android project you want to build.</p>
  <label class="section-label" for="profileSelect">Configured project</label><select id="profileSelect"><option>Loading projects…</option></select>
  <div class="card" id="projectSummary"><div class="card-title">Project details</div><p class="card-copy">Loading your local Termux configuration.</p></div>
  
- <div class="notice"><svg class="icon small" aria-hidden="true"><use href="#i-shield"></use></svg> Your original Git checkout is the source anchor. Studio prepares a separate build worktree and does not switch, reset or clean the original checkout.</div>
+ <div class="notice"><svg class="icon small" aria-hidden="true"><use href="#i-shield"></use></svg> Builds use a separate worktree. Your original checkout stays untouched.</div>
+ <details class="learn-more" id="projectLearnMore"><summary>How project isolation works</summary><div class="learn-content"><p>Studio fetches the selected source into a dedicated build worktree. It does not switch branches, reset files or clean your original checkout. Project paths and Gradle tasks are stored in the selected profile.</p></div></details>
  <div class="navrow"><span class="pill"><span class="dot"></span> Local workspace</span><button class="btn" id="continue1">Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step2">
  <div class="kicker">Step 2 of 6 · Source selection</div><h1 class="heading">Select a branch</h1>
- <p class="lead">Choose a remote or locally cached branch. Fetching Git branches needs internet and is independent of Gradle's Offline setting.</p>
+ <p class="lead">Select the branch you want to build.</p>
  <div class="row"><span class="pill" id="branchCurrent">Current target: —</span><button class="btn secondary small" id="fetchBranches"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Fetch branches</button></div>
  <label class="section-label" for="branchSelect">Search branches</label>
  <input id="branchSelect" type="search" placeholder="Type a branch name…" autocomplete="off" list="branchOptions"><datalist id="branchOptions"></datalist>
  <div class="branch-list" id="branchList"><div class="card-copy">Loading local cached branches…</div></div>
- <div class="notice" id="branchNotice">Select a branch to continue. The current source checkout branch will not be changed.</div>
+ <div class="notice" id="branchNotice">Choose a branch to continue.</div>
+ <details class="learn-more" id="branchLearnMore"><summary>Branch selection details</summary><div class="learn-content"><p>The list includes remote branches and local-only branches. Fetch branches refreshes Git's remote-tracking references and requires internet access, even when Gradle is set to Offline. The newest commit is selected automatically; a manual choice is kept until that branch disappears.</p></div></details>
  <div class="navrow"><button class="btn secondary" data-back="1">Back</button><button class="btn" id="continue2" disabled>Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step3">
  <div class="kicker">Step 3 of 6 · Safe synchronization</div><h1 class="heading">Prepare the source</h1>
- <p class="lead">Fetch the selected branch and create or safely fast-forward its isolated build worktree. Existing edits in other worktrees are preserved.</p>
+ <p class="lead">Prepare an isolated worktree for this branch.</p>
  <div class="card"><div class="row"><div><div class="card-title" id="syncBranch">Selected branch</div><p class="card-copy" id="syncProject">Project</p></div><span class="pill" id="syncState">Not synced</span></div>
   <div class="stats"><div class="stat"><span>Original checkout</span><strong id="sourceHead">—</strong></div><div class="stat"><span>Current build worktree</span><strong id="worktreeHead">—</strong></div></div>
  </div>
- <div class="notice">Studio never uses <code>git reset --hard</code> or <code>git clean</code>. When a worktree has edits or cannot be fast-forwarded safely, Studio keeps it and prepares a separate worktree instead.</div>
+ <div class="notice">Existing edits are preserved. DevConsole never resets or cleans a worktree.</div>
+ <details class="learn-more" id="syncLearnMore"><summary>What synchronization changes</summary><div class="learn-content"><p>Studio fetches the selected branch and prepares a detached build worktree. It fast-forwards a clean worktree when possible. If a worktree is dirty or has diverged, Studio leaves it alone and prepares a separate branch-specific worktree.</p></div></details>
  <button class="btn block" id="syncSource"><svg class="icon" aria-hidden="true"><use href="#i-sync"></use></svg>Fetch &amp; prepare build worktree</button><div id="syncFeedback" class="hint">No source synchronization has run in this session.</div>
  <div class="navrow"><button class="btn secondary" data-back="2">Back</button><button class="btn" id="continue3" disabled>Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step4">
  <div class="kicker">Step 4 of 6 · Execution setup</div><h1 class="heading">Choose where to build</h1>
- <p class="lead">Pick one execution mode. Local Offline and Online both run Gradle on this phone. GitHub Actions runs the selected workflow on a remote runner.</p>
+ <p class="lead">Choose where Gradle runs.</p>
  <div class="mode-grid">
-  <label class="mode-choice" id="modeOffline"><input type="radio" name="executionMode" value="offline"><span><strong>Local Offline</strong><small>Runs Gradle locally with <code>--offline</code>. Uses cached dependencies only.</small></span></label>
-  <label class="mode-choice selected" id="modeOnline"><input type="radio" name="executionMode" value="online" checked><span><strong>Local Online</strong><small>Runs Gradle locally and allows dependency downloads.</small></span></label>
-  <label class="mode-choice" id="modeGithub"><input type="radio" name="executionMode" value="github"><span><strong>GitHub Actions</strong><small>Dispatches a selected repository workflow to a GitHub runner.</small></span></label>
+  <label class="mode-choice" id="modeOffline"><input type="radio" name="executionMode" value="offline"><span><strong>Local Offline</strong><small>On this phone · cached dependencies only</small></span></label>
+  <label class="mode-choice selected" id="modeOnline"><input type="radio" name="executionMode" value="online" checked><span><strong>Local Online</strong><small>On this phone · can download dependencies</small></span></label>
+  <label class="mode-choice" id="modeGithub"><input type="radio" name="executionMode" value="github"><span><strong>GitHub Actions</strong><small>On a GitHub-hosted runner</small></span></label>
  </div>
- <div class="notice" id="modeNote">Git fetch is a separate operation. Even with Gradle Offline selected, branch fetching still requires an internet connection.</div>
+ <div class="notice" id="modeNote">Gradle will run on this phone and may download missing dependencies.</div>
+ <details class="learn-more" id="modeLearnMore"><summary>How the build modes differ</summary><div class="learn-content"><ul><li><strong>Local Offline:</strong> Gradle uses cached dependencies only.</li><li><strong>Local Online:</strong> Gradle may download missing dependencies to this phone.</li><li><strong>GitHub Actions:</strong> the selected workflow runs on a remote runner.</li></ul><p>Git branch fetching is a separate operation and always needs internet access, even when Gradle is Offline.</p></div></details>
  <div id="workflowPanel" class="card hidden"><label class="section-label" for="workflowSelect">GitHub Actions workflow</label><select id="workflowSelect"><option value="">Loading workflows…</option></select><p class="hint" id="workflowHint">GitHub CLI must be installed and authenticated in Termux.</p><button class="btn secondary small" id="reloadWorkflows">Refresh workflows</button></div>
  <div class="navrow"><button class="btn secondary" data-back="3">Back</button><button class="btn" id="continue4">Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step5">
  <div class="kicker">Step 5 of 6 · Build execution</div><h1 class="heading">Run the build</h1>
- <p class="lead">Choose a configured Gradle task set and start it. Live task output, elapsed time and cancellation are shown below. Gradle does not expose a reliable overall percentage, so Studio does not invent one.</p>
+ <p class="lead">Choose an operation, then start the build.</p>
+ <details class="learn-more" id="buildLearnMore"><summary>What happens during a build?</summary><div class="learn-content"><ul><li><strong>Debug APK:</strong> runs the profile's Debug Gradle tasks.</li><li><strong>Validation:</strong> runs the configured tests, lint and packaging tasks.</li><li><strong>Release APK:</strong> builds a production package using the selected signing mode.</li></ul><p>While a job runs, Studio shows the current Gradle task, elapsed time, last output and exit code. Gradle does not provide a reliable overall percentage, so no percentage is fabricated. You can cancel the active job or copy its live log.</p></div></details>
  <label class="section-label" for="buildKind">Build operation</label>
  <select id="buildKind"><option value="build">Debug APK</option><option value="validate">Validation (tests, lint and build)</option><option value="release">Release APK · signed</option></select>
  <div class="card hidden" id="releaseSigningPanel">
-  <div class="row"><div><div class="card-title">Release signing</div><p class="card-copy">This setup appears here whenever Release APK is selected. Use the same production key as the app already installed on your phone.</p></div><span class="pill" id="releaseSigningStatus">Setup required</span></div>
+  <div class="row"><div><div class="card-title">Release signing</div><p class="card-copy">Use the same production key as the installed app.</p></div><span class="pill" id="releaseSigningStatus">Setup required</span></div>
   <p class="hint" id="releaseSigningContext">A signed Release APK is required to update an existing release installation.</p>
   <div id="releaseSigningForm">
    <div class="notice warn" id="releaseSigningNotice">Select your existing production keystore. Do not generate a new key for an app that is already installed.</div>
@@ -195,7 +241,8 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
    <label class="section-label" for="releaseKeyAlias">Key alias</label><input id="releaseKeyAlias" type="text" placeholder="Alias inside the keystore" autocomplete="off">
    <label class="section-label" for="releaseKeystorePassword">Keystore password</label><input id="releaseKeystorePassword" type="password" autocomplete="new-password" placeholder="Used once to validate; never saved">
    <button class="btn block" id="configureReleaseKey">Validate &amp; save existing release key</button>
-   <p class="hint" id="releaseSigningFeedback">The keystore is copied into private Termux storage after validation. The original file is not changed.</p>
+   <p class="hint" id="releaseSigningFeedback">No keystore configured yet.</p>
+   <details class="learn-more" id="releaseLearnMore"><summary>How release signing is stored</summary><div class="learn-content"><p>After validation, DevConsole copies the keystore into private Termux storage and leaves the selected original file unchanged. Only the private copy's path and alias are saved. Passwords are requested at build time and are not written to profiles or logs. For an app already installed, keep using its existing signing certificate.</p></div></details>
   </div>
   <div id="releaseSigningReady" class="hidden">
    <div class="notice ok" id="releaseSigningReadyNote">Your production keystore is configured.</div>
@@ -217,7 +264,8 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  <div class="card"><div class="row"><div class="card-title">Execution summary</div><span class="pill" id="resultStatus">—</span></div>
   <div class="stats"><div class="stat"><span>Exit code</span><strong id="resultExit">—</strong></div><div class="stat"><span>Elapsed</span><strong id="resultElapsed">—</strong></div><div class="stat"><span>Branch</span><strong id="resultBranch">—</strong></div><div class="stat"><span>Commit</span><strong id="resultCommit">—</strong></div></div>
  </div>
- <div class="card"><div class="card-title">APK artifacts</div><p class="card-copy">Successful local builds are copied to Android Downloads when shared-storage access is ready. The filename includes the app version. Tap the downloaded APK to open Android's installer; installation still requires your confirmation.</p>
+ <div class="card"><div class="card-title">APK artifacts</div><p class="card-copy">Local APKs are exported to Downloads when access is ready.</p>
+  <details class="learn-more" id="artifactLearnMore"><summary>APK and installer details</summary><div class="learn-content"><p>Exported filenames include the app version. You can retry the copy from this screen. Opening the installer only hands the APK to Android; Android still requires your approval. An APK signed with a different certificate cannot update the installed app in place.</p></div></details>
   <div class="section-label">Debug APK</div><div class="card-copy wraptext" id="debugPath">Not available</div><div class="actions"><button class="btn secondary small" id="installDebug"><svg class="icon small" aria-hidden="true"><use href="#i-package"></use></svg>Try Open Debug Installer</button><button class="btn ghost small" id="copyDebug"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Copy Debug to Downloads</button></div>
   <div class="section-label">Release APK</div><div class="card-copy wraptext" id="releasePath">Not available</div><div class="actions"><button class="btn secondary small" id="installRelease"><svg class="icon small" aria-hidden="true"><use href="#i-package"></use></svg>Try Open Release Installer</button><button class="btn ghost small" id="copyRelease"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Copy Release to Downloads</button></div>
   <div class="notice hidden" id="installFeedback" role="status" aria-live="polite"></div>
@@ -302,7 +350,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   <section class="card guide-section" id="guide-tools">
    <h2>5. Workspace tools</h2>
    <h3>Pre-build checks</h3><p>Shows Java, keytool, GitHub CLI, SSH, Termux file-sharing and Downloads readiness. <strong>Enable APK hand-off</strong> is optional and changes the Termux <code>allow-external-apps</code> setting only after confirmation; consider its security implications.</p>
-   <h3>Build history</h3><p>Keeps the latest 60 local and GitHub build records across Studio restarts. Local APK/AAB artifacts can be downloaded from their recorded worktree. GitHub records link to the exact matched Actions run; remote artifacts remain on GitHub. Clearing history deletes records and associated DevConsole logs, not APK/AAB build outputs.</p>
+   <h3>Build history</h3><p>Keeps the latest 60 local and GitHub build records across Studio restarts. Local APK/AAB artifacts can be downloaded from their recorded worktree. GitHub records link to the exact matched Actions run; remote artifacts remain on GitHub. Clear history removes build records and matching logs only; other operation logs and APK/AAB build outputs are preserved.</p>
    <h3>Advanced settings</h3><p>Contains optional GitHub secrets and SSH operations. You can upload signing secrets after validating a local key, test the dedicated GitHub SSH key, change a source remote to the DevConsole SSH alias after confirmation, and check release workflow status. Generating the SSH key is available from <code>android-devconsole --terminal</code>; add only its public <code>.pub</code> key to GitHub.</p>
   </section>
   <section class="card guide-section" id="guide-updates">
@@ -335,7 +383,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 
  <section class="utility-view hidden" id="deviceChecksView">
   <div class="kicker">Workspace tools · Setup</div><h1 class="heading" tabindex="-1">Pre-build checks</h1>
-  <p class="lead">Check the tools and Android permissions used for local builds, signing and APK hand-off. Remote builds only need the optional GitHub tools.</p>
+  <p class="lead">Check which local and optional tools are ready.</p>
   <section class="card" id="deviceSetupCard">
   <div class="row"><div><div class="card-title">Device readiness</div><p class="card-copy" id="deviceSetupSummary">Checking Termux tools and permissions…</p></div><button class="btn secondary small" id="refreshDeviceReadiness">Recheck</button></div>
   <div class="stats">
@@ -349,26 +397,26 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   </div>
   <div class="actions"><button class="btn secondary small" id="enableTermuxFileSharing">Enable APK hand-off</button></div>
   <p class="hint" id="deviceSetupFeedback">This check only reads local tool availability and the Termux setting.</p>
-   <p class="hint">For APK copies, open the Termux app itself and run <code>termux-setup-storage</code> once. Grant shared-storage access, then tap Recheck here. The copied APK filename includes the app version.</p>
-  <div class="notice warn">Separate Android approval: when Android first blocks an APK, choose Settings and allow installs from Termux under Install unknown apps. Android still asks you to confirm each APK installation. DevConsole cannot grant this Android permission silently.</div>
-  <p class="hint">Enabling Termux file sharing changes allow-external-apps in ~/.termux/termux.properties. This is a security-sensitive Termux preference, so Studio asks for your approval before changing it.</p>
+   <div class="notice warn">APK hand-off is optional and security-sensitive. Enable it only when you trust apps that have Termux RUN_COMMAND permission. Android may also require its separate Install unknown apps approval.</div>
+  <details class="learn-more" id="deviceLearnMore"><summary>Storage and Android permission setup</summary><div class="learn-content"><p>For APK copies, open the Termux app itself and run <code>termux-setup-storage</code> once. Grant shared-storage access, then tap Recheck. To use direct installer hand-off, allow installs from Termux under Android's Install unknown apps setting. Enabling hand-off changes <code>allow-external-apps</code> in <code>~/.termux/termux.properties</code>; Android still asks you to confirm each APK installation.</p></div></details>
  </section>
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
  </section>
  <section class="utility-view hidden" id="historyView">
   <div class="kicker">Workspace tools · Activity</div><h1 class="heading" tabindex="-1">Build history</h1>
-  <p class="lead">Your latest 60 local and GitHub builds, retained across Studio restarts.</p>
+  <p class="lead">Recent local and GitHub builds.</p>
   <section class="history-panel" aria-labelledby="historyHeading">
-  <div class="row"><div><h2 class="history-heading" id="historyHeading"><svg class="icon" aria-hidden="true"><use href="#i-history"></use></svg> Recent builds</h2><div class="history-subtitle">Your latest 60 local and GitHub builds, retained across Studio restarts.</div></div>
+  <div class="row"><div><h2 class="history-heading" id="historyHeading"><svg class="icon" aria-hidden="true"><use href="#i-history"></use></svg> Recent builds</h2><div class="history-subtitle">The 60 most recent build records, including saved logs and detected artifacts.</div></div>
    <div class="history-controls"><button class="btn secondary small" id="refreshHistory"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Refresh</button><button class="btn ghost small" id="clearHistory"><svg class="icon small" aria-hidden="true"><use href="#i-trash"></use></svg>Clear history</button></div>
   </div>
+  <details class="learn-more" id="historyLearnMore"><summary>What does Clear history remove?</summary><div class="learn-content"><p>It removes saved build records and their matching DevConsole logs. APK/AAB files in build worktrees and Android Downloads are not deleted. Logs for other DevConsole operations are preserved.</p></div></details>
   <div class="history-list" id="historyList" aria-live="polite" aria-relevant="additions text"><div class="history-empty">Loading build history…</div></div>
  </section>
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
  </section>
  <section class="utility-view hidden" id="advancedView">
   <div class="kicker">Workspace tools · Configuration</div><h1 class="heading" tabindex="-1">Advanced settings</h1>
-  <p class="lead">Optional integrations for GitHub signing and SSH access. Normal build workflows do not need you to open this page.</p>
+  <p class="lead">Optional GitHub signing and SSH tools.</p>
   <details class="settings" id="settings">
    <summary>GitHub secrets and SSH</summary>
    <div class="settings-body">
@@ -387,7 +435,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
  </section>
 </main>
-<p class="footer">Loopback only · 127.0.0.1 · No Wi-Fi exposure<br>Studio keeps source checkouts and signing material separate. Never share private keys or keystore passwords.</p>
+<p class="footer">Local only · 127.0.0.1 · No Wi-Fi exposure<br>Keep private keys and keystore passwords secret.</p>
 </div>
 <div class="toast-region" id="toastRegion" role="region" aria-label="Notifications" aria-live="polite" aria-atomic="false"></div>
 <dialog class="modal confirm-modal" id="confirmDialog" aria-labelledby="confirmTitle"><form method="dialog"><div class="confirm-eyebrow">Confirm action</div><h3 id="confirmTitle">Continue?</h3><p id="confirmMessage"></p><div class="modal-actions"><button value="cancel" class="btn secondary">Cancel</button><button id="confirmAccept" value="confirm" class="btn green">Continue</button></div></form></dialog>
@@ -432,7 +480,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  }
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
  let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false;
- let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
+ let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
  function rememberBuildJob(jobId){try{sessionStorage.setItem(BUILD_JOB_STORAGE_KEY,jobId);}catch(_){}}
  function rememberedBuildJob(){try{return sessionStorage.getItem(BUILD_JOB_STORAGE_KEY)||"";}catch(_){return "";}}
@@ -448,6 +496,8 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  }
  function showStep(n,focusHeading=true){
    activeStep=n;
+   $("studioUpdates").classList.toggle("hidden",n!==1);
+   closeSourceBranchMenu(false);
    $("workspace-content").classList.remove("hidden");
    $("utilities-content").classList.add("hidden");
    $("stepper").classList.remove("hidden");
@@ -462,6 +512,8 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
    if(heading&&focusHeading){heading.setAttribute("tabindex","-1");heading.focus({preventScroll:true});}
   }
   function showToolsView(viewId="utilityHome"){
+   $("studioUpdates").classList.add("hidden");
+   closeSourceBranchMenu(false);
    $("workspace-content").classList.add("hidden");
    $("utilities-content").classList.remove("hidden");
    $("stepper").classList.add("hidden");
@@ -558,7 +610,7 @@ function formatBytes(bytes){
    }catch(error){list.replaceChildren();const failed=document.createElement("div");failed.className="history-empty";failed.textContent="Build history is unavailable: "+error.message;list.append(failed);}
   }
   async function clearHistory(){
-   if(!(await confirmAction("Clear the saved build history records? APK/AAB outputs and the existing log files in Termux will not be deleted.","Clear build history","Clear history")))return;
+   if(!(await confirmAction("Remove saved build records and their matching DevConsole logs? APK/AAB outputs in worktrees and Downloads will not be deleted. Logs for other DevConsole operations will be preserved.","Clear build history","Clear history")))return;
    const result=await api("/api/history/clear",{method:"POST"});
    notify(result.message||"Build history cleared.","success");await loadHistory();
   }
@@ -627,7 +679,7 @@ function formatBytes(bytes){
   const slug=$("profileSelect").value;if(!slug)throw new Error("Choose a configured project.");
   if(slug===profile.slug)return;
   await startAction("profile",[slug],"Switching project");await refreshState();
-  branches=[];selectedBranch="";synced=false;
+  branches=[];selectedBranch="";branchSelectionManual=false;$("branchSelect").value="";synced=false;
  }
  async function fetchBranches(){
   const job=await runJobRequest("/api/branches/fetch",{},"branch-fetch");
@@ -637,8 +689,16 @@ function formatBytes(bytes){
  async function loadBranches(reload){
   if(!profile)return;$("branchCurrent").textContent="Current target: "+profile.branch;
   try{
-   const data=await api("/api/branches");branches=(data.branches||[]).slice().sort((a,b)=>Number(b.last_commit_at||0)-Number(a.last_commit_at||0));
-   if(!selectedBranch)selectedBranch=profile.branch;
+   const data=await api("/api/branches");
+   branches=(data.branches||[]).slice().sort((a,b)=>{
+    const byCommitTime=Number(b.last_commit_at||0)-Number(a.last_commit_at||0);
+    return byCommitTime||a.name.localeCompare(b.name,undefined,{sensitivity:"base"});
+   });
+   if(!branchSelectionManual||!branches.some(b=>b.name===selectedBranch)){
+    branchSelectionManual=false;
+    selectedBranch=branches[0]?.name||"";
+   }
+   $("branchSelect").value=selectedBranch;
    const datalist=$("branchOptions");datalist.innerHTML="";
    branches.forEach(b=>{const opt=document.createElement("option");opt.value=b.name;datalist.appendChild(opt);});
    renderBranches();
@@ -653,10 +713,10 @@ function formatBytes(bytes){
    const button=document.createElement("button");button.type="button";button.className="branch-item"+(b.name===selectedBranch?" active":"");
    const left=document.createElement("span");left.className="branch-row-left";
    const name=document.createElement("span");name.className="branch-name";name.textContent=b.name;
-   const meta=document.createElement("span");meta.className="branch-meta";const updated=Number(b.last_commit_at)>0?new Date(Number(b.last_commit_at)*1000).toLocaleDateString(undefined,{day:"2-digit",month:"short",year:"2-digit"}):"date unknown";
+   const meta=document.createElement("span");meta.className="branch-meta";const updated=Number(b.last_commit_at)>0?new Date(Number(b.last_commit_at)*1000).toLocaleString(undefined,{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"}):"date unknown";
    meta.textContent=(b.remote?"Remote":"Local cache")+" · Updated "+updated+" · "+(b.sha||"no SHA").slice(0,8);left.append(name,meta);
    const right=document.createElement("span");right.className="pill";right.textContent=b.name===profile.branch?"Current target":(b.name===selectedBranch?"Selected":"Select");
-   button.append(left,right);button.onclick=()=>{selectedBranch=b.name;$("branchSelect").value=b.name;renderBranches();$("continue2").disabled=false;};list.append(button);
+   button.append(left,right);button.onclick=()=>{selectedBranch=b.name;branchSelectionManual=true;$("branchSelect").value=b.name;renderBranches();$("continue2").disabled=false;};list.append(button);
   });
   $("continue2").disabled=!branches.some(b=>b.name===selectedBranch);
   $("branchNotice").textContent=selectedBranch?"Selected "+selectedBranch+". The original checkout stays on "+profile.source_branch+".":"Choose a branch to continue.";
@@ -824,7 +884,7 @@ function formatBytes(bytes){
   document.querySelectorAll(".mode-choice").forEach(n=>n.classList.toggle("selected",n.querySelector("input").value===executionMode));
   document.querySelector('input[name="executionMode"][value="'+executionMode+'"]').checked=true;
   $("workflowPanel").classList.toggle("hidden",executionMode!=="github");
-  $("modeNote").textContent=executionMode==="offline"?"Gradle will run on this phone with --offline. Git fetching above still uses the network independently.":executionMode==="online"?"Gradle will run on this phone and may download missing dependencies. Git fetching above is a separate operation.":"The selected workflow runs on a GitHub-hosted runner. GitHub CLI authentication and repository workflow permissions are required.";
+  $("modeNote").textContent=executionMode==="offline"?"Gradle will run on this phone using cached dependencies only.":executionMode==="online"?"Gradle will run on this phone and may download missing dependencies.":"The selected workflow runs on a GitHub-hosted runner.";
   if(executionMode==="github"&&!workflowsLoaded){workflowsLoaded=true;loadWorkflows();}
  }
  async function loadWorkflows(){
@@ -996,15 +1056,70 @@ function formatBytes(bytes){
    else {const blob=new Blob([content],{type:"text/plain"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="devconsole-build.log";a.click();URL.revokeObjectURL(url);}
   }catch(e){if(e.name!=="AbortError")notify(e.message);}
  }
+  function branchUpdatedLabel(value){
+   if(!value)return "Last updated date unavailable";
+   const date=new Date(value);if(Number.isNaN(date.getTime()))return "Last updated date unavailable";
+   const exact=new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short"}).format(date);
+   const elapsed=Math.max(0,Date.now()-date.getTime());let relative="";
+   if(elapsed<3600000)relative=Math.max(1,Math.round(elapsed/60000))+"m ago";
+   else if(elapsed<86400000)relative=Math.round(elapsed/3600000)+"h ago";
+   else if(elapsed<604800000)relative=Math.round(elapsed/86400000)+"d ago";
+   return "Last updated "+exact+(relative?" · "+relative:"");
+  }
+  function closeSourceBranchMenu(restoreFocus){
+   const menu=$("updateBranchMenu"),trigger=$("updateBranch");
+   if(!menu||menu.classList.contains("hidden"))return;
+   menu.classList.add("hidden");trigger.setAttribute("aria-expanded","false");
+   if(restoreFocus)trigger.focus();
+  }
+  function openSourceBranchMenu(){
+   const menu=$("updateBranchMenu"),trigger=$("updateBranch");
+   if(trigger.disabled)return;
+   menu.classList.remove("hidden");trigger.setAttribute("aria-expanded","true");
+   const selected=menu.querySelector('[aria-checked="true"]')||menu.querySelector("[data-branch]");
+   if(selected)selected.focus();
+  }
+  function updateSourceBranchTrigger(){
+   const selected=sourceBranches.find(item=>item.name===selectedSourceBranch);
+   $("updateBranchLabel").textContent=selectedSourceBranch||"Choose a branch";
+   $("updateBranchSubtext").textContent=selected&&selected.installed?"Installed DevConsole source":"Switch DevConsole source";
+   $("updateBranchMeta").textContent=selected?branchUpdatedLabel(selected.last_commit_at):"Last updated —";
+   $("updateBranchCount").textContent=sourceBranches.length+" "+(sourceBranches.length===1?"branch":"branches");
+   $("updateBranchOptions").querySelectorAll("[data-branch]").forEach(button=>{
+    const active=button.dataset.branch===selectedSourceBranch;
+    button.setAttribute("aria-checked",active?"true":"false");button.classList.toggle("selected",active);
+   });
+  }
+  function renderSourceBranchOptions(){
+   const list=$("updateBranchOptions");list.replaceChildren();
+   sourceBranches.forEach(item=>{
+    const option=document.createElement("button");option.type="button";option.className="branch-option";
+    option.dataset.branch=item.name;option.setAttribute("role","menuitemradio");
+    option.setAttribute("aria-checked",item.name===selectedSourceBranch?"true":"false");
+    const top=document.createElement("span");top.className="branch-option-top";
+    const name=document.createElement("strong");name.className="branch-option-name";name.textContent=item.name;top.appendChild(name);
+    if(item.installed){const badge=document.createElement("span");badge.className="branch-installed-badge";badge.textContent="Installed";top.appendChild(badge);}
+    const date=document.createElement("span");date.className="branch-option-date";date.textContent=branchUpdatedLabel(item.last_commit_at);
+    const message=document.createElement("span");message.className="branch-option-message";message.textContent=item.message||"No commit summary";
+    option.append(top,date,message);
+    option.addEventListener("click",()=>{
+     selectedSourceBranch=item.name;updateSourceBranchTrigger();closeSourceBranchMenu(true);
+     updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");checkUpdates(true);
+    });
+    option.addEventListener("keydown",event=>{
+     if(event.key!=="ArrowDown"&&event.key!=="ArrowUp")return;
+     event.preventDefault();const choices=[...list.querySelectorAll("[data-branch]")];
+     const index=choices.indexOf(option),next=(index+(event.key==="ArrowDown"?1:-1)+choices.length)%choices.length;
+     choices[next].focus();
+    });
+    list.appendChild(option);
+   });
+  }
   async function checkUpdates(manual){
-   const selectedBranch=$("updateBranch").value;
+   const selectedBranch=selectedSourceBranch;
    if(!selectedBranch){
     updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
-    if(manual){
-     // A missing selection means branch discovery failed (or is still unavailable).
-     // Retry discovery instead of hiding its actionable error with a generic prompt.
-     await loadUpdateBranches();return;
-    }
+    if(manual){await loadUpdateBranches();return;}
     $("updateText").textContent="Source branch list unavailable. Tap Check to retry loading branches.";return;
    }
    if(manual)$("updateText").textContent="Checking "+selectedBranch+" on GitHub…";
@@ -1022,11 +1137,9 @@ function formatBytes(bytes){
      $("updateText").textContent=switching
       ?"Source switch available · "+installedUpdateBranch+" → "+data.branch+" · commit "+data.latest_short
       :"Update available · "+data.branch+" · installed "+data.installed_short+" · latest "+data.latest_short;
-     $("applyUpdate").textContent=switching?"Switch & update":"Update";
-     $("applyUpdate").classList.remove("hidden");
+     $("applyUpdate").textContent=switching?"Switch & update":"Update";$("applyUpdate").classList.remove("hidden");
     }else{
-     $("updateText").textContent="Up to date · "+data.installed_short+" · "+data.branch;
-     $("applyUpdate").classList.add("hidden");
+     $("updateText").textContent="Up to date · "+data.installed_short+" · "+data.branch;$("applyUpdate").classList.add("hidden");
     }
    }catch(e){
     updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
@@ -1034,31 +1147,25 @@ function formatBytes(bytes){
    }finally{$("checkUpdates").disabled=false;}
   }
   async function loadUpdateBranches(){
-   const select=$("updateBranch");select.disabled=true;
-   select.innerHTML='<option value="">Loading branches…</option>';
+   const trigger=$("updateBranch");trigger.disabled=true;$("updateBranchLabel").textContent="Loading branches…";
+   $("updateBranchSubtext").textContent="Reading private repository";$("updateBranchMeta").textContent="Loading last-updated dates…";
    try{
     const data=await api("/api/update-branches");
     if(!data.ok)throw new Error(data.error||"Could not list DevConsole source branches.");
-    installedUpdateBranch=data.installed_branch||"main";
-    select.innerHTML="";
-    (data.branches||[]).forEach(item=>{
-     const option=document.createElement("option");option.value=item.name;
-     option.textContent=item.name+(item.installed?" · installed":"");select.appendChild(option);
-    });
-    if(![...select.options].some(option=>option.value===installedUpdateBranch)){
-     const option=document.createElement("option");option.value=installedUpdateBranch;
-     option.textContent=installedUpdateBranch+" · installed";select.prepend(option);
-    }
-    select.value=installedUpdateBranch;select.disabled=select.options.length===0;
+    installedUpdateBranch=data.installed_branch||"main";sourceBranches=data.branches||[];
+    if(!sourceBranches.some(item=>item.name===installedUpdateBranch))sourceBranches.unshift({name:installedUpdateBranch,installed:true,last_commit_at:"",message:""});
+    selectedSourceBranch=installedUpdateBranch;renderSourceBranchOptions();updateSourceBranchTrigger();trigger.disabled=sourceBranches.length===0;
     await checkUpdates(false);
    }catch(e){
-    select.innerHTML='<option value="">Branches unavailable</option>';select.disabled=true;
+    sourceBranches=[];selectedSourceBranch="";$("updateBranchLabel").textContent="Branches unavailable";
+    $("updateBranchSubtext").textContent="Tap Check to retry";$("updateBranchMeta").textContent="Last updated unavailable";
+    $("updateBranchCount").textContent="Unavailable";$("updateBranchOptions").replaceChildren();trigger.disabled=true;
     updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
     $("updateText").textContent="Source branch list unavailable: "+e.message;
    }
   }
   async function applyUpdate(){
-   const target=checkedUpdateBranch||$("updateBranch").value,source=installedUpdateBranch||"current";
+   const target=checkedUpdateBranch||selectedSourceBranch,source=installedUpdateBranch||"current";
    if(!updateCommit||!target)return;
    const switching=target!==source;
    const message=switching
@@ -1066,7 +1173,7 @@ function formatBytes(bytes){
     :"Update the DevConsole source from "+target+"? Only the DevConsole CLI and dashboard runtime will be replaced. Your project checkout, profiles, signing files and build outputs will not be changed.";
    if(!(await confirmAction(message,switching?"Switch DevConsole source":"Install Studio update",switching?"Switch & update":"Update")))return;
    let restartPending=false;
-   $("applyUpdate").disabled=true;$("checkUpdates").disabled=true;$("updateBranch").disabled=true;
+   $("applyUpdate").disabled=true;$("checkUpdates").disabled=true;$("updateBranch").disabled=true;closeSourceBranchMenu(false);
    try{
     const started=await api("/api/update",{method:"POST",body:JSON.stringify({branch:target,commit_sha:updateCommit})});
     const job=await pollJob(started.job_id,"action");
@@ -1179,10 +1286,11 @@ function formatBytes(bytes){
    }catch(e){notify("Refresh failed: "+e.message);}
   };
   $("checkUpdates").onclick=()=>checkUpdates(true);$("applyUpdate").onclick=applyUpdate;
-  $("updateBranch").addEventListener("change",()=>{
-   updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
-   checkUpdates(true);
-  });
+  $("updateBranch").onclick=()=>{if($("updateBranchMenu").classList.contains("hidden"))openSourceBranchMenu();else closeSourceBranchMenu(false);};
+  $("updateBranch").addEventListener("keydown",event=>{if(event.key==="ArrowDown"){event.preventDefault();openSourceBranchMenu();}});
+  $("updateBranchMenu").addEventListener("keydown",event=>{if(event.key==="Escape"){event.preventDefault();closeSourceBranchMenu(true);}});
+  document.addEventListener("pointerdown",event=>{if(!$("updateBranchPicker").contains(event.target))closeSourceBranchMenu(false);});
+  document.addEventListener("keydown",event=>{if(event.key==="Escape")closeSourceBranchMenu(false);});
   $("uploadSecrets").onclick=async()=>{
    const a=$("ghStorePassword").value,b=$("ghAlias").value.trim(),c=$("ghKeyPassword").value;
    if(!a||!b||!c){notify("Enter all three GitHub signing values.");return;}
@@ -1199,7 +1307,7 @@ function formatBytes(bytes){
     .catch(error=>console.warn("Offline recovery page could not be cached",error));
   }
   bind();
-  try{await refreshState();$("branchSelect").value=profile.branch||"";selectedBranch=profile.branch||"";}
+  try{await refreshState();$("branchSelect").value="";selectedBranch="";branchSelectionManual=false;}
   catch(e){$("projectSummary").textContent=e.message;}
   renderMode();renderExecution();
   let restored=false;
