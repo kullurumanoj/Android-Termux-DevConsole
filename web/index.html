@@ -192,6 +192,12 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 :root[data-theme=dark] .artifact-action-hint.warning{background:#3a301f;border-color:#66512d;color:#efd29a}
 @media(max-width:560px){.artifact-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.artifact-actions .btn{width:100%;min-height:44px}.artifact-action-hint{font-size:10.5px}}
 
+
+@media(max-width:360px){
+ .top{flex-wrap:wrap;gap:10px}
+ .brand{flex:1 1 170px}
+ .top-actions{flex:0 0 auto;margin-left:auto}
+}
 /* Final mobile and accessibility polish. */
 :root[data-theme="dark"] .btn:not(.secondary):not(.green):not(.amber):not(.danger):not(.ghost){color:#10211f}
 .footer{color:var(--muted)}
