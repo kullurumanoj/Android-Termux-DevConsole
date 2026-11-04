@@ -95,7 +95,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             ]})
         if path == "/api/branches":
             return self.send_payload(200, {"current_branch": "main", "branches": [
-                {"name": "main", "remote": True, "last_commit_at": 1793500000, "sha": "a" * 40}
+                {"name": "main", "remote": True, "last_commit_at": 1793500000, "sha": "a" * 40},
+                {"name": "feature/latest", "remote": True, "last_commit_at": 1793600000, "sha": "b" * 40}
             ]})
         if path == "/api/jobs":
             return self.send_payload(200, {"jobs": list(self.jobs.values())})
@@ -303,6 +304,10 @@ def main():
             mobile.locator("#continue1").click()
             expect(mobile.locator("#step2")).to_be_visible()
             expect(mobile.locator("#branchList .branch-item")).to_have_count(1)
+            expect(mobile.locator("#branchList .branch-item.active .branch-name")).to_have_text("feature/latest")
+            expect(mobile.locator("#branchSelect")).to_have_value("feature/latest")
+            const branchMeta = await mobile.locator("#branchList .branch-item").first.locator(".branch-meta").inner_text()
+            assert ":" in branchMeta, "branch commit display should include a time, not only a date"
             mobile.locator("#branchList .branch-item").first.click()
             mobile.locator("#continue2").click()
             expect(mobile.locator("#step3")).to_be_visible()
