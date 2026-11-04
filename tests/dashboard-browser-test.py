@@ -205,7 +205,7 @@ def main():
             expect(project_help).not_to_have_attribute("open", "")
             project_help.locator("summary").click()
             expect(project_help).to_have_attribute("open", "")
-            expect(project_help).to_contain_text("separate build worktree")
+            expect(project_help).to_contain_text("dedicated build worktree")
             project_help.locator("summary").click()
             expect(project_help).not_to_have_attribute("open", "")
             mobile.evaluate("navigator.serviceWorker.ready.then(() => true)")
