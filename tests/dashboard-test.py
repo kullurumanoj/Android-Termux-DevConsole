@@ -161,7 +161,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="updateBranch"' in html and 'aria-label="DevConsole source branch"' in html
         assert 'id="studioUpdates"' in html and 'id="updateBranchMenu"' in html
         assert 'function branchUpdatedLabel(value)' in html and 'id="updateBranchMeta"' in html
-        assert '$("studioUpdates").classList.toggle("hidden",n!==1)' in html
+        assert 'const studioVisible=n===1' in html and '$("studioUpdates").setAttribute("aria-hidden",studioVisible?"false":"true")' in html
         assert '$("studioUpdates").classList.add("hidden")' in html
         assert '"/api/update-branches"' in html and '"/api/update-check?branch="+encodeURIComponent(selectedBranch)' in html
         assert 'JSON.stringify({branch:target,commit_sha:updateCommit})' in html
