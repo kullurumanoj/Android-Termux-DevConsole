@@ -90,8 +90,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             if self.server.update_branch_error:
                 return self.send_payload(200, {"ok": False, "error": self.server.update_branch_error})
             return self.send_payload(200, {"ok": True, "installed_branch": "main", "branches": [
-                {"name": "main", "sha": "a" * 40, "installed": True},
-                {"name": "audit/studio-full-review-and-progressive-disclosure", "sha": "d" * 40, "installed": False},
+                {"name": "main", "sha": "a" * 40, "installed": True, "last_commit_at": "2026-11-04T08:15:00Z", "message": "Update Studio source picker"},
+                {"name": "audit/studio-full-review-and-progressive-disclosure", "sha": "d" * 40, "installed": False, "last_commit_at": "2026-11-03T12:30:00Z", "message": "Complete full project audit"},
             ]})
         if path == "/api/update-check":
             selected = parse_qs(urlparse(self.path).query).get("branch", ["main"])[0]
@@ -424,13 +424,13 @@ def main():
             branch_retry.goto(base, wait_until="networkidle")
             retry_select = branch_retry.locator("#updateBranch")
             expect(retry_select).to_be_disabled()
-            expect(retry_select.locator("option")).to_have_text("Branches unavailable")
+            expect(retry_select).to_contain_text("Branches unavailable")
             expect(branch_retry.locator("#updateText")).to_contain_text("GitHub CLI is not authenticated")
             server.update_branch_error = ""
             branch_retry.locator("#checkUpdates").click()
             expect(retry_select).to_be_enabled(timeout=5000)
-            expect(retry_select).to_have_value("main")
-            expect(retry_select.locator("option")).to_have_count(2)
+            expect(retry_select).to_contain_text("main")
+            expect(branch_retry.locator("#updateBranchMeta")).to_contain_text("Last updated")
             expect(branch_retry.locator("#updateText")).to_contain_text("Up to date")
             branch_retry.close()
 
@@ -438,10 +438,26 @@ def main():
             source_switch = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
             source_switch.goto(base, wait_until="networkidle")
             source_branch = source_switch.locator("#updateBranch")
-            expect(source_branch).to_have_value("main")
-            expect(source_branch.locator("option")).to_have_count(2)
-            source_branch.select_option("audit/studio-full-review-and-progressive-disclosure")
+            expect(source_switch.locator("#studioUpdates")).to_be_visible()
+            expect(source_branch).to_contain_text("main")
+            expect(source_switch.locator("#updateBranchMeta")).to_contain_text("Last updated")
+            source_branch.click()
+            branch_menu = source_switch.locator("#updateBranchMenu")
+            expect(branch_menu).to_be_visible()
+            audit_option = source_switch.locator('[data-branch="audit/studio-full-review-and-progressive-disclosure"]')
+            expect(audit_option).to_contain_text("Updated Nov 3, 2026")
+            expect(audit_option).to_contain_text("Complete full project audit")
+            audit_option.click()
+            expect(branch_menu).not_to_be_visible()
+            expect(source_branch).to_contain_text("audit/studio-full-review-and-progressive-disclosure")
+            expect(source_switch.locator("#updateBranchMeta")).to_contain_text("Last updated")
             expect(source_switch.locator("#updateText")).to_contain_text("main → audit/studio-full-review-and-progressive-disclosure")
+            source_switch.locator("#continue1").click()
+            expect(source_switch.locator("#studioUpdates")).not_to_be_visible()
+            source_switch.locator("#workspaceTools").click()
+            expect(source_switch.locator("#studioUpdates")).not_to_be_visible()
+            source_switch.locator("#returnToWorkflow").click()
+            expect(source_switch.locator("#studioUpdates")).to_be_visible()
             switch_button = source_switch.locator("#applyUpdate")
             expect(switch_button).to_have_text("Switch & update")
             source_switch.evaluate("""() => {
