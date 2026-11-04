@@ -234,6 +234,17 @@ def main():
             mobile = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
             mobile.goto(base, wait_until="networkidle")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
+            header_layout = mobile.evaluate("""() => {
+                const brand = document.querySelector(".brand").getBoundingClientRect();
+                const actions = document.querySelector(".top-actions").getBoundingClientRect();
+                const overlap = !(brand.right <= actions.left || brand.bottom <= actions.top ||
+                                  actions.bottom <= brand.top || actions.right <= brand.left);
+                return {scrollWidth: document.documentElement.scrollWidth, width: innerWidth, overlap, brand, actions};
+            }""")
+            assert header_layout["scrollWidth"] <= header_layout["width"], (
+                f"mobile header must not create horizontal overflow: {header_layout}"
+            )
+            assert not header_layout["overlap"], f"mobile title and top controls must not overlap: {header_layout}"
             profile_select = mobile.locator("#profileSelect")
             profile_trigger = mobile.locator("#profileSelectPickerTrigger")
             expect(profile_trigger).to_contain_text("Browser QA Project")
