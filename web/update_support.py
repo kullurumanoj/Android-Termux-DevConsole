@@ -146,7 +146,7 @@ def list_source_branches(state_path: Path) -> dict:
             "name": name,
             "sha": sha,
             "last_commit_at": committer.get("date", "") if isinstance(committer, dict) else "",
-            "message": message.splitlines()[0][:120] if isinstance(message, str) else "",
+            "message": (message.splitlines()[0][:120] if isinstance(message, str) and message.splitlines() else ""),
             "installed": name == state["UPDATE_BRANCH"],
         })
     if not branches:
