@@ -167,15 +167,27 @@ class UpdateSupportTests(unittest.TestCase):
                     "html_url": "https://github.com/example/repo/commit/" + "b" * 40,
                 }},
             ]
-            with patch.object(updater, "_request", return_value=json_bytes(payload)):
+            def fake_request(url, limit):
+                if url.endswith("/branches?per_page=100"):
+                    return json_bytes(payload)
+                commit_sha = url.rsplit("/", 1)[-1]
+                return json_bytes({
+                    "sha": commit_sha,
+                    "commit": {
+                        "committer": {"date": "2026-11-04T10:00:00Z"},
+                        "message": "Latest branch change",
+                    },
+                })
+            with patch.object(updater, "_request", side_effect=fake_request) as request:
                 result = updater.list_source_branches(state)
             self.assertEqual(
                 [item["name"] for item in result["branches"]],
                 ["main", "audit/source-review"],
             )
-            self.assertEqual(result["branches"][0]["message"], "")
-            self.assertEqual(result["branches"][0]["last_commit_at"], "")
+            self.assertEqual(result["branches"][0]["message"], "Latest branch change")
+            self.assertEqual(result["branches"][0]["last_commit_at"], "2026-11-04T10:00:00Z")
             self.assertTrue(result["branches"][0]["installed"])
+            self.assertEqual(request.call_count, 3)
 
     def test_unknown_installed_commit_offers_update(self):
         with tempfile.TemporaryDirectory() as temp:
