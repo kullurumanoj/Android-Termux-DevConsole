@@ -306,8 +306,8 @@ def main():
             expect(mobile.locator("#branchList .branch-item")).to_have_count(1)
             expect(mobile.locator("#branchList .branch-item.active .branch-name")).to_have_text("feature/latest")
             expect(mobile.locator("#branchSelect")).to_have_value("feature/latest")
-            const branchMeta = await mobile.locator("#branchList .branch-item").first.locator(".branch-meta").inner_text()
-            assert ":" in branchMeta, "branch commit display should include a time, not only a date"
+            branch_meta = mobile.locator("#branchList .branch-item").first.locator(".branch-meta").inner_text()
+            assert ":" in branch_meta, "branch commit display should include a time, not only a date"
             mobile.locator("#branchList .branch-item").first.click()
             mobile.locator("#continue2").click()
             expect(mobile.locator("#step3")).to_be_visible()
