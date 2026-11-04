@@ -181,9 +181,23 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert '%(upstream:track)' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert 'id="projectLearnMore"' in html and 'id="buildLearnMore"' in html
         assert 'id="historyLearnMore"' in html and 'class="learn-more"' in html
+        assert 'id="updateBranch"' in html and 'aria-label="DevConsole source branch"' in html
+        assert '"/api/update-branches"' in html and '"/api/update-check?branch="+encodeURIComponent(selectedBranch)' in html
+        assert 'JSON.stringify({branch:target,commit_sha:updateCommit})' in html
         assert 'async function restoreBuildProgress()' in html
         assert 'if(!jobDone||!isTerminalJob(lastBuildStatus))return' in html
         assert '$("continue5").disabled=true;$("continue5").textContent="Build running…"' in html
+        invalid_update_check = request(base, token, "/api/update-check?branch=../../outside")
+        assert invalid_update_check["ok"] is False
+        assert "valid DevConsole source branch" in invalid_update_check["error"]
+        try:
+            request(base, token, "/api/update", {
+                "branch": "../../outside", "commit_sha": "a" * 40
+            }, "POST")
+            raise AssertionError("invalid DevConsole source branch was accepted for update")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+
         readiness = request(base, token, "/api/device-readiness")
         assert readiness["allow_external_apps"] is False
         assert readiness["termux_open_available"] is False
