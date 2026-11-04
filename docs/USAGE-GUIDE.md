@@ -91,7 +91,7 @@ Refreshing the page reconnects to the existing server-side job; it does not star
 
 After the job reaches a terminal state, tap **View result**. Review its status, exit code, elapsed time, branch, commit and saved log.
 
-For local builds, successful APK output is copied to Android Downloads when shared-storage access is ready. The exported filename includes the app version. The original build output stays in the worktree.
+For local builds, successful APK output is copied to Android Downloads when shared-storage access is ready. The exported filename includes the app version. The original build output stays in the worktree. On the Result screen, **Copy Debug to Downloads** and **Copy Release to Downloads** are highlighted when the corresponding APK exists. If an APK is missing, the control stays disabled and explains which build is needed. If the APK exists but Downloads access is not ready, Studio shows the Termux storage setup steps beside the action. Successful copies are confirmed with a green status message; failures and setup warnings use clear warning/error feedback.
 
 - **Copy Debug to Downloads** or **Copy Release to Downloads** retries an export.
 - **Try Open Debug Installer** or **Try Open Release Installer** asks Termux to hand the APK to Android. A successful hand-off is not proof that the app was installed.
