@@ -427,6 +427,10 @@ def main():
             expect(guide_anchor).to_be_visible()
             guide_anchor.click()
             expect(mobile.locator("#guide-signing")).to_be_attached()
+            mobile.wait_for_function(
+                "document.querySelector('#guide-signing').getBoundingClientRect().top < 300",
+                timeout=4000
+            )
             assert mobile.locator("#guide-signing").evaluate("(node) => node.getBoundingClientRect().top") < 300, (
                 "guide table-of-contents links should move the selected section into view"
             )
