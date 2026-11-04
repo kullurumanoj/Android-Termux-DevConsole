@@ -26,6 +26,9 @@ MAX_BODY = 32 * 1024
 MAX_KEYSTORE_BYTES = 20 * 1024 * 1024
 MAX_OUTPUT_LINES = 4000
 MAX_RETURNED_LOG_BYTES = 1024 * 1024
+MAX_HISTORY_BUILDS = 60
+MAX_HISTORY_OPERATIONS = 40
+MAX_HISTORY_JOBS = MAX_HISTORY_BUILDS + MAX_HISTORY_OPERATIONS
 MAX_HISTORY_INDEX_BYTES = 1024 * 1024
 DEFAULT_CSP = ("default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
                "form-action 'self'; connect-src 'self'; img-src 'self' data:; "
@@ -327,7 +330,8 @@ def _persist_job_index(state_root: Path) -> bool:
         path = state_root / "job-history.json"
         with JOB_INDEX_LOCK:
             with JOBS_LOCK:
-                records = [_job_index_record(job) for job in list(JOBS.values())[-MAX_HISTORY_JOBS:]]
+                _trim_job_history_locked()
+                records = [_job_index_record(job) for job in JOBS.values()]
             temporary = path.with_name(path.name + f".tmp-{uuid.uuid4().hex}")
             temporary.write_text(json.dumps(records, ensure_ascii=False, separators=(",", ":")) + "\n",
                                  encoding="utf-8")
@@ -426,6 +430,7 @@ def _restore_job_index(state_root: Path) -> None:
         JOBS.clear()
         for job in restored:
             JOBS[job["id"]] = job
+        _trim_job_history_locked()
     _persist_job_index(state_root)
 
 def _profile_state(config_root: Path) -> dict:
@@ -546,7 +551,19 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(payload, dict): raise ValueError("Invalid request object.")
         return payload
 
-    def _new_job(self, action: str, label: str, context: dict | None = None) -> dict:
+    def _trim_job_history_locked() -> None:
+    """Keep the newest 60 build records and 40 non-build operation records."""
+    build_ids = [job_id for job_id, job in JOBS.items()
+                 if job.get("action") in ("local-build", "github-build")]
+    operation_ids = [job_id for job_id, job in JOBS.items()
+                     if job.get("action") not in ("local-build", "github-build")]
+    for job_id in build_ids[:-MAX_HISTORY_BUILDS] + operation_ids[:-MAX_HISTORY_OPERATIONS]:
+        job = JOBS.get(job_id)
+        if job and job.get("status") not in ("queued", "running"):
+            JOBS.pop(job_id, None)
+
+
+def _new_job(self, action: str, label: str, context: dict | None = None) -> dict:
         job_id = str(uuid.uuid4()); log_dir = self.server.state_root / "logs"; log_dir.mkdir(parents=True, exist_ok=True)
         os.chmod(self.server.state_root, 0o700); os.chmod(log_dir, 0o700)
         job = {"id": job_id, "action": action, "label": label, "status": "queued",
@@ -557,11 +574,7 @@ class Handler(BaseHTTPRequestHandler):
                "context": _safe_job_context(context or {}), "artifacts": []}
         with JOBS_LOCK:
             JOBS[job_id] = job
-            while len(JOBS) > MAX_HISTORY_JOBS:
-                removable = next((key for key, item in JOBS.items()
-                                  if item["status"] not in ("queued", "running")), None)
-                if removable is None: break
-                JOBS.pop(removable, None)
+            _trim_job_history_locked()
         return job
 
     def _start_job(self, action: str, label: str, target, args: tuple = (), context: dict | None = None) -> str:
@@ -694,11 +707,24 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("Git rejected this branch name.")
         project = Path(state["project_dir"]).resolve(); remote = values.get("REMOTE_NAME", "origin")
         if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}",remote): raise ValueError("The configured Git remote name is invalid.")
-        code = self._run_stream(job_id,["git","-C",str(project),"fetch","--no-tags",remote,
-                                       f"+refs/heads/{branch}:refs/remotes/{remote}/{branch}"],cwd=str(Path.home()))
-        if code: return code
-        target_sha = _git_output(str(project),"rev-parse",f"refs/remotes/{remote}/{branch}")
-        if not re.fullmatch(r"[0-9a-f]{40}",target_sha): raise ValueError("Git did not resolve the fetched branch to a commit.")
+        remote_ref = f"refs/remotes/{remote}/{branch}"
+        local_ref = f"refs/heads/{branch}"
+        if _git_output(str(project), "rev-parse", "--verify", remote_ref):
+            code = self._run_stream(job_id,["git","-C",str(project),"fetch","--no-tags",remote,
+                                           f"+refs/heads/{branch}:{remote_ref}"],cwd=str(Path.home()))
+            if code: return code
+            target_ref = remote_ref
+            source_label = f"{remote}/{branch}"
+        elif _git_output(str(project), "rev-parse", "--verify", local_ref):
+            # Local-only branches are valid picker choices. Build directly from the
+            # local ref; never guess a remote branch or silently substitute main.
+            target_ref = local_ref
+            source_label = f"local {branch}"
+            self._append_job_message(job_id, f"Selected branch {branch} exists only in the local checkout; using its local commit.")
+        else:
+            raise ValueError("The selected branch no longer exists locally or on the configured remote. Fetch branches and select an available branch.")
+        target_sha = _git_output(str(project),"rev-parse","--verify",target_ref)
+        if not re.fullmatch(r"[0-9a-f]{40}",target_sha): raise ValueError("Git did not resolve the selected branch to a commit.")
         root_value = state.get("build_worktree_root") or state.get("build_worktree_dir")
         if not root_value: raise ValueError("The profile does not define a separate build worktree path.")
         root = Path(root_value).expanduser().resolve()
@@ -728,7 +754,7 @@ class Handler(BaseHTTPRequestHandler):
                 if add_code==0: chosen=candidate.resolve(); break
         if chosen is None: raise RuntimeError("Could not prepare an isolated worktree. Existing worktree changes were preserved.")
         self._update_profile_source(profile_file,branch,root,chosen)
-        self._append_job_message(job_id,f"Prepared {remote}/{branch} at {target_sha[:12]} in {chosen}")
+        self._append_job_message(job_id,f"Prepared {source_label} at {target_sha[:12]} in {chosen}")
         return 0
 
     def _run_gh_workflow(self, job_id: str, repo: str, workflow: str, branch: str):
@@ -890,7 +916,7 @@ class Handler(BaseHTTPRequestHandler):
         if path=="/api/history":
             with JOBS_LOCK:
                 builds = [job for job in JOBS.values() if job.get("action") in ("local-build", "github-build")]
-                jobs = [self._public_job(job) for job in builds[-MAX_HISTORY_JOBS:]][::-1]
+                jobs = [self._public_job(job) for job in builds[-MAX_HISTORY_BUILDS:]][::-1]
             self._json(200, {"jobs": jobs, "retained": len(jobs)}); return
         if path=="/api/jobs":
             with JOBS_LOCK: jobs=[self._public_job(job) for job in list(JOBS.values())[-MAX_HISTORY_JOBS:]]
@@ -971,13 +997,14 @@ class Handler(BaseHTTPRequestHandler):
         if path=="/api/history/clear":
             with JOBS_LOCK:
                 removable = [job_id for job_id, job in JOBS.items()
-                             if job.get("status") not in ("queued", "running")]
+                             if job.get("action") in ("local-build", "github-build")
+                             and job.get("status") not in ("queued", "running")]
                 for job_id in removable:
                     JOBS.pop(job_id, None)
             if not _persist_job_index(self.server.state_root):
-                self._json(500, {"error": "Could not persist the cleared history. No build outputs or logs were deleted."}); return
+                self._json(500, {"error": "Could not persist the cleared build history. No build outputs or logs were deleted."}); return
             self._json(200, {"cleared": len(removable),
-                             "message": "History records and their saved DevConsole logs were cleared. APK/AAB build outputs were left untouched."})
+                             "message": "Build records and their matching DevConsole logs were cleared. APK/AAB outputs in worktrees and Downloads were left untouched; other operation logs were preserved."})
             return
         if path=="/api/update":
             try: payload=self._body_json(4096)
