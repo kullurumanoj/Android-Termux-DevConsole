@@ -131,4 +131,4 @@ The hardening changes are already present on `main`. The associated GitHub Actio
 
 ### Audit recommendation
 
-Merge the audit branch only after its CI run is green and the diff has been reviewed. Before the next production release, activate main branch protection and complete the physical Android acceptance checklist. Keep the open log-size and modularization work as separate follow-up changes rather than combining them with this UX and correctness patch.
+The reconciled audit implementation was integrated into `main` by PR #14 on 2026-11-04 (`0196a6c5996520f1b3cfc5618dae48a3019f354d`). The PR and post-merge `main` CI runs passed, including the mobile/desktop Chromium suite. The original audit ref was not merged directly because it predated the updater fixes; PR #14 reconciled those changes with the then-current `main` baseline and retained the newer branch-picker work. Before the next production release, activate main branch protection and complete the physical Android acceptance checklist. Keep the open log-size, installer-atomicity, optional-dependency and modularization work as separate follow-ups.
