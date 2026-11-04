@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import io
+import json
 import sys
 import tarfile
 import tempfile
@@ -22,6 +23,11 @@ FILES = {
     "web/manifest.webmanifest": b'{"name":"DevConsole Studio","start_url":"/","icons":[{"src":"/app-icon.svg"}]}\n',
     "web/app-icon.svg": b'<svg xmlns="http://www.w3.org/2000/svg"></svg>\n',
 }
+
+
+def json_bytes(value):
+    import json
+    return json.dumps(value).encode("utf-8")
 
 
 def make_archive(files=FILES):
@@ -84,8 +90,52 @@ class UpdateSupportTests(unittest.TestCase):
             with patch.object(updater, "_latest_commit", return_value={"sha": SHA, "date": "", "message": "Update", "url": ""}):
                 result = updater.check_for_updates(state)
             self.assertTrue(result["update_available"])
+            self.assertFalse(result["branch_switch"])
+            self.assertEqual(result["installed_branch"], "main")
             self.assertEqual(result["installed_short"], "bbbbbbb")
             self.assertEqual(result["latest_short"], "aaaaaaa")
+
+    def test_check_for_updates_can_preview_a_different_source_branch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            state = Path(temp) / "install-state"
+            state.write_text("UPDATE_BRANCH=main\nINSTALLED_SHA=" + SHA + "\n")
+            latest = {"sha": "b" * 40, "date": "2026-11-04T00:00:00Z", "message": "Audit branch", "url": "https://github.com/example/repo/commit/" + "b" * 40}
+            with patch.object(updater, "_latest_commit", return_value=latest) as lookup:
+                result = updater.check_for_updates(state, "audit/studio-full-review-and-progressive-disclosure")
+            lookup.assert_called_once_with("audit/studio-full-review-and-progressive-disclosure")
+            self.assertEqual(result["installed_branch"], "main")
+            self.assertEqual(result["branch"], "audit/studio-full-review-and-progressive-disclosure")
+            self.assertTrue(result["branch_switch"])
+            self.assertTrue(result["update_available"])
+
+    def test_check_for_updates_rejects_invalid_branch_names_before_network_access(self):
+        with tempfile.TemporaryDirectory() as temp:
+            state = Path(temp) / "install-state"
+            with patch.object(updater, "_latest_commit") as lookup:
+                with self.assertRaisesRegex(updater.UpdateError, "valid DevConsole source branch"):
+                    updater.check_for_updates(state, "../../outside")
+                lookup.assert_not_called()
+
+    def test_list_source_branches_uses_private_api_and_marks_installed_branch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            state = Path(temp) / "install-state"
+            state.write_text("UPDATE_BRANCH=main\nINSTALLED_SHA=" + SHA + "\n")
+            payload = [
+                {"name": "audit/studio-full-review-and-progressive-disclosure",
+                 "commit": {"sha": "b" * 40, "commit": {"committer": {"date": "2026-11-04T00:00:00Z"}, "message": "Audit branch\nMore detail"}}},
+                {"name": "main",
+                 "commit": {"sha": SHA, "commit": {"committer": {"date": "2026-11-03T00:00:00Z"}, "message": "Main branch"}}},
+                {"name": "../../outside", "commit": {"sha": "c" * 40, "commit": {}}},
+                {"name": "broken", "commit": {"sha": "not-a-sha", "commit": {}}},
+            ]
+            with patch.object(updater, "_request", return_value=json_bytes(payload)) as request:
+                result = updater.list_source_branches(state)
+            request.assert_called_once_with(updater.API_ROOT + "/branches?per_page=100", 2 * 1024 * 1024)
+            self.assertEqual(result["installed_branch"], "main")
+            self.assertEqual([item["name"] for item in result["branches"]], ["main", "audit/studio-full-review-and-progressive-disclosure"])
+            self.assertTrue(result["branches"][0]["installed"])
+            self.assertFalse(result["branches"][1]["installed"])
+            self.assertEqual(result["branches"][1]["message"], "Audit branch")
 
     def test_unknown_installed_commit_offers_update(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -185,7 +235,7 @@ class UpdateSupportTests(unittest.TestCase):
             log_lines = []
             latest = {"sha": SHA, "date": "", "message": "Update", "url": ""}
             with patch.object(updater, "_latest_commit", return_value=latest), patch.object(updater, "_request", return_value=make_archive()):
-                result = updater.apply_update(cli, server, html, update_support, state, "main", SHA, log_lines.append)
+                result = updater.apply_update(cli, server, html, update_support, state, "audit/studio-full-review-and-progressive-disclosure", SHA, log_lines.append)
             self.assertEqual(result["commit_sha"], SHA)
             self.assertEqual(cli.read_bytes(), FILES["bin/android-devconsole"])
             self.assertEqual(server.read_bytes(), FILES["web/server.py"])
@@ -195,7 +245,9 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(update_support.read_bytes(), FILES["web/update_support.py"])
             self.assertEqual(manifest.read_bytes(), FILES["web/manifest.webmanifest"])
             self.assertEqual(app_icon.read_bytes(), FILES["web/app-icon.svg"])
-            self.assertIn("INSTALLED_SHA=" + SHA, state.read_text())
+            installed_state = state.read_text()
+            self.assertIn("INSTALLED_SHA=" + SHA, installed_state)
+            self.assertIn("UPDATE_BRANCH=audit/studio-full-review-and-progressive-disclosure", installed_state)
             self.assertEqual(cli.stat().st_mode & 0o777, 0o755)
             self.assertEqual(server.stat().st_mode & 0o777, 0o644)
             self.assertGreaterEqual(len(log_lines), 3)

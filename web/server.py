@@ -6,8 +6,8 @@ from collections import deque
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
-from update_support import UpdateError, apply_update, check_for_updates, read_install_state
+from urllib.parse import parse_qs, unquote, urlparse
+from update_support import UpdateError, apply_update, check_for_updates, list_source_branches, read_install_state
 
 ROOT = Path(__file__).resolve().parent
 HTML_PATH = ROOT / "index.html"
@@ -839,8 +839,17 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200,{"profile":_profile_state(self.server.config_root),"port":self.server.server_port}); return
         if path=="/api/device-readiness":
             self._json(200,_device_readiness()); return
+        if path=="/api/update-branches":
+            try: self._json(200,{"ok":True,**list_source_branches(self.server.config_root/"install-state")})
+            except UpdateError as exc: self._json(200,{"ok":False,"error":str(exc)})
+            return
         if path=="/api/update-check":
-            try: self._json(200,{"ok":True,**check_for_updates(self.server.config_root/"install-state")})
+            try:
+                query=parse_qs(urlparse(self.path).query,keep_blank_values=True)
+                requested=query.get("branch",[])
+                if len(requested)>1: raise UpdateError("Choose exactly one DevConsole source branch.")
+                selected_branch=requested[0] if requested else None
+                self._json(200,{"ok":True,**check_for_updates(self.server.config_root/"install-state",selected_branch)})
             except UpdateError as exc: self._json(200,{"ok":False,"error":str(exc)})
             return
         if path=="/api/branches":
@@ -977,9 +986,16 @@ class Handler(BaseHTTPRequestHandler):
             try: payload=self._body_json(4096)
             except (ValueError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)}); return
             commit_sha=payload.get("commit_sha","")
+            requested_branch=payload.get("branch")
+            installed_state=read_install_state(self.server.config_root/"install-state")
+            selected_branch=requested_branch if requested_branch is not None else installed_state["UPDATE_BRANCH"]
+            if not self._valid_branch(selected_branch):
+                self._json(400,{"error":"Choose a valid DevConsole source branch."}); return
             if not isinstance(commit_sha,str) or not re.fullmatch(r"[0-9a-f]{40}",commit_sha):
-                self._json(400,{"error":"Check for updates again before applying."}); return
-            try: job_id=self._start_job("self-update","Updating DevConsole",self._update_worker,(commit_sha,))
+                self._json(400,{"error":"Check the selected source branch again before applying."}); return
+            try:
+                label=("Switch DevConsole to " if selected_branch!=installed_state["UPDATE_BRANCH"] else "Update DevConsole from ")+selected_branch
+                job_id=self._start_job("self-update",label,self._update_worker,(selected_branch,commit_sha))
             except OperationBusyError as exc: self._json(409,{"error":str(exc)}); return
             self._json(202,{"job_id":job_id}); return
         if path in ("/api/branches/fetch","/api/branches/sync"):
@@ -1154,7 +1170,7 @@ class Handler(BaseHTTPRequestHandler):
             if action=="localkey": self._cleanup_uploaded_keystore(input_blob)
             input_blob=""
 
-    def _update_worker(self,job_id:str,commit_sha:str):
+    def _update_worker(self,job_id:str,selected_branch:str,commit_sha:str):
         with JOBS_LOCK: JOBS[job_id]["status"]="running"
         _persist_job_index(self.server.state_root)
         try:
@@ -1162,9 +1178,11 @@ class Handler(BaseHTTPRequestHandler):
                 os.chmod(JOBS[job_id]["log_file"],0o600)
                 def write_line(message:str): _append_job(JOBS[job_id],log,message.rstrip("\n"))
                 state=read_install_state(self.server.config_root/"install-state")
+                write_line(f"Installed source branch: {state['UPDATE_BRANCH']}")
+                write_line(f"Selected source branch: {selected_branch}")
                 result=apply_update(Path(self.server.cli_path),Path(__file__).resolve(),HTML_PATH,
                     Path(__file__).with_name("update_support.py"),self.server.config_root/"install-state",
-                    state["UPDATE_BRANCH"],commit_sha,write_line)
+                    selected_branch,commit_sha,write_line)
             with JOBS_LOCK: JOBS[job_id]["updated_sha"]=result["commit_sha"]
             self._finish_job(job_id,0); threading.Timer(2.0,self._restart_server).start()
         except Exception as exc: self._finish_job(job_id,1,f"DevConsole update failed: {type(exc).__name__}: {exc}")
