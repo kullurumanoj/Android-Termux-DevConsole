@@ -121,6 +121,18 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 @media(max-width:560px){.updatebar{grid-template-columns:minmax(0,1fr);gap:9px}.update-actions{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:stretch;gap:6px;width:100%}.branch-picker{max-width:none}.branch-picker-trigger{min-height:44px;padding:7px 9px}.branch-trigger-copy strong{font-size:11.5px}.update-actions .btn{min-height:44px;padding:8px 10px}.selected-branch-meta{margin-top:-3px}.branch-picker-menu{max-height:55vh;min-width:0}.update-intro{width:100%}}
 
 
+
+/* Keep the source-branch control compact even when branch names are long. */
+.branch-picker-trigger{height:48px;min-height:48px;max-height:48px}
+.branch-trigger-copy{min-width:0;overflow:hidden}
+.branch-trigger-copy strong,.branch-trigger-copy small{display:block;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
+.branch-trigger-copy strong{line-height:1.35}
+.branch-trigger-copy small{line-height:1.25}
+@media(max-width:560px){
+ .update-actions{align-items:center}
+ .branch-picker-trigger{height:48px;min-height:48px;max-height:48px}
+ .update-actions .btn{align-self:center}
+}
 /* Shared Studio selectors: use the Studio Updates branch picker language everywhere. */
 .studio-select{position:relative;display:block;width:100%;min-width:0}
 .studio-select-native{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important;opacity:0!important;pointer-events:none!important}
@@ -1176,6 +1188,8 @@ function formatBytes(bytes){
   function updateSourceBranchTrigger(){
    const selected=sourceBranches.find(item=>item.name===selectedSourceBranch);
    $("updateBranchLabel").textContent=selectedSourceBranch||"Choose a branch";
+   $("updateBranchLabel").title=selectedSourceBranch||"Choose a branch";
+   $("updateBranch").setAttribute("aria-label","DevConsole source branch: "+(selectedSourceBranch||"Choose a branch"));
    $("updateBranchSubtext").textContent=selected&&selected.installed?"Installed DevConsole source":"Switch DevConsole source";
    $("updateBranchMeta").textContent=selected?branchUpdatedLabel(selected.last_commit_at):"Last updated —";
    $("updateBranchCount").textContent=sourceBranches.length+" "+(sourceBranches.length===1?"branch":"branches");
