@@ -535,6 +535,18 @@ def main():
             audit_option.click()
             expect(branch_menu).not_to_be_visible()
             expect(source_branch).to_contain_text("audit/studio-full-review-and-progressive-disclosure")
+            branch_trigger_metrics = source_branch.evaluate("""node => ({
+                height: node.getBoundingClientRect().height,
+                nameWhiteSpace: getComputedStyle(node.querySelector(".branch-trigger-copy strong")).whiteSpace,
+                nameOverflow: getComputedStyle(node.querySelector(".branch-trigger-copy strong")).textOverflow,
+                subtitleWhiteSpace: getComputedStyle(node.querySelector(".branch-trigger-copy small")).whiteSpace
+            })""")
+            assert branch_trigger_metrics["height"] <= 50, (
+                f"long source branch names must not expand the Studio Updates action row: {branch_trigger_metrics}"
+            )
+            assert branch_trigger_metrics["nameWhiteSpace"] == "nowrap"
+            assert branch_trigger_metrics["nameOverflow"] == "ellipsis"
+            assert branch_trigger_metrics["subtitleWhiteSpace"] == "nowrap"
             expect(source_switch.locator("#updateBranchMeta")).to_contain_text("Last updated")
             expect(source_switch.locator("#updateText")).to_contain_text("main → audit/studio-full-review-and-progressive-disclosure")
             source_switch.locator("#continue1").click()
