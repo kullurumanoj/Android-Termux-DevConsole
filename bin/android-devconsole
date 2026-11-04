@@ -647,6 +647,8 @@ run_release_gradle() {
   local status
   validate_signing_env_names || return 1
   local existing_release_apk="$BUILD_WORKTREE_DIR/$RELEASE_APK_RELATIVE_PATH"
+  local verify_existing_signature=false
+  [[ "$mode" == local || "$RELEASE_APK_REQUIRE_SIGNATURE" == true ]] && verify_existing_signature=true
   if [[ -L "$existing_release_apk" ]]; then
     message "Unsafe Release APK path" "The configured Release APK path is a symbolic link. Nothing was removed or built."
     return 1
@@ -655,7 +657,7 @@ run_release_gradle() {
     message "Invalid Release APK path" "The configured Release APK path exists but is not a regular file. Nothing was removed or built."
     return 1
   fi
-  if [[ -f "$existing_release_apk" ]] && ! validate_apk_artifact "$existing_release_apk" release "$RELEASE_APK_REQUIRE_SIGNATURE" >/dev/null 2>&1; then
+  if [[ -f "$existing_release_apk" ]] && ! validate_apk_artifact "$existing_release_apk" release "$verify_existing_signature" >/dev/null 2>&1; then
     say "Existing Release APK failed integrity validation; removing only that APK so Gradle must recreate its package output."
     rm -f -- "$existing_release_apk" || {
       message "Cannot remove invalid APK" "Gradle cannot safely reuse the existing invalid Release artifact, and it could not be removed. Check file permissions."
@@ -950,7 +952,9 @@ copy_apk_to_downloads() {
     return 1
   }
   local require_signature=false
-  if [[ "$apk_kind" == release && "$RELEASE_APK_REQUIRE_SIGNATURE" == true ]]; then require_signature=true; fi
+  if [[ "$apk_kind" == release && ( "$RELEASE_APK_REQUIRE_SIGNATURE" == true || "$SIGNING_MODE" == local || "$SIGNING_MODE" == github ) ]]; then
+    require_signature=true
+  fi
   validate_apk_artifact "$apk" "$apk_kind" "$require_signature" || {
     printf 'APK was not copied because validation failed. Fix the reported issue and rebuild.\n' >&2
     return 1
