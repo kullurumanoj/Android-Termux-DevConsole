@@ -1085,16 +1085,20 @@ function formatBytes(bytes){
     ?"Switch the DevConsole source from "+source+" to "+target+"? Only the DevConsole CLI and dashboard runtime will be replaced. Your project checkout, project branches, build worktrees, profiles, signing files and build outputs will not be changed."
     :"Update the DevConsole source from "+target+"? Only the DevConsole CLI and dashboard runtime will be replaced. Your project checkout, profiles, signing files and build outputs will not be changed.";
    if(!(await confirmAction(message,switching?"Switch DevConsole source":"Install Studio update",switching?"Switch & update":"Update")))return;
+   let restartPending=false;
    $("applyUpdate").disabled=true;$("checkUpdates").disabled=true;$("updateBranch").disabled=true;
    try{
     const started=await api("/api/update",{method:"POST",body:JSON.stringify({branch:target,commit_sha:updateCommit})});
     const job=await pollJob(started.job_id,"action");
     if(job.status==="completed"){
+     restartPending=true;
      $("updateText").textContent="DevConsole source switched to "+target+". Restarting Studio…";
      setTimeout(()=>location.reload(),2500);
     }else notify((job.output||"Update failed.").slice(-1200));
    }catch(e){notify(e.message);}
-   finally{$("applyUpdate").disabled=false;$("checkUpdates").disabled=false;$("updateBranch").disabled=false;}
+   finally{
+    if(!restartPending){$("applyUpdate").disabled=false;$("checkUpdates").disabled=false;$("updateBranch").disabled=false;}
+   }
   }
  async function configureKeystore(){
   const file=$("releaseKeystoreFile").files[0],alias=$("releaseKeyAlias").value.trim(),password=$("releaseKeystorePassword").value;
