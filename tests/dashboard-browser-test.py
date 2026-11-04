@@ -145,7 +145,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(size).decode("utf-8")) if size else {}
         stamp = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
         if path == "/api/update":
-            self.last_update_request = body
+            type(self).last_update_request = body
             job = {"id": "source-update-browser-1", "action": "self-update",
                    "label": "Switch DevConsole to " + body.get("branch", "unknown"),
                    "status": "completed", "started_at": stamp, "finished_at": stamp,
