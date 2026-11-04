@@ -99,7 +99,7 @@ The hardening changes are already present on `main`. The associated GitHub Actio
 
 **Audit scope:** web/server.py, web/index.html, web/update_support.py, bin/android-devconsole, CI workflows, tests, Termux install/upgrade instructions, build/signing/installer flows, history retention, Git worktree handling, and mobile dashboard UX.
 
-**Audit baseline:** the tested branch-selector implementation at fix/branches-pruning-latest-auto-select-and-commit-time, commit fb0f1136e7bad00f2d36f1d5a760f010394a94ab. The audit work is isolated on audit/studio-full-review-and-progressive-disclosure; this work does not modify main.
+**Audit baseline:** the tested branch-selector implementation at fix/branches-pruning-latest-auto-select-and-commit-time, commit fb0f1136e7bad00f2d36f1d5a760f010394a94ab. The audit implementation was reconciled onto integration/audit-refresh-and-ux from the then-current main baseline. The integration preserves the source-branch updater and metadata fixes subsequently delivered by PRs #9, #10 and #11, plus the reviewed custom mobile branch picker and first-page-only updates bar. The integrated changes are delivered through the CI-validated pull request rather than by merging this historical audit ref directly.
 
 ### Findings and disposition
 
