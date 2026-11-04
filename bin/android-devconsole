@@ -190,12 +190,8 @@ load_profile() {
   GRADLE_RELEASE_TASKS="${GRADLE_RELEASE_TASKS:-assembleRelease}"
   RELEASE_APK_RELATIVE_PATH="${RELEASE_APK_RELATIVE_PATH:-app/build/outputs/apk/release/app-release.apk}"
   RELEASE_AAB_RELATIVE_PATH="${RELEASE_AAB_RELATIVE_PATH:-app/build/outputs/bundle/release/app-release.aab}"
-  if [[ -z "$RELEASE_APK_REQUIRE_SIGNATURE" ]]; then
-    [[ "$ANDROID_PACKAGE" == "com.localvault.app" ]] && RELEASE_APK_REQUIRE_SIGNATURE=true || RELEASE_APK_REQUIRE_SIGNATURE=false
-  fi
-  if [[ -z "$RELEASE_APK_REQUIRE_METADATA" ]]; then
-    [[ "$ANDROID_PACKAGE" == "com.localvault.app" ]] && RELEASE_APK_REQUIRE_METADATA=true || RELEASE_APK_REQUIRE_METADATA=false
-  fi
+  RELEASE_APK_REQUIRE_SIGNATURE="${RELEASE_APK_REQUIRE_SIGNATURE:-false}"
+  RELEASE_APK_REQUIRE_METADATA="${RELEASE_APK_REQUIRE_METADATA:-false}"
   LOCAL_SIGNING_KEYSTORE_PATH_ENV="${LOCAL_SIGNING_KEYSTORE_PATH_ENV:-LOCALVAULT_KEYSTORE_PATH}"
   LOCAL_SIGNING_STORE_PASSWORD_ENV="${LOCAL_SIGNING_STORE_PASSWORD_ENV:-LOCALVAULT_KEYSTORE_PASSWORD}"
   LOCAL_SIGNING_KEY_ALIAS_ENV="${LOCAL_SIGNING_KEY_ALIAS_ENV:-LOCALVAULT_KEY_ALIAS}"
@@ -682,7 +678,8 @@ run_release_gradle() {
   printf '\nGradle exit code: %s\n' "$status"
   if ((status == 0)); then
     local verify_signing=false
-    [[ "$RELEASE_APK_REQUIRE_SIGNATURE" == true ]] && verify_signing=true
+    # A locally signed Release must never pass validation without a verified signature.
+    [[ "$mode" == local || "$RELEASE_APK_REQUIRE_SIGNATURE" == true ]] && verify_signing=true
     if ! validate_apk_artifact "$BUILD_WORKTREE_DIR/$RELEASE_APK_RELATIVE_PATH" release "$verify_signing"; then status=1; fi
   fi
   if ((status == 0)) && [[ "$clean_after_aapt2_setup" == true ]]; then
@@ -895,7 +892,9 @@ install_apk() {
   local apk="$BUILD_WORKTREE_DIR/$apk_relative"
   [[ -s "$apk" ]] || { message "APK not found" "Build the APK first. Expected:\n$apk"; return 1; }
   local require_signature=false
-  if [[ "$apk_kind" == release && "$RELEASE_APK_REQUIRE_SIGNATURE" == true ]]; then require_signature=true; fi
+  if [[ "$apk_kind" == release && ( "$RELEASE_APK_REQUIRE_SIGNATURE" == true || "$SIGNING_MODE" == local ) ]]; then
+    require_signature=true
+  fi
   validate_apk_artifact "$apk" "$apk_kind" "$require_signature" || {
     message "APK validation failed" "DevConsole refused to open an invalid, incomplete, incorrectly versioned or unsigned Release APK. Correct the reported validation issue and rebuild.\n\nAPK: $apk"
     return 1
