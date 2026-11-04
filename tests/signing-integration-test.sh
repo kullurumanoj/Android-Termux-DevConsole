@@ -77,6 +77,7 @@ APKSIGNER
 chmod +x "$TMP/bin/apksigner"
 mkdir -p "$TMP/gh-capture"
 : > "$TMP/apksigner-verifications"
+export DEVCONSOLE_APKSIGNER_LOG="$TMP/apksigner-verifications"
 
 # Simulate a stale/corrupt APK left in Gradle's outputs. DevConsole must invalidate
 # this artifact before Gradle runs, so packageRelease cannot stay falsely UP-TO-DATE.
