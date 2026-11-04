@@ -7,7 +7,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -39,6 +39,7 @@ PROFILE = {
 class StudioHandler(BaseHTTPRequestHandler):
     jobs: dict[str, dict] = {}
     history: list[dict] = []
+    last_update_request: dict = {}
 
     def log_message(self, _fmt, *_args):
         return
@@ -86,9 +87,21 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "java_available": True, "keytool_available": True,
                 "git_available": True, "ssh_available": True, "gh_available": True,
             })
+        if path == "/api/update-branches":
+            return self.send_payload(200, {"ok": True, "installed_branch": "main", "branches": [
+                {"name": "main", "sha": "a" * 40, "installed": True},
+                {"name": "audit/studio-full-review-and-progressive-disclosure", "sha": "d" * 40, "installed": False},
+            ]})
         if path == "/api/update-check":
-            return self.send_payload(200, {"ok": True, "update_available": False,
-                                           "installed_short": "browser", "latest_short": "browser", "branch": "test"})
+            query = parse_qs(urlparse(self.path).query)
+            selected = query.get("branch", ["main"])[0]
+            switching = selected != "main"
+            return self.send_payload(200, {
+                "ok": True, "update_available": switching, "branch_switch": switching,
+                "installed_branch": "main", "branch": selected,
+                "installed_sha": "a" * 40, "latest_sha": ("d" if switching else "a") * 40,
+                "installed_short": "aaaaaaa", "latest_short": "ddddddd" if switching else "aaaaaaa",
+            })
         if path == "/api/workflows":
             return self.send_payload(200, {"available": True, "workflows": [
                 {"name": "Test workflow", "path": ".github/workflows/build.yml"}
@@ -131,6 +144,15 @@ class StudioHandler(BaseHTTPRequestHandler):
         size = int(self.headers.get("Content-Length", "0"))
         body = json.loads(self.rfile.read(size).decode("utf-8")) if size else {}
         stamp = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+        if path == "/api/update":
+            self.last_update_request = body
+            job = {"id": "source-update-browser-1", "action": "self-update",
+                   "label": "Switch DevConsole to " + body.get("branch", "unknown"),
+                   "status": "completed", "started_at": stamp, "finished_at": stamp,
+                   "exit_code": 0, "current_task": "Updated", "last_output_at": stamp,
+                   "elapsed_seconds": 2, "output": "DevConsole source updated."}
+            self.jobs[job["id"]] = job
+            return self.send_payload(202, {"job_id": job["id"]})
         if path == "/api/branches/sync":
             PROFILE["branch"] = body.get("branch", PROFILE["branch"])
             job = {"id": "sync-browser-1", "action": "branch-sync", "label": "Prepare main",
@@ -188,6 +210,7 @@ class StudioHandler(BaseHTTPRequestHandler):
 def main():
     StudioHandler.jobs = {}
     StudioHandler.history = []
+    StudioHandler.last_update_request = {}
     server = ThreadingHTTPServer(("127.0.0.1", 0), StudioHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -414,6 +437,34 @@ def main():
             desktop.screenshot(path=str(artifacts / "studio-desktop.png"), full_page=True)
             assert desktop.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "desktop viewport overflows horizontally"
             assert desktop.locator(".stepmark").count() == 6
+
+            # Source switching is separate from the project's Step 2 branch picker.
+            source_switch = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+            source_switch.goto(base, wait_until="networkidle")
+            source_branch = source_switch.locator("#updateBranch")
+            expect(source_branch).to_have_value("main")
+            expect(source_branch.locator("option")).to_have_count(2)
+            source_branch.select_option("audit/studio-full-review-and-progressive-disclosure")
+            expect(source_switch.locator("#updateText")).to_contain_text("main → audit/studio-full-review-and-progressive-disclosure")
+            switch_button = source_switch.locator("#applyUpdate")
+            expect(switch_button).to_have_text("Switch & update")
+            source_switch.evaluate("""() => {
+                const native = window.setTimeout;
+                window.setTimeout = (callback, delay, ...args) => {
+                    if (typeof callback === "function" && callback.toString().includes("location.reload")) return 0;
+                    return native(callback, delay, ...args);
+                };
+            }""")
+            switch_button.click()
+            expect(source_switch.locator("#confirmDialog")).to_be_visible()
+            expect(source_switch.locator("#confirmMessage")).to_contain_text("project branches, build worktrees")
+            source_switch.locator("#confirmAccept").click()
+            expect(source_switch.locator("#updateText")).to_contain_text("DevConsole source switched to audit/studio-full-review-and-progressive-disclosure")
+            assert StudioHandler.last_update_request == {
+                "branch": "audit/studio-full-review-and-progressive-disclosure",
+                "commit_sha": "d" * 40,
+            }, StudioHandler.last_update_request
+            expect(source_switch.locator("#updateBranch")).to_be_disabled()
             browser.close()
     finally:
         server.shutdown()
