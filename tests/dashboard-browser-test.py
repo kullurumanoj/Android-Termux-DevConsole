@@ -237,6 +237,7 @@ def main():
             profile_select = mobile.locator("#profileSelect")
             profile_trigger = mobile.locator("#profileSelectPickerTrigger")
             expect(profile_trigger).to_contain_text("Browser QA Project")
+            expect(profile_trigger).to_have_accessible_name("Configured project Browser QA Project")
             profile_trigger.focus()
             profile_trigger.press("ArrowDown")
             profile_menu = mobile.locator("#profileSelectPickerMenu")
@@ -274,12 +275,22 @@ def main():
             theme_trigger.click()
             theme_menu = mobile.locator("#themeSelectPickerMenu")
             expect(theme_menu).to_be_visible()
+            expect(theme_trigger).to_have_accessible_name("Appearance System")
             expect(theme_menu.locator(".studio-select-option")).to_have_count(3)
             theme_menu.locator('[data-value="dark"]').click()
             expect(theme).to_have_value("dark")
             expect(theme_trigger).to_contain_text("Dark")
+            expect(theme_trigger).to_have_accessible_name("Appearance Dark")
             expect(theme_menu).not_to_be_visible()
             assert mobile.locator("html").get_attribute("data-theme") == "dark"
+            dark_button_text = mobile.locator("#continue1").evaluate("(node) => getComputedStyle(node).color")
+            assert dark_button_text == "rgb(16, 33, 31)", (
+                f"default primary buttons need dark foreground on the light dark-theme accent: {dark_button_text}"
+            )
+            dark_footer_text = mobile.locator(".footer").evaluate("(node) => getComputedStyle(node).color")
+            assert dark_footer_text == "rgb(170, 179, 189)", (
+                f"footer text should use the dark theme muted token: {dark_footer_text}"
+            )
             dark_palette = mobile.evaluate("""() => ({
                 background: getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(),
                 surface: getComputedStyle(document.documentElement).getPropertyValue("--surface").trim(),
@@ -335,6 +346,17 @@ def main():
             dialog = mobile.locator("#confirmDialog")
             expect(dialog).to_be_visible()
             expect(mobile.locator("#confirmMessage")).to_contain_text("RUN_COMMAND permission")
+            dialog_metrics = dialog.evaluate("""node => ({
+                bottom: node.getBoundingClientRect().bottom,
+                height: node.getBoundingClientRect().height,
+                viewportHeight: window.innerHeight,
+                maxHeight: getComputedStyle(node).maxHeight,
+                overflowY: getComputedStyle(node).overflowY
+            })""")
+            assert dialog_metrics["bottom"] <= dialog_metrics["viewportHeight"] + 1, (
+                f"confirmation dialog must remain within the visible viewport: {dialog_metrics}"
+            )
+            assert dialog_metrics["overflowY"] == "auto", f"dialog must scroll when the phone viewport is short: {dialog_metrics}"
             assert mobile.evaluate("document.querySelector('#confirmDialog').contains(document.activeElement)"), (
                 "confirmation dialog must move keyboard focus inside itself"
             )
@@ -367,6 +389,9 @@ def main():
             expect(mobile.locator("#step1")).to_be_visible()
             mobile.screenshot(path=str(artifacts / "studio-mobile.png"), full_page=True)
             assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "mobile viewport overflows horizontally"
+            assert float(mobile.locator(".stepmark .stepname").first.evaluate("(node) => getComputedStyle(node).fontSize").replace("px", "")) >= 10, (
+                "mobile workflow step labels should remain readable"
+            )
             assert mobile.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()") == "#147968"
             assert mobile.locator("svg.icon use").count() >= 12
 
@@ -374,6 +399,7 @@ def main():
             expect(mobile.locator("#step2")).to_be_visible()
             expect(mobile.locator("#branchList .branch-item")).to_have_count(1)
             expect(mobile.locator("#branchList .branch-item.active .branch-name")).to_have_text("feature/latest")
+            expect(mobile.locator("#branchList .branch-item.active")).to_have_attribute("aria-pressed", "true")
             expect(mobile.locator("#branchSelect")).to_have_value("feature/latest")
             branch_meta = mobile.locator("#branchList .branch-item").first.locator(".branch-meta").inner_text()
             assert ":" in branch_meta, "branch commit display should include a time, not only a date"
@@ -392,6 +418,9 @@ def main():
             workflow_menu = mobile.locator("#workflowSelectPickerMenu")
             workflow_search = workflow_menu.locator(".studio-select-search")
             expect(workflow_search).to_be_visible()
+            assert mobile.evaluate("document.activeElement.id") != "workflowSelectPickerSearch", (
+                "opening a searchable dropdown on a phone should not summon the keyboard before the user taps Search"
+            )
             workflow_search.fill("Release QA")
             release_qa_option = workflow_menu.locator('[data-value=".github/workflows/release-qa.yml"]')
             expect(release_qa_option).to_be_visible()
@@ -495,6 +524,19 @@ def main():
             assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), (
                 "200% text scaling causes horizontal overflow"
             )
+            mobile.set_viewport_size({"width": 320, "height": 640})
+            narrow_layout = mobile.evaluate("""() => {
+                const brand = document.querySelector(".brand").getBoundingClientRect();
+                const actions = document.querySelector(".top-actions").getBoundingClientRect();
+                const overlap = !(brand.right <= actions.left || brand.bottom <= actions.top ||
+                                  actions.bottom <= brand.top || actions.right <= brand.left);
+                return {scrollWidth: document.documentElement.scrollWidth, width: innerWidth,
+                        overlap, brand, actions};
+            }""")
+            assert narrow_layout["scrollWidth"] <= narrow_layout["width"], (
+                f"320px viewport with 200% text must not scroll horizontally: {narrow_layout}"
+            )
+            assert not narrow_layout["overlap"], f"header brand and controls must not overlap: {narrow_layout}"
 
             desktop = browser.new_page(viewport={"width": 1365, "height": 900}, device_scale_factor=1)
             desktop.goto(base, wait_until="networkidle")
