@@ -1476,7 +1476,7 @@ function formatBytes(bytes){
   else trigger.setAttribute("aria-label",labelText+": "+(select.selectedOptions[0]?.textContent.trim()||"Choose an option"));
   const caret=document.createElement("span");caret.className="studio-select-caret";caret.setAttribute("aria-hidden","true");caret.textContent="⌄";
   trigger.append(value,caret);
-  const menu=document.createElement("div");menu.className="studio-select-menu hidden";
+  const menu=document.createElement("div");menu.className="studio-select-menu hidden";menu.id=select.id+"PickerMenu";
   const heading=document.createElement("div");heading.className="studio-select-heading";
   const title=document.createElement("strong");title.textContent=labelText;const count=document.createElement("span");heading.append(title,count);
   const search=document.createElement("input");search.type="search";search.className="studio-select-search hidden";search.id=select.id+"PickerSearch";
