@@ -457,6 +457,8 @@ def main():
             source_switch.locator("#workspaceTools").click()
             expect(source_switch.locator("#studioUpdates")).not_to_be_visible()
             source_switch.locator("#returnToWorkflow").click()
+            expect(source_switch.locator("#studioUpdates")).not_to_be_visible()
+            source_switch.locator('[data-back="1"]').click()
             expect(source_switch.locator("#studioUpdates")).to_be_visible()
             switch_button = source_switch.locator("#applyUpdate")
             expect(switch_button).to_have_text("Switch & update")
