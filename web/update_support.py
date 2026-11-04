@@ -261,7 +261,7 @@ def apply_update(
     commit_sha: str,
     log,
 ) -> dict:
-    if not re.fullmatch(r"[A-Za-z0-9._/-]{1,120}", branch) or ".." in branch.split("/"):
+    if not _valid_source_branch(branch):
         raise UpdateError("The configured update branch is invalid.")
     if not re.fullmatch(r"[0-9a-f]{40}", commit_sha):
         raise UpdateError("The requested update commit is invalid.")
