@@ -487,6 +487,16 @@ def main():
             )
             workflow_search.fill("Release QA")
             mobile.set_viewport_size({"width": 390, "height": 340})
+            mobile.evaluate("""() => {
+                window.dispatchEvent(new Event("resize"));
+                if (window.visualViewport) window.visualViewport.dispatchEvent(new Event("resize"));
+            }""")
+            mobile.wait_for_function("""() => {
+                const menu = document.querySelector("#workflowSelectPickerMenu");
+                const viewport = window.visualViewport;
+                return menu && parseFloat(getComputedStyle(menu).maxHeight) <=
+                    Math.min(window.innerHeight, viewport ? viewport.height : window.innerHeight) * .56;
+            }""", timeout=4000)
             keyboard_menu_metrics = workflow_menu.evaluate("""node => {
                 const rect = node.getBoundingClientRect();
                 const viewport = window.visualViewport;
