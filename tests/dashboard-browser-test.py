@@ -672,8 +672,6 @@ def main():
             assert light_history_palette["status"]["background"] == "rgb(232, 245, 237)"
             assert light_history_palette["status"]["color"] == "rgb(24, 115, 79)"
             assert light_history_palette["artifact"]["color"] == "rgb(32, 38, 45)"
-            mobile.locator("#historyView [data-workflow-return]").click()
-            expect(mobile.locator("#step1")).to_be_visible()
             run_link = mobile.locator("#historyList a", has_text="Open GitHub Actions run")
             expect(run_link).to_have_attribute(
                 "href", "https://github.com/example/android-app/actions/runs/123456789"
@@ -686,6 +684,8 @@ def main():
                 mobile.locator("#historyList button", has_text="Download").first.click()
             download = download_info.value
             assert download.suggested_filename == "app-debug.apk"
+            mobile.locator("#historyView [data-workflow-return]").click()
+            expect(mobile.locator("#step1")).to_be_visible()
             assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "mobile workflow overflows horizontally"
             mobile.emulate_media(reduced_motion="reduce")
             reduced_transition = mobile.locator("#continue1").evaluate("(node) => getComputedStyle(node).transitionDuration")
