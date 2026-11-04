@@ -69,8 +69,9 @@ chmod +x "$TMP/bin/gh"
 cat > "$TMP/bin/apksigner" <<'APKSIGNER'
 #!/usr/bin/env bash
 set -Eeuo pipefail
-[[ "${1:-}" == verify && -n "${2:-}" && -s "${2}" ]]
-printf '%s\n' "${2}" >> "$DEVCONSOLE_APKSIGNER_LOG"
+apk="${@: -1}"
+[[ "${1:-}" == verify && -n "$apk" && -s "$apk" ]]
+printf '%s\n' "$apk" >> "$DEVCONSOLE_APKSIGNER_LOG"
 [[ "${DEVCONSOLE_APKSIGNER_EXIT:-0}" == 0 ]]
 APKSIGNER
 chmod +x "$TMP/bin/apksigner"
