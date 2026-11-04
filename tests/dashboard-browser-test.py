@@ -789,7 +789,7 @@ def main():
             assert branch_trigger_metrics["nameWhiteSpace"] == "nowrap"
             assert branch_trigger_metrics["nameOverflow"] == "ellipsis"
             assert branch_trigger_metrics["subtitleWhiteSpace"] == "nowrap"
-            assert source_branch.get_attribute("title") == "audit/studio-full-review-and-progressive-disclosure"
+            assert source_switch.locator("#updateBranchLabel").get_attribute("title") == "audit/studio-full-review-and-progressive-disclosure"
             assert source_branch.get_attribute("aria-label") == (
                 "DevConsole source branch: audit/studio-full-review-and-progressive-disclosure"
             )
