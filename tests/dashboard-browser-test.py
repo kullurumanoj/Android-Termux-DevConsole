@@ -510,7 +510,7 @@ def main():
             release_qa_option.click()
             expect(mobile.locator("#workflowSelect")).to_have_value(".github/workflows/release-qa.yml")
             expect(workflow_trigger).to_contain_text("Release QA")
-            expect(workflow_trigger).to_have_attribute("title", "Release QA · .github/workflows/release-qa.yml")
+            expect(workflow_trigger.locator(".studio-select-value")).to_have_attribute("title", "Release QA · .github/workflows/release-qa.yml")
             workflow_value_metrics = workflow_trigger.locator(".studio-select-value").evaluate("""node => ({
                 whiteSpace: getComputedStyle(node).whiteSpace,
                 overflow: getComputedStyle(node).overflow,
