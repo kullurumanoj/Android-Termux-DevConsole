@@ -663,7 +663,7 @@ class Handler(BaseHTTPRequestHandler):
     def _run_fetch_branches(self, job_id: str):
         state, values, _ = self._profile_or_error(); remote = values.get("REMOTE_NAME", "origin")
         if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", remote): raise ValueError("The configured Git remote name is invalid.")
-        return self._run_stream(job_id, ["git","-C",state["project_dir"],"fetch","--no-tags",remote,
+        return self._run_stream(job_id, ["git","-C",state["project_dir"],"fetch","--prune","--no-tags",remote,
                                          f"+refs/heads/*:refs/remotes/{remote}/*"], cwd=str(Path.home()))
 
     @staticmethod
@@ -848,15 +848,21 @@ class Handler(BaseHTTPRequestHandler):
                 state,values,_=self._profile_or_error(); project=state["project_dir"]; remote=values.get("REMOTE_NAME","origin"); prefix=remote+"/"
                 local={}; remote_branches={}
                 for ref in ("refs/heads",f"refs/remotes/{remote}"):
-                    result=_run_capture(["git","-C",project,"for-each-ref","--format=%(refname:short)%09%(objectname)%09%(committerdate:unix)",ref])
+                    result=_run_capture(["git","-C",project,"for-each-ref","--format=%(refname:short)%09%(objectname)%09%(committerdate:unix)%09%(upstream:track)",ref])
                     if result.returncode: continue
                     for line in result.stdout.splitlines():
-                        name,_,details=line.partition("\t"); sha,_,timestamp_raw=details.partition("\t")
+                        name,_,details=line.partition("\t")
+                        sha,_,metadata=details.partition("\t")
+                        timestamp_raw,_,upstream_track=metadata.partition("\t")
                         if not name or name.endswith("/HEAD"): continue
                         try: last_commit_at=int(timestamp_raw)
                         except ValueError: last_commit_at=0
                         branch_info={"sha":sha,"last_commit_at":last_commit_at}
-                        if ref=="refs/heads": local[name]=branch_info
+                        if ref=="refs/heads":
+                            # Keep genuine local-only branches, but hide a local branch whose
+                            # configured upstream was deleted from the selected remote.
+                            if upstream_track.strip()=="[gone]": continue
+                            local[name]=branch_info
                         elif name.startswith(prefix): remote_branches[name[len(prefix):]]=branch_info
                 items=[]
                 for name in set(local)|set(remote_branches):
