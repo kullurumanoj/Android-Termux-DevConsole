@@ -149,6 +149,34 @@ class UpdateSupportTests(unittest.TestCase):
                 result = updater.list_source_branches(state)
             self.assertEqual(result["branches"][0]["message"], "")
 
+    def test_list_source_branches_accepts_github_api_minimal_commit_payload(self):
+        with tempfile.TemporaryDirectory() as temp:
+            state = Path(temp) / "install-state"
+            state.write_text("UPDATE_BRANCH=main\nINSTALLED_SHA=" + SHA + "\n")
+            # The real GitHub /branches endpoint exposes the commit SHA and URLs,
+            # but does not embed the nested commit message or committer metadata.
+            payload = [
+                {"name": "main", "commit": {
+                    "sha": SHA,
+                    "url": "https://api.github.com/repos/example/repo/commits/" + SHA,
+                    "html_url": "https://github.com/example/repo/commit/" + SHA,
+                }},
+                {"name": "audit/source-review", "commit": {
+                    "sha": "b" * 40,
+                    "url": "https://api.github.com/repos/example/repo/commits/" + "b" * 40,
+                    "html_url": "https://github.com/example/repo/commit/" + "b" * 40,
+                }},
+            ]
+            with patch.object(updater, "_request", return_value=json_bytes(payload)):
+                result = updater.list_source_branches(state)
+            self.assertEqual(
+                [item["name"] for item in result["branches"]],
+                ["main", "audit/source-review"],
+            )
+            self.assertEqual(result["branches"][0]["message"], "")
+            self.assertEqual(result["branches"][0]["last_commit_at"], "")
+            self.assertTrue(result["branches"][0]["installed"])
+
     def test_unknown_installed_commit_offers_update(self):
         with tempfile.TemporaryDirectory() as temp:
             state = Path(temp) / "install-state"
