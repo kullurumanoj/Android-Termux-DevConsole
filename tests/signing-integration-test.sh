@@ -66,7 +66,16 @@ case "${1:-} ${2:-}" in
 esac
 GH
 chmod +x "$TMP/bin/gh"
+cat > "$TMP/bin/apksigner" <<'APKSIGNER'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ "${1:-}" == verify && -n "${2:-}" && -s "${2}" ]]
+printf '%s\n' "${2}" >> "$DEVCONSOLE_APKSIGNER_LOG"
+[[ "${DEVCONSOLE_APKSIGNER_EXIT:-0}" == 0 ]]
+APKSIGNER
+chmod +x "$TMP/bin/apksigner"
 mkdir -p "$TMP/gh-capture"
+: > "$TMP/apksigner-verifications"
 
 # Simulate a stale/corrupt APK left in Gradle's outputs. DevConsole must invalidate
 # this artifact before Gradle runs, so packageRelease cannot stay falsely UP-TO-DATE.
@@ -145,6 +154,7 @@ INPUT
 
 HOME="$TMP" \
 DEVCONSOLE_GH_CAPTURE="$TMP/gh-capture" \
+DEVCONSOLE_APKSIGNER_LOG="$TMP/apksigner-verifications" \
 ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
 ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
 PATH="$TMP/bin:$PATH" \
@@ -158,6 +168,10 @@ cmp -s "$TMP/downloaded-test.jks" "$PRIVATE_COPY"
 grep -q 'SIGNING_ENV_OK' "$TMP/state/logs"/*-release-gradle.log
 grep -q '\[REDACTED\]' "$TMP/state/logs"/*-release-gradle.log
 grep -q 'UNSIGNED_ENV_OK' "$TMP/state/logs"/*-release-gradle.log
+[[ -s "$TMP/apksigner-verifications" ]] || {
+  echo "Local Release signing mode did not verify the generated APK signature." >&2
+  exit 1
+}
 grep -q 'Existing Release APK failed integrity validation; removing only that APK' "$TMP/console-output"
 
 # Ensure secrets are transmitted unchanged to the mocked GitHub CLI and are not
@@ -181,6 +195,7 @@ printf 'local\n' | \
 grep -q 'Signing mode saved' "$TMP/web-signmode-output"
 printf '%s\n' 'test-store-pass' 'test-key-pass' | \
   HOME="$TMP" ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
+  DEVCONSOLE_APKSIGNER_LOG="$TMP/apksigner-verifications" \
   ANDROID_DEVCONSOLE_NONINTERACTIVE=1 bash "$ROOT/bin/android-devconsole" --web-action release > "$TMP/web-release-output" 2>&1
 grep -q 'Release build succeeded' "$TMP/web-release-output"
 grep -q '\[REDACTED\]' "$TMP/state/logs"/*-release-gradle.log
@@ -209,6 +224,7 @@ TERMUX_OPEN
 chmod +x "$TMP/bin/termux-open"
 
 if ! HOME="$TMP/home" \
+DEVCONSOLE_APKSIGNER_LOG="$TMP/apksigner-verifications" \
 DEVCONSOLE_INSTALL_CAPTURE="$TMP/install-capture" \
 ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
 ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
