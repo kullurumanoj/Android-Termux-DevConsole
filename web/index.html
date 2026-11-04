@@ -1075,9 +1075,9 @@ function formatBytes(bytes){
    const pathLine=(result.output||"").split(/\r?\n/).find(line=>line.startsWith("APK_COPY_PATH="));
    if(result.status==="completed"){
     setInstallFeedbackTone("ok");$("installFeedback").textContent=label+" copied to Android Downloads"+(pathLine?": "+pathLine.slice("APK_COPY_PATH=".length):"")+". Tap the APK in Downloads to install it.";
-    setArtifactCopyFeedback(kind,"Copied to Android Downloads. Tap the versioned APK in Downloads when you are ready to install.","ready");
     $("installLog").textContent=result.output||"Copy completed.";
     await refreshDeviceReadiness().catch(()=>{});
+    setArtifactCopyFeedback(kind,"Copied to Android Downloads. Tap the versioned APK in Downloads when you are ready to install.","ready");
    }
   }catch(error){
    setInstallFeedbackTone("warn");$("installFeedback").textContent="Could not copy "+label+" to Downloads.";
