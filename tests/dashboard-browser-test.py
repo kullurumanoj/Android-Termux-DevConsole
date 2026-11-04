@@ -39,6 +39,7 @@ PROFILE = {
 class StudioHandler(BaseHTTPRequestHandler):
     jobs: dict[str, dict] = {}
     history: list[dict] = []
+    last_update_request: dict = {}
 
     def log_message(self, _fmt, *_args):
         return
@@ -90,8 +91,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             if self.server.update_branch_error:
                 return self.send_payload(200, {"ok": False, "error": self.server.update_branch_error})
             return self.send_payload(200, {"ok": True, "installed_branch": "main", "branches": [
-                {"name": "main", "sha": "a" * 40, "installed": True},
-                {"name": "audit/studio-full-review-and-progressive-disclosure", "sha": "d" * 40, "installed": False},
+                {"name": "main", "sha": "a" * 40, "installed": True, "last_commit_at": "2026-11-04T08:15:00Z", "message": "Update Studio source picker"},
+                {"name": "audit/studio-full-review-and-progressive-disclosure", "sha": "d" * 40, "installed": False, "last_commit_at": "2026-11-03T12:30:00Z", "message": "Complete full project audit"},
             ]})
         if path == "/api/update-check":
             selected = parse_qs(urlparse(self.path).query).get("branch", ["main"])[0]
@@ -108,7 +109,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             ]})
         if path == "/api/branches":
             return self.send_payload(200, {"current_branch": "main", "branches": [
-                {"name": "main", "remote": True, "last_commit_at": 1793500000, "sha": "a" * 40}
+                {"name": "main", "remote": True, "last_commit_at": 1793500000, "sha": "a" * 40},
+                {"name": "feature/latest", "remote": True, "last_commit_at": 1793600000, "sha": "b" * 40}
             ]})
         if path == "/api/jobs":
             return self.send_payload(200, {"jobs": list(self.jobs.values())})
@@ -153,6 +155,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             self.jobs[job["id"]] = job
             return self.send_payload(202, {"job_id": job["id"]})
         if path == "/api/branches/sync":
+            PROFILE["branch"] = body.get("branch", PROFILE["branch"])
             job = {"id": "sync-browser-1", "action": "branch-sync", "label": "Prepare main",
                    "status": "completed", "started_at": stamp, "finished_at": stamp, "exit_code": 0,
                    "current_task": "Prepared", "last_output_at": stamp, "elapsed_seconds": 1,
@@ -208,6 +211,7 @@ class StudioHandler(BaseHTTPRequestHandler):
 def main():
     StudioHandler.jobs = {}
     StudioHandler.history = []
+    StudioHandler.last_update_request = {}
     server = ThreadingHTTPServer(("127.0.0.1", 0), StudioHandler)
     server.last_update_request = {}
     server.update_branch_error = ""
@@ -222,6 +226,14 @@ def main():
             mobile = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
             mobile.goto(base, wait_until="networkidle")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
+            project_help = mobile.locator("#projectLearnMore")
+            expect(project_help).to_be_attached()
+            expect(project_help).not_to_have_attribute("open", "")
+            project_help.locator("summary").click()
+            expect(project_help).to_have_attribute("open", "")
+            expect(project_help).to_contain_text("dedicated build worktree")
+            project_help.locator("summary").click()
+            expect(project_help).not_to_have_attribute("open", "")
             mobile.evaluate("navigator.serviceWorker.ready.then(() => true)")
             mobile.reload(wait_until="networkidle")
             mobile.wait_for_function("!!navigator.serviceWorker.controller", timeout=10000)
@@ -327,6 +339,10 @@ def main():
             mobile.locator("#continue1").click()
             expect(mobile.locator("#step2")).to_be_visible()
             expect(mobile.locator("#branchList .branch-item")).to_have_count(1)
+            expect(mobile.locator("#branchList .branch-item.active .branch-name")).to_have_text("feature/latest")
+            expect(mobile.locator("#branchSelect")).to_have_value("feature/latest")
+            branch_meta = mobile.locator("#branchList .branch-item").first.locator(".branch-meta").inner_text()
+            assert ":" in branch_meta, "branch commit display should include a time, not only a date"
             mobile.locator("#branchList .branch-item").first.click()
             mobile.locator("#continue2").click()
             expect(mobile.locator("#step3")).to_be_visible()
@@ -344,6 +360,13 @@ def main():
             mobile.locator('input[name="executionMode"][value="online"]').check()
             mobile.locator("#continue4").click()
             expect(mobile.locator("#step5")).to_be_visible()
+            build_help = mobile.locator("#buildLearnMore")
+            expect(build_help).not_to_have_attribute("open", "")
+            build_help.locator("summary").click()
+            expect(build_help).to_have_attribute("open", "")
+            expect(build_help).to_contain_text("Gradle does not provide a reliable overall percentage")
+            build_help.locator("summary").click()
+            expect(build_help).not_to_have_attribute("open", "")
             mobile.locator("#buildKind").select_option("build")
             mobile.locator("#startBuild").click()
             expect(mobile.locator("#progressStatus")).to_have_text("completed", timeout=8000)
@@ -424,13 +447,13 @@ def main():
             branch_retry.goto(base, wait_until="networkidle")
             retry_select = branch_retry.locator("#updateBranch")
             expect(retry_select).to_be_disabled()
-            expect(retry_select.locator("option")).to_have_text("Branches unavailable")
+            expect(retry_select).to_contain_text("Branches unavailable")
             expect(branch_retry.locator("#updateText")).to_contain_text("GitHub CLI is not authenticated")
             server.update_branch_error = ""
             branch_retry.locator("#checkUpdates").click()
             expect(retry_select).to_be_enabled(timeout=5000)
-            expect(retry_select).to_have_value("main")
-            expect(retry_select.locator("option")).to_have_count(2)
+            expect(retry_select).to_contain_text("main")
+            expect(branch_retry.locator("#updateBranchMeta")).to_contain_text("Last updated")
             expect(branch_retry.locator("#updateText")).to_contain_text("Up to date")
             branch_retry.close()
 
@@ -438,10 +461,28 @@ def main():
             source_switch = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
             source_switch.goto(base, wait_until="networkidle")
             source_branch = source_switch.locator("#updateBranch")
-            expect(source_branch).to_have_value("main")
-            expect(source_branch.locator("option")).to_have_count(2)
-            source_branch.select_option("audit/studio-full-review-and-progressive-disclosure")
+            expect(source_switch.locator("#studioUpdates")).to_be_visible()
+            expect(source_branch).to_contain_text("main")
+            expect(source_switch.locator("#updateBranchMeta")).to_contain_text("Last updated")
+            source_branch.click()
+            branch_menu = source_switch.locator("#updateBranchMenu")
+            expect(branch_menu).to_be_visible()
+            audit_option = source_switch.locator('[data-branch="audit/studio-full-review-and-progressive-disclosure"]')
+            expect(audit_option).to_contain_text("Nov 3, 2026")
+            expect(audit_option).to_contain_text("Complete full project audit")
+            audit_option.click()
+            expect(branch_menu).not_to_be_visible()
+            expect(source_branch).to_contain_text("audit/studio-full-review-and-progressive-disclosure")
+            expect(source_switch.locator("#updateBranchMeta")).to_contain_text("Last updated")
             expect(source_switch.locator("#updateText")).to_contain_text("main → audit/studio-full-review-and-progressive-disclosure")
+            source_switch.locator("#continue1").click()
+            expect(source_switch.locator("#studioUpdates")).not_to_be_visible()
+            source_switch.locator("#workspaceTools").click()
+            expect(source_switch.locator("#studioUpdates")).not_to_be_visible()
+            source_switch.locator("#returnToWorkflow").click()
+            expect(source_switch.locator("#studioUpdates")).not_to_be_visible()
+            source_switch.locator('[data-back="1"]').click()
+            expect(source_switch.locator("#studioUpdates")).to_be_visible()
             switch_button = source_switch.locator("#applyUpdate")
             expect(switch_button).to_have_text("Switch & update")
             source_switch.evaluate("""() => {
