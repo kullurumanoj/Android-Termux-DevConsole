@@ -87,6 +87,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "git_available": True, "ssh_available": True, "gh_available": True,
             })
         if path == "/api/update-branches":
+            if self.server.update_branch_error:
+                return self.send_payload(200, {"ok": False, "error": self.server.update_branch_error})
             return self.send_payload(200, {"ok": True, "installed_branch": "main", "branches": [
                 {"name": "main", "sha": "a" * 40, "installed": True},
                 {"name": "audit/studio-full-review-and-progressive-disclosure", "sha": "d" * 40, "installed": False},
@@ -208,6 +210,7 @@ def main():
     StudioHandler.history = []
     server = ThreadingHTTPServer(("127.0.0.1", 0), StudioHandler)
     server.last_update_request = {}
+    server.update_branch_error = ""
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     artifacts = ROOT / "artifacts"
@@ -414,6 +417,22 @@ def main():
             desktop.screenshot(path=str(artifacts / "studio-desktop.png"), full_page=True)
             assert desktop.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "desktop viewport overflows horizontally"
             assert desktop.locator(".stepmark").count() == 6
+
+            # A failed branch discovery must keep its actionable error visible, and Check must retry discovery.
+            server.update_branch_error = "GitHub CLI is not authenticated. Run gh auth login in Termux."
+            branch_retry = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+            branch_retry.goto(base, wait_until="networkidle")
+            retry_select = branch_retry.locator("#updateBranch")
+            expect(retry_select).to_be_disabled()
+            expect(retry_select.locator("option")).to_have_text("Branches unavailable")
+            expect(branch_retry.locator("#updateText")).to_contain_text("GitHub CLI is not authenticated")
+            server.update_branch_error = ""
+            branch_retry.locator("#checkUpdates").click()
+            expect(retry_select).to_be_enabled(timeout=5000)
+            expect(retry_select).to_have_value("main")
+            expect(retry_select.locator("option")).to_have_count(2)
+            expect(branch_retry.locator("#updateText")).to_contain_text("Up to date")
+            branch_retry.close()
 
             # The source branch picker changes DevConsole itself, not Step 2's project branch.
             source_switch = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
