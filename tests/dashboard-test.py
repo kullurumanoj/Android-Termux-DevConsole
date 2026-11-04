@@ -169,6 +169,10 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="deviceSetupCard"' in html and 'id="enableTermuxFileSharing"' in html
         assert 'id="releaseSigningPanel"' in html and 'id="configureReleaseKey"' in html
         assert 'id="installFeedback"' in html and 'id="installLog"' in html
+        assert 'id="debugCopyHint"' in html and 'id="releaseCopyHint"' in html
+        assert 'function renderArtifactActions()' in html
+        assert 'function setInstallFeedbackTone(tone)' in html
+        assert '.pill.status-success' in html and '.pill.status-danger' in html
         assert 'id="copyDebug"' in html and 'id="copyRelease"' in html
         assert 'async function copyApk(kind)' in html
         assert '--accent:#147968' in html and 'id="i-terminal"' in html
