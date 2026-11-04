@@ -93,6 +93,16 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 :root[data-theme="dark"] .utility-option-icon{background:var(--accent-soft);color:var(--accent)}
  .guide-toc{display:flex;flex-wrap:wrap;gap:7px;margin:14px 0 4px}.guide-toc a{display:inline-flex;align-items:center;min-height:34px;padding:6px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface-soft);color:var(--accent-strong);font-size:12px;font-weight:750;text-decoration:none}.guide-toc a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.guide-section{margin-top:14px;padding:18px;scroll-margin-top:16px}.guide-section h2{margin:0 0 9px;font-size:18px;letter-spacing:-.2px}.guide-section h3{margin:15px 0 6px;font-size:14px}.guide-section p,.guide-section li{font-size:13px;line-height:1.65;color:var(--muted)}.guide-section p{margin:7px 0}.guide-section ul,.guide-section ol{padding-left:21px;margin:7px 0}.guide-section li+li{margin-top:5px}.guide-section strong{color:var(--text)}.guide-step-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}.guide-step{min-width:0;padding:13px;border:1px solid var(--line);border-radius:14px;background:var(--surface-soft)}.guide-step .guide-number{display:inline-grid;place-items:center;width:25px;height:25px;border-radius:8px;background:var(--accent-soft);color:var(--accent-strong);font-size:12px;font-weight:850}.guide-step h3{margin:8px 0 5px}.guide-table{width:100%;border-collapse:collapse;margin:10px 0;font-size:12px}.guide-table th,.guide-table td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}.guide-table th{color:var(--text);font-weight:800}.guide-table td{color:var(--muted);line-height:1.5}.guide-section code{overflow-wrap:anywhere}.guide-endnote{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-soft);font-size:13px;line-height:1.6;color:var(--muted)}@media(max-width:620px){.guide-step-grid{grid-template-columns:minmax(0,1fr)}.guide-section{padding:14px}.guide-table{font-size:11px}.guide-table th,.guide-table td{padding:7px 5px}}:root[data-theme="dark"] .guide-toc a{background:var(--surface-raised);color:var(--accent-strong)}
 .branch-row-left{min-width:0}.status-success{color:var(--success)}.status-warning{color:var(--warning)}.status-danger{color:var(--danger)}.status-result-success{color:#50d5a1}.status-result-danger{color:#ff7f87}.status-result-warning{color:#f0bd62}
+.learn-more{margin:10px 0 0;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft);overflow:hidden}
+.learn-more>summary{display:flex;align-items:center;gap:8px;min-height:40px;padding:9px 12px;cursor:pointer;list-style:none;color:var(--accent-strong);font-size:13px;font-weight:750}
+.learn-more>summary::-webkit-details-marker{display:none}
+.learn-more>summary::after{content:"+";margin-left:auto;color:var(--muted);font-size:18px;font-weight:600;line-height:1}
+.learn-more[open]>summary::after{content:"−"}
+.learn-more>summary:focus-visible{outline:2px solid var(--accent);outline-offset:-3px;border-radius:10px}
+.learn-content{padding:0 13px 12px;color:var(--muted);font-size:13px;line-height:1.55}
+.learn-content p{margin:3px 0 8px}.learn-content p:last-child{margin-bottom:0}
+.learn-content ul{margin:4px 0 0;padding-left:20px}.learn-content li+li{margin-top:5px}
+:root[data-theme="dark"] .learn-more{background:var(--surface-raised);border-color:var(--line)}
 </style>
 </head>
 <body>
@@ -142,52 +152,57 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 <main class="panel" id="workspace-content" tabindex="-1">
 <section class="step-panel" id="step1">
  <div class="kicker">Step 1 of 6 · Workspace</div><h1 class="heading">Choose a project</h1>
- <p class="lead">Pick the Android repository profile you want to work on. Project-specific paths and Gradle tasks stay with that profile.</p>
+ <p class="lead">Choose the Android project you want to build.</p>
  <label class="section-label" for="profileSelect">Configured project</label><select id="profileSelect"><option>Loading projects…</option></select>
  <div class="card" id="projectSummary"><div class="card-title">Project details</div><p class="card-copy">Loading your local Termux configuration.</p></div>
  
- <div class="notice"><svg class="icon small" aria-hidden="true"><use href="#i-shield"></use></svg> Your original Git checkout is the source anchor. Studio prepares a separate build worktree and does not switch, reset or clean the original checkout.</div>
+ <div class="notice"><svg class="icon small" aria-hidden="true"><use href="#i-shield"></use></svg> Builds use a separate worktree. Your original checkout stays untouched.</div>
+ <details class="learn-more" id="projectLearnMore"><summary>How project isolation works</summary><div class="learn-content"><p>Studio fetches the selected source into a dedicated build worktree. It does not switch branches, reset files or clean your original checkout. Project paths and Gradle tasks are stored in the selected profile.</p></div></details>
  <div class="navrow"><span class="pill"><span class="dot"></span> Local workspace</span><button class="btn" id="continue1">Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step2">
  <div class="kicker">Step 2 of 6 · Source selection</div><h1 class="heading">Select a branch</h1>
- <p class="lead">Choose a remote or locally cached branch. Fetching Git branches needs internet and is independent of Gradle's Offline setting.</p>
+ <p class="lead">Select the branch you want to build.</p>
  <div class="row"><span class="pill" id="branchCurrent">Current target: —</span><button class="btn secondary small" id="fetchBranches"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Fetch branches</button></div>
  <label class="section-label" for="branchSelect">Search branches</label>
  <input id="branchSelect" type="search" placeholder="Type a branch name…" autocomplete="off" list="branchOptions"><datalist id="branchOptions"></datalist>
  <div class="branch-list" id="branchList"><div class="card-copy">Loading local cached branches…</div></div>
- <div class="notice" id="branchNotice">Select a branch to continue. The current source checkout branch will not be changed.</div>
+ <div class="notice" id="branchNotice">Choose a branch to continue.</div>
+ <details class="learn-more" id="branchLearnMore"><summary>Branch selection details</summary><div class="learn-content"><p>The list includes remote branches and local-only branches. Fetch branches refreshes Git's remote-tracking references and requires internet access, even when Gradle is set to Offline. The newest commit is selected automatically; a manual choice is kept until that branch disappears.</p></div></details>
  <div class="navrow"><button class="btn secondary" data-back="1">Back</button><button class="btn" id="continue2" disabled>Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step3">
  <div class="kicker">Step 3 of 6 · Safe synchronization</div><h1 class="heading">Prepare the source</h1>
- <p class="lead">Fetch the selected branch and create or safely fast-forward its isolated build worktree. Existing edits in other worktrees are preserved.</p>
+ <p class="lead">Prepare an isolated worktree for this branch.</p>
  <div class="card"><div class="row"><div><div class="card-title" id="syncBranch">Selected branch</div><p class="card-copy" id="syncProject">Project</p></div><span class="pill" id="syncState">Not synced</span></div>
   <div class="stats"><div class="stat"><span>Original checkout</span><strong id="sourceHead">—</strong></div><div class="stat"><span>Current build worktree</span><strong id="worktreeHead">—</strong></div></div>
  </div>
- <div class="notice">Studio never uses <code>git reset --hard</code> or <code>git clean</code>. When a worktree has edits or cannot be fast-forwarded safely, Studio keeps it and prepares a separate worktree instead.</div>
+ <div class="notice">Existing edits are preserved. DevConsole never resets or cleans a worktree.</div>
+ <details class="learn-more" id="syncLearnMore"><summary>What synchronization changes</summary><div class="learn-content"><p>Studio fetches the selected branch and prepares a detached build worktree. It fast-forwards a clean worktree when possible. If a worktree is dirty or has diverged, Studio leaves it alone and prepares a separate branch-specific worktree.</p></div></details>
  <button class="btn block" id="syncSource"><svg class="icon" aria-hidden="true"><use href="#i-sync"></use></svg>Fetch &amp; prepare build worktree</button><div id="syncFeedback" class="hint">No source synchronization has run in this session.</div>
  <div class="navrow"><button class="btn secondary" data-back="2">Back</button><button class="btn" id="continue3" disabled>Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step4">
  <div class="kicker">Step 4 of 6 · Execution setup</div><h1 class="heading">Choose where to build</h1>
- <p class="lead">Pick one execution mode. Local Offline and Online both run Gradle on this phone. GitHub Actions runs the selected workflow on a remote runner.</p>
+ <p class="lead">Choose where Gradle runs.</p>
  <div class="mode-grid">
-  <label class="mode-choice" id="modeOffline"><input type="radio" name="executionMode" value="offline"><span><strong>Local Offline</strong><small>Runs Gradle locally with <code>--offline</code>. Uses cached dependencies only.</small></span></label>
-  <label class="mode-choice selected" id="modeOnline"><input type="radio" name="executionMode" value="online" checked><span><strong>Local Online</strong><small>Runs Gradle locally and allows dependency downloads.</small></span></label>
-  <label class="mode-choice" id="modeGithub"><input type="radio" name="executionMode" value="github"><span><strong>GitHub Actions</strong><small>Dispatches a selected repository workflow to a GitHub runner.</small></span></label>
+  <label class="mode-choice" id="modeOffline"><input type="radio" name="executionMode" value="offline"><span><strong>Local Offline</strong><small>On this phone · cached dependencies only</small></span></label>
+  <label class="mode-choice selected" id="modeOnline"><input type="radio" name="executionMode" value="online" checked><span><strong>Local Online</strong><small>On this phone · can download dependencies</small></span></label>
+  <label class="mode-choice" id="modeGithub"><input type="radio" name="executionMode" value="github"><span><strong>GitHub Actions</strong><small>On a GitHub-hosted runner</small></span></label>
  </div>
- <div class="notice" id="modeNote">Git fetch is a separate operation. Even with Gradle Offline selected, branch fetching still requires an internet connection.</div>
+ <div class="notice" id="modeNote">Gradle will run on this phone and may download missing dependencies.</div>
+ <details class="learn-more" id="modeLearnMore"><summary>How the build modes differ</summary><div class="learn-content"><ul><li><strong>Local Offline:</strong> Gradle uses cached dependencies only.</li><li><strong>Local Online:</strong> Gradle may download missing dependencies to this phone.</li><li><strong>GitHub Actions:</strong> the selected workflow runs on a remote runner.</li></ul><p>Git branch fetching is a separate operation and always needs internet access, even when Gradle is Offline.</p></div></details>
  <div id="workflowPanel" class="card hidden"><label class="section-label" for="workflowSelect">GitHub Actions workflow</label><select id="workflowSelect"><option value="">Loading workflows…</option></select><p class="hint" id="workflowHint">GitHub CLI must be installed and authenticated in Termux.</p><button class="btn secondary small" id="reloadWorkflows">Refresh workflows</button></div>
  <div class="navrow"><button class="btn secondary" data-back="3">Back</button><button class="btn" id="continue4">Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step5">
  <div class="kicker">Step 5 of 6 · Build execution</div><h1 class="heading">Run the build</h1>
- <p class="lead">Choose a configured Gradle task set and start it. Live task output, elapsed time and cancellation are shown below. Gradle does not expose a reliable overall percentage, so Studio does not invent one.</p>
+ <p class="lead">Choose an operation, then start the build.</p>
+ <details class="learn-more" id="buildLearnMore"><summary>What happens during a build?</summary><div class="learn-content"><ul><li><strong>Debug APK:</strong> runs the profile's Debug Gradle tasks.</li><li><strong>Validation:</strong> runs the configured tests, lint and packaging tasks.</li><li><strong>Release APK:</strong> builds a production package using the selected signing mode.</li></ul><p>While a job runs, Studio shows the current Gradle task, elapsed time, last output and exit code. Gradle does not provide a reliable overall percentage, so no percentage is fabricated. You can cancel the active job or copy its live log.</p></div></details>
  <label class="section-label" for="buildKind">Build operation</label>
  <select id="buildKind"><option value="build">Debug APK</option><option value="validate">Validation (tests, lint and build)</option><option value="release">Release APK · signed</option></select>
  <div class="card hidden" id="releaseSigningPanel">
-  <div class="row"><div><div class="card-title">Release signing</div><p class="card-copy">This setup appears here whenever Release APK is selected. Use the same production key as the app already installed on your phone.</p></div><span class="pill" id="releaseSigningStatus">Setup required</span></div>
+  <div class="row"><div><div class="card-title">Release signing</div><p class="card-copy">Use the same production key as the installed app.</p></div><span class="pill" id="releaseSigningStatus">Setup required</span></div>
   <p class="hint" id="releaseSigningContext">A signed Release APK is required to update an existing release installation.</p>
   <div id="releaseSigningForm">
    <div class="notice warn" id="releaseSigningNotice">Select your existing production keystore. Do not generate a new key for an app that is already installed.</div>
@@ -195,7 +210,8 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
    <label class="section-label" for="releaseKeyAlias">Key alias</label><input id="releaseKeyAlias" type="text" placeholder="Alias inside the keystore" autocomplete="off">
    <label class="section-label" for="releaseKeystorePassword">Keystore password</label><input id="releaseKeystorePassword" type="password" autocomplete="new-password" placeholder="Used once to validate; never saved">
    <button class="btn block" id="configureReleaseKey">Validate &amp; save existing release key</button>
-   <p class="hint" id="releaseSigningFeedback">The keystore is copied into private Termux storage after validation. The original file is not changed.</p>
+   <p class="hint" id="releaseSigningFeedback">No keystore configured yet.</p>
+   <details class="learn-more" id="releaseLearnMore"><summary>How release signing is stored</summary><div class="learn-content"><p>After validation, DevConsole copies the keystore into private Termux storage and leaves the selected original file unchanged. Only the private copy's path and alias are saved. Passwords are requested at build time and are not written to profiles or logs. For an app already installed, keep using its existing signing certificate.</p></div></details>
   </div>
   <div id="releaseSigningReady" class="hidden">
    <div class="notice ok" id="releaseSigningReadyNote">Your production keystore is configured.</div>
@@ -217,7 +233,8 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  <div class="card"><div class="row"><div class="card-title">Execution summary</div><span class="pill" id="resultStatus">—</span></div>
   <div class="stats"><div class="stat"><span>Exit code</span><strong id="resultExit">—</strong></div><div class="stat"><span>Elapsed</span><strong id="resultElapsed">—</strong></div><div class="stat"><span>Branch</span><strong id="resultBranch">—</strong></div><div class="stat"><span>Commit</span><strong id="resultCommit">—</strong></div></div>
  </div>
- <div class="card"><div class="card-title">APK artifacts</div><p class="card-copy">Successful local builds are copied to Android Downloads when shared-storage access is ready. The filename includes the app version. Tap the downloaded APK to open Android's installer; installation still requires your confirmation.</p>
+ <div class="card"><div class="card-title">APK artifacts</div><p class="card-copy">Local APKs are exported to Downloads when access is ready.</p>
+  <details class="learn-more" id="artifactLearnMore"><summary>APK and installer details</summary><div class="learn-content"><p>Exported filenames include the app version. You can retry the copy from this screen. Opening the installer only hands the APK to Android; Android still requires your approval. An APK signed with a different certificate cannot update the installed app in place.</p></div></details>
   <div class="section-label">Debug APK</div><div class="card-copy wraptext" id="debugPath">Not available</div><div class="actions"><button class="btn secondary small" id="installDebug"><svg class="icon small" aria-hidden="true"><use href="#i-package"></use></svg>Try Open Debug Installer</button><button class="btn ghost small" id="copyDebug"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Copy Debug to Downloads</button></div>
   <div class="section-label">Release APK</div><div class="card-copy wraptext" id="releasePath">Not available</div><div class="actions"><button class="btn secondary small" id="installRelease"><svg class="icon small" aria-hidden="true"><use href="#i-package"></use></svg>Try Open Release Installer</button><button class="btn ghost small" id="copyRelease"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Copy Release to Downloads</button></div>
   <div class="notice hidden" id="installFeedback" role="status" aria-live="polite"></div>
@@ -335,7 +352,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 
  <section class="utility-view hidden" id="deviceChecksView">
   <div class="kicker">Workspace tools · Setup</div><h1 class="heading" tabindex="-1">Pre-build checks</h1>
-  <p class="lead">Check the tools and Android permissions used for local builds, signing and APK hand-off. Remote builds only need the optional GitHub tools.</p>
+  <p class="lead">Check which local and optional tools are ready.</p>
   <section class="card" id="deviceSetupCard">
   <div class="row"><div><div class="card-title">Device readiness</div><p class="card-copy" id="deviceSetupSummary">Checking Termux tools and permissions…</p></div><button class="btn secondary small" id="refreshDeviceReadiness">Recheck</button></div>
   <div class="stats">
@@ -349,26 +366,26 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   </div>
   <div class="actions"><button class="btn secondary small" id="enableTermuxFileSharing">Enable APK hand-off</button></div>
   <p class="hint" id="deviceSetupFeedback">This check only reads local tool availability and the Termux setting.</p>
-   <p class="hint">For APK copies, open the Termux app itself and run <code>termux-setup-storage</code> once. Grant shared-storage access, then tap Recheck here. The copied APK filename includes the app version.</p>
-  <div class="notice warn">Separate Android approval: when Android first blocks an APK, choose Settings and allow installs from Termux under Install unknown apps. Android still asks you to confirm each APK installation. DevConsole cannot grant this Android permission silently.</div>
-  <p class="hint">Enabling Termux file sharing changes allow-external-apps in ~/.termux/termux.properties. This is a security-sensitive Termux preference, so Studio asks for your approval before changing it.</p>
+   <div class="notice warn">APK hand-off is optional and security-sensitive. Enable it only when you trust apps that have Termux RUN_COMMAND permission. Android may also require its separate Install unknown apps approval.</div>
+  <details class="learn-more" id="deviceLearnMore"><summary>Storage and Android permission setup</summary><div class="learn-content"><p>For APK copies, open the Termux app itself and run <code>termux-setup-storage</code> once. Grant shared-storage access, then tap Recheck. To use direct installer hand-off, allow installs from Termux under Android's Install unknown apps setting. Enabling hand-off changes <code>allow-external-apps</code> in <code>~/.termux/termux.properties</code>; Android still asks you to confirm each APK installation.</p></div></details>
  </section>
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
  </section>
  <section class="utility-view hidden" id="historyView">
   <div class="kicker">Workspace tools · Activity</div><h1 class="heading" tabindex="-1">Build history</h1>
-  <p class="lead">Your latest 60 local and GitHub builds, retained across Studio restarts.</p>
+  <p class="lead">Recent local and GitHub builds.</p>
   <section class="history-panel" aria-labelledby="historyHeading">
-  <div class="row"><div><h2 class="history-heading" id="historyHeading"><svg class="icon" aria-hidden="true"><use href="#i-history"></use></svg> Recent builds</h2><div class="history-subtitle">Your latest 60 local and GitHub builds, retained across Studio restarts.</div></div>
+  <div class="row"><div><h2 class="history-heading" id="historyHeading"><svg class="icon" aria-hidden="true"><use href="#i-history"></use></svg> Recent builds</h2><div class="history-subtitle">The 60 most recent build records, including saved logs and detected artifacts.</div></div>
    <div class="history-controls"><button class="btn secondary small" id="refreshHistory"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Refresh</button><button class="btn ghost small" id="clearHistory"><svg class="icon small" aria-hidden="true"><use href="#i-trash"></use></svg>Clear history</button></div>
   </div>
+  <details class="learn-more" id="historyLearnMore"><summary>What does Clear history remove?</summary><div class="learn-content"><p>It removes saved build records and their matching DevConsole logs. APK/AAB files in build worktrees and Android Downloads are not deleted. Logs for other DevConsole operations are preserved.</p></div></details>
   <div class="history-list" id="historyList" aria-live="polite" aria-relevant="additions text"><div class="history-empty">Loading build history…</div></div>
  </section>
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
  </section>
  <section class="utility-view hidden" id="advancedView">
   <div class="kicker">Workspace tools · Configuration</div><h1 class="heading" tabindex="-1">Advanced settings</h1>
-  <p class="lead">Optional integrations for GitHub signing and SSH access. Normal build workflows do not need you to open this page.</p>
+  <p class="lead">Optional GitHub signing and SSH tools.</p>
   <details class="settings" id="settings">
    <summary>GitHub secrets and SSH</summary>
    <div class="settings-body">
@@ -387,7 +404,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
  </section>
 </main>
-<p class="footer">Loopback only · 127.0.0.1 · No Wi-Fi exposure<br>Studio keeps source checkouts and signing material separate. Never share private keys or keystore passwords.</p>
+<p class="footer">Local only · 127.0.0.1 · No Wi-Fi exposure<br>Keep private keys and keystore passwords secret.</p>
 </div>
 <div class="toast-region" id="toastRegion" role="region" aria-label="Notifications" aria-live="polite" aria-atomic="false"></div>
 <dialog class="modal confirm-modal" id="confirmDialog" aria-labelledby="confirmTitle"><form method="dialog"><div class="confirm-eyebrow">Confirm action</div><h3 id="confirmTitle">Continue?</h3><p id="confirmMessage"></p><div class="modal-actions"><button value="cancel" class="btn secondary">Cancel</button><button id="confirmAccept" value="confirm" class="btn green">Continue</button></div></form></dialog>
@@ -558,7 +575,7 @@ function formatBytes(bytes){
    }catch(error){list.replaceChildren();const failed=document.createElement("div");failed.className="history-empty";failed.textContent="Build history is unavailable: "+error.message;list.append(failed);}
   }
   async function clearHistory(){
-   if(!(await confirmAction("Clear the saved build history records? APK/AAB outputs and the existing log files in Termux will not be deleted.","Clear build history","Clear history")))return;
+   if(!(await confirmAction("Remove saved build records and their matching DevConsole logs? APK/AAB outputs in worktrees and Downloads will not be deleted. Logs for other DevConsole operations will be preserved.","Clear build history","Clear history")))return;
    const result=await api("/api/history/clear",{method:"POST"});
    notify(result.message||"Build history cleared.","success");await loadHistory();
   }
@@ -832,7 +849,7 @@ function formatBytes(bytes){
   document.querySelectorAll(".mode-choice").forEach(n=>n.classList.toggle("selected",n.querySelector("input").value===executionMode));
   document.querySelector('input[name="executionMode"][value="'+executionMode+'"]').checked=true;
   $("workflowPanel").classList.toggle("hidden",executionMode!=="github");
-  $("modeNote").textContent=executionMode==="offline"?"Gradle will run on this phone with --offline. Git fetching above still uses the network independently.":executionMode==="online"?"Gradle will run on this phone and may download missing dependencies. Git fetching above is a separate operation.":"The selected workflow runs on a GitHub-hosted runner. GitHub CLI authentication and repository workflow permissions are required.";
+  $("modeNote").textContent=executionMode==="offline"?"Gradle will run on this phone using cached dependencies only.":executionMode==="online"?"Gradle will run on this phone and may download missing dependencies.":"The selected workflow runs on a GitHub-hosted runner.";
   if(executionMode==="github"&&!workflowsLoaded){workflowsLoaded=true;loadWorkflows();}
  }
  async function loadWorkflows(){
