@@ -529,6 +529,17 @@ def main():
             source_branch.click()
             branch_menu = source_switch.locator("#updateBranchMenu")
             expect(branch_menu).to_be_visible()
+            branch_menu_metrics = branch_menu.evaluate("""node => {
+                const rect = node.getBoundingClientRect();
+                return {width: rect.width, left: rect.left, right: rect.right,
+                        expectedWidth: Math.min(320, window.innerWidth - 24)};
+            }""")
+            assert branch_menu_metrics["width"] >= branch_menu_metrics["expectedWidth"] - 1, (
+                f"mobile source menu should not inherit the narrow trigger width: {branch_menu_metrics}"
+            )
+            assert branch_menu_metrics["left"] >= 0 and branch_menu_metrics["right"] <= 390, (
+                f"mobile source menu must stay within viewport bounds: {branch_menu_metrics}"
+            )
             audit_option = source_switch.locator('[data-branch="audit/studio-full-review-and-progressive-disclosure"]')
             expect(audit_option).to_contain_text("Nov 3, 2026")
             expect(audit_option).to_contain_text("Complete full project audit")
