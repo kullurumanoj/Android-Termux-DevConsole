@@ -3,7 +3,20 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 command -v keytool >/dev/null 2>&1 || { echo "SKIP: keytool is not installed; local signing integration test needs a JDK."; exit 0; }
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+trap 'status=$?; if ((status != 0)); then
+  echo "SIGNING_TEST_DEBUG: failing command context"
+  for output in "$TMP"/console-output "$TMP"/web-*-output "$TMP"/install-*-output; do
+    [[ -f "$output" ]] || continue
+    echo "--- $output"
+    tail -n 60 "$output" || true
+  done
+  if [[ -f "$TMP/apksigner-verifications" ]]; then
+    echo "--- apksigner verification calls"
+    cat "$TMP/apksigner-verifications" || true
+  fi
+fi
+rm -rf "$TMP"
+exit "$status"' EXIT
 mkdir -p "$TMP/bin" "$TMP/repo" "$TMP/worktree"
 
 # Generate a throwaway test-only JKS; these credentials are disposable fixtures.
