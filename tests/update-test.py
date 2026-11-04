@@ -137,6 +137,18 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertFalse(result["branches"][1]["installed"])
             self.assertEqual(result["branches"][1]["message"], "Audit branch")
 
+    def test_list_source_branches_handles_empty_commit_messages(self):
+        with tempfile.TemporaryDirectory() as temp:
+            state = Path(temp) / "install-state"
+            payload = [
+                {"name": "main", "commit": {"sha": SHA, "commit": {
+                    "committer": {"date": "2026-11-04T00:00:00Z"}, "message": ""
+                }}}
+            ]
+            with patch.object(updater, "_request", return_value=json_bytes(payload)):
+                result = updater.list_source_branches(state)
+            self.assertEqual(result["branches"][0]["message"], "")
+
     def test_unknown_installed_commit_offers_update(self):
         with tempfile.TemporaryDirectory() as temp:
             state = Path(temp) / "install-state"
