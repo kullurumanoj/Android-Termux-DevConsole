@@ -302,6 +302,10 @@ def main():
             assert dark_button_text == "rgb(16, 33, 31)", (
                 f"default primary buttons need dark foreground on the light dark-theme accent: {dark_button_text}"
             )
+            active_step_icon_text = mobile.locator(".stepmark.active .num").evaluate("(node) => getComputedStyle(node).color")
+            assert active_step_icon_text == "rgb(16, 33, 31)", (
+                f"active-step icon needs sufficient contrast on the light dark-theme accent: {active_step_icon_text}"
+            )
             dark_footer_text = mobile.locator(".footer").evaluate("(node) => getComputedStyle(node).color")
             assert dark_footer_text == "rgb(170, 179, 189)", (
                 f"footer text should use the dark theme muted token: {dark_footer_text}"
