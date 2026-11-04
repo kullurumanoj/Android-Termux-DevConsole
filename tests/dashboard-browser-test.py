@@ -547,6 +547,15 @@ def main():
             assert branch_trigger_metrics["nameWhiteSpace"] == "nowrap"
             assert branch_trigger_metrics["nameOverflow"] == "ellipsis"
             assert branch_trigger_metrics["subtitleWhiteSpace"] == "nowrap"
+            assert source_branch.get_attribute("title") == "audit/studio-full-review-and-progressive-disclosure"
+            assert source_branch.get_attribute("aria-label") == (
+                "DevConsole source branch: audit/studio-full-review-and-progressive-disclosure"
+            )
+            for control_id in ("checkUpdates", "applyUpdate"):
+                control_height = source_switch.locator("#" + control_id).evaluate(
+                    "(node) => node.getBoundingClientRect().height"
+                )
+                assert control_height <= 50, f"{control_id} should remain compact beside a long branch: {control_height}"
             expect(source_switch.locator("#updateBranchMeta")).to_contain_text("Last updated")
             expect(source_switch.locator("#updateText")).to_contain_text("main → audit/studio-full-review-and-progressive-disclosure")
             source_switch.locator("#continue1").click()
