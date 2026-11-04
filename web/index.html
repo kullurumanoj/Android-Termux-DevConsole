@@ -119,6 +119,27 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 .selected-branch-meta{grid-column:1/-1;min-width:0;font-size:10.5px;color:var(--muted);line-height:1.35;margin-top:-2px}
 :root[data-theme=dark] .branch-picker-menu{box-shadow:0 18px 40px rgba(0,0,0,.55)}
 @media(max-width:560px){.updatebar{grid-template-columns:minmax(0,1fr);gap:9px}.update-actions{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:stretch;gap:6px;width:100%}.branch-picker{max-width:none}.branch-picker-trigger{min-height:44px;padding:7px 9px}.branch-trigger-copy strong{font-size:11.5px}.update-actions .btn{min-height:44px;padding:8px 10px}.selected-branch-meta{margin-top:-3px}.branch-picker-menu{max-height:55vh;min-width:0}.update-intro{width:100%}}
+
+/* Clear state feedback and action hierarchy for build results. */
+.learn-more{margin:10px 0 0;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft);overflow:hidden}
+.learn-more>summary{display:flex;align-items:center;gap:8px;min-height:40px;padding:9px 12px;cursor:pointer;list-style:none;color:var(--accent-strong);font-size:13px;font-weight:750}
+.learn-more>summary::-webkit-details-marker{display:none}.learn-more>summary::after{content:'+';margin-left:auto;color:var(--muted);font-size:18px;font-weight:600;line-height:1}
+.learn-more[open]>summary::after{content:'−'}.learn-more>summary:focus-visible{outline:2px solid var(--accent);outline-offset:-3px;border-radius:10px}
+.learn-content{padding:0 13px 12px;color:var(--muted);font-size:13px;line-height:1.55}.learn-content p{margin:3px 0 8px}.learn-content p:last-child{margin-bottom:0}
+.learn-content ul{margin:4px 0 0;padding-left:20px}.learn-content li+li{margin-top:5px}
+:root[data-theme=dark] .learn-more{background:var(--surface-raised);border-color:var(--line)}
+.pill.status-success,.pill.status-result-success{border-color:#b8ddc5;background:var(--success-soft);color:var(--success)}
+.pill.status-danger,.pill.status-result-danger{border-color:#e8c0c4;background:var(--danger-soft);color:var(--danger)}
+.pill.status-warning,.pill.status-result-warning{border-color:#ead8ae;background:var(--warning-soft);color:var(--warning)}
+.result-heading-success{color:var(--success)}.result-heading-danger{color:var(--danger)}.result-heading-warning{color:var(--warning)}
+.artifact-actions{margin-top:10px;gap:8px}.artifact-actions .btn{min-width:0}
+.artifact-action-hint{margin:5px 0 12px;padding:7px 10px;border-radius:10px;font-size:11px;line-height:1.45;border:1px solid var(--line);background:var(--surface-soft);color:var(--muted);overflow-wrap:anywhere}
+.artifact-action-hint.ready{background:var(--success-soft);border-color:#c8e4d2;color:#286546}
+.artifact-action-hint.warning{background:var(--warning-soft);border-color:#edd8b8;color:#77501c}
+.artifact-action-hint.missing{background:var(--surface-soft);border-style:dashed;color:var(--muted)}
+:root[data-theme=dark] .artifact-action-hint.ready{background:#1d3a2b;border-color:#315d45;color:#b3e2c4}
+:root[data-theme=dark] .artifact-action-hint.warning{background:#3a301f;border-color:#66512d;color:#efd29a}
+@media(max-width:560px){.artifact-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.artifact-actions .btn{width:100%;min-height:44px}.artifact-action-hint{font-size:10.5px}}
 </style>
 </head>
 <body>
@@ -266,8 +287,8 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  </div>
  <div class="card"><div class="card-title">APK artifacts</div><p class="card-copy">Local APKs are exported to Downloads when access is ready.</p>
   <details class="learn-more" id="artifactLearnMore"><summary>APK and installer details</summary><div class="learn-content"><p>Exported filenames include the app version. You can retry the copy from this screen. Opening the installer only hands the APK to Android; Android still requires your approval. An APK signed with a different certificate cannot update the installed app in place.</p></div></details>
-  <div class="section-label">Debug APK</div><div class="card-copy wraptext" id="debugPath">Not available</div><div class="actions"><button class="btn secondary small" id="installDebug"><svg class="icon small" aria-hidden="true"><use href="#i-package"></use></svg>Try Open Debug Installer</button><button class="btn ghost small" id="copyDebug"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Copy Debug to Downloads</button></div>
-  <div class="section-label">Release APK</div><div class="card-copy wraptext" id="releasePath">Not available</div><div class="actions"><button class="btn secondary small" id="installRelease"><svg class="icon small" aria-hidden="true"><use href="#i-package"></use></svg>Try Open Release Installer</button><button class="btn ghost small" id="copyRelease"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Copy Release to Downloads</button></div>
+  <div class="section-label">Debug APK</div><div class="card-copy wraptext" id="debugPath">Not available</div><div class="actions artifact-actions"><button class="btn secondary small" id="installDebug"><svg class="icon small" aria-hidden="true"><use href="#i-package"></use></svg>Try Open Debug Installer</button><button class="btn secondary small" id="copyDebug"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Copy Debug to Downloads</button></div><p class="artifact-action-hint missing" id="debugCopyHint" role="status" aria-live="polite">Build a Debug APK to enable copying.</p>
+  <div class="section-label">Release APK</div><div class="card-copy wraptext" id="releasePath">Not available</div><div class="actions artifact-actions"><button class="btn secondary small" id="installRelease"><svg class="icon small" aria-hidden="true"><use href="#i-package"></use></svg>Try Open Release Installer</button><button class="btn secondary small" id="copyRelease"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Copy Release to Downloads</button></div><p class="artifact-action-hint missing" id="releaseCopyHint" role="status" aria-live="polite">Build a Release APK to enable copying.</p>
   <div class="notice hidden" id="installFeedback" role="status" aria-live="polite"></div>
   <pre class="log hidden" id="installLog" aria-live="polite">No installer action yet.</pre>
  </div>
@@ -624,7 +645,7 @@ function formatBytes(bytes){
  }
  async function refreshDeviceReadiness(){
   try{
-   const data=await api("/api/device-readiness");deviceReadiness=data;
+   const data=await api("/api/device-readiness");deviceReadiness=data;if(profile)renderArtifactActions();
    const set=(id,ok,good,bad)=>{const node=$(id);node.textContent=ok?good:bad;node.classList.toggle("status-success",ok);node.classList.toggle("status-warning",!ok);};
    set("deviceTermuxOpen",data.termux_open_available,"Installed","Missing · pkg install termux-tools");
    set("deviceFileSharing",data.allow_external_apps,"Enabled · saved","Opt-in required");
@@ -961,10 +982,43 @@ function formatBytes(bytes){
   try{await api("/api/jobs/"+activeJob+"/cancel",{method:"POST",body:"{}"});$("progressTitle").textContent="Cancellation requested…";}
   catch(e){$("quietNotice").textContent=e.message;$("cancelBuild").disabled=false;}
  }
+ function renderArtifactActions(){
+  const entries=[
+   {kind:"debug",artifact:profile&&profile.debug_apk,button:"copyDebug",hint:"debugCopyHint",label:"Debug APK"},
+   {kind:"release",artifact:profile&&profile.release_apk,button:"copyRelease",hint:"releaseCopyHint",label:"Release APK"}
+  ];
+  for(const item of entries){
+   const ready=!!(item.artifact&&item.artifact.exists),button=$(item.button),hint=$(item.hint);
+   button.disabled=!ready;
+   button.classList.toggle("green",ready);button.classList.toggle("secondary",!ready);button.classList.remove("ghost");
+   if(!ready){
+    hint.textContent=item.label+" not found at the configured path. Complete a successful "+(item.kind==="debug"?"Debug":"Release")+" build to enable this action.";
+    hint.className="artifact-action-hint missing";
+   }else if(deviceReadiness&&!deviceReadiness.downloads_ready){
+    hint.textContent="APK ready. To copy it, open Termux and run termux-setup-storage, then grant shared-storage access.";
+    hint.className="artifact-action-hint warning";
+   }else if(deviceReadiness&&deviceReadiness.downloads_ready){
+    hint.textContent="Ready to copy to Downloads. Android will still ask before installation.";
+    hint.className="artifact-action-hint ready";
+   }else{
+    hint.textContent="APK ready. Downloads access will be checked when you copy it.";
+    hint.className="artifact-action-hint ready";
+   }
+  }
+ }
+ function setInstallFeedbackTone(tone){
+  const node=$("installFeedback");node.classList.remove("ok","warn");if(tone)node.classList.add(tone);
+ }
+ function setArtifactCopyFeedback(kind,message,tone){
+  const hint=$(kind==="release"?"releaseCopyHint":"debugCopyHint");
+  hint.textContent=message;hint.className="artifact-action-hint "+tone;
+ }
  function renderResult(){
   const status=lastJobPurpose==="build"?lastBuildStatus:"";
   const success=status==="completed";
   $("resultHeading").textContent=success?"Build completed":status==="cancelled"?"Build cancelled":status==="failed"?"Build failed":"Build result";
+  $("resultHeading").classList.remove("result-heading-success","result-heading-danger","result-heading-warning");
+  $("resultHeading").classList.add(success?"result-heading-success":status==="failed"?"result-heading-danger":"result-heading-warning");
   $("resultSummary").textContent=success?"The operation finished successfully. Check the APK paths below.":status==="cancelled"?"The process was interrupted. Review the log for the last completed task.":status==="failed"?"The build returned a non-zero exit code. Review the logs for the failing task.":"Start a build to see APK locations and saved output.";
   $("resultStatus").textContent=status||"No build run";const resultTone=success?"status-result-success":status==="failed"?"status-result-danger":"status-result-warning";$("resultStatus").classList.remove("status-result-success","status-result-danger","status-result-warning");$("resultStatus").classList.add(resultTone);
   $("resultExit").textContent=$("exitCode").textContent;$("resultElapsed").textContent=$("elapsed").textContent;
@@ -973,8 +1027,7 @@ function formatBytes(bytes){
   $("releasePath").textContent=profile&&profile.release_apk?profile.release_apk.path:"Not configured";
   $("installDebug").disabled=!(profile&&profile.debug_apk&&profile.debug_apk.exists);
   $("installRelease").disabled=!(profile&&profile.release_apk&&profile.release_apk.exists);
-   $("copyDebug").disabled=!(profile&&profile.debug_apk&&profile.debug_apk.exists);
-   $("copyRelease").disabled=!(profile&&profile.release_apk&&profile.release_apk.exists);
+  renderArtifactActions();
   $("resultLog").textContent=lastLog||"No logs for this operation.";
   $("resultLogState").textContent="Saved in Termux";
  }
@@ -986,6 +1039,7 @@ function formatBytes(bytes){
   if(!artifact||!artifact.exists)throw new Error(label+" is not present at the configured artifact path.");
   button.disabled=true;
   $("installFeedback").classList.remove("hidden");
+  setInstallFeedbackTone(null);
   $("installLog").classList.remove("hidden");
   $("installFeedback").textContent="Requesting Android Package Installer for "+label+"…";
   $("installLog").textContent="Starting Termux installer hand-off…";
@@ -993,14 +1047,14 @@ function formatBytes(bytes){
    const started=await api("/api/action",{method:"POST",body:JSON.stringify({action:action,inputs:[],confirmed:true})});
    const job=await pollJob(started.job_id,"install");
    if(job.status!=="completed"){
-    $("installFeedback").textContent="Installer hand-off failed. See the diagnostic output below.";
+    setInstallFeedbackTone("warn");$("installFeedback").textContent="Installer hand-off failed. See the diagnostic output below.";
     $("installLog").textContent=(job.output||"The Termux installer action failed.").slice(-1800);
     return;
    }
-   $("installFeedback").textContent="Termux accepted the installer request for "+label+". If Android did not show the installer, open Downloads and tap the versioned APK copy. DevConsole does not claim the app is installed until Android confirms it.";
+   setInstallFeedbackTone("ok");$("installFeedback").textContent="Termux accepted the installer request for "+label+". If Android did not show the installer, open Downloads and tap the versioned APK copy. DevConsole does not claim the app is installed until Android confirms it."
    $("installLog").textContent=(job.output||"Termux accepted the installer request.")+"\n\nIf Android's installer did not appear, open Downloads and tap the versioned APK copy. The request is not proof of installation.";
   }catch(error){
-   $("installFeedback").textContent="Could not request Android Package Installer.";
+   setInstallFeedbackTone("warn");$("installFeedback").textContent="Could not request Android Package Installer.";
    $("installLog").textContent=error.message;
   }finally{
    button.disabled=!(artifact&&artifact.exists);
@@ -1013,19 +1067,21 @@ function formatBytes(bytes){
   const label=release?"Release APK":"Debug APK";
   if(!artifact||!artifact.exists){notify(label+" is not present at the configured artifact path.","warning");return;}
   lastCopyAction=action;button.disabled=true;
-  $("installFeedback").classList.remove("hidden");$("installLog").classList.remove("hidden");
+  $("installFeedback").classList.remove("hidden");setInstallFeedbackTone(null);$("installLog").classList.remove("hidden");
   $("installFeedback").textContent="Copying "+label+" into Android Downloads…";
   $("installLog").textContent="Creating a versioned copy. The original build artifact will not be changed.";
   try{
    const result=await startAction(action,[],label,true,"copy");
    const pathLine=(result.output||"").split(/\r?\n/).find(line=>line.startsWith("APK_COPY_PATH="));
    if(result.status==="completed"){
-    $("installFeedback").textContent=label+" copied to Android Downloads"+(pathLine?": "+pathLine.slice("APK_COPY_PATH=".length):"")+". Tap the APK in Downloads to install it.";
+    setInstallFeedbackTone("ok");$("installFeedback").textContent=label+" copied to Android Downloads"+(pathLine?": "+pathLine.slice("APK_COPY_PATH=".length):"")+". Tap the APK in Downloads to install it.";
+    setArtifactCopyFeedback(kind,"Copied to Android Downloads. Tap the versioned APK in Downloads when you are ready to install.","ready");
     $("installLog").textContent=result.output||"Copy completed.";
     await refreshDeviceReadiness().catch(()=>{});
    }
   }catch(error){
-   $("installFeedback").textContent="Could not copy "+label+" to Downloads.";
+   setInstallFeedbackTone("warn");$("installFeedback").textContent="Could not copy "+label+" to Downloads.";
+   setArtifactCopyFeedback(kind,"Copy failed. "+error.message,"warning");
    $("installLog").textContent=error.message;
   }finally{
    button.disabled=!(artifact&&artifact.exists);
