@@ -359,6 +359,11 @@ def main():
             expect(mobile.locator("#stepper")).not_to_be_visible()
             mobile.locator("#openDeviceTools").click()
             expect(mobile.locator("#deviceChecksView")).to_be_visible()
+            expect(mobile.locator("#deviceChecksView h1")).to_be_focused()
+            expect(mobile.locator("#utilities-content")).to_have_attribute("aria-hidden", "false")
+            expect(mobile.locator("#workspace-content")).to_have_attribute("aria-hidden", "true")
+            expect(mobile.locator("#stepper")).to_have_attribute("aria-hidden", "true")
+            mobile.wait_for_function("window.scrollY < 2", timeout=3000)
             expect(mobile.locator("#deviceSetupCard")).to_contain_text("APK export to Android Downloads is ready")
             file_sharing_button = mobile.locator("#enableTermuxFileSharing")
             file_sharing_button.click()
@@ -389,12 +394,22 @@ def main():
             mobile.locator("#openGuideTools").click()
             expect(mobile.locator("#guideView")).to_be_visible()
             expect(mobile.locator("#guideView h1")).to_have_text("How to use Studio")
+            expect(mobile.locator("#guideView h1")).to_be_focused()
+            expect(mobile.locator("#deviceChecksView")).to_have_attribute("aria-hidden", "true")
+            expect(mobile.locator("#guideView")).to_have_attribute("aria-hidden", "false")
             for section in ("guide-setup", "guide-workflow", "guide-signing", "guide-results",
                             "guide-tools", "guide-updates", "guide-troubleshoot"):
                 expect(mobile.locator("#" + section)).to_be_attached()
             expect(mobile.locator("#guideView")).to_contain_text("Local Offline")
             expect(mobile.locator("#guideView")).to_contain_text("GITHUB_RELEASE_REF")
             expect(mobile.locator("#guideView")).to_contain_text("android-devconsole --web")
+            guide_anchor = mobile.locator('#guideView .guide-toc a[href="#guide-signing"]')
+            expect(guide_anchor).to_be_visible()
+            guide_anchor.click()
+            expect(mobile.locator("#guide-signing")).to_be_attached()
+            assert mobile.locator("#guide-signing").evaluate("(node) => node.getBoundingClientRect().top") < 300, (
+                "guide table-of-contents links should move the selected section into view"
+            )
             assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), (
                 "in-app guide should not overflow the mobile viewport horizontally"
             )
@@ -403,7 +418,13 @@ def main():
             mobile.locator("#workspaceTools").click()
             mobile.locator("#openAdvancedTools").click()
             expect(mobile.locator("#advancedView")).to_be_visible()
+            expect(mobile.locator("#advancedView h1")).to_be_focused()
             expect(mobile.locator("#settings")).to_be_attached()
+            mobile.locator("#settings summary").click()
+            expect(mobile.locator("#settings")).to_have_attribute("open", "")
+            expect(mobile.locator("#ghStorePassword")).to_be_visible()
+            mobile.locator("#settings summary").click()
+            expect(mobile.locator("#settings")).not_to_have_attribute("open", "")
             mobile.locator("#advancedView [data-workflow-return]").click()
             expect(mobile.locator("#step1")).to_be_visible()
             mobile.screenshot(path=str(artifacts / "studio-mobile.png"), full_page=True)
@@ -441,6 +462,25 @@ def main():
                 "opening a searchable dropdown on a phone should not summon the keyboard before the user taps Search"
             )
             workflow_search.fill("Release QA")
+            mobile.set_viewport_size({"width": 390, "height": 340})
+            keyboard_menu_metrics = workflow_menu.evaluate("""node => {
+                const rect = node.getBoundingClientRect();
+                const viewport = window.visualViewport;
+                const visibleTop = viewport ? Math.max(0, viewport.offsetTop) : 0;
+                const visibleBottom = visibleTop + (viewport ? viewport.height : window.innerHeight);
+                return {position: getComputedStyle(node).position, top: rect.top, bottom: rect.bottom,
+                        visibleTop, visibleBottom, menuMaxHeight: getComputedStyle(node).maxHeight};
+            }""")
+            assert keyboard_menu_metrics["position"] == "fixed", (
+                f"dropdown should detach from document flow while open: {keyboard_menu_metrics}"
+            )
+            assert keyboard_menu_metrics["top"] >= keyboard_menu_metrics["visibleTop"] + 8, (
+                f"dropdown must remain below the visible viewport's top edge: {keyboard_menu_metrics}"
+            )
+            assert keyboard_menu_metrics["bottom"] <= keyboard_menu_metrics["visibleBottom"] - 8, (
+                f"dropdown must remain above the keyboard/visible viewport bottom: {keyboard_menu_metrics}"
+            )
+            mobile.set_viewport_size({"width": 390, "height": 844})
             release_qa_option = workflow_menu.locator('[data-value=".github/workflows/release-qa.yml"]')
             expect(release_qa_option).to_be_visible()
             release_qa_option.click()
@@ -465,6 +505,43 @@ def main():
             expect(mobile.locator("#buildKind")).to_have_value("release")
             expect(build_trigger).to_contain_text("Release APK")
             expect(mobile.locator("#releaseSigningContext")).to_contain_text("configured as production")
+            release_file = mobile.locator("#releaseKeystoreFile")
+            release_alias = mobile.locator("#releaseKeyAlias")
+            expect(release_file).to_be_visible()
+            theme_trigger.click()
+            theme_menu.locator('[data-value="dark"]').click()
+            expect(theme).to_have_value("dark")
+            dark_release_palette = mobile.evaluate("""() => {
+                const file = document.querySelector("#releaseKeystoreFile");
+                const alias = document.querySelector("#releaseKeyAlias");
+                const warning = document.querySelector("#releaseSigningNotice");
+                const hint = document.querySelector("#releaseSigningFeedback");
+                const style = node => {
+                    const css = getComputedStyle(node);
+                    return {background: css.backgroundColor, color: css.color, border: css.borderColor};
+                };
+                return {file: style(file), alias: style(alias), warning: style(warning), hint: style(hint)};
+            }""")
+            assert dark_release_palette["file"]["background"] == "rgb(27, 32, 37)", (
+                f"release keystore file input should use the dark surface: {dark_release_palette}"
+            )
+            assert dark_release_palette["alias"]["background"] == "rgb(27, 32, 37)"
+            assert dark_release_palette["alias"]["color"] == "rgb(237, 240, 243)"
+            assert dark_release_palette["warning"]["background"] == "rgb(56, 45, 31)"
+            assert dark_release_palette["warning"]["color"] == "rgb(240, 210, 154)"
+            theme_trigger.click()
+            theme_menu.locator('[data-value="light"]').click()
+            expect(theme).to_have_value("light")
+            light_release_palette = mobile.evaluate("""() => ({
+                fileBackground: getComputedStyle(document.querySelector("#releaseKeystoreFile")).backgroundColor,
+                aliasBackground: getComputedStyle(document.querySelector("#releaseKeyAlias")).backgroundColor,
+                warningBackground: getComputedStyle(document.querySelector("#releaseSigningNotice")).backgroundColor
+            })""")
+            assert light_release_palette == {
+                "fileBackground": "rgb(255, 255, 255)",
+                "aliasBackground": "rgb(255, 255, 255)",
+                "warningBackground": "rgb(255, 245, 223)"
+            }, f"release signing should return cleanly to the light palette: {light_release_palette}"
             mobile.locator("#back5").click()
             mobile.locator('input[name="executionMode"][value="online"]').check()
             mobile.locator("#continue4").click()
@@ -499,6 +576,9 @@ def main():
             mobile.locator("#workspaceTools").click()
             mobile.locator("#openHistoryTools").click()
             expect(mobile.locator("#historyView")).to_be_visible()
+            expect(mobile.locator("#historyView h1")).to_be_focused()
+            expect(mobile.locator("#historyView")).to_have_attribute("aria-hidden", "false")
+            expect(mobile.locator("#advancedView")).to_have_attribute("aria-hidden", "true")
             expect(mobile.locator("#historyList")).to_contain_text("Local Online: build")
             expect(mobile.locator("#historyList")).to_contain_text("app-debug.apk")
             artifact_rows = mobile.locator("#historyList article", has_text="Local Online: build").locator(".history-artifacts li")
@@ -525,6 +605,51 @@ def main():
             assert history_scroll == {"maxHeight": "none", "overflowY": "visible"}, (
                 f"history should use the page scroll instead of a nested scroll box: {history_scroll}"
             )
+            history_artifact_item = mobile.locator("#historyList article:has(.history-artifacts li)").first
+            history_status = history_artifact_item.locator(".history-status")
+            history_artifact_text = history_artifact_item.locator(".history-artifacts li").first
+            theme_trigger.click()
+            theme_menu.locator('[data-value="dark"]').click()
+            expect(theme).to_have_value("dark")
+            dark_history_palette = mobile.evaluate("""() => {
+                const panel = document.querySelector("#historyView .history-panel");
+                const item = document.querySelector("#historyList article:has(.history-artifacts li)");
+                const status = item.querySelector(".history-status");
+                const artifact = item.querySelector(".history-artifacts li");
+                const style = node => {
+                    const css = getComputedStyle(node);
+                    return {background: css.backgroundColor, color: css.color, border: css.borderColor};
+                };
+                return {panel: style(panel), item: style(item), status: style(status), artifact: style(artifact)};
+            }""")
+            assert dark_history_palette["panel"]["background"] == "rgb(27, 32, 37)", (
+                f"build history panel should use the dark surface token: {dark_history_palette}"
+            )
+            assert dark_history_palette["item"]["background"] == "rgb(34, 40, 46)"
+            assert dark_history_palette["status"]["background"] == "rgb(25, 61, 42)"
+            assert dark_history_palette["status"]["color"] == "rgb(117, 211, 156)"
+            assert dark_history_palette["artifact"]["color"] == "rgb(237, 240, 243)"
+            theme_trigger.click()
+            theme_menu.locator('[data-value="light"]').click()
+            expect(theme).to_have_value("light")
+            light_history_palette = mobile.evaluate("""() => {
+                const panel = document.querySelector("#historyView .history-panel");
+                const item = document.querySelector("#historyList article:has(.history-artifacts li)");
+                const status = item.querySelector(".history-status");
+                const artifact = item.querySelector(".history-artifacts li");
+                const style = node => {
+                    const css = getComputedStyle(node);
+                    return {background: css.backgroundColor, color: css.color};
+                };
+                return {panel: style(panel), item: style(item), status: style(status), artifact: style(artifact)};
+            }""")
+            assert light_history_palette["panel"]["background"] == "rgb(248, 249, 251)"
+            assert light_history_palette["item"]["background"] == "rgb(255, 255, 255)"
+            assert light_history_palette["status"]["background"] == "rgb(232, 245, 237)"
+            assert light_history_palette["status"]["color"] == "rgb(24, 115, 79)"
+            assert light_history_palette["artifact"]["color"] == "rgb(32, 38, 45)"
+            mobile.locator("#historyView [data-workflow-return]").click()
+            expect(mobile.locator("#step1")).to_be_visible()
             run_link = mobile.locator("#historyList a", has_text="Open GitHub Actions run")
             expect(run_link).to_have_attribute(
                 "href", "https://github.com/example/android-app/actions/runs/123456789"
