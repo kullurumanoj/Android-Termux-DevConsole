@@ -342,6 +342,7 @@ def main():
             skip_link = mobile.locator(".skip-link")
             initial_skip_box = skip_link.bounding_box()
             assert initial_skip_box and initial_skip_box["x"] < -1000, "skip link should start off-canvas"
+            mobile.evaluate("document.activeElement.blur()")
             mobile.keyboard.press("Tab")
             expect(skip_link).to_be_focused()
             focused_skip_box = skip_link.bounding_box()
