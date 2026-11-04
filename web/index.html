@@ -15,7 +15,7 @@
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;min-height:100vh;padding:calc(18px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:radial-gradient(ellipse at 4% -10%,rgba(43,55,70,.045),transparent 34rem),radial-gradient(ellipse at 94% 0%,rgba(43,55,70,.035),transparent 30rem),var(--bg);color:var(--text);font-size:15px}
 button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer}.icon-sprite{position:absolute;width:0;height:0;overflow:hidden}.icon{width:17px;height:17px;flex:0 0 auto;display:inline-block;vertical-align:-3px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.icon.small{width:15px;height:15px}.icon.large{width:22px;height:22px}
 .wrap{max-width:1080px;margin:0 auto}.top{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:2px 0 20px}.brand{display:flex;align-items:center;gap:13px;min-width:0}.logo{width:50px;height:50px;border-radius:17px;background:linear-gradient(145deg,#238c78,#105f55);display:grid;place-items:center;color:#fff;box-shadow:0 9px 24px rgba(20,121,104,.20)}.logo-mark{width:27px;height:27px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.title{font-size:21px;font-weight:850;letter-spacing:-.55px}.subtitle{font-size:12px;color:var(--muted);margin-top:4px;letter-spacing:.1px}.iconbtn{display:grid;place-items:center;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:14px;padding:10px;min-width:46px;min-height:46px;box-shadow:var(--shadow-soft);transition:background .16s ease,border-color .16s ease,transform .16s ease}.iconbtn:hover{background:var(--surface-raised);border-color:var(--line-strong)}.iconbtn:active{transform:scale(.97)}
-.updatebar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px;margin:0 0 16px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(110deg,#fff 0%,#f1f7f3 100%);box-shadow:var(--shadow-soft)}.update-title{font-size:13px;font-weight:850}.update-copy{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5}.update-actions{display:flex;gap:8px;flex-shrink:0}
+.updatebar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px;margin:0 0 16px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(110deg,#fff 0%,#f1f7f3 100%);box-shadow:var(--shadow-soft)}.update-title{font-size:13px;font-weight:850}.update-copy{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5}.update-actions{display:flex;align-items:center;gap:8px;flex-shrink:0;flex-wrap:wrap}.update-branch-select{min-width:142px;max-width:190px;min-height:40px;padding:8px 28px 8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font-size:12px;font-weight:750;box-shadow:var(--shadow-soft)}.update-branch-select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .stepper{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:0 0 16px}.stepmark{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-width:0;padding:11px 5px;border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.78);color:#718078;transition:background .16s ease,border-color .16s ease,box-shadow .16s ease}.stepmark .num{display:grid;place-items:center;width:31px;height:31px;border-radius:11px;background:#e9efeb;color:#607168}.stepmark .num .icon{width:17px;height:17px}.stepmark .stepname{display:block;max-width:100%;font-size:11px;font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.stepmark.active{background:var(--accent-soft);border-color:#83b9ad;color:var(--accent-strong);box-shadow:inset 0 0 0 1px rgba(20,121,104,.07)}.stepmark.active .num{background:var(--accent);color:#fff}.stepmark.done{background:#edf6f0;border-color:#b7d4c3;color:#276b4e}.stepmark.done .num{background:#d9eee1;color:#276b4e}
 .panel{max-width:1000px;margin:0 auto;padding:clamp(20px,3.5vw,38px);min-height:430px;border:1px solid var(--line);border-radius:26px;background:var(--surface);box-shadow:var(--shadow)}.kicker{font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:var(--accent);font-weight:850}.heading{font-size:clamp(25px,3.6vw,33px);line-height:1.14;letter-spacing:-.9px;font-weight:900;margin:8px 0 7px}.heading:focus{outline:none}.heading:focus-visible{outline:2px solid var(--accent);outline-offset:5px;border-radius:4px}.lead{font-size:14px;line-height:1.65;color:var(--muted);margin:0 0 22px;max-width:690px}.section-label{display:block;margin:17px 0 8px;color:#3b424a;font-size:13px;font-weight:800}
 .field,select,input[type=text],input[type=password],input[type=search]{width:100%;min-height:51px;background:#fff;color:var(--text);border:1px solid var(--line-strong);border-radius:13px;padding:12px 14px;outline:none;font-size:14px}.field:focus,select:focus,input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(20,121,104,.13)}input::placeholder{color:#8b9991}
@@ -31,7 +31,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 .history-panel{margin:18px 0 0;padding:16px;border:1px solid var(--line);border-radius:18px;background:#f8f9fb}.history-panel>.row{align-items:flex-start;gap:12px;min-width:0}.history-panel>.row>div:first-child{flex:1;min-width:0}.history-panel>.row>.history-controls{flex:0 0 auto;align-items:stretch}.history-heading{font-size:15px;font-weight:900;letter-spacing:-.2px;margin:0 0 3px}.history-subtitle{font-size:11px;color:var(--muted);line-height:1.5}.history-controls{display:flex;gap:7px;flex-wrap:wrap}.history-list{display:grid;gap:9px;margin-top:12px;min-width:0;max-height:none;overflow:visible;overscroll-behavior:initial}.history-item{padding:13px;border:1px solid var(--line);border-radius:14px;background:#fff;min-width:0}.history-top{display:flex;align-items:center;justify-content:space-between;gap:9px}.history-name{font-size:13px;font-weight:850;overflow-wrap:anywhere}.history-meta{font-size:11px;color:var(--muted);line-height:1.55;margin-top:5px;overflow-wrap:anywhere}.history-status{display:inline-flex;flex:0 0 auto;align-items:center;border-radius:999px;padding:5px 8px;font-size:10px;font-weight:850;text-transform:capitalize;background:#eef2ef;color:#526159}.history-status.completed{background:var(--success-soft);color:var(--success)}.history-status.failed{background:var(--danger-soft);color:var(--danger)}.history-status.cancelled,.history-status.interrupted{background:var(--warning-soft);color:var(--warning)}.history-artifacts{margin:9px 0 0;padding:0;list-style:none;display:grid;gap:5px}.history-artifacts li{display:grid;grid-template-columns:17px minmax(0,1fr) max-content;align-items:center;gap:9px;color:#40584a;font-size:11px;line-height:1.5;overflow-wrap:anywhere}.history-artifacts li>span{min-width:0;overflow-wrap:anywhere}.history-artifacts li>.btn{flex:0 0 auto;min-width:92px;white-space:nowrap;padding:9px 12px}.history-log{margin-top:9px}.history-log summary{font-size:11px;font-weight:800;color:var(--accent);cursor:pointer}.history-log pre{max-height:190px;min-height:60px;font-size:10px}.history-empty{padding:14px;border:1px dashed var(--line-strong);border-radius:13px;color:var(--muted);font-size:12px;line-height:1.55;background:#fff}
 @keyframes toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 @media(min-width:640px){body{padding-left:24px;padding-right:24px}.panel{padding:30px}.mode-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.heading{font-size:30px}.branch-list{max-height:430px}.stats{grid-template-columns:repeat(4,minmax(0,1fr))}}@media(min-width:980px){body{padding-top:27px;padding-bottom:42px}.panel{padding:38px}.stepper{gap:10px}}
-@media(max-width:560px){body{padding-left:12px;padding-right:12px}.top{margin-bottom:14px}.logo{width:44px;height:44px;border-radius:15px}.title{font-size:19px}.updatebar{align-items:flex-start;padding:12px}.update-actions{gap:5px}.update-actions .btn{min-height:38px;padding:8px 10px}.stepper{gap:4px;margin-bottom:11px}.stepmark{gap:5px;padding:8px 2px;border-radius:12px}.stepmark .num{width:25px;height:25px;border-radius:9px}.stepmark .stepname{font-size:9px;letter-spacing:-.12px}.panel{padding:19px 14px;border-radius:21px;min-height:390px}.heading{font-size:25px}.lead{font-size:13px;margin-bottom:17px}.mode-choice{min-height:0;padding:14px}.navrow .btn{min-width:0;flex:1;padding-left:10px;padding-right:10px}.navrow{gap:8px}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.stat{padding:10px}.history-panel{padding:13px}.history-panel>.row{display:grid;grid-template-columns:minmax(0,1fr);gap:0}.history-panel>.row>.history-controls{width:100%;margin-top:10px}.history-panel>.row>.history-controls .btn{flex:1;min-width:0}.history-top{align-items:flex-start}.history-controls{margin-top:10px}.history-controls .btn{flex:1}.history-artifacts li{grid-template-columns:17px minmax(0,1fr) auto;gap:8px}.history-artifacts li>.btn{min-width:88px;padding-left:10px;padding-right:10px}.toast-region{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));width:auto}}
+@media(max-width:560px){body{padding-left:12px;padding-right:12px}.updatebar{flex-direction:column;align-items:stretch}.update-actions{width:100%;justify-content:flex-end}.update-branch-select{flex:1;min-width:0;max-width:none}.top{margin-bottom:14px}.logo{width:44px;height:44px;border-radius:15px}.title{font-size:19px}.updatebar{align-items:flex-start;padding:12px}.update-actions{gap:5px}.update-actions .btn{min-height:38px;padding:8px 10px}.stepper{gap:4px;margin-bottom:11px}.stepmark{gap:5px;padding:8px 2px;border-radius:12px}.stepmark .num{width:25px;height:25px;border-radius:9px}.stepmark .stepname{font-size:9px;letter-spacing:-.12px}.panel{padding:19px 14px;border-radius:21px;min-height:390px}.heading{font-size:25px}.lead{font-size:13px;margin-bottom:17px}.mode-choice{min-height:0;padding:14px}.navrow .btn{min-width:0;flex:1;padding-left:10px;padding-right:10px}.navrow{gap:8px}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.stat{padding:10px}.history-panel{padding:13px}.history-panel>.row{display:grid;grid-template-columns:minmax(0,1fr);gap:0}.history-panel>.row>.history-controls{width:100%;margin-top:10px}.history-panel>.row>.history-controls .btn{flex:1;min-width:0}.history-top{align-items:flex-start}.history-controls{margin-top:10px}.history-controls .btn{flex:1}.history-artifacts li{grid-template-columns:17px minmax(0,1fr) auto;gap:8px}.history-artifacts li>.btn{min-width:88px;padding-left:10px;padding-right:10px}.toast-region{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));width:auto}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
 
 
@@ -129,7 +129,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 </header>
 <section class="updatebar" aria-live="polite">
  <div><div class="update-title">Studio updates</div><div class="update-copy" id="updateText">Checking source version…</div></div>
- <div class="update-actions"><button class="btn secondary small" id="checkUpdates"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Check</button><button class="btn green small hidden" id="applyUpdate"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Update</button></div>
+ <div class="update-actions"><select id="updateBranch" class="update-branch-select" aria-label="DevConsole source branch" disabled><option value="">Loading branches…</option></select><button class="btn secondary small" id="checkUpdates"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Check</button><button class="btn green small hidden" id="applyUpdate"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Update</button></div>
 </section>
 <nav class="stepper" id="stepper" aria-label="Build workflow">
  <div class="stepmark active" data-step="1"><span class="num"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg></span><span class="stepname">Project</span></div>
@@ -432,7 +432,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  }
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
  let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false;
- let updateCommit="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
+ let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
  function rememberBuildJob(jobId){try{sessionStorage.setItem(BUILD_JOB_STORAGE_KEY,jobId);}catch(_){}}
  function rememberedBuildJob(){try{return sessionStorage.getItem(BUILD_JOB_STORAGE_KEY)||"";}catch(_){return "";}}
@@ -996,27 +996,85 @@ function formatBytes(bytes){
    else {const blob=new Blob([content],{type:"text/plain"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="devconsole-build.log";a.click();URL.revokeObjectURL(url);}
   }catch(e){if(e.name!=="AbortError")notify(e.message);}
  }
- async function checkUpdates(manual){
-  if(manual)$("updateText").textContent="Checking GitHub…";$("checkUpdates").disabled=true;
-  try{
-   const data=await api("/api/update-check");
-   if(!data.ok){updateCommit="";$("applyUpdate").classList.add("hidden");$("updateText").textContent="Update check unavailable: "+data.error;return;}
-   updateCommit=data.latest_sha;
-   if(data.update_available){$("updateText").textContent="Update available · installed "+data.installed_short+" · latest "+data.latest_short+" ("+data.branch+")";$("applyUpdate").classList.remove("hidden");}
-   else{$("updateText").textContent="Up to date · "+data.installed_short+" ("+data.branch+")";$("applyUpdate").classList.add("hidden");}
-  }catch(e){$("updateText").textContent="Could not reach GitHub. Local project features remain available.";}
-  finally{$("checkUpdates").disabled=false;}
- }
- async function applyUpdate(){
-  if(!updateCommit||!(await confirmAction("Install this DevConsole source commit? Project repositories, build worktrees, profiles and signing files are kept separate.","Install Studio update","Update")))return;
-  $("applyUpdate").disabled=true;
-  try{
-   const started=await api("/api/update",{method:"POST",body:JSON.stringify({commit_sha:updateCommit})});
-   const job=await pollJob(started.job_id,"action");
-   if(job.status==="completed"){$("updateText").textContent="Update installed. Restarting Studio…";setTimeout(()=>location.reload(),2500);}
-   else notify((job.output||"Update failed.").slice(-1200));
-  }catch(e){notify(e.message);}finally{$("applyUpdate").disabled=false;}
- }
+  async function checkUpdates(manual){
+   const selectedBranch=$("updateBranch").value||installedUpdateBranch;
+   if(!selectedBranch){
+    updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
+    $("updateText").textContent="Select a DevConsole source branch to check for updates.";return;
+   }
+   if(manual)$("updateText").textContent="Checking "+selectedBranch+" on GitHub…";
+   $("checkUpdates").disabled=true;
+   try{
+    const data=await api("/api/update-check?branch="+encodeURIComponent(selectedBranch));
+    if(!data.ok){
+     updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
+     $("updateText").textContent="Update check unavailable: "+data.error;return;
+    }
+    installedUpdateBranch=data.installed_branch||installedUpdateBranch||"main";
+    checkedUpdateBranch=data.branch;updateCommit=data.latest_sha;
+    const switching=!!data.branch_switch;
+    if(data.update_available){
+     $("updateText").textContent=switching
+      ?"Source switch available · "+installedUpdateBranch+" → "+data.branch+" · commit "+data.latest_short
+      :"Update available · "+data.branch+" · installed "+data.installed_short+" · latest "+data.latest_short;
+     $("applyUpdate").textContent=switching?"Switch & update":"Update";
+     $("applyUpdate").classList.remove("hidden");
+    }else{
+     $("updateText").textContent="Up to date · "+data.installed_short+" · "+data.branch;
+     $("applyUpdate").classList.add("hidden");
+    }
+   }catch(e){
+    updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
+    $("updateText").textContent="Could not reach GitHub. Local project features remain available.";
+   }finally{$("checkUpdates").disabled=false;}
+  }
+  async function loadUpdateBranches(){
+   const select=$("updateBranch");select.disabled=true;
+   select.innerHTML='<option value="">Loading branches…</option>';
+   try{
+    const data=await api("/api/update-branches");
+    if(!data.ok)throw new Error(data.error||"Could not list DevConsole source branches.");
+    installedUpdateBranch=data.installed_branch||"main";
+    select.innerHTML="";
+    (data.branches||[]).forEach(item=>{
+     const option=document.createElement("option");option.value=item.name;
+     option.textContent=item.name+(item.installed?" · installed":"");select.appendChild(option);
+    });
+    if(![...select.options].some(option=>option.value===installedUpdateBranch)){
+     const option=document.createElement("option");option.value=installedUpdateBranch;
+     option.textContent=installedUpdateBranch+" · installed";select.prepend(option);
+    }
+    select.value=installedUpdateBranch;select.disabled=select.options.length===0;
+    await checkUpdates(false);
+   }catch(e){
+    select.innerHTML='<option value="">Branches unavailable</option>';select.disabled=true;
+    updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
+    $("updateText").textContent="Source branch list unavailable: "+e.message;
+   }
+  }
+  async function applyUpdate(){
+   const target=checkedUpdateBranch||$("updateBranch").value,source=installedUpdateBranch||"current";
+   if(!updateCommit||!target)return;
+   const switching=target!==source;
+   const message=switching
+    ?"Switch the DevConsole source from "+source+" to "+target+"? Only the DevConsole CLI and dashboard runtime will be replaced. Your project checkout, project branches, build worktrees, profiles, signing files and build outputs will not be changed."
+    :"Update the DevConsole source from "+target+"? Only the DevConsole CLI and dashboard runtime will be replaced. Your project checkout, profiles, signing files and build outputs will not be changed.";
+   if(!(await confirmAction(message,switching?"Switch DevConsole source":"Install Studio update",switching?"Switch & update":"Update")))return;
+   let restartPending=false;
+   $("applyUpdate").disabled=true;$("checkUpdates").disabled=true;$("updateBranch").disabled=true;
+   try{
+    const started=await api("/api/update",{method:"POST",body:JSON.stringify({branch:target,commit_sha:updateCommit})});
+    const job=await pollJob(started.job_id,"action");
+    if(job.status==="completed"){
+     restartPending=true;
+     $("updateText").textContent="DevConsole source switched to "+target+". Restarting Studio…";
+     setTimeout(()=>location.reload(),2500);
+    }else notify((job.output||"Update failed.").slice(-1200));
+   }catch(e){notify(e.message);}
+   finally{
+    if(!restartPending){$("applyUpdate").disabled=false;$("checkUpdates").disabled=false;$("updateBranch").disabled=false;}
+   }
+  }
  async function configureKeystore(){
   const file=$("releaseKeystoreFile").files[0],alias=$("releaseKeyAlias").value.trim(),password=$("releaseKeystorePassword").value;
   if(!file||!alias||!password)throw new Error("Choose your existing production keystore and enter its alias and password.");
@@ -1116,6 +1174,10 @@ function formatBytes(bytes){
    }catch(e){notify("Refresh failed: "+e.message);}
   };
   $("checkUpdates").onclick=()=>checkUpdates(true);$("applyUpdate").onclick=applyUpdate;
+  $("updateBranch").addEventListener("change",()=>{
+   updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
+   checkUpdates(true);
+  });
   $("uploadSecrets").onclick=async()=>{
    const a=$("ghStorePassword").value,b=$("ghAlias").value.trim(),c=$("ghKeyPassword").value;
    if(!a||!b||!c){notify("Enter all three GitHub signing values.");return;}
@@ -1139,7 +1201,7 @@ function formatBytes(bytes){
   try{restored=await restoreBuildProgress();}
   catch(e){$("quietNotice").textContent="Could not restore build progress: "+e.message;}
   if(!restored)showStep(1,false);
-  checkUpdates(false);
+  loadUpdateBranches();
  }
  init();
 })();
