@@ -386,6 +386,19 @@ def main():
                 f"confirmation dialog must remain within the visible viewport: {dialog_metrics}"
             )
             assert dialog_metrics["overflowY"] == "auto", f"dialog must scroll when the phone viewport is short: {dialog_metrics}"
+            mobile.set_viewport_size({"width": 390, "height": 360})
+            short_dialog_metrics = dialog.evaluate("""node => ({
+                top: node.getBoundingClientRect().top,
+                bottom: node.getBoundingClientRect().bottom,
+                height: node.getBoundingClientRect().height,
+                viewportHeight: window.innerHeight,
+                maxHeight: getComputedStyle(node).maxHeight,
+                overflowY: getComputedStyle(node).overflowY
+            })""")
+            assert short_dialog_metrics["top"] >= 0 and short_dialog_metrics["bottom"] <= short_dialog_metrics["viewportHeight"] + 1, (
+                f"confirmation dialog must fit after the Android keyboard reduces the viewport: {short_dialog_metrics}"
+            )
+            mobile.set_viewport_size({"width": 390, "height": 844})
             assert mobile.evaluate("document.querySelector('#confirmDialog').contains(document.activeElement)"), (
                 "confirmation dialog must move keyboard focus inside itself"
             )
