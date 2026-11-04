@@ -1467,6 +1467,7 @@ function formatBytes(bytes){
   else if(themeLabel){labelText=themeLabel.textContent.trim();if(!themeLabel.id)themeLabel.id=select.id+"Label";}
   else labelText=select.getAttribute("aria-label")||"Choose an option";
   const wrapper=document.createElement("div");wrapper.className="studio-select";
+  if(select.id==="themeSelect")wrapper.classList.add("theme-select-picker");
   const trigger=document.createElement("button");trigger.type="button";trigger.id=select.id+"PickerTrigger";
   trigger.className="studio-select-trigger";trigger.setAttribute("aria-haspopup","listbox");trigger.setAttribute("aria-expanded","false");
   const value=document.createElement("span");value.className="studio-select-value";value.id=select.id+"PickerValue";
@@ -1518,7 +1519,7 @@ function formatBytes(bytes){
    });
    window.addEventListener("resize",refreshOpenCustomSelectPositions,{passive:true});
    window.addEventListener("scroll",refreshOpenCustomSelectPositions,true);
-   if(window.visualViewport){
+   if(window.visualViewport&&typeof window.visualViewport.addEventListener==="function"){
     window.visualViewport.addEventListener("resize",refreshOpenCustomSelectPositions,{passive:true});
     window.visualViewport.addEventListener("scroll",refreshOpenCustomSelectPositions,{passive:true});
    }
