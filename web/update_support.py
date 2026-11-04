@@ -97,6 +97,13 @@ def _request(url: str, limit: int, timeout: int = 12) -> bytes:
     return data
 
 
+def _valid_source_branch(branch: str) -> bool:
+    return isinstance(branch, str) and bool(re.fullmatch(r"[A-Za-z0-9._/-]{1,120}", branch)) and not (
+        branch.startswith("-") or ".." in branch or branch.endswith(("/", "."))
+        or any(part in ("", ".", "..") for part in branch.split("/"))
+    )
+
+
 def read_install_state(state_path: Path) -> dict[str, str]:
     values = {"UPDATE_BRANCH": "main", "INSTALLED_SHA": ""}
     try:
@@ -106,12 +113,46 @@ def read_install_state(state_path: Path) -> dict[str, str]:
                 values[key] = value.strip()
     except OSError:
         pass
-    branch = values["UPDATE_BRANCH"]
-    if not re.fullmatch(r"[A-Za-z0-9._/-]{1,120}", branch) or ".." in branch.split("/"):
+    if not _valid_source_branch(values["UPDATE_BRANCH"]):
         values["UPDATE_BRANCH"] = "main"
     if not re.fullmatch(r"[0-9a-f]{40}", values["INSTALLED_SHA"]):
         values["INSTALLED_SHA"] = ""
     return values
+
+
+def list_source_branches(state_path: Path) -> dict:
+    """List private repository branches without exposing the GitHub credential."""
+    state = read_install_state(state_path)
+    raw = _request(f"{API_ROOT}/branches?per_page=100", 2 * 1024 * 1024)
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise UpdateError("GitHub returned an unreadable source-branch list.") from exc
+    if not isinstance(payload, list):
+        raise UpdateError("GitHub did not return a valid source-branch list.")
+    branches = []
+    for item in payload:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name", "")
+        commit = item.get("commit", {})
+        sha = commit.get("sha", "") if isinstance(commit, dict) else ""
+        details = commit.get("commit", {}) if isinstance(commit, dict) else {}
+        committer = details.get("committer", {}) if isinstance(details, dict) else {}
+        message = details.get("message", "") if isinstance(details, dict) else ""
+        if not _valid_source_branch(name) or not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
+            continue
+        branches.append({
+            "name": name,
+            "sha": sha,
+            "last_commit_at": committer.get("date", "") if isinstance(committer, dict) else "",
+            "message": message.splitlines()[0][:120] if isinstance(message, str) else "",
+            "installed": name == state["UPDATE_BRANCH"],
+        })
+    if not branches:
+        raise UpdateError("No valid source branches were returned for the private DevConsole repository.")
+    branches.sort(key=lambda item: (item["name"] != state["UPDATE_BRANCH"], item["name"].casefold()))
+    return {"installed_branch": state["UPDATE_BRANCH"], "branches": branches}
 
 
 def _latest_commit(branch: str) -> dict:
@@ -133,12 +174,17 @@ def _latest_commit(branch: str) -> dict:
     }
 
 
-def check_for_updates(state_path: Path) -> dict:
+def check_for_updates(state_path: Path, branch: str | None = None) -> dict:
     state = read_install_state(state_path)
-    latest = _latest_commit(state["UPDATE_BRANCH"])
+    target_branch = branch if branch is not None else state["UPDATE_BRANCH"]
+    if not _valid_source_branch(target_branch):
+        raise UpdateError("Choose a valid DevConsole source branch.")
+    latest = _latest_commit(target_branch)
     installed = state["INSTALLED_SHA"]
     return {
-        "branch": state["UPDATE_BRANCH"],
+        "branch": target_branch,
+        "installed_branch": state["UPDATE_BRANCH"],
+        "branch_switch": target_branch != state["UPDATE_BRANCH"],
         "installed_sha": installed,
         "installed_short": installed[:7] if installed else "unknown",
         "latest_sha": latest["sha"],
@@ -146,7 +192,9 @@ def check_for_updates(state_path: Path) -> dict:
         "latest_date": latest["date"],
         "latest_message": latest["message"],
         "latest_url": latest["url"],
-        "update_available": bool(not installed or latest["sha"] != installed),
+        "update_available": bool(
+            target_branch != state["UPDATE_BRANCH"] or not installed or latest["sha"] != installed
+        ),
         "installed_version_known": bool(installed),
     }
 
@@ -213,7 +261,7 @@ def apply_update(
     commit_sha: str,
     log,
 ) -> dict:
-    if not re.fullmatch(r"[A-Za-z0-9._/-]{1,120}", branch) or ".." in branch.split("/"):
+    if not _valid_source_branch(branch):
         raise UpdateError("The configured update branch is invalid.")
     if not re.fullmatch(r"[0-9a-f]{40}", commit_sha):
         raise UpdateError("The requested update commit is invalid.")
