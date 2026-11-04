@@ -658,6 +658,10 @@ run_release_gradle() {
     return 1
   fi
   if [[ -f "$existing_release_apk" ]] && ! validate_apk_artifact "$existing_release_apk" release "$verify_existing_signature" >/dev/null 2>&1; then
+    artifact_is_within_build_worktree "$RELEASE_APK_RELATIVE_PATH" || {
+      message "Unsafe Release APK path" "The existing Release APK resolves outside the build worktree or through a symbolic-link parent. Nothing was removed or built."
+      return 1
+    }
     say "Existing Release APK failed integrity validation; removing only that APK so Gradle must recreate its package output."
     rm -f -- "$existing_release_apk" || {
       message "Cannot remove invalid APK" "Gradle cannot safely reuse the existing invalid Release artifact, and it could not be removed. Check file permissions."
