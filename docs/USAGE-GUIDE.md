@@ -31,9 +31,9 @@ Switching profiles changes which project Studio operates on. A profile is local 
 
 ### Step 2 — Branch
 
-Search the locally cached branch list and select a branch. Studio sorts branches by latest commit date and shows whether each entry is a remote branch or local cache, the update date and a short commit SHA.
+Search the cached branch list and select a branch. Studio sorts by latest commit, automatically selects the newest branch, and shows whether an entry is remote or local-only, its commit date and time in your device's local timezone, and a short commit SHA. A manual selection remains selected while that branch exists.
 
-Use **Fetch branches** to refresh remote-tracking branches from Git. This requires internet access even when you intend to use **Local Offline** for Gradle. If a branch is not listed, fetch first and search again. The selected branch is stored in the active profile. For the LocalVault profile, use `main` for the current integrated release; choose `feature/money-ledger-visual-polish-20261101` only when intentionally testing that identical feature-branch snapshot.
+Use **Fetch branches** to refresh remote-tracking branches from Git. This requires internet access even when you intend to use **Local Offline** for Gradle. If a branch is not listed, fetch first and search again. Local-only branches do not require a matching remote branch. The selected branch is stored in the active profile; choose the project's canonical integration branch for normal builds and a feature branch only when intentionally testing it.
 
 ### Step 3 — Sync
 
@@ -91,7 +91,7 @@ Refreshing the page reconnects to the existing server-side job; it does not star
 
 After the job reaches a terminal state, tap **View result**. Review its status, exit code, elapsed time, branch, commit and saved log.
 
-For local builds, successful APK output is copied to Android Downloads when shared-storage access is ready. The exported filename includes the app version. The original build output stays in the worktree.
+For local builds, successful APK output is copied to Android Downloads when shared-storage access is ready. The exported filename includes the app version. The original build output stays in the worktree. On the Result screen, **Copy Debug to Downloads** and **Copy Release to Downloads** are highlighted when the corresponding APK exists. If an APK is missing, the control stays disabled and explains which build is needed. If the APK exists but Downloads access is not ready, Studio shows the Termux storage setup steps beside the action. Successful copies are confirmed with a green status message; failures and setup warnings use clear warning/error feedback.
 
 - **Copy Debug to Downloads** or **Copy Release to Downloads** retries an export.
 - **Try Open Debug Installer** or **Try Open Release Installer** asks Termux to hand the APK to Android. A successful hand-off is not proof that the app was installed.
@@ -118,7 +118,7 @@ Studio keeps the latest 60 local and GitHub build records across server restarts
 
 For local builds, use **Download** beside a listed APK/AAB to retrieve the artifact from its recorded worktree. The server revalidates the path before serving it. For GitHub builds, use **Open GitHub Actions run** to visit the exact run matched to that dispatch; remote artifacts remain on GitHub.
 
-Use **Refresh** to reload records. **Clear history** removes the saved records and their associated DevConsole job logs; it does not delete APK/AAB build outputs. History is bounded, and old matching logs are pruned as records are evicted.
+Use **Refresh** to reload records. **Clear history** removes saved build records and their matching DevConsole logs; it does not delete APK/AAB outputs in worktrees or Downloads. Logs for non-build DevConsole operations are preserved. History keeps the 60 most recent builds independently of other operation records.
 
 ### Advanced settings
 
@@ -137,7 +137,7 @@ The Appearance selector in the top bar supports **System**, **Light** and **Dark
 
 The **Studio updates** strip at the top of the dashboard has its own DevConsole source-branch selector. It defaults to the installed source branch. Choose another branch, tap **Check**, review the target commit, then tap **Switch &amp; update** and confirm. This is separate from Step 2, which chooses a branch of the Android project being built. Switching updates only the DevConsole CLI/dashboard runtime—not your Android project checkout, project branches, build worktrees, profiles, signing material or build outputs. The updater rechecks the selected commit before download and rolls back installed files if replacement fails.
 
-Because the DevConsole source repository is private, branch discovery and updates require GitHub CLI (`gh`) to be installed and authenticated in Termux. Authenticate once with `gh auth login`; the active account must have read access to `kullurumanoj/Android-Termux-DevConsole`. After authentication, you can switch source branches entirely in the dashboard without Termux commands. The updater reads the credential from `gh` server-side, keeps it in process memory, and never exposes it to the browser. If branch discovery reports 401/403/404, refresh authentication with `gh auth status` and `gh auth login` in Termux.
+Because the DevConsole source repository is private, branch discovery and updates require GitHub CLI (`gh`) to be installed and authenticated in Termux. Authenticate once with `gh auth login`; the active account must have read access to `kullurumanoj/Android-Termux-DevConsole`. After authentication, you can switch source branches entirely in the dashboard without using Termux commands. The updater reads the credential from `gh` server-side, keeps it in process memory, and never exposes it to the browser. If branch discovery reports 401/403/404, refresh authentication with `gh auth status` and `gh auth login` in Termux.
 
 ## 6. Offline recovery
 

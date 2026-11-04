@@ -159,12 +159,20 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert token and "__DEVCONSOLE_TOKEN__" not in html
         assert "DevConsole Studio" in html and 'id="branchSelect"' in html
         assert 'id="updateBranch"' in html and 'aria-label="DevConsole source branch"' in html
+        assert 'id="studioUpdates"' in html and 'id="updateBranchMenu"' in html
+        assert 'function branchUpdatedLabel(value)' in html and 'id="updateBranchMeta"' in html
+        assert '$("studioUpdates").classList.toggle("hidden",n!==1)' in html
+        assert '$("studioUpdates").classList.add("hidden")' in html
         assert '"/api/update-branches"' in html and '"/api/update-check?branch="+encodeURIComponent(selectedBranch)' in html
         assert 'JSON.stringify({branch:target,commit_sha:updateCommit})' in html
         assert ".style.color" not in html and ".style.minWidth" not in html
         assert 'id="deviceSetupCard"' in html and 'id="enableTermuxFileSharing"' in html
         assert 'id="releaseSigningPanel"' in html and 'id="configureReleaseKey"' in html
         assert 'id="installFeedback"' in html and 'id="installLog"' in html
+        assert 'id="debugCopyHint"' in html and 'id="releaseCopyHint"' in html
+        assert 'function renderArtifactActions()' in html
+        assert 'function setInstallFeedbackTone(tone)' in html
+        assert '.pill.status-success' in html and '.pill.status-danger' in html
         assert 'id="copyDebug"' in html and 'id="copyRelease"' in html
         assert 'async function copyApk(kind)' in html
         assert '--accent:#147968' in html and 'id="i-terminal"' in html
@@ -177,7 +185,16 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'return await pollJob(started.job_id,purpose)' in html
         assert 'return await pollJob(activeJob,purpose)' not in html
         assert 'if(error.status===404)' in html
-        assert 'last_commit_at' in html and 'sort((a,b)=>Number(b.last_commit_at||0)' in html
+        assert 'last_commit_at' in html and 'Number(b.last_commit_at||0)-Number(a.last_commit_at||0)' in html
+        assert 'branchSelectionManual' in html and 'branches[0]?.name||""' in html
+        assert 'toLocaleString(undefined,{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"})' in html
+        assert '"--prune","--no-tags"' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
+        assert '%(upstream:track)' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
+        assert 'id="projectLearnMore"' in html and 'id="buildLearnMore"' in html
+        assert 'id="historyLearnMore"' in html and 'class="learn-more"' in html
+        assert 'id="updateBranch"' in html and 'aria-label="DevConsole source branch"' in html
+        assert '"/api/update-branches"' in html and '"/api/update-check?branch="+encodeURIComponent(selectedBranch)' in html
+        assert 'JSON.stringify({branch:target,commit_sha:updateCommit})' in html
         assert 'async function restoreBuildProgress()' in html
         assert 'if(!jobDone||!isTerminalJob(lastBuildStatus))return' in html
         assert '$("continue5").disabled=true;$("continue5").textContent="Build running…"' in html
@@ -415,13 +432,46 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         recovered = request(base, token, "/api/jobs/" + recovery_id)["job"]
         assert recovered["status"] == "interrupted"
         assert "RECOVERY_LOG_LINE" in recovered["output"]
+        preserved_job_id = request(base, token, "/api/action", {
+            "action": "status", "inputs": [], "confirmed": True
+        }, "POST")["job_id"]
+        preserved_job = wait_job(base, token, preserved_job_id)
+        assert preserved_job["status"] == "completed"
+        preserved_operation_log = Path(preserved_job["log_file"])
+        build_operation_log = Path(request(base, token, "/api/jobs/" + build_job_id)["job"]["log_file"])
         cleared = request(base, token, "/api/history/clear", {}, "POST")
         assert cleared["cleared"] >= 1
         assert request(base, token, "/api/history")["jobs"] == []
-        assert debug_artifact.is_file() and not Path(job["log_file"]).exists()
-        assert not recovery_log.exists()
+        assert any(item["id"] == preserved_job_id for item in request(base, token, "/api/jobs")["jobs"])
+        assert preserved_operation_log.is_file(), "clearing build history must preserve other operation logs"
+        assert not build_operation_log.exists(), "clearing build history must remove matching build logs"
+        assert debug_artifact.is_file() and not recovery_log.exists()
 
-        print("PASS: Studio routes, PWA assets, redesigned UI, Termux readiness and APK export, private persistent job history, restart recovery, artifact downloads, concurrency control, branch/worktree safety, cancellation, private keystore upload and signing readiness.")
+        # Fetching branches prunes deleted remote refs and hides their stale local tracking branches,
+        # while keeping genuinely local-only branches available without deleting any local refs.
+        run(["git", "branch", "devconsole/local-only"], cwd=source)
+        run(["git", "push", "origin", "--delete", "feature/workspace-test"], cwd=source)
+        prune_job_id = request(base, token, "/api/branches/fetch", {}, "POST")["job_id"]
+        prune_job = wait_job(base, token, prune_job_id)
+        assert prune_job["status"] == "completed", prune_job["output"]
+        after_prune = request(base, token, "/api/branches")
+        after_prune_names = {item["name"] for item in after_prune["branches"]}
+        assert "feature/workspace-test" not in after_prune_names
+        assert "main" in after_prune_names and "devconsole/local-only" in after_prune_names
+        assert run(["git", "branch", "--list", "feature/workspace-test"], cwd=source).stdout.strip() == "feature/workspace-test"
+
+        # Local-only branch entries must be buildable without guessing a remote ref.
+        local_branch_sha = run(["git", "rev-parse", "devconsole/local-only"], cwd=source).stdout.strip()
+        local_sync_id = request(base, token, "/api/branches/sync", {
+            "branch": "devconsole/local-only"
+        }, "POST")["job_id"]
+        local_sync = wait_job(base, token, local_sync_id, timeout=15)
+        assert local_sync["status"] == "completed", local_sync["output"]
+        local_profile = request(base, token, "/api/state")["profile"]
+        assert local_profile["branch"] == "devconsole/local-only"
+        assert local_profile["build_head"] == local_branch_sha
+
+        print("PASS: Studio routes, PWA assets, progressive-disclosure UX, Termux readiness and APK export, private bounded build history, restart recovery, artifact downloads, concurrency control, branch pruning/local-only sync/selection/timestamps and worktree safety, cancellation, private keystore upload and signing readiness.")
     finally:
         server.terminate()
         try:

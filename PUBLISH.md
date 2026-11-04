@@ -11,18 +11,20 @@ Use Termux from the same distribution source as its add-ons:
 
 ```bash
 pkg update
-pkg install -y git openssh python
+pkg install -y git gh openssh python
 ```
 
 The DevConsole installer checks the required commands and can offer to install missing Termux packages. `dialog` is optional; the mobile browser dashboard is the primary interface.
 
 ## 2. Clone and install
 
-The repository is public, so HTTPS avoids requiring SSH setup just to get started:
+The repository is private. Authenticate GitHub CLI before cloning; HTTPS through gh avoids requiring SSH key setup:
 
 ```bash
+gh auth login --hostname github.com --git-protocol https --web
+gh auth setup-git
 cd "$HOME"
-git clone https://github.com/kullurumanoj/Android-Termux-DevConsole.git
+gh repo clone kullurumanoj/Android-Termux-DevConsole
 cd Android-Termux-DevConsole
 git switch main
 git pull --ff-only origin main

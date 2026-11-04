@@ -190,12 +190,8 @@ load_profile() {
   GRADLE_RELEASE_TASKS="${GRADLE_RELEASE_TASKS:-assembleRelease}"
   RELEASE_APK_RELATIVE_PATH="${RELEASE_APK_RELATIVE_PATH:-app/build/outputs/apk/release/app-release.apk}"
   RELEASE_AAB_RELATIVE_PATH="${RELEASE_AAB_RELATIVE_PATH:-app/build/outputs/bundle/release/app-release.aab}"
-  if [[ -z "$RELEASE_APK_REQUIRE_SIGNATURE" ]]; then
-    [[ "$ANDROID_PACKAGE" == "com.localvault.app" ]] && RELEASE_APK_REQUIRE_SIGNATURE=true || RELEASE_APK_REQUIRE_SIGNATURE=false
-  fi
-  if [[ -z "$RELEASE_APK_REQUIRE_METADATA" ]]; then
-    [[ "$ANDROID_PACKAGE" == "com.localvault.app" ]] && RELEASE_APK_REQUIRE_METADATA=true || RELEASE_APK_REQUIRE_METADATA=false
-  fi
+  RELEASE_APK_REQUIRE_SIGNATURE="${RELEASE_APK_REQUIRE_SIGNATURE:-false}"
+  RELEASE_APK_REQUIRE_METADATA="${RELEASE_APK_REQUIRE_METADATA:-false}"
   LOCAL_SIGNING_KEYSTORE_PATH_ENV="${LOCAL_SIGNING_KEYSTORE_PATH_ENV:-LOCALVAULT_KEYSTORE_PATH}"
   LOCAL_SIGNING_STORE_PASSWORD_ENV="${LOCAL_SIGNING_STORE_PASSWORD_ENV:-LOCALVAULT_KEYSTORE_PASSWORD}"
   LOCAL_SIGNING_KEY_ALIAS_ENV="${LOCAL_SIGNING_KEY_ALIAS_ENV:-LOCALVAULT_KEY_ALIAS}"
@@ -518,6 +514,18 @@ android_build_tool() {
   return 1
 }
 
+artifact_is_within_build_worktree() {
+  local relative="$1" root candidate parent
+  root="$(cd "$BUILD_WORKTREE_DIR" 2>/dev/null && pwd -P)" || return 1
+  candidate="$root/$relative"
+  [[ -f "$candidate" && ! -L "$candidate" ]] || return 1
+  parent="$(cd "$(dirname "$candidate")" 2>/dev/null && pwd -P)" || return 1
+  case "$parent/" in
+    "$root/"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 apk_zip_is_installable() {
   python3 - "$1" <<'PY'
 import sys
@@ -541,6 +549,11 @@ PY
 
 validate_apk_artifact() {
   local apk="$1" kind="${2:-release}" require_signature="${3:-false}"
+  local relative="${apk#"$BUILD_WORKTREE_DIR"/}"
+  artifact_is_within_build_worktree "$relative" || {
+    printf 'APK validation failed: configured artifact is a symlink, missing, or resolves outside the build worktree: %s\n' "$apk" >&2
+    return 1
+  }
   [[ -f "$apk" && -s "$apk" ]] || { printf 'APK validation failed: file is missing or empty: %s\n' "$apk" >&2; return 1; }
   local bytes
   bytes="$(wc -c < "$apk" | tr -d '[:space:]')"
@@ -634,6 +647,8 @@ run_release_gradle() {
   local status
   validate_signing_env_names || return 1
   local existing_release_apk="$BUILD_WORKTREE_DIR/$RELEASE_APK_RELATIVE_PATH"
+  local verify_existing_signature=false
+  [[ "$mode" == local || "$RELEASE_APK_REQUIRE_SIGNATURE" == true ]] && verify_existing_signature=true
   if [[ -L "$existing_release_apk" ]]; then
     message "Unsafe Release APK path" "The configured Release APK path is a symbolic link. Nothing was removed or built."
     return 1
@@ -642,7 +657,11 @@ run_release_gradle() {
     message "Invalid Release APK path" "The configured Release APK path exists but is not a regular file. Nothing was removed or built."
     return 1
   fi
-  if [[ -f "$existing_release_apk" ]] && ! validate_apk_artifact "$existing_release_apk" release "$RELEASE_APK_REQUIRE_SIGNATURE" >/dev/null 2>&1; then
+  if [[ -f "$existing_release_apk" ]] && ! validate_apk_artifact "$existing_release_apk" release "$verify_existing_signature" >/dev/null 2>&1; then
+    artifact_is_within_build_worktree "$RELEASE_APK_RELATIVE_PATH" || {
+      message "Unsafe Release APK path" "The existing Release APK resolves outside the build worktree or through a symbolic-link parent. Nothing was removed or built."
+      return 1
+    }
     say "Existing Release APK failed integrity validation; removing only that APK so Gradle must recreate its package output."
     rm -f -- "$existing_release_apk" || {
       message "Cannot remove invalid APK" "Gradle cannot safely reuse the existing invalid Release artifact, and it could not be removed. Check file permissions."
@@ -682,7 +701,8 @@ run_release_gradle() {
   printf '\nGradle exit code: %s\n' "$status"
   if ((status == 0)); then
     local verify_signing=false
-    [[ "$RELEASE_APK_REQUIRE_SIGNATURE" == true ]] && verify_signing=true
+    # A locally signed Release must never pass validation without a verified signature.
+    [[ "$mode" == local || "$RELEASE_APK_REQUIRE_SIGNATURE" == true ]] && verify_signing=true
     if ! validate_apk_artifact "$BUILD_WORKTREE_DIR/$RELEASE_APK_RELATIVE_PATH" release "$verify_signing"; then status=1; fi
   fi
   if ((status == 0)) && [[ "$clean_after_aapt2_setup" == true ]]; then
@@ -895,7 +915,9 @@ install_apk() {
   local apk="$BUILD_WORKTREE_DIR/$apk_relative"
   [[ -s "$apk" ]] || { message "APK not found" "Build the APK first. Expected:\n$apk"; return 1; }
   local require_signature=false
-  if [[ "$apk_kind" == release && "$RELEASE_APK_REQUIRE_SIGNATURE" == true ]]; then require_signature=true; fi
+  if [[ "$apk_kind" == release && ( "$RELEASE_APK_REQUIRE_SIGNATURE" == true || "$SIGNING_MODE" == local || "$SIGNING_MODE" == github ) ]]; then
+    require_signature=true
+  fi
   validate_apk_artifact "$apk" "$apk_kind" "$require_signature" || {
     message "APK validation failed" "DevConsole refused to open an invalid, incomplete, incorrectly versioned or unsigned Release APK. Correct the reported validation issue and rebuild.\n\nAPK: $apk"
     return 1
@@ -934,7 +956,9 @@ copy_apk_to_downloads() {
     return 1
   }
   local require_signature=false
-  if [[ "$apk_kind" == release && "$RELEASE_APK_REQUIRE_SIGNATURE" == true ]]; then require_signature=true; fi
+  if [[ "$apk_kind" == release && ( "$RELEASE_APK_REQUIRE_SIGNATURE" == true || "$SIGNING_MODE" == local || "$SIGNING_MODE" == github ) ]]; then
+    require_signature=true
+  fi
   validate_apk_artifact "$apk" "$apk_kind" "$require_signature" || {
     printf 'APK was not copied because validation failed. Fix the reported issue and rebuild.\n' >&2
     return 1

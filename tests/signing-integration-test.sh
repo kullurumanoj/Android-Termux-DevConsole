@@ -3,7 +3,20 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 command -v keytool >/dev/null 2>&1 || { echo "SKIP: keytool is not installed; local signing integration test needs a JDK."; exit 0; }
 TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
+trap 'status=$?; if ((status != 0)); then
+  echo "SIGNING_TEST_DEBUG: failing command context"
+  for output in "$TMP"/console-output "$TMP"/web-*-output "$TMP"/install-*-output; do
+    [[ -f "$output" ]] || continue
+    echo "--- $output"
+    tail -n 60 "$output" || true
+  done
+  if [[ -f "$TMP/apksigner-verifications" ]]; then
+    echo "--- apksigner verification calls"
+    cat "$TMP/apksigner-verifications" || true
+  fi
+fi
+rm -rf "$TMP"
+exit "$status"' EXIT
 mkdir -p "$TMP/bin" "$TMP/repo" "$TMP/worktree"
 
 # Generate a throwaway test-only JKS; these credentials are disposable fixtures.
@@ -66,7 +79,18 @@ case "${1:-} ${2:-}" in
 esac
 GH
 chmod +x "$TMP/bin/gh"
+cat > "$TMP/bin/apksigner" <<'APKSIGNER'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+apk="${@: -1}"
+[[ -n "$apk" && -s "$apk" ]]
+printf 'verify %s\\n' "$apk" >> "$DEVCONSOLE_APKSIGNER_LOG"
+exit 0
+APKSIGNER
+chmod +x "$TMP/bin/apksigner"
 mkdir -p "$TMP/gh-capture"
+: > "$TMP/apksigner-verifications"
+export DEVCONSOLE_APKSIGNER_LOG="$TMP/apksigner-verifications"
 
 # Simulate a stale/corrupt APK left in Gradle's outputs. DevConsole must invalidate
 # this artifact before Gradle runs, so packageRelease cannot stay falsely UP-TO-DATE.
@@ -145,6 +169,7 @@ INPUT
 
 HOME="$TMP" \
 DEVCONSOLE_GH_CAPTURE="$TMP/gh-capture" \
+DEVCONSOLE_APKSIGNER_LOG="$TMP/apksigner-verifications" \
 ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
 ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
 PATH="$TMP/bin:$PATH" \
@@ -158,6 +183,10 @@ cmp -s "$TMP/downloaded-test.jks" "$PRIVATE_COPY"
 grep -q 'SIGNING_ENV_OK' "$TMP/state/logs"/*-release-gradle.log
 grep -q '\[REDACTED\]' "$TMP/state/logs"/*-release-gradle.log
 grep -q 'UNSIGNED_ENV_OK' "$TMP/state/logs"/*-release-gradle.log
+[[ -s "$TMP/apksigner-verifications" ]] || {
+  echo "Local Release signing mode did not verify the generated APK signature." >&2
+  exit 1
+}
 grep -q 'Existing Release APK failed integrity validation; removing only that APK' "$TMP/console-output"
 
 # Ensure secrets are transmitted unchanged to the mocked GitHub CLI and are not
@@ -181,9 +210,30 @@ printf 'local\n' | \
 grep -q 'Signing mode saved' "$TMP/web-signmode-output"
 printf '%s\n' 'test-store-pass' 'test-key-pass' | \
   HOME="$TMP" ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
+  DEVCONSOLE_APKSIGNER_LOG="$TMP/apksigner-verifications" \
+  PATH="$TMP/bin:$PATH" \
   ANDROID_DEVCONSOLE_NONINTERACTIVE=1 bash "$ROOT/bin/android-devconsole" --web-action release > "$TMP/web-release-output" 2>&1
 grep -q 'Release build succeeded' "$TMP/web-release-output"
 grep -q '\[REDACTED\]' "$TMP/state/logs"/*-release-gradle.log
+
+# A symlinked parent directory must not let invalid-APK cleanup delete outside the worktree.
+release_dir="$TMP/worktree/app/build/outputs/apk/release"
+mv "$release_dir" "${release_dir}-real"
+mkdir -p "$TMP/external-release"
+printf 'external protected file' > "$TMP/external-release/app-release.apk"
+ln -s "$TMP/external-release" "$release_dir"
+if printf '%s\n' 'test-store-pass' 'test-key-pass' | \
+  HOME="$TMP" ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
+  DEVCONSOLE_APKSIGNER_LOG="$TMP/apksigner-verifications" PATH="$TMP/bin:$PATH" \
+  ANDROID_DEVCONSOLE_NONINTERACTIVE=1 bash "$ROOT/bin/android-devconsole" --web-action release > "$TMP/web-release-symlink-output" 2>&1; then
+  echo "Expected Release build to refuse an APK path through a symlinked parent." >&2
+  exit 1
+fi
+grep -q 'Unsafe Release APK path' "$TMP/web-release-symlink-output"
+[[ "$(cat "$TMP/external-release/app-release.apk")" == 'external protected file' ]]
+rm "$release_dir"
+mv "${release_dir}-real" "$release_dir"
+
 ! grep -R -E 'test-store-pass|test-key-pass' "$CONFIG/profiles" "$CONFIG/signing" "$TMP/state/logs" >/dev/null
 
 printf 'PASS: local signing, GitHub secret upload, workflow dispatch, dashboard actions and secret non-persistence.\n'
@@ -209,6 +259,7 @@ TERMUX_OPEN
 chmod +x "$TMP/bin/termux-open"
 
 if ! HOME="$TMP/home" \
+DEVCONSOLE_APKSIGNER_LOG="$TMP/apksigner-verifications" \
 DEVCONSOLE_INSTALL_CAPTURE="$TMP/install-capture" \
 ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
 ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
@@ -273,3 +324,30 @@ if HOME="$TMP/home" \
   exit 1
 fi
 grep -q 'Device readiness' "$TMP/install-release-blocked-output"
+
+# Artifact paths must stay inside the build worktree; a symlink to an external APK is rejected.
+python3 - "$TMP/external.apk" <<'PY'
+import sys
+from zipfile import ZipFile, ZIP_STORED
+with ZipFile(sys.argv[1], "w", ZIP_STORED) as package:
+    package.writestr("AndroidManifest.xml", b"test manifest")
+    package.writestr("classes.dex", b"dex test fixture")
+PY
+external_link="$TMP/worktree/app/build/outputs/apk/release/app-release-external.apk"
+ln -s "$TMP/external.apk" "$external_link"
+sed -i '/^RELEASE_APK_RELATIVE_PATH=/d' "$CONFIG/profiles/signing-test.conf"
+printf '%s\n' 'RELEASE_APK_RELATIVE_PATH="app/build/outputs/apk/release/app-release-external.apk"' >> "$CONFIG/profiles/signing-test.conf"
+if HOME="$TMP/home" \
+  DEVCONSOLE_INSTALL_CAPTURE="$TMP/install-capture" \
+  ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
+  ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
+  ANDROID_DEVCONSOLE_NONINTERACTIVE=1 \
+  ANDROID_DEVCONSOLE_CONFIRM=1 \
+  PATH="$TMP/bin:$PATH" \
+  bash "$ROOT/bin/android-devconsole" --web-action installrelease > "$TMP/install-release-symlink-output" 2>&1; then
+  echo "Expected an APK symlink outside the build worktree to be rejected." >&2
+  exit 1
+fi
+grep -q 'configured artifact is a symlink, missing, or resolves outside the build worktree' "$TMP/install-release-symlink-output"
+
+printf 'PASS: APK path containment and signature enforcement for local/GitHub Release modes.\\n'
