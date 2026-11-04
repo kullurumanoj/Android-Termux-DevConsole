@@ -377,7 +377,7 @@ def main():
             expect(mobile.locator("#resultStatus")).to_have_class(re.compile("status-result-success"))
             assert mobile.locator("#copyDebug").evaluate("(node) => node.classList.contains('green')")
             expect(mobile.locator("#copyDebug")).to_be_enabled()
-            expect(mobile.locator("#debugCopyHint")).to_contain_text("APK ready")
+            expect(mobile.locator("#debugCopyHint")).to_contain_text("Ready to copy to Downloads")
             expect(mobile.locator("#copyRelease")).to_be_disabled()
             expect(mobile.locator("#releaseCopyHint")).to_contain_text("Release APK not found")
             mobile.locator("#copyDebug").click()
