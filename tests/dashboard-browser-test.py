@@ -281,6 +281,10 @@ def main():
             expect(theme).to_have_value("dark")
             expect(theme_trigger).to_contain_text("Dark")
             expect(theme_trigger).to_have_accessible_name("Appearance Dark")
+            dark_secondary_action = mobile.locator("#workspaceTools").evaluate("(node) => ({width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height})")
+            assert dark_secondary_action["width"] >= 44 and dark_secondary_action["height"] >= 44, (
+                f"mobile header controls should keep 44px touch targets: {dark_secondary_action}"
+            )
             expect(theme_menu).not_to_be_visible()
             assert mobile.locator("html").get_attribute("data-theme") == "dark"
             dark_button_text = mobile.locator("#continue1").evaluate("(node) => getComputedStyle(node).color")
@@ -427,6 +431,15 @@ def main():
             release_qa_option.click()
             expect(mobile.locator("#workflowSelect")).to_have_value(".github/workflows/release-qa.yml")
             expect(workflow_trigger).to_contain_text("Release QA")
+            expect(workflow_trigger).to_have_attribute("title", "Release QA · .github/workflows/release-qa.yml")
+            workflow_value_metrics = workflow_trigger.locator(".studio-select-value").evaluate("""node => ({
+                whiteSpace: getComputedStyle(node).whiteSpace,
+                overflow: getComputedStyle(node).overflow,
+                textOverflow: getComputedStyle(node).textOverflow
+            })""")
+            assert workflow_value_metrics == {
+                "whiteSpace": "nowrap", "overflow": "hidden", "textOverflow": "ellipsis"
+            }, f"long selected values should truncate without stretching dropdown controls: {workflow_value_metrics}"
             mobile.locator("#continue4").click()
             expect(mobile.locator("#step5")).to_be_visible()
             build_trigger = mobile.locator("#buildKindPickerTrigger")
@@ -537,6 +550,8 @@ def main():
                 f"320px viewport with 200% text must not scroll horizontally: {narrow_layout}"
             )
             assert not narrow_layout["overlap"], f"header brand and controls must not overlap: {narrow_layout}"
+            small_touch = mobile.locator("#themeSelectPickerTrigger").evaluate("(node) => node.getBoundingClientRect().height")
+            assert small_touch >= 44, f"theme selector trigger should remain a comfortable touch target: {small_touch}"
 
             desktop = browser.new_page(viewport={"width": 1365, "height": 900}, device_scale_factor=1)
             desktop.goto(base, wait_until="networkidle")
