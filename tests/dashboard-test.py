@@ -174,7 +174,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'return await pollJob(started.job_id,purpose)' in html
         assert 'return await pollJob(activeJob,purpose)' not in html
         assert 'if(error.status===404)' in html
-        assert 'last_commit_at' in html and 'sort((a,b)=>Number(b.last_commit_at||0)' in html
+        assert 'last_commit_at' in html and 'Number(b.last_commit_at||0)-Number(a.last_commit_at||0)' in html
+        assert 'branchSelectionManual' in html and 'branches[0]?.name||""' in html
+        assert 'toLocaleString(undefined,{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"})' in html
+        assert '"--prune","--no-tags"' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
+        assert '%(upstream:track)' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert 'async function restoreBuildProgress()' in html
         assert 'if(!jobDone||!isTerminalJob(lastBuildStatus))return' in html
         assert '$("continue5").disabled=true;$("continue5").textContent="Build running…"' in html
@@ -407,7 +411,20 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert debug_artifact.is_file() and not Path(job["log_file"]).exists()
         assert not recovery_log.exists()
 
-        print("PASS: Studio routes, PWA assets, redesigned UI, Termux readiness and APK export, private persistent job history, restart recovery, artifact downloads, concurrency control, branch/worktree safety, cancellation, private keystore upload and signing readiness.")
+        # Fetching branches prunes deleted remote refs and hides their stale local tracking branches,
+        # while keeping genuinely local-only branches available without deleting any local refs.
+        run(["git", "branch", "devconsole/local-only"], cwd=source)
+        run(["git", "push", "origin", "--delete", "feature/workspace-test"], cwd=source)
+        prune_job_id = request(base, token, "/api/branches/fetch", {}, "POST")["job_id"]
+        prune_job = wait_job(base, token, prune_job_id)
+        assert prune_job["status"] == "completed", prune_job["output"]
+        after_prune = request(base, token, "/api/branches")
+        after_prune_names = {item["name"] for item in after_prune["branches"]}
+        assert "feature/workspace-test" not in after_prune_names
+        assert "main" in after_prune_names and "devconsole/local-only" in after_prune_names
+        assert run(["git", "branch", "--list", "feature/workspace-test"], cwd=source).stdout.strip() == "feature/workspace-test"
+
+        print("PASS: Studio routes, PWA assets, redesigned UI, Termux readiness and APK export, private persistent job history, restart recovery, artifact downloads, concurrency control, branch pruning/selection/timestamps and worktree safety, cancellation, private keystore upload and signing readiness.")
     finally:
         server.terminate()
         try:
