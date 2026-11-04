@@ -145,7 +145,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(size).decode("utf-8")) if size else {}
         stamp = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
         if path == "/api/update":
-            type(self).last_update_request = body
+            self.server.last_update_request = body
             job = {"id": "source-update-browser-1", "action": "self-update",
                    "label": "Switch DevConsole to " + body.get("branch", "unknown"),
                    "status": "completed", "started_at": stamp, "finished_at": stamp,
@@ -212,6 +212,7 @@ def main():
     StudioHandler.history = []
     StudioHandler.last_update_request = {}
     server = ThreadingHTTPServer(("127.0.0.1", 0), StudioHandler)
+    server.last_update_request = {}
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     artifacts = ROOT / "artifacts"
@@ -460,10 +461,10 @@ def main():
             expect(source_switch.locator("#confirmMessage")).to_contain_text("project branches, build worktrees")
             source_switch.locator("#confirmAccept").click()
             expect(source_switch.locator("#updateText")).to_contain_text("DevConsole source switched to audit/studio-full-review-and-progressive-disclosure")
-            assert StudioHandler.last_update_request == {
+            assert server.last_update_request == {
                 "branch": "audit/studio-full-review-and-progressive-disclosure",
                 "commit_sha": "d" * 40,
-            }, StudioHandler.last_update_request
+            }, server.last_update_request
             expect(source_switch.locator("#updateBranch")).to_be_disabled()
             browser.close()
     finally:
