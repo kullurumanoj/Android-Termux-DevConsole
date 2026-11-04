@@ -248,7 +248,7 @@ def main():
             profile_select = mobile.locator("#profileSelect")
             profile_trigger = mobile.locator("#profileSelectPickerTrigger")
             expect(profile_trigger).to_contain_text("Browser QA Project")
-            expect(profile_trigger).to_have_accessible_name("Configured project Browser QA Project")
+            expect(profile_trigger).to_have_accessible_name("Configured project Browser QA Project · Active")
             profile_trigger.focus()
             profile_trigger.press("ArrowDown")
             profile_menu = mobile.locator("#profileSelectPickerMenu")
