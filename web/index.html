@@ -1423,9 +1423,8 @@ function formatBytes(bytes){
   menu.style.setProperty("--studio-select-max-height",maxHeight+"px");
   picker.wrapper.classList.toggle("opens-up",opensUp);
   const measuredHeight=Math.min(menu.scrollHeight,maxHeight);
-  const top=opensUp
-   ?Math.max(viewport.top+edge,rect.top-gap-measuredHeight)
-   :Math.min(rect.bottom+gap,visibleBottom-measuredHeight);
+  const preferredTop=opensUp?rect.top-gap-measuredHeight:rect.bottom+gap;
+  const top=Math.max(viewport.top+edge,Math.min(preferredTop,visibleBottom-measuredHeight));
   menu.style.setProperty("--studio-select-top",top+"px");
  }
  function refreshOpenCustomSelectPositions(){
