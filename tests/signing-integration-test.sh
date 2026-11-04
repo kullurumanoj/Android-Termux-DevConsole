@@ -215,6 +215,25 @@ printf '%s\n' 'test-store-pass' 'test-key-pass' | \
   ANDROID_DEVCONSOLE_NONINTERACTIVE=1 bash "$ROOT/bin/android-devconsole" --web-action release > "$TMP/web-release-output" 2>&1
 grep -q 'Release build succeeded' "$TMP/web-release-output"
 grep -q '\[REDACTED\]' "$TMP/state/logs"/*-release-gradle.log
+
+# A symlinked parent directory must not let invalid-APK cleanup delete outside the worktree.
+release_dir="$TMP/worktree/app/build/outputs/apk/release"
+mv "$release_dir" "${release_dir}-real"
+mkdir -p "$TMP/external-release"
+printf 'external protected file' > "$TMP/external-release/app-release.apk"
+ln -s "$TMP/external-release" "$release_dir"
+if printf '%s\n' 'test-store-pass' 'test-key-pass' | \
+  HOME="$TMP" ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
+  DEVCONSOLE_APKSIGNER_LOG="$TMP/apksigner-verifications" PATH="$TMP/bin:$PATH" \
+  ANDROID_DEVCONSOLE_NONINTERACTIVE=1 bash "$ROOT/bin/android-devconsole" --web-action release > "$TMP/web-release-symlink-output" 2>&1; then
+  echo "Expected Release build to refuse an APK path through a symlinked parent." >&2
+  exit 1
+fi
+grep -q 'Unsafe Release APK path' "$TMP/web-release-symlink-output"
+[[ "$(cat "$TMP/external-release/app-release.apk")" == 'external protected file' ]]
+rm "$release_dir"
+mv "${release_dir}-real" "$release_dir"
+
 ! grep -R -E 'test-store-pass|test-key-pass' "$CONFIG/profiles" "$CONFIG/signing" "$TMP/state/logs" >/dev/null
 
 printf 'PASS: local signing, GitHub secret upload, workflow dispatch, dashboard actions and secret non-persistence.\n'
