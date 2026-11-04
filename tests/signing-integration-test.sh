@@ -336,7 +336,7 @@ PY
 external_link="$TMP/worktree/app/build/outputs/apk/release/app-release-external.apk"
 ln -s "$TMP/external.apk" "$external_link"
 sed -i '/^RELEASE_APK_RELATIVE_PATH=/d' "$CONFIG/profiles/signing-test.conf"
-printf 'RELEASE_APK_RELATIVE_PATH="app/build/outputs/apk/release/app-release-external.apk"\\n' >> "$CONFIG/profiles/signing-test.conf"
+printf '%s\n' 'RELEASE_APK_RELATIVE_PATH="app/build/outputs/apk/release/app-release-external.apk"' >> "$CONFIG/profiles/signing-test.conf"
 if HOME="$TMP/home" \
   DEVCONSOLE_INSTALL_CAPTURE="$TMP/install-capture" \
   ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
