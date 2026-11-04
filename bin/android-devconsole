@@ -514,6 +514,18 @@ android_build_tool() {
   return 1
 }
 
+artifact_is_within_build_worktree() {
+  local relative="$1" root candidate parent
+  root="$(cd "$BUILD_WORKTREE_DIR" 2>/dev/null && pwd -P)" || return 1
+  candidate="$root/$relative"
+  [[ -f "$candidate" && ! -L "$candidate" ]] || return 1
+  parent="$(cd "$(dirname "$candidate")" 2>/dev/null && pwd -P)" || return 1
+  case "$parent/" in
+    "$root/"*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 apk_zip_is_installable() {
   python3 - "$1" <<'PY'
 import sys
@@ -537,6 +549,11 @@ PY
 
 validate_apk_artifact() {
   local apk="$1" kind="${2:-release}" require_signature="${3:-false}"
+  local relative="${apk#"$BUILD_WORKTREE_DIR"/}"
+  artifact_is_within_build_worktree "$relative" || {
+    printf 'APK validation failed: configured artifact is a symlink, missing, or resolves outside the build worktree: %s\n' "$apk" >&2
+    return 1
+  }
   [[ -f "$apk" && -s "$apk" ]] || { printf 'APK validation failed: file is missing or empty: %s\n' "$apk" >&2; return 1; }
   local bytes
   bytes="$(wc -c < "$apk" | tr -d '[:space:]')"
@@ -892,7 +909,7 @@ install_apk() {
   local apk="$BUILD_WORKTREE_DIR/$apk_relative"
   [[ -s "$apk" ]] || { message "APK not found" "Build the APK first. Expected:\n$apk"; return 1; }
   local require_signature=false
-  if [[ "$apk_kind" == release && ( "$RELEASE_APK_REQUIRE_SIGNATURE" == true || "$SIGNING_MODE" == local ) ]]; then
+  if [[ "$apk_kind" == release && ( "$RELEASE_APK_REQUIRE_SIGNATURE" == true || "$SIGNING_MODE" == local || "$SIGNING_MODE" == github ) ]]; then
     require_signature=true
   fi
   validate_apk_artifact "$apk" "$apk_kind" "$require_signature" || {
