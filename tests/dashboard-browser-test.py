@@ -132,6 +132,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(size).decode("utf-8")) if size else {}
         stamp = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
         if path == "/api/branches/sync":
+            PROFILE["branch"] = body.get("branch", PROFILE["branch"])
             job = {"id": "sync-browser-1", "action": "branch-sync", "label": "Prepare main",
                    "status": "completed", "started_at": stamp, "finished_at": stamp, "exit_code": 0,
                    "current_task": "Prepared", "last_output_at": stamp, "elapsed_seconds": 1,
