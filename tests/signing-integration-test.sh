@@ -291,3 +291,30 @@ if HOME="$TMP/home" \
   exit 1
 fi
 grep -q 'Device readiness' "$TMP/install-release-blocked-output"
+
+# Artifact paths must stay inside the build worktree; a symlink to an external APK is rejected.
+python3 - "$TMP/external.apk" <<'PY'
+import sys
+from zipfile import ZipFile, ZIP_STORED
+with ZipFile(sys.argv[1], "w", ZIP_STORED) as package:
+    package.writestr("AndroidManifest.xml", b"test manifest")
+    package.writestr("classes.dex", b"dex test fixture")
+PY
+external_link="$TMP/worktree/app/build/outputs/apk/release/app-release-external.apk"
+ln -s "$TMP/external.apk" "$external_link"
+sed -i '/^RELEASE_APK_RELATIVE_PATH=/d' "$CONFIG/profiles/signing-test.conf"
+printf 'RELEASE_APK_RELATIVE_PATH="app/build/outputs/apk/release/app-release-external.apk"\\n' >> "$CONFIG/profiles/signing-test.conf"
+if HOME="$TMP/home" \
+  DEVCONSOLE_INSTALL_CAPTURE="$TMP/install-capture" \
+  ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
+  ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
+  ANDROID_DEVCONSOLE_NONINTERACTIVE=1 \
+  ANDROID_DEVCONSOLE_CONFIRM=1 \
+  PATH="$TMP/bin:$PATH" \
+  bash "$ROOT/bin/android-devconsole" --web-action installrelease > "$TMP/install-release-symlink-output" 2>&1; then
+  echo "Expected an APK symlink outside the build worktree to be rejected." >&2
+  exit 1
+fi
+grep -q 'configured artifact is a symlink, missing, or resolves outside the build worktree' "$TMP/install-release-symlink-output"
+
+printf 'PASS: APK path containment and signature enforcement for local/GitHub Release modes.\\n'
