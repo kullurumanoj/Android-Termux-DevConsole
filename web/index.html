@@ -195,9 +195,10 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 
 @media(max-width:360px){
  .top{flex-wrap:wrap;gap:10px}
- .brand{flex:1 1 170px}
+ .brand{flex:1 1 100%}
  .top-actions{flex:0 0 auto;margin-left:auto}
 }
+@media(max-width:560px){.theme-control .studio-select-trigger{min-width:78px;padding:6px 7px}}
 /* Final mobile and accessibility polish. */
 :root[data-theme="dark"] .btn:not(.secondary):not(.green):not(.amber):not(.danger):not(.ghost){color:#10211f}
 .footer{color:var(--muted)}
