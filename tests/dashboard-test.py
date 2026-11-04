@@ -179,6 +179,8 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'toLocaleString(undefined,{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"})' in html
         assert '"--prune","--no-tags"' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert '%(upstream:track)' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
+        assert 'id="projectLearnMore"' in html and 'id="buildLearnMore"' in html
+        assert 'id="historyLearnMore"' in html and 'class="learn-more"' in html
         assert 'async function restoreBuildProgress()' in html
         assert 'if(!jobDone||!isTerminalJob(lastBuildStatus))return' in html
         assert '$("continue5").disabled=true;$("continue5").textContent="Build running…"' in html
@@ -405,11 +407,20 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         recovered = request(base, token, "/api/jobs/" + recovery_id)["job"]
         assert recovered["status"] == "interrupted"
         assert "RECOVERY_LOG_LINE" in recovered["output"]
+        preserved_job_id = request(base, token, "/api/action", {
+            "action": "status", "inputs": [], "confirmed": True
+        }, "POST")["job_id"]
+        preserved_job = wait_job(base, token, preserved_job_id)
+        assert preserved_job["status"] == "completed"
+        preserved_operation_log = Path(preserved_job["log_file"])
+        build_operation_log = Path(request(base, token, "/api/jobs/" + build_job_id)["job"]["log_file"])
         cleared = request(base, token, "/api/history/clear", {}, "POST")
         assert cleared["cleared"] >= 1
         assert request(base, token, "/api/history")["jobs"] == []
-        assert debug_artifact.is_file() and not Path(job["log_file"]).exists()
-        assert not recovery_log.exists()
+        assert any(item["id"] == preserved_job_id for item in request(base, token, "/api/jobs")["jobs"])
+        assert preserved_operation_log.is_file(), "clearing build history must preserve other operation logs"
+        assert not build_operation_log.exists(), "clearing build history must remove matching build logs"
+        assert debug_artifact.is_file() and not recovery_log.exists()
 
         # Fetching branches prunes deleted remote refs and hides their stale local tracking branches,
         # while keeping genuinely local-only branches available without deleting any local refs.
@@ -424,7 +435,18 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert "main" in after_prune_names and "devconsole/local-only" in after_prune_names
         assert run(["git", "branch", "--list", "feature/workspace-test"], cwd=source).stdout.strip() == "feature/workspace-test"
 
-        print("PASS: Studio routes, PWA assets, redesigned UI, Termux readiness and APK export, private persistent job history, restart recovery, artifact downloads, concurrency control, branch pruning/selection/timestamps and worktree safety, cancellation, private keystore upload and signing readiness.")
+        # Local-only branch entries must be buildable without guessing a remote ref.
+        local_branch_sha = run(["git", "rev-parse", "devconsole/local-only"], cwd=source).stdout.strip()
+        local_sync_id = request(base, token, "/api/branches/sync", {
+            "branch": "devconsole/local-only"
+        }, "POST")["job_id"]
+        local_sync = wait_job(base, token, local_sync_id, timeout=15)
+        assert local_sync["status"] == "completed", local_sync["output"]
+        local_profile = request(base, token, "/api/state")["profile"]
+        assert local_profile["branch"] == "devconsole/local-only"
+        assert local_profile["build_head"] == local_branch_sha
+
+        print("PASS: Studio routes, PWA assets, progressive-disclosure UX, Termux readiness and APK export, private bounded build history, restart recovery, artifact downloads, concurrency control, branch pruning/local-only sync/selection/timestamps and worktree safety, cancellation, private keystore upload and signing readiness.")
     finally:
         server.terminate()
         try:
