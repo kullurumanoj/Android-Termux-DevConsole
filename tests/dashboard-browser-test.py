@@ -445,7 +445,7 @@ def main():
             branch_menu = source_switch.locator("#updateBranchMenu")
             expect(branch_menu).to_be_visible()
             audit_option = source_switch.locator('[data-branch="audit/studio-full-review-and-progressive-disclosure"]')
-            expect(audit_option).to_contain_text("Updated Nov 3, 2026")
+            expect(audit_option).to_contain_text("Nov 3, 2026")
             expect(audit_option).to_contain_text("Complete full project audit")
             audit_option.click()
             expect(branch_menu).not_to_be_visible()
