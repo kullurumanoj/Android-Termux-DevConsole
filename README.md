@@ -93,7 +93,7 @@ Review these settings:
 - Debug and Release Gradle tasks, APK/AAB paths and Android package ID
 - `GITHUB_REPO`, signing environment, workflow filename and release ref
 
-Older profiles continue to work with safe defaults. The profile fetches the selected remote branch and creates or fast-forwards a separate worktree. It never switches, resets, cleans or overwrites the original checkout. The branch picker sorts branches by the most recent commit date (newest first), and shows that date beside each branch name.
+Older profiles continue to work with safe defaults. Remote branches are fetched into a separate worktree; genuine local-only branches can also be built from their local ref. Studio never switches, resets, cleans or overwrites the original checkout. The branch picker sorts by latest commit (newest first), auto-selects the newest branch unless you choose one manually, and shows the commit date and time in your device's local timezone.
 
 The Step 1 **Device readiness** card checks the local Termux tools, Termux file-sharing preference and shared Android Downloads access. To enable APK exports, open the Termux app itself (not Chrome), run `termux-setup-storage` once and grant Android's shared-storage permission. Return to Studio and tap **Recheck**. DevConsole never requests this permission silently.
 
