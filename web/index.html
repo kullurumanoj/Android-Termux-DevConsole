@@ -120,6 +120,44 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 :root[data-theme=dark] .branch-picker-menu{box-shadow:0 18px 40px rgba(0,0,0,.55)}
 @media(max-width:560px){.updatebar{grid-template-columns:minmax(0,1fr);gap:9px}.update-actions{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:stretch;gap:6px;width:100%}.branch-picker{max-width:none}.branch-picker-trigger{min-height:44px;padding:7px 9px}.branch-trigger-copy strong{font-size:11.5px}.update-actions .btn{min-height:44px;padding:8px 10px}.selected-branch-meta{margin-top:-3px}.branch-picker-menu{max-height:55vh;min-width:0}.update-intro{width:100%}}
 
+
+/* Shared Studio selectors: use the Studio Updates branch picker language everywhere. */
+.studio-select{position:relative;display:block;width:100%;min-width:0}
+.studio-select-native{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important;opacity:0!important;pointer-events:none!important}
+.studio-select-trigger{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-width:0;min-height:51px;padding:12px 14px;border:1px solid var(--line-strong);border-radius:13px;background:var(--surface);color:var(--text);text-align:left;box-shadow:var(--shadow-soft);transition:border-color .16s ease,background .16s ease,box-shadow .16s ease,transform .16s ease}
+.studio-select-trigger:hover:not(:disabled){border-color:var(--accent);background:var(--surface-soft)}
+.studio-select-trigger:active:not(:disabled){transform:scale(.995)}
+.studio-select-trigger:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.studio-select.open .studio-select-trigger{border-color:var(--accent);box-shadow:0 0 0 3px rgba(20,121,104,.12),var(--shadow-soft)}
+.studio-select-trigger:disabled{opacity:.58;cursor:not-allowed}
+.studio-select-value{display:block;min-width:0;overflow-wrap:anywhere;font-size:14px;font-weight:750;line-height:1.4}
+.studio-select-caret{flex:none;color:var(--muted);font-size:19px;line-height:1;transition:transform .16s ease}
+.studio-select.open .studio-select-caret{transform:rotate(180deg)}
+.studio-select-menu{position:absolute;z-index:80;top:calc(100% + 7px);left:0;right:0;min-width:min(300px,calc(100vw - 32px));max-height:min(390px,58vh);overflow:auto;border:1px solid var(--line-strong);border-radius:15px;background:var(--surface);box-shadow:0 16px 38px rgba(0,0,0,.22);overscroll-behavior:contain}
+.studio-select.opens-up .studio-select-menu{top:auto;bottom:calc(100% + 7px)}
+.studio-select-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;border-bottom:1px solid var(--line);font-size:11px;color:var(--muted)}
+.studio-select-heading strong{min-width:0;color:var(--text);font-size:12px;font-weight:850;overflow-wrap:anywhere}
+.studio-select-search{display:block;width:calc(100% - 18px)!important;min-height:40px!important;margin:9px!important;padding:9px 11px!important;border:1px solid var(--line)!important;border-radius:10px!important;background:var(--surface-soft)!important;color:var(--text)!important;font-size:12px!important;box-shadow:none!important}
+.studio-select-options{display:grid}
+.studio-select-option{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0;min-height:46px;padding:11px 13px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:var(--text);text-align:left;font-size:12px;font-weight:700;line-height:1.45;overflow-wrap:anywhere}
+.studio-select-option:last-child{border-bottom:0}
+.studio-select-option:hover,.studio-select-option[aria-selected=true]{background:var(--accent-soft)}
+.studio-select-option:focus-visible{position:relative;z-index:1;outline:2px solid var(--accent);outline-offset:-3px}
+.studio-select-option:disabled{opacity:.48;cursor:not-allowed}
+.studio-select-option-label{min-width:0;overflow-wrap:anywhere}
+.studio-select-option-check{flex:none;color:var(--accent-strong);font-size:15px;font-weight:900;opacity:0}
+.studio-select-option[aria-selected=true] .studio-select-option-check{opacity:1}
+.studio-select-empty{padding:15px 13px;color:var(--muted);font-size:12px;line-height:1.5}
+.theme-control .studio-select{width:auto;min-width:0;max-width:160px;flex:0 1 auto}
+.theme-control .studio-select-trigger{min-width:90px;min-height:40px;padding:6px 8px;border:0;border-radius:10px;background:transparent;box-shadow:none;font-size:12px}
+.theme-control .studio-select-value{max-width:100px;font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.theme-control .studio-select-caret{font-size:16px}
+.theme-control .studio-select-menu{left:auto;right:0;width:max-content;min-width:190px;max-width:min(300px,calc(100vw - 32px))}
+.theme-control .studio-select-option{min-height:42px}
+:root[data-theme=dark] .studio-select-menu{box-shadow:0 18px 40px rgba(0,0,0,.55)}
+:root[data-theme=dark] .studio-select-search{background:var(--surface-raised)!important}
+@media(max-width:560px){.studio-select-menu{max-height:55vh}.studio-select-option{min-height:48px;padding:12px 13px}.theme-control .studio-select{max-width:130px}.theme-control .studio-select-menu{min-width:180px}}
+
 /* Clear state feedback and action hierarchy for build results. */
 .learn-more{margin:10px 0 0;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft);overflow:hidden}
 .learn-more>summary{display:flex;align-items:center;gap:8px;min-height:40px;padding:9px 12px;cursor:pointer;list-style:none;color:var(--accent-strong);font-size:13px;font-weight:750}
@@ -167,9 +205,9 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 <header class="top">
  <div class="brand"><div class="logo"><svg class="logo-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-terminal"></use></svg></div><div><div class="title">DevConsole Studio</div><div class="subtitle">Android build workspace · Termux local</div></div></div>
  <div class="top-actions">
-  <label class="theme-control" for="themeSelect"><svg class="icon" aria-hidden="true"><use href="#i-sun"></use></svg><span>Appearance</span>
+  <div class="theme-control"><svg class="icon" aria-hidden="true"><use href="#i-sun"></use></svg><span id="themeSelectLabel" data-select-label>Appearance</span>
    <select id="themeSelect" aria-label="Color theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
-  </label>
+  </div>
   <button class="iconbtn" id="refresh" aria-label="Refresh workspace"><svg class="icon large" aria-hidden="true"><use href="#i-refresh"></use></svg></button>
   <button class="iconbtn" id="workspaceTools" aria-label="Open workspace tools" title="Workspace tools"><svg class="icon large" aria-hidden="true"><use href="#i-sliders"></use></svg></button>
  </div>
@@ -694,7 +732,7 @@ function formatBytes(bytes){
   const title=document.createElement("div");title.className="card-title";title.textContent=item?item.name:profile.name;
   const details=document.createElement("p");details.className="card-copy";details.textContent=(profile.repo||"Local project")+" · "+(profile.project_dir||"No source checkout configured");
   const paths=document.createElement("p");paths.className="hint";paths.textContent="Target: "+profile.branch+" · Build worktree: "+(profile.build_dir||"not configured");
-  $("projectSummary").append(title,details,paths);$("profileSelect").value=profile.slug||$("profileSelect").value;
+  $("projectSummary").append(title,details,paths);$("profileSelect").value=profile.slug||$("profileSelect").value;syncCustomSelect($("profileSelect"));
  }
  async function selectProject(){
   const slug=$("profileSelect").value;if(!slug)throw new Error("Choose a configured project.");
@@ -829,7 +867,7 @@ function formatBytes(bytes){
   else if(label.startsWith("local offline:"))executionMode="offline";
   else executionMode="online";
   const operation=label.split(":").pop().trim();
-  if(["build","validate","release"].includes(operation))$("buildKind").value=operation;
+  if(["build","validate","release"].includes(operation)){$("buildKind").value=operation;syncCustomSelect($("buildKind"));}
   $("progressPanel").classList.remove("hidden");
   renderMode();renderExecution();updateJobUi(jobData,"build");
   $("startBuild").disabled=!jobDone;$("continue5").disabled=!jobDone;
@@ -912,8 +950,8 @@ function formatBytes(bytes){
   $("workflowSelect").innerHTML='<option value="">Loading workflows…</option>';
   try{
    const data=await api("/api/workflows");$("workflowSelect").innerHTML="";
-   if(!data.available){const opt=document.createElement("option");opt.value="";opt.textContent="Unavailable";$("workflowSelect").append(opt);$("workflowHint").textContent=data.error||"GitHub Actions unavailable.";return;}
-   data.workflows.forEach(w=>{const opt=document.createElement("option");opt.value=w.path;opt.textContent=w.name+" · "+w.path;$("workflowSelect").append(opt);});
+   if(!data.available){const opt=document.createElement("option");opt.value="";opt.textContent="Unavailable";$("workflowSelect").append(opt);syncCustomSelect($("workflowSelect"));$("workflowHint").textContent=data.error||"GitHub Actions unavailable.";return;}
+   data.workflows.forEach(w=>{const opt=document.createElement("option");opt.value=w.path;opt.textContent=w.name+" · "+w.path;$("workflowSelect").append(opt);});syncCustomSelect($("workflowSelect"));
    $("workflowHint").textContent=data.workflows.length?data.workflows.length+" workflow(s) available. Select the workflow that builds this project.":"No workflows were found in this repository.";
   }catch(e){$("workflowHint").textContent=e.message;}
  }
@@ -1263,6 +1301,118 @@ function formatBytes(bytes){
   await refreshState();renderExecution();
  }
  async function settingsAction(action,inputs){return await startAction(action,inputs||[],action);}
+
+ let studioSelectGlobalEventsBound=false;
+ function syncCustomSelect(select){
+  const picker=select&&select._studioPicker;if(!picker)return;
+  const options=[...select.options],selected=select.selectedOptions[0];
+  picker.value.textContent=selected?selected.textContent.trim():"Choose an option";
+  picker.trigger.disabled=select.disabled||!options.some(option=>!option.disabled);
+  picker.trigger.setAttribute("aria-disabled",picker.trigger.disabled?"true":"false");
+  picker.count.textContent=options.length+" option"+(options.length===1?"":"s");
+  picker.search.classList.toggle("hidden",options.length<7);
+  const query=picker.search.classList.contains("hidden")?"":picker.search.value.trim().toLowerCase();
+  const visible=options.filter(option=>!query||option.textContent.toLowerCase().includes(query));
+  picker.list.replaceChildren();picker.items=[];
+  visible.forEach(option=>{
+   const item=document.createElement("button");item.type="button";item.className="studio-select-option";
+   item.setAttribute("role","option");item.setAttribute("aria-selected",option.value===select.value?"true":"false");
+   item.disabled=!!option.disabled;item.dataset.value=option.value;
+   const label=document.createElement("span");label.className="studio-select-option-label";label.textContent=option.textContent.trim();
+   const check=document.createElement("span");check.className="studio-select-option-check";check.setAttribute("aria-hidden","true");check.textContent="✓";
+   item.append(label,check);
+   item.addEventListener("click",()=>{
+    if(item.disabled)return;
+    select.value=option.value;select.dispatchEvent(new Event("change",{bubbles:true}));closeCustomSelect(picker,true);
+   });
+   picker.list.append(item);picker.items.push(item);
+  });
+  if(!visible.length){const empty=document.createElement("div");empty.className="studio-select-empty";empty.textContent="No matching options.";picker.list.append(empty);}
+ }
+ function closeCustomSelect(picker,restoreFocus){
+  if(!picker||!picker.wrapper.classList.contains("open"))return;
+  picker.wrapper.classList.remove("open","opens-up");picker.menu.classList.add("hidden");
+  picker.trigger.setAttribute("aria-expanded","false");if(restoreFocus)picker.trigger.focus();
+ }
+ function focusCustomSelectItem(picker,where){
+  const enabled=picker.items.filter(item=>!item.disabled&&!item.hidden);if(!enabled.length)return;
+  const selected=enabled.find(item=>item.getAttribute("aria-selected")==="true"),current=enabled.indexOf(document.activeElement);
+  let index=where==="first"?0:where==="last"?enabled.length-1:where==="selected"?(selected?enabled.indexOf(selected):0):current;
+  if(where==="next")index=Math.min(enabled.length-1,Math.max(0,current+1));
+  if(where==="previous")index=Math.max(0,current<0?0:current-1);
+  enabled[index]?.focus();
+ }
+ function openCustomSelect(picker,where){
+  if(!picker||picker.trigger.disabled)return;
+  syncCustomSelect(picker.select);picker.menu.classList.remove("hidden");picker.wrapper.classList.add("open");
+  picker.trigger.setAttribute("aria-expanded","true");
+  const rect=picker.trigger.getBoundingClientRect();
+  picker.wrapper.classList.toggle("opens-up",window.innerHeight-rect.bottom<245&&rect.top>245);
+  if(!picker.search.classList.contains("hidden")){picker.search.value="";syncCustomSelect(picker.select);picker.search.focus();}
+  else focusCustomSelectItem(picker,where||"selected");
+ }
+ function enhanceCustomSelect(select){
+  if(!select||select._studioPicker)return;
+  const labelNode=document.querySelector('label[for="'+select.id+'"]');
+  const themeLabel=select.closest(".theme-control")?.querySelector("[data-select-label]");
+  let labelText="";
+  if(labelNode){labelText=labelNode.textContent.trim();if(!labelNode.id)labelNode.id=select.id+"Label";}
+  else if(themeLabel){labelText=themeLabel.textContent.trim();if(!themeLabel.id)themeLabel.id=select.id+"Label";}
+  else labelText=select.getAttribute("aria-label")||"Choose an option";
+  const wrapper=document.createElement("div");wrapper.className="studio-select";
+  const trigger=document.createElement("button");trigger.type="button";trigger.id=select.id+"PickerTrigger";
+  trigger.className="studio-select-trigger";trigger.setAttribute("aria-haspopup","listbox");trigger.setAttribute("aria-expanded","false");
+  if(labelNode)trigger.setAttribute("aria-labelledby",labelNode.id);
+  else if(themeLabel)trigger.setAttribute("aria-labelledby",themeLabel.id);
+  else trigger.setAttribute("aria-label",labelText);
+  const value=document.createElement("span");value.className="studio-select-value";
+  const caret=document.createElement("span");caret.className="studio-select-caret";caret.setAttribute("aria-hidden","true");caret.textContent="⌄";
+  trigger.append(value,caret);
+  const menu=document.createElement("div");menu.className="studio-select-menu hidden";
+  const heading=document.createElement("div");heading.className="studio-select-heading";
+  const title=document.createElement("strong");title.textContent=labelText;const count=document.createElement("span");heading.append(title,count);
+  const search=document.createElement("input");search.type="search";search.className="studio-select-search hidden";
+  search.autocomplete="off";search.setAttribute("aria-label","Search "+labelText.toLowerCase()+" options");search.placeholder="Search "+labelText.toLowerCase()+"…";
+  const list=document.createElement("div");list.className="studio-select-options";list.id=select.id+"PickerOptions";
+  list.setAttribute("role","listbox");list.setAttribute("aria-label",labelText);trigger.setAttribute("aria-controls",list.id);
+  menu.append(heading,search,list);
+  const parent=select.parentNode;parent.insertBefore(wrapper,select);wrapper.append(select,trigger,menu);
+  select.classList.add("studio-select-native");select.setAttribute("aria-hidden","true");select.tabIndex=-1;
+  const picker={select,wrapper,trigger,value,menu,count,search,list,items:[],label:labelText};select._studioPicker=picker;
+  select.addEventListener("change",()=>syncCustomSelect(select));
+  trigger.addEventListener("click",()=>wrapper.classList.contains("open")?closeCustomSelect(picker,false):openCustomSelect(picker,"selected"));
+  trigger.addEventListener("keydown",event=>{
+   if(event.key==="ArrowDown"||event.key==="ArrowUp"){event.preventDefault();if(!wrapper.classList.contains("open"))openCustomSelect(picker,event.key==="ArrowDown"?"first":"last");else focusCustomSelectItem(picker,event.key==="ArrowDown"?"next":"previous");}
+   else if(event.key==="Escape")closeCustomSelect(picker,false);
+  });
+  search.addEventListener("input",()=>syncCustomSelect(select));
+  search.addEventListener("keydown",event=>{
+   if(event.key==="ArrowDown"){event.preventDefault();event.stopPropagation();focusCustomSelectItem(picker,"first");}
+   if(event.key==="ArrowUp"){event.preventDefault();event.stopPropagation();focusCustomSelectItem(picker,"last");}
+   if(event.key==="Escape"){event.preventDefault();event.stopPropagation();closeCustomSelect(picker,true);}
+  });
+  menu.addEventListener("keydown",event=>{
+   if(event.key==="Escape"){event.preventDefault();closeCustomSelect(picker,true);return;}
+   if(event.key==="ArrowDown"){event.preventDefault();focusCustomSelectItem(picker,"next");}
+   if(event.key==="ArrowUp"){event.preventDefault();focusCustomSelectItem(picker,"previous");}
+   if(event.key==="Home"){event.preventDefault();focusCustomSelectItem(picker,"first");}
+   if(event.key==="End"){event.preventDefault();focusCustomSelectItem(picker,"last");}
+  });
+  const observer=new MutationObserver(()=>syncCustomSelect(select));
+  observer.observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled","label","selected","value"]});
+  syncCustomSelect(select);
+  if(!studioSelectGlobalEventsBound){
+   studioSelectGlobalEventsBound=true;
+   document.addEventListener("pointerdown",event=>{
+    document.querySelectorAll(".studio-select.open").forEach(node=>{const active=node.querySelector("select")?._studioPicker;if(active&&!node.contains(event.target))closeCustomSelect(active,false);});
+   });
+   document.addEventListener("keydown",event=>{
+    if(event.key==="Escape")document.querySelectorAll(".studio-select.open").forEach(node=>closeCustomSelect(node.querySelector("select")?._studioPicker,true));
+   });
+  }
+ }
+ function enhanceAllSelects(){document.querySelectorAll("select").forEach(enhanceCustomSelect);}
+
  function bind(){
   $("workspaceTools").onclick=openWorkspaceTools;
   $("openGuideTools").onclick=()=>showToolsView("guideView");
@@ -1274,7 +1424,7 @@ function formatBytes(bytes){
   document.querySelectorAll("[data-workflow-return]").forEach(button=>button.onclick=()=>showStep(activeStep));
   const themeSelect=$("themeSelect");
   if(themeSelect){
-   themeSelect.value=readThemePreference();
+   themeSelect.value=readThemePreference();syncCustomSelect(themeSelect);
    themeSelect.addEventListener("change",()=>applyTheme(themeSelect.value,true));
   }
   if(window.matchMedia){
@@ -1358,6 +1508,7 @@ function formatBytes(bytes){
   $("checkGithubRuns").onclick=()=>settingsAction("ghstatus",[]).catch(e=>notify(e.message));
  }
  async function init(){
+  enhanceAllSelects();
   if("serviceWorker" in navigator){
    navigator.serviceWorker.register("/sw.js",{scope:"/",updateViaCache:"none"})
     .catch(error=>console.warn("Offline recovery page could not be cached",error));
