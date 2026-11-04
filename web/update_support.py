@@ -123,9 +123,11 @@ def read_install_state(state_path: Path) -> dict[str, str]:
 
 def _commit_metadata(commit_sha: str) -> tuple[str, str]:
     """Fetch full metadata for a branch tip because /branches omits commit details."""
-    raw = _request(f"{API_ROOT}/commits/{commit_sha}", 256 * 1024)
     try:
+        raw = _request(f"{API_ROOT}/commits/{commit_sha}", 256 * 1024)
         payload = json.loads(raw.decode("utf-8"))
+    except UpdateError:
+        return "", ""
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise UpdateError("GitHub returned unreadable branch commit metadata.") from exc
     commit = payload.get("commit", {}) if isinstance(payload, dict) else {}
