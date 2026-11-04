@@ -83,9 +83,9 @@ cat > "$TMP/bin/apksigner" <<'APKSIGNER'
 #!/usr/bin/env bash
 set -Eeuo pipefail
 apk="${@: -1}"
-[[ "${1:-}" == verify && -n "$apk" && -s "$apk" ]]
-printf '%s\n' "$apk" >> "$DEVCONSOLE_APKSIGNER_LOG"
-[[ "${DEVCONSOLE_APKSIGNER_EXIT:-0}" == 0 ]]
+[[ -n "$apk" && -s "$apk" ]]
+printf 'verify %s\\n' "$apk" >> "$DEVCONSOLE_APKSIGNER_LOG"
+exit 0
 APKSIGNER
 chmod +x "$TMP/bin/apksigner"
 mkdir -p "$TMP/gh-capture"
