@@ -997,10 +997,15 @@ function formatBytes(bytes){
   }catch(e){if(e.name!=="AbortError")notify(e.message);}
  }
   async function checkUpdates(manual){
-   const selectedBranch=$("updateBranch").value||installedUpdateBranch;
+   const selectedBranch=$("updateBranch").value;
    if(!selectedBranch){
     updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
-    $("updateText").textContent="Select a DevConsole source branch to check for updates.";return;
+    if(manual){
+     // A missing selection means branch discovery failed (or is still unavailable).
+     // Retry discovery instead of hiding its actionable error with a generic prompt.
+     await loadUpdateBranches();return;
+    }
+    $("updateText").textContent="Source branch list unavailable. Tap Check to retry loading branches.";return;
    }
    if(manual)$("updateText").textContent="Checking "+selectedBranch+" on GitHub…";
    $("checkUpdates").disabled=true;
