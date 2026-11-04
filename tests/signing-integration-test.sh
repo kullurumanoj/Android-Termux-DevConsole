@@ -211,6 +211,7 @@ grep -q 'Signing mode saved' "$TMP/web-signmode-output"
 printf '%s\n' 'test-store-pass' 'test-key-pass' | \
   HOME="$TMP" ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
   DEVCONSOLE_APKSIGNER_LOG="$TMP/apksigner-verifications" \
+  PATH="$TMP/bin:$PATH" \
   ANDROID_DEVCONSOLE_NONINTERACTIVE=1 bash "$ROOT/bin/android-devconsole" --web-action release > "$TMP/web-release-output" 2>&1
 grep -q 'Release build succeeded' "$TMP/web-release-output"
 grep -q '\[REDACTED\]' "$TMP/state/logs"/*-release-gradle.log
