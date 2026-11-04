@@ -30,6 +30,18 @@ MAX_HISTORY_BUILDS = 60
 MAX_HISTORY_OPERATIONS = 40
 MAX_HISTORY_JOBS = MAX_HISTORY_BUILDS + MAX_HISTORY_OPERATIONS
 MAX_HISTORY_INDEX_BYTES = 1024 * 1024
+
+
+def _trim_job_history_locked() -> None:
+    """Keep the newest 60 build records and 40 non-build operation records."""
+    build_ids = [job_id for job_id, job in JOBS.items()
+                 if job.get("action") in ("local-build", "github-build")]
+    operation_ids = [job_id for job_id, job in JOBS.items()
+                     if job.get("action") not in ("local-build", "github-build")]
+    for job_id in build_ids[:-MAX_HISTORY_BUILDS] + operation_ids[:-MAX_HISTORY_OPERATIONS]:
+        job = JOBS.get(job_id)
+        if job and job.get("status") not in ("queued", "running"):
+            JOBS.pop(job_id, None)
 DEFAULT_CSP = ("default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
                "form-action 'self'; connect-src 'self'; img-src 'self' data:; "
                "script-src 'self'; script-src-attr 'none'; style-src 'self'; style-src-attr 'none'")
@@ -551,19 +563,7 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(payload, dict): raise ValueError("Invalid request object.")
         return payload
 
-    def _trim_job_history_locked() -> None:
-    """Keep the newest 60 build records and 40 non-build operation records."""
-    build_ids = [job_id for job_id, job in JOBS.items()
-                 if job.get("action") in ("local-build", "github-build")]
-    operation_ids = [job_id for job_id, job in JOBS.items()
-                     if job.get("action") not in ("local-build", "github-build")]
-    for job_id in build_ids[:-MAX_HISTORY_BUILDS] + operation_ids[:-MAX_HISTORY_OPERATIONS]:
-        job = JOBS.get(job_id)
-        if job and job.get("status") not in ("queued", "running"):
-            JOBS.pop(job_id, None)
-
-
-def _new_job(self, action: str, label: str, context: dict | None = None) -> dict:
+    def _new_job(self, action: str, label: str, context: dict | None = None) -> dict:
         job_id = str(uuid.uuid4()); log_dir = self.server.state_root / "logs"; log_dir.mkdir(parents=True, exist_ok=True)
         os.chmod(self.server.state_root, 0o700); os.chmod(log_dir, 0o700)
         job = {"id": job_id, "action": action, "label": label, "status": "queued",
