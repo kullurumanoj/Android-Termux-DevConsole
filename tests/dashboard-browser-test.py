@@ -106,7 +106,14 @@ class StudioHandler(BaseHTTPRequestHandler):
             })
         if path == "/api/workflows":
             return self.send_payload(200, {"available": True, "workflows": [
-                {"name": "Test workflow", "path": ".github/workflows/build.yml"}
+                {"name": "Test workflow", "path": ".github/workflows/build.yml"},
+                {"name": "Nightly", "path": ".github/workflows/nightly.yml"},
+                {"name": "Release QA", "path": ".github/workflows/release-qa.yml"},
+                {"name": "Lint", "path": ".github/workflows/lint.yml"},
+                {"name": "Unit tests", "path": ".github/workflows/unit-tests.yml"},
+                {"name": "Instrumented tests", "path": ".github/workflows/instrumented.yml"},
+                {"name": "Snapshot checks", "path": ".github/workflows/snapshot.yml"},
+                {"name": "Performance", "path": ".github/workflows/performance.yml"},
             ]})
         if path == "/api/branches":
             return self.send_payload(200, {"current_branch": "main", "branches": [
@@ -227,6 +234,20 @@ def main():
             mobile = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
             mobile.goto(base, wait_until="networkidle")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
+            profile_select = mobile.locator("#profileSelect")
+            profile_trigger = mobile.locator("#profileSelectPickerTrigger")
+            expect(profile_trigger).to_contain_text("Browser QA Project")
+            profile_trigger.focus()
+            profile_trigger.press("ArrowDown")
+            profile_menu = mobile.locator("#profileSelectPickerMenu")
+            expect(profile_menu).to_be_visible()
+            mobile.keyboard.press("Escape")
+            expect(profile_menu).not_to_be_visible()
+            expect(profile_trigger).to_be_focused()
+            profile_trigger.click()
+            expect(profile_menu.locator('[data-value="browser-qa"]')).to_have_attribute("aria-selected", "true")
+            profile_menu.locator('[data-value="browser-qa"]').click()
+            expect(profile_select).to_have_value("browser-qa")
             project_help = mobile.locator("#projectLearnMore")
             expect(project_help).to_be_attached()
             expect(project_help).not_to_have_attribute("open", "")
@@ -247,9 +268,17 @@ def main():
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
             mobile.emulate_media(color_scheme="light")
             theme = mobile.locator("#themeSelect")
+            theme_trigger = mobile.locator("#themeSelectPickerTrigger")
             expect(theme.locator("option")).to_have_count(3)
             expect(theme.locator("option").nth(0)).to_have_text("System")
-            theme.select_option("dark")
+            theme_trigger.click()
+            theme_menu = mobile.locator("#themeSelectPickerMenu")
+            expect(theme_menu).to_be_visible()
+            expect(theme_menu.locator(".studio-select-option")).to_have_count(3)
+            theme_menu.locator('[data-value="dark"]').click()
+            expect(theme).to_have_value("dark")
+            expect(theme_trigger).to_contain_text("Dark")
+            expect(theme_menu).not_to_be_visible()
             assert mobile.locator("html").get_attribute("data-theme") == "dark"
             dark_palette = mobile.evaluate("""() => ({
                 background: getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(),
@@ -261,10 +290,14 @@ def main():
             )
             assert mobile.evaluate("localStorage.getItem('devconsole.colorTheme')") == "dark"
             mobile.screenshot(path=str(artifacts / "studio-mobile-dark.png"), full_page=True)
-            theme.select_option("system")
+            theme_trigger.click()
+            theme_menu.locator('[data-value="system"]').click()
+            expect(theme).to_have_value("system")
             assert mobile.locator("html").get_attribute("data-theme") == "light"
             assert mobile.evaluate("localStorage.getItem('devconsole.colorTheme')") == "system"
-            theme.select_option("light")
+            theme_trigger.click()
+            theme_menu.locator('[data-value="light"]').click()
+            expect(theme).to_have_value("light")
             assert mobile.locator("html").get_attribute("data-theme") == "light"
             light_palette = mobile.evaluate("""() => ({
                 background: getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(),
@@ -353,9 +386,27 @@ def main():
             expect(mobile.locator("#step4")).to_be_visible()
             mobile.locator('input[name="executionMode"][value="github"]').check()
             expect(mobile.locator("#workflowPanel")).to_be_visible()
+            workflow_trigger = mobile.locator("#workflowSelectPickerTrigger")
+            expect(workflow_trigger).to_contain_text("Test workflow", timeout=5000)
+            workflow_trigger.click()
+            workflow_menu = mobile.locator("#workflowSelectPickerMenu")
+            workflow_search = workflow_menu.locator(".studio-select-search")
+            expect(workflow_search).to_be_visible()
+            workflow_search.fill("Release QA")
+            release_qa_option = workflow_menu.locator('[data-value=".github/workflows/release-qa.yml"]')
+            expect(release_qa_option).to_be_visible()
+            release_qa_option.click()
+            expect(mobile.locator("#workflowSelect")).to_have_value(".github/workflows/release-qa.yml")
+            expect(workflow_trigger).to_contain_text("Release QA")
             mobile.locator("#continue4").click()
             expect(mobile.locator("#step5")).to_be_visible()
-            mobile.locator("#buildKind").select_option("release")
+            build_trigger = mobile.locator("#buildKindPickerTrigger")
+            build_trigger.click()
+            build_menu = mobile.locator("#buildKindPickerMenu")
+            expect(build_menu).to_be_visible()
+            build_menu.locator('[data-value="release"]').click()
+            expect(mobile.locator("#buildKind")).to_have_value("release")
+            expect(build_trigger).to_contain_text("Release APK")
             expect(mobile.locator("#releaseSigningContext")).to_contain_text("configured as production")
             mobile.locator("#back5").click()
             mobile.locator('input[name="executionMode"][value="online"]').check()
@@ -368,7 +419,9 @@ def main():
             expect(build_help).to_contain_text("Gradle does not provide a reliable overall percentage")
             build_help.locator("summary").click()
             expect(build_help).not_to_have_attribute("open", "")
-            mobile.locator("#buildKind").select_option("build")
+            build_trigger.click()
+            build_menu.locator('[data-value="build"]').click()
+            expect(mobile.locator("#buildKind")).to_have_value("build")
             mobile.locator("#startBuild").click()
             expect(mobile.locator("#progressStatus")).to_have_text("completed", timeout=8000)
             expect(mobile.locator("#continue5")).to_be_enabled()
