@@ -319,7 +319,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
   <section class="card guide-section" id="guide-tools">
    <h2>5. Workspace tools</h2>
    <h3>Pre-build checks</h3><p>Shows Java, keytool, GitHub CLI, SSH, Termux file-sharing and Downloads readiness. <strong>Enable APK hand-off</strong> is optional and changes the Termux <code>allow-external-apps</code> setting only after confirmation; consider its security implications.</p>
-   <h3>Build history</h3><p>Keeps the latest 60 local and GitHub build records across Studio restarts. Local APK/AAB artifacts can be downloaded from their recorded worktree. GitHub records link to the exact matched Actions run; remote artifacts remain on GitHub. Clearing history deletes records and associated DevConsole logs, not APK/AAB build outputs.</p>
+   <h3>Build history</h3><p>Keeps the latest 60 local and GitHub build records across Studio restarts. Local APK/AAB artifacts can be downloaded from their recorded worktree. GitHub records link to the exact matched Actions run; remote artifacts remain on GitHub. Clear history removes build records and matching logs only; other operation logs and APK/AAB build outputs are preserved.</p>
    <h3>Advanced settings</h3><p>Contains optional GitHub secrets and SSH operations. You can upload signing secrets after validating a local key, test the dedicated GitHub SSH key, change a source remote to the DevConsole SSH alias after confirmation, and check release workflow status. Generating the SSH key is available from <code>android-devconsole --terminal</code>; add only its public <code>.pub</code> key to GitHub.</p>
   </section>
   <section class="card guide-section" id="guide-updates">
