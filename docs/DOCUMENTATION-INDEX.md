@@ -27,7 +27,7 @@ The Android-facing product here is a local Termux/browser tool, not an APK. Its 
 
 ## Automated documentation and UI checks
 
-- [Chromium dashboard tests](../tests/dashboard-browser-test.py) exercise the six-step dashboard, in-app guide navigation, offline recovery page, touch target size, reduced-motion behavior, theme/keyboard behavior and glass overlays.
+- [Chromium dashboard tests](../tests/dashboard-browser-test.py) exercise the six-step dashboard, workflow entrance motion, terminal build-activity state, in-app guide navigation, offline recovery page, touch target size, reduced-motion behavior, theme/keyboard behavior, responsive layouts and glass overlays.
 - [GitHub Actions workflow](../.github/workflows/tests.yml) runs shell/Python syntax checks, test scripts, JavaScript syntax checks and the Chromium suite.
 - [Smoke/integration tests](../tests) cover CLI setup, worktrees, signing, network modes, server state, updater behavior, job history and related security invariants.
 
