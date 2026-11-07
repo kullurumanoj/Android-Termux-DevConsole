@@ -367,21 +367,10 @@ body{
  background:var(--glass-panel);border-color:var(--glass-border);color:var(--text);
  box-shadow:var(--glass-shadow);
 }
-.toast.success{background:rgba(56,151,101,.16);border-color:rgba(56,151,101,.38)}
-.toast.error{background:rgba(190,72,84,.15);border-color:rgba(190,72,84,.38)}
-.toast.warning{background:rgba(201,145,45,.17);border-color:rgba(201,145,45,.38)}
 .artifact-action-hint{background:var(--glass-card);border-color:var(--glass-border);color:var(--muted)}
 .artifact-action-hint.ready{background:var(--success-soft);border-color:rgba(56,151,101,.38);color:var(--success)}
 .artifact-action-hint.warning{background:var(--warning-soft);border-color:rgba(201,145,45,.38);color:var(--warning)}
-:root[data-theme="dark"] .artifact-action-hint.ready{background:rgba(42,142,91,.19);border-color:rgba(100,190,134,.34);color:#b9e8c8}
-:root[data-theme="dark"] .artifact-action-hint.warning{background:rgba(201,145,45,.18);border-color:rgba(201,145,45,.36);color:#f2d49c}
 :root[data-theme="dark"] .history-log pre,:root[data-theme="dark"] .log{background:#11171c}
-:root[data-theme="dark"] .toast.success{background:rgba(56,151,101,.20);border-color:rgba(101,186,130,.40)}
-:root[data-theme="dark"] .toast.error{background:rgba(190,72,84,.20);border-color:rgba(216,117,127,.40)}
-:root[data-theme="dark"] .toast.warning{background:rgba(201,145,45,.22);border-color:rgba(222,176,93,.40)}
-:root[data-theme="dark"] .history-status.completed{background:rgba(55,153,100,.19);color:#b1e2c1}
-:root[data-theme="dark"] .history-status.failed{background:rgba(190,72,84,.19);color:#f0b3ba}
-:root[data-theme="dark"] .history-status.cancelled,:root[data-theme="dark"] .history-status.interrupted{background:rgba(201,145,45,.20);color:#f0d29a}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
  :root{--glass-panel:rgba(255,255,255,.94);--glass-card:rgba(255,255,255,.94);--glass-raised:rgba(255,255,255,.97)}
  :root[data-theme="dark"]{--glass-panel:rgba(27,34,40,.96);--glass-card:rgba(34,42,49,.96);--glass-raised:rgba(43,52,60,.98)}
