@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from datetime import datetime
 import json
 import os
 import socket
@@ -161,6 +162,8 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="updateBranch"' in html and 'aria-label="DevConsole source branch"' in html
         assert 'id="studioUpdates"' in html and 'id="updateBranchMenu"' in html
         assert 'function branchUpdatedLabel(value)' in html and 'id="updateBranchMeta"' in html
+        assert 'id="syncTimestamp"' in html and 'function renderSyncTimestamp()' in html
+        assert 'async function refreshUpdateBranchList(preserveSelection=true)' in html
         assert 'const studioVisible=n===1' in html and '$("studioUpdates").setAttribute("aria-hidden",studioVisible?"false":"true")' in html
         assert '$("studioUpdates").classList.add("hidden")' in html
         assert '"/api/update-branches"' in html and '"/api/update-check?branch="+encodeURIComponent(selectedBranch)' in html
@@ -270,6 +273,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         profile_state = request(base, token, "/api/state")["profile"]
         assert profile_state["branch"] == "feature/workspace-test"
         assert profile_state["build_head"] == feature_sha
+        assert profile_state["last_sync_branch"] == "feature/workspace-test"
+        parsed_sync_at = datetime.fromisoformat(profile_state["last_sync_at"])
+        assert parsed_sync_at.tzinfo is not None and profile_state["last_sync_at"].endswith("+00:00"), profile_state["last_sync_at"]
         assert Path(profile_state["build_dir"]).is_dir()
         debug_artifact = Path(profile_state["build_dir"]) / "app/build/outputs/apk/debug/app-debug.apk"
         debug_artifact.parent.mkdir(parents=True, exist_ok=True)
