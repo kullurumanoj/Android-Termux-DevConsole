@@ -220,3 +220,27 @@ The original UI code checkpoint `5fea575c2166ba6bc92b01e204cbabffb7be4cd5` passe
 4. **Hard interruption boundary:** installer rollback covers ordinary failed replacements and handled termination signals; sudden power loss or forced process kill during the multi-file rename sequence is outside this transaction's guarantee.
 
 Do not describe the product as fully device-verified until the repository owner and physical-device release gates are recorded as passed.
+
+
+---
+
+## Glass depth and motion refinement — 2026-11-07
+
+### Changes made
+
+- Extended the shared surface system with stronger but restrained panel elevation, inner highlights, richer card/history depth and consistent interaction timing.
+- Added one motion vocabulary for workflow and workspace-tool entrances, card arrivals, selector/dialog openings, stepper state, hover/pressed feedback and keyboard focus.
+- Added a dedicated build-activity rail. It remains indeterminate while queued/running and settles to distinct completed, failed, cancelled or interrupted states. It intentionally does not fabricate a Gradle percentage.
+- Reduced backdrop blur on narrow phones, tightened the short-landscape layout and retained the existing opaque build-log surface.
+- Preserved the existing light/dark semantic palettes, glass fallback when backdrop-filter is unavailable, fixed-position menu stacking, mobile touch sizing and reduced-motion preference behavior.
+- Synchronized README, standalone usage guidance, in-app help, documentation index and physical-device checklist.
+
+### Regression coverage added
+
+The Chromium browser suite now asserts that workflow step navigation starts the expected entrance motion, a completed build turns off the indeterminate rail and presents its terminal state, and workspace-view entrance animation is suppressed under reduced-motion emulation. Existing browser tests continue to cover theme contrast, glass surfaces, offline recovery, narrow viewports, 200% text scaling, landscape width, keyboard navigation, touch targets, build lifecycle, history and artifact downloads.
+
+### Remaining work and verification boundary
+
+- The incoming workflow/view and component entrance paths are covered. A dedicated animated page-exit choreography is not yet implemented; navigation currently prioritizes immediate focus/ARIA state changes and does not delay hiding the outgoing screen. Add exit motion only with a regression-safe focus/visibility design.
+- Browser CI validates Chromium behavior with a mocked local API. It does not validate the target phone's Android System WebView version, TalkBack announcements, frame pacing, OLED rendering, thermal behavior or long-running GPU cost.
+- Run the device acceptance checklist after installing this branch on the target Android/Termux environment. Do not call the UI/device acceptance complete based on CI screenshots alone.
