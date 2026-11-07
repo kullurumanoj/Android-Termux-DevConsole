@@ -3,41 +3,143 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f3f4f6">
-<title>DevConsole · Offline help</title>
+<meta name="theme-color" content="#a83212">
+<meta name="color-scheme" content="light dark">
+<title>DevConsole · Offline recovery</title>
 <style>
-:root{color-scheme:light;--bg:#f3f4f6;--surface:#fff;--line:#dce1e6;--text:#20262d;--muted:#66717d;--accent:#147968;--warm:#c77b35;font-family:Inter,Roboto,"Noto Sans",system-ui,-apple-system,sans-serif}
+:root{color-scheme:light dark;--bg:#fff5ed;--surface:#fffdf9;--line:#efc9ad;--text:#2c211d;--muted:#715e55;--accent:#b93812;--accent-dark:#8d2b10;--danger:#9f2718;--warning-bg:#fff0df;--warning-line:#e7a66e;font-family:Inter,Roboto,"Noto Sans",system-ui,-apple-system,sans-serif}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;padding:24px 16px;background:radial-gradient(ellipse at 4% -10%,rgba(43,55,70,.045),transparent 34rem),var(--bg);color:var(--text)}
-main{max-width:640px;margin:6vh auto;padding:clamp(22px,5vw,34px);background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:0 18px 48px rgba(30,38,48,.09)}
-.logo{display:inline-grid;place-items:center;width:46px;height:46px;border-radius:15px;background:linear-gradient(145deg,#238c78,#105f55);color:#fff;font-weight:900;letter-spacing:-1px}
-h1{font-size:clamp(24px,5vw,30px);line-height:1.15;letter-spacing:-.7px;margin:19px 0 9px}
+body{margin:0;min-height:100vh;padding:24px 16px;background:radial-gradient(ellipse at 50% -12%,rgba(217,91,35,.19),transparent 34rem),var(--bg);color:var(--text)}
+main{max-width:660px;margin:clamp(18px,6vh,58px) auto;padding:clamp(18px,4.8vw,34px);background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:0 20px 54px rgba(116,48,18,.13)}
+.offline-banner{display:flex;align-items:center;gap:13px;padding:15px 16px;margin:-2px 0 23px;background:linear-gradient(115deg,#a72e16,#c74616);border:1px solid #8d2814;border-radius:16px;color:#fff;box-shadow:0 8px 22px rgba(159,39,24,.19)}
+.status-icon{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:12px;background:rgba(255,255,255,.16);font-size:23px;font-weight:900}
+.status-copy{min-width:0;display:grid;gap:3px}
+.status-copy strong{font-size:12px;line-height:1.3;letter-spacing:.9px;font-weight:950}
+.status-copy span{font-size:12px;line-height:1.45;color:#ffe4d5}
+.logo-row{display:flex;align-items:center;gap:11px}
+.logo{display:inline-grid;place-items:center;width:45px;height:45px;border-radius:14px;background:linear-gradient(145deg,#dc5a25,#9f2e12);color:#fff;font-weight:950;letter-spacing:-1px;box-shadow:0 6px 16px rgba(159,46,18,.2)}
+.eyebrow{font-size:11px;font-weight:900;letter-spacing:1.2px;color:var(--accent)}
+h1{font-size:clamp(25px,5.2vw,32px);line-height:1.13;letter-spacing:-.85px;margin:19px 0 9px}
 p,li{font-size:14px;line-height:1.65;color:var(--muted)}
-ol{padding-left:22px}
-code,pre{font:12px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f8f9fb;border:1px solid var(--line);border-radius:13px;padding:14px;color:#36414b}
-.note{border-left:3px solid var(--warm);padding:10px 13px;background:#fff7ed;border-radius:4px 12px 12px 4px}
-a.button{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;background:var(--accent);color:white;font-weight:850;font-size:13px;padding:13px 17px;border-radius:12px;margin-top:6px;min-height:46px}
+.intro{margin:0 0 20px}
+ol{padding-left:22px;margin:15px 0 10px}
+li{padding-left:3px;margin:3px 0}
+.command-card{margin:12px 0 17px;padding:13px;border:1px solid var(--line);border-radius:16px;background:#fff8f1}
+.command-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 9px}
+.command-heading strong{font-size:13px;font-weight:900;color:var(--text)}
+.copy-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 11px;border:1px solid #c84b22;border-radius:10px;background:#fff;color:#9c3215;font:800 12px/1 system-ui,-apple-system,sans-serif;cursor:pointer;touch-action:manipulation}
+.copy-btn:active{transform:scale(.98)}
+.copy-btn:focus-visible,.button:focus-visible{outline:3px solid #e68a51;outline-offset:3px}
+.copy-btn.copied{border-color:#27764d;background:#eaf6ed;color:#1c623d}
+.copy-btn.failed{border-color:#a52d20;background:#fff0ed;color:#8d2419}
+.copy-icon{display:inline-grid;place-items:center;width:15px;height:15px}
+.copy-icon svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;background:#2c211d;border:1px solid #51382e;border-radius:11px;padding:14px;color:#fff4e9;font:13px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;user-select:text}
+code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--accent-dark);overflow-wrap:anywhere}
+.copy-feedback{min-height:0;margin-top:0;font-size:12px;line-height:1.4;color:#24653f}
+.copy-feedback:not(:empty){min-height:17px;margin-top:8px}
+.button{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;background:var(--accent);color:white;font-weight:900;font-size:13px;padding:13px 17px;border-radius:12px;margin-top:5px;min-height:46px;box-shadow:0 5px 13px rgba(159,46,18,.15)}
+.button:hover{background:var(--accent-dark)}
+.note{border:1px solid var(--warning-line);border-left:4px solid #d45b1e;padding:11px 13px;background:var(--warning-bg);border-radius:5px 12px 12px 5px;color:#70401f}
+.note strong{color:#8f3214}
 .small{font-size:12px}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#121519;--surface:#1b2025;--line:#363e46;--text:#edf0f3;--muted:#aab3bd;--accent:#72bdb0;--warm:#e6a45e}body{background:radial-gradient(ellipse at 4% -10%,rgba(114,189,176,.045),transparent 34rem),var(--bg)}main{box-shadow:0 18px 48px rgba(0,0,0,.34)}pre{background:#22282e;border-color:var(--line);color:#d1d8df}.note{background:#3f3021;color:#f0d29a}}
+.clipboard-fallback{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:.01}
+@media(max-width:420px){body{padding:12px 10px}main{padding:17px;border-radius:19px}.offline-banner{padding:12px;gap:10px}.status-copy strong{font-size:11px}.command-card{padding:10px}.copy-btn{padding:8px 9px}}
+@media(prefers-color-scheme:dark){:root{--bg:#1b1411;--surface:#261b17;--line:#62402f;--text:#fff0e7;--muted:#d2b9aa;--accent:#f07843;--accent-dark:#ff986b;--warning-bg:#3a251a;--warning-line:#9e5b35}body{background:radial-gradient(ellipse at 50% -12%,rgba(210,83,34,.2),transparent 34rem),var(--bg)}main{box-shadow:0 20px 54px rgba(0,0,0,.38)}.command-card{background:#2e201a;border-color:#66412f}.command-heading strong{color:var(--text)}.copy-btn{background:#38231b;border-color:#ad512d;color:#ffb18d}.copy-btn.copied{background:#183c2b;border-color:#397b56;color:#a8edc1}.copy-btn.failed{background:#48211d;border-color:#a84a3f;color:#ffb3a8}.note{color:#f0c29d}.note strong{color:#ffb184}code{color:#ffb18d}}
+@media(prefers-reduced-motion:no-preference){.offline-banner{animation:arrive .38s ease-out both}@keyframes arrive{from{opacity:.65;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}}
 </style>
 </head>
 <body>
 <main>
- <div class="logo">DC</div>
+ <section class="offline-banner" role="status" aria-label="Offline status">
+  <span class="status-icon" aria-hidden="true">!</span>
+  <div class="status-copy">
+   <strong>OFFLINE · DEVCONSOLE UNAVAILABLE</strong>
+   <span>This is the recovery page, not the live dashboard.</span>
+  </div>
+ </section>
+ <div class="logo-row"><div class="logo" aria-hidden="true">DC</div><span class="eyebrow">DEVCONSOLE RECOVERY</span></div>
  <h1>DevConsole is not running</h1>
- <p>The dashboard server in Termux is stopped or not reachable. Your project files, build worktree and signing key are not affected. Start the server from Termux, then return here and retry.</p>
- <ol><li>Open the <strong>Termux</strong> app.</li><li>At the shell prompt, run:</li></ol>
- <pre>android-devconsole --web</pre>
+ <p class="intro">The dashboard server in Termux is stopped or cannot be reached. Your project files, build worktree and signing key are not affected. Start the server from Termux, then return here and retry.</p>
+ <ol><li>Open the <strong>Termux</strong> app.</li><li>At the shell prompt, run this command:</li></ol>
+ <section class="command-card" aria-label="Start DevConsole command">
+  <div class="command-heading">
+   <strong>Start DevConsole</strong>
+   <button class="copy-btn" type="button" data-copy-target="launch-command" data-default-label="Copy command">
+    <span class="copy-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></span>
+    <span class="copy-label">Copy command</span>
+   </button>
+  </div>
+  <pre id="launch-command">android-devconsole --web</pre>
+  <div class="copy-feedback" id="launch-feedback" role="status" aria-live="polite"></div>
+ </section>
  <p>Wait until Termux reports that DevConsole Studio is listening on <code>127.0.0.1:8765</code>.</p>
  <a class="button" href="/">Try dashboard again</a>
  <p class="small">If the command is not found or the installed dashboard needs updating, run this from your existing DevConsole checkout:</p>
- <pre>cd ~/Android-Termux-DevConsole
+ <section class="command-card" aria-label="Update and reinstall commands">
+  <div class="command-heading">
+   <strong>Update DevConsole</strong>
+   <button class="copy-btn" type="button" data-copy-target="update-command" data-default-label="Copy all commands">
+    <span class="copy-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></span>
+    <span class="copy-label">Copy all commands</span>
+   </button>
+  </div>
+  <pre id="update-command">cd ~/Android-Termux-DevConsole
 git switch main
 git pull --ff-only origin main
 bash install.sh
 android-devconsole --web</pre>
- <p class="note">This recovery page is cached by the browser after the updated dashboard has been opened successfully once. It cannot start Termux or the server automatically.</p>
+  <div class="copy-feedback" id="update-feedback" role="status" aria-live="polite"></div>
+ </section>
+ <p class="note"><strong>Why you're seeing this:</strong> the browser saved this recovery page for offline use. It cannot start Termux or the dashboard server automatically. Once the server is running, tap <strong>Try dashboard again</strong>.</p>
 </main>
+<script>
+"use strict";
+async function copyText(text){
+ try{
+  if(navigator.clipboard&&window.isSecureContext){
+   await navigator.clipboard.writeText(text);
+   return;
+  }
+ }catch(_error){}
+ const helper=document.createElement("textarea");
+ helper.className="clipboard-fallback";
+ helper.value=text;
+ helper.setAttribute("readonly","");
+ document.body.appendChild(helper);
+ helper.select();
+ helper.setSelectionRange(0,helper.value.length);
+ let copied=false;
+ try{copied=document.execCommand("copy");}catch(_error){}
+ helper.remove();
+ if(!copied)throw new Error("Clipboard access is unavailable. Select the command text and copy it manually.");
+}
+document.querySelectorAll("[data-copy-target]").forEach(button=>{
+ button.addEventListener("click",async()=>{
+  const target=document.getElementById(button.dataset.copyTarget);
+  const feedback=document.getElementById(button.dataset.copyTarget==="launch-command"?"launch-feedback":"update-feedback");
+  const label=button.querySelector(".copy-label");
+  if(!target||!label)return;
+  button.disabled=true;
+  button.classList.remove("copied","failed");
+  try{
+   await copyText(target.textContent.trim());
+   label.textContent="Copied!";
+   button.classList.add("copied");
+   feedback.textContent="Command copied to your clipboard. Switch to Termux and paste it.";
+  }catch(error){
+   label.textContent="Copy failed";
+   button.classList.add("failed");
+   feedback.textContent=error.message;
+  }finally{
+   window.setTimeout(()=>{
+    button.disabled=false;
+    label.textContent=button.dataset.defaultLabel;
+    button.classList.remove("copied","failed");
+   },1800);
+  }
+ });
+});
+</script>
 </body>
 </html>
