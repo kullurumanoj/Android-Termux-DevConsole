@@ -446,6 +446,57 @@ def main():
             )
             expect(theme_trigger).to_have_accessible_name("Appearance System")
             expect(theme_menu.locator(".studio-select-option")).to_have_count(3)
+            mobile_ui_metrics = mobile.evaluate("""() => {
+                const rect = selector => {
+                    const r = document.querySelector(selector).getBoundingClientRect();
+                    return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};
+                };
+                const header = rect(".top");
+                const brand = rect(".brand");
+                const actions = rect(".top-actions");
+                const stepper = rect(".stepper");
+                const steps = [...document.querySelectorAll(".stepmark")].map(node => {
+                    const r = node.getBoundingClientRect();
+                    return {left:r.left,right:r.right,width:r.width,height:r.height};
+                });
+                const panel = document.querySelector("#workspace-content");
+                const tapTargets = ["#themeSelectPickerTrigger","#refresh","#workspaceTools"]
+                    .map(selector => {
+                        const r = document.querySelector(selector).getBoundingClientRect();
+                        return {selector,width:r.width,height:r.height};
+                    });
+                const rowsOverlap = brand.top < actions.bottom && actions.top < brand.bottom;
+                return {
+                    viewportWidth:document.documentElement.clientWidth,
+                    documentWidth:document.documentElement.scrollWidth,
+                    header,brand,actions,rowsOverlap,
+                    stepper,stepCount:steps.length,steps,
+                    stepperScrollWidth:document.querySelector(".stepper").scrollWidth,
+                    stepperClientWidth:document.querySelector(".stepper").clientWidth,
+                    panelRadius:getComputedStyle(panel).borderRadius,
+                    panelPadding:getComputedStyle(panel).padding,
+                    tapTargets
+                };
+            }""")
+            assert mobile_ui_metrics["documentWidth"] <= mobile_ui_metrics["viewportWidth"], (
+                f"premium mobile layout must not create horizontal page overflow: {mobile_ui_metrics}"
+            )
+            assert not mobile_ui_metrics["rowsOverlap"] or mobile_ui_metrics["brand"]["right"] <= mobile_ui_metrics["actions"]["left"] + 1, (
+                f"brand and header controls must not collide: {mobile_ui_metrics}"
+            )
+            assert mobile_ui_metrics["stepCount"] == 6, f"workflow must retain all six steps: {mobile_ui_metrics}"
+            assert mobile_ui_metrics["stepperScrollWidth"] <= mobile_ui_metrics["stepperClientWidth"] + 1, (
+                f"six-step navigation must fit without horizontal scrolling: {mobile_ui_metrics}"
+            )
+            assert mobile_ui_metrics["stepper"]["height"] <= 82, (
+                f"mobile workflow navigation should remain compact: {mobile_ui_metrics}"
+            )
+            assert all(step["width"] >= 40 and step["height"] >= 54 for step in mobile_ui_metrics["steps"]), (
+                f"workflow steps must remain comfortably tappable: {mobile_ui_metrics}"
+            )
+            assert all(item["width"] >= 42 and item["height"] >= 42 for item in mobile_ui_metrics["tapTargets"]), (
+                f"header touch targets must remain accessible: {mobile_ui_metrics}"
+            )
             theme_option_labels = theme_menu.locator(".studio-select-option-label")
             expect(theme_option_labels).to_have_count(3)
             for index, label in enumerate(("System", "Light", "Dark")):
@@ -700,6 +751,26 @@ def main():
             expect(mobile.locator("#step1")).to_be_visible()
             mobile.screenshot(path=str(artifacts / "studio-mobile.png"), full_page=True)
             assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "mobile viewport overflows horizontally"
+            compact_workflow_metrics = mobile.evaluate("""() => ({
+                width:document.documentElement.clientWidth,
+                scrollWidth:document.documentElement.scrollWidth,
+                stepperWidth:document.querySelector(".stepper").getBoundingClientRect().width,
+                stepperContentWidth:document.querySelector(".stepper").scrollWidth,
+                stepLabels:[...document.querySelectorAll(".stepmark .stepname")].map(n => n.textContent.trim()),
+                smallestStep:[...document.querySelectorAll(".stepmark")].reduce((v,n) => Math.min(v,n.getBoundingClientRect().width),Infinity)
+            })""")
+            assert compact_workflow_metrics["scrollWidth"] <= compact_workflow_metrics["width"], (
+                f"compact 320px/200% layout must not overflow: {compact_workflow_metrics}"
+            )
+            assert compact_workflow_metrics["stepperContentWidth"] <= compact_workflow_metrics["stepperWidth"] + 1, (
+                f"all six workflow steps should stay visible at narrow widths: {compact_workflow_metrics}"
+            )
+            assert compact_workflow_metrics["stepLabels"] == ["Project","Branch","Sync","Mode","Build","Result"], (
+                f"workflow labels must remain complete and in order: {compact_workflow_metrics}"
+            )
+            assert compact_workflow_metrics["smallestStep"] >= 40, (
+                f"workflow steps must keep usable minimum widths: {compact_workflow_metrics}"
+            )
             assert float(mobile.locator(".stepmark .stepname").first.evaluate("(node) => getComputedStyle(node).fontSize").replace("px", "")) >= 10, (
                 "mobile workflow step labels should remain readable"
             )
