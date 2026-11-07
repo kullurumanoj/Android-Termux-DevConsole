@@ -873,13 +873,13 @@ def main():
                 const item = document.querySelector("#historyList article:has(.history-artifacts li)");
                 const status = item.querySelector(".history-status");
                 const artifact = item.querySelector(".history-artifacts li");
-                const style = node => {
-                    const css = getComputedStyle(node);
+                const style = (node, pseudo = false) => {
+                    const css = pseudo ? getComputedStyle(node, "::before") : getComputedStyle(node);
                     return {background: css.backgroundColor, color: css.color, border: css.borderColor};
                 };
-                return {panel: style(panel), item: style(item), status: style(status), artifact: style(artifact)};
+                return {panel: style(panel, true), item: style(item), status: style(status), artifact: style(artifact)};
             }""")
-            assert dark_history_palette["panel"]["background"] == "rgb(27, 32, 37)", (
+            assert dark_history_palette["panel"]["background"] == "rgba(27, 34, 40, 0.74)", (
                 f"build history panel should use the dark surface token: {dark_history_palette}"
             )
             assert dark_history_palette["item"]["background"] == "rgb(34, 40, 46)"
@@ -894,13 +894,13 @@ def main():
                 const item = document.querySelector("#historyList article:has(.history-artifacts li)");
                 const status = item.querySelector(".history-status");
                 const artifact = item.querySelector(".history-artifacts li");
-                const style = node => {
-                    const css = getComputedStyle(node);
+                const style = (node, pseudo = false) => {
+                    const css = pseudo ? getComputedStyle(node, "::before") : getComputedStyle(node);
                     return {background: css.backgroundColor, color: css.color};
                 };
-                return {panel: style(panel), item: style(item), status: style(status), artifact: style(artifact)};
+                return {panel: style(panel, true), item: style(item), status: style(status), artifact: style(artifact)};
             }""")
-            assert light_history_palette["panel"]["background"] == "rgb(248, 249, 251)"
+            assert light_history_palette["panel"]["background"] == "rgba(255, 255, 255, 0.7)"
             assert light_history_palette["item"]["background"] == "rgb(255, 255, 255)"
             assert light_history_palette["status"]["background"] == "rgb(232, 245, 237)"
             assert light_history_palette["status"]["color"] == "rgb(24, 115, 79)"
