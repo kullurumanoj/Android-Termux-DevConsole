@@ -1,6 +1,6 @@
 # DevConsole documentation index
 
-_Last reviewed: 2026-11-07 · Canonical branch: `main` · Current follow-up work: `fix/build-progress-state-and-ui-audit`_
+_Last reviewed: 2026-11-07 · Canonical branch: `main` · Current follow-up: PR #17 (workflow resume, installer, log-retention and dependency audit)_
 
 ## Project boundary
 

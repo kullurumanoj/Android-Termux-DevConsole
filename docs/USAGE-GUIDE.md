@@ -19,7 +19,7 @@ The tracked `profiles/localvault.example.conf` is only an example profile for th
 5. For APK copies to Android Downloads, open the Termux app itself and run `termux-setup-storage` once. Grant the Android permission, return to Studio and tap **Recheck**. DevConsole does not request this permission silently.
 6. Android's **Install unknown apps** permission is separate. When Android blocks an APK, use its Settings prompt to allow installs from the app that opens the downloaded file. Android still asks you to confirm each installation.
 
-The readiness card reports missing tools; it does not install every optional integration automatically. Fix the relevant item, then recheck.
+The readiness card reports missing tools; it does not install every optional integration automatically. OpenSSH is only needed for SSH remotes/key setup. `termux-tools` provides `termux-open` for direct APK hand-off to Android; it is optional and its absence does not block local/GitHub builds or APK export to Downloads. Fix the relevant item, then recheck.
 
 ## 3. The six-step build workflow
 
@@ -94,7 +94,7 @@ After the job reaches a terminal state, tap **View result**. Review its status, 
 For local builds, successful APK output is copied to Android Downloads when shared-storage access is ready. The exported filename includes the app version. The original build output stays in the worktree. On the Result screen, **Copy Debug to Downloads** and **Copy Release to Downloads** are highlighted when the corresponding APK exists. If an APK is missing, the control stays disabled and explains which build is needed. If the APK exists but Downloads access is not ready, Studio shows the Termux storage setup steps beside the action. Successful copies are confirmed with a green status message; failures and setup warnings use clear warning/error feedback.
 
 - **Copy Debug to Downloads** or **Copy Release to Downloads** retries an export.
-- **Try Open Debug Installer** or **Try Open Release Installer** asks Termux to hand the APK to Android. A successful hand-off is not proof that the app was installed.
+- **Try Open Debug Installer** or **Try Open Release Installer** asks Termux to hand the APK to Android. This optional action needs `termux-tools` (`termux-open`). Without it, open the versioned APK from Android Downloads instead. A successful hand-off is not proof that the app was installed.
 - If the installer does not appear, open Android Downloads and tap the versioned APK.
 - Android still requires user confirmation. A different signing key may cause Android to reject an update; DevConsole does not uninstall the existing app or bypass the installer.
 

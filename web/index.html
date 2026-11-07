@@ -635,7 +635,7 @@ body{
    <h2>4. Results, APK Downloads and logs</h2>
    <ul>
     <li><strong>Copy Debug/Release to Downloads</strong> retries an export. Filenames include the app version; the original build output remains in the worktree.</li>
-    <li><strong>Try Open Installer</strong> asks Termux to hand the APK to Android. A successful hand-off does not prove installation completed.</li>
+    <li><strong>Try Open Installer</strong> asks Termux to hand the APK to Android. This optional action needs `termux-tools` (`termux-open`); without it, open the versioned APK from Android Downloads. A successful hand-off does not prove installation completed.</li>
     <li>If Android does not show the installer, open Downloads and tap the versioned APK. Android may require Install unknown apps approval and confirmation.</li>
     <li>Use <strong>Copy logs</strong> or <strong>Share / download logs</strong> for diagnostics. If Android rejects an update because the signing key differs, DevConsole will not uninstall the current app or bypass that restriction.</li>
    </ul>
@@ -683,7 +683,7 @@ body{
   <section class="card" id="deviceSetupCard">
   <div class="row"><div><div class="card-title">Device readiness</div><p class="card-copy" id="deviceSetupSummary">Checking Termux tools and permissions…</p></div><button class="btn secondary small" id="refreshDeviceReadiness">Recheck</button></div>
   <div class="stats">
-   <div class="stat"><span>APK sharing tool</span><strong id="deviceTermuxOpen">Checking…</strong></div>
+   <div class="stat"><span>Direct installer hand-off · optional</span><strong id="deviceTermuxOpen">Checking…</strong></div>
    <div class="stat"><span>Termux file sharing</span><strong id="deviceFileSharing">Checking…</strong></div>
    <div class="stat"><span>Java runtime · local builds</span><strong id="deviceJava">Checking…</strong></div>
    <div class="stat"><span>Keytool · local signing</span><strong id="deviceKeytool">Checking…</strong></div>
@@ -943,7 +943,7 @@ function formatBytes(bytes){
   try{
    const data=await api("/api/device-readiness");deviceReadiness=data;if(profile)renderArtifactActions();
    const set=(id,ok,good,bad)=>{const node=$(id);node.textContent=ok?good:bad;node.classList.toggle("status-success",ok);node.classList.toggle("status-warning",!ok);};
-   set("deviceTermuxOpen",data.termux_open_available,"Installed","Missing · pkg install termux-tools");
+   set("deviceTermuxOpen",data.termux_open_available,"Installed","Optional · pkg install termux-tools");
    set("deviceFileSharing",data.allow_external_apps,"Enabled · saved","Opt-in required");
    set("deviceJava",data.java_available,"Available","Missing · local Gradle builds need Java");
    set("deviceKeytool",data.keytool_available,"Available","Optional · required for local key validation");

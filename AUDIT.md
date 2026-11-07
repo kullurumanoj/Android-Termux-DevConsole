@@ -187,3 +187,36 @@ The Chromium browser suite now covers stale per-tab failure versus a newer activ
 ### Verification boundary and remaining work
 
 The original UI code checkpoint `5fea575c2166ba6bc92b01e204cbabffb7be4cd5` passed [GitHub Actions run 42382772223](https://github.com/kullurumanoj/Android-Termux-DevConsole/actions/runs/42382772223). The documentation and browser-test synchronization commit `fdeedfdb5acfbb42e60cc82564ec5a5a10ad6578` also passed [GitHub Actions run 42384567262](https://github.com/kullurumanoj/Android-Termux-DevConsole/actions/runs/42384567262). Physical Android acceptance remains mandatory for TalkBack, OEM keyboard/viewport behavior, clipboard behavior in the target browser, downloads, native file picker, Package Installer, visual contrast, and the performance/appearance of the glass surfaces on the target browser/GPU.
+
+
+---
+
+## Comprehensive source-level audit follow-up — 2026-11-07
+
+**Scope revisited:** repository governance, Termux installer, CLI dependency handling, Python server/job lifecycle, dashboard state restoration, PWA/offline recovery, signing and artifact handling, all maintained Markdown, in-dashboard help, CI and automated tests.
+
+### Source-level findings addressed in this pass
+
+| Area | Audit finding | Change and evidence |
+|---|---|---|
+| New workflow state | An explicit **Start new workflow** selection left the previous terminal build ID in `sessionStorage`, so reload/refresh could reopen the old result. | Clear the current tab's resume pointer and stale in-memory state; keep the old job, APKs and logs in Build history. A browser regression covers same-tab reload and Refresh. |
+| Job-log storage | Job log files had no per-job byte ceiling, and one very long output line could inflate the in-memory API response. | Cap each saved log at 4 MiB with explicit truncation; cap live output/API memory at 1 MiB and 4,000 lines; mark truncated downloads. `tests/job-history-test.py` covers disk and memory bounds. |
+| Installer consistency | Manual `install.sh` replaced runtime files sequentially without rollback if a later replacement failed. | Stage runtime files, generated wrappers, shortcut and install-state beside destinations; replace via same-filesystem rename and restore prior files on ordinary replacement failure. `tests/smoke-test.sh` injects a mid-transaction failure and verifies the prior CLI, server and dashboard remain byte-identical. This is not a power-loss/SIGKILL recovery journal. |
+| Optional Termux tools | The installer treated OpenSSH and `termux-open` as required although SSH and direct APK hand-off are optional. | Require only the core Git/Python/coreutils/findutils tools. Report OpenSSH and termux-tools as optional; builds and APK Downloads export do not depend on them. README, maintainer guide, standalone guide, in-app help and device checklist now align. |
+
+### Repository-wide review summary
+
+- Rechecked all tracked Markdown guides, in-dashboard help, the offline recovery page, CLI help/installer output, shell/Python test inventory, CI workflow and source entry points.
+- Confirmed offline recovery remains a separate static page with manual Termux restart instructions; it cannot wake Termux or display cached job/profile data.
+- Confirmed Release signing remains profile-driven and secrets are not written to profiles/history; artifact routes remain worktree-constrained and downloads are size-bounded.
+- Confirmed source sync retains its non-destructive Git safeguards and the server admits only one queued/running operation across tabs.
+- Kept README, usage guide and in-dashboard help synchronized with the optional installer integration boundary.
+
+### Remaining release gates
+
+1. **Repository owner action:** verify and enable the `main` branch ruleset in [BRANCH-PROTECTION.md](docs/BRANCH-PROTECTION.md), requiring `shell-tests`, blocking force pushes and restricting branch deletion. The source changes do not enable repository settings.
+2. **Physical Android acceptance:** complete [DEVICE-ACCEPTANCE.md](docs/DEVICE-ACCEPTANCE.md) on the target phone. TalkBack, OEM browser/keyboard behavior, 200% scaling, GPU glass rendering, clipboard, Termux storage, APK hand-off, Package Installer and offline shortcut behavior cannot be fully proven by CI.
+3. **Maintainability refactor:** the CLI, server and dashboard remain large single-file modules. Keep modularization as a dedicated behavior-preserving project with parity tests rather than mixing it into a bug-fix release.
+4. **Hard interruption boundary:** installer rollback covers ordinary failed replacements and handled termination signals; sudden power loss or forced process kill during the multi-file rename sequence is outside this transaction's guarantee.
+
+Do not describe the product as fully device-verified until the repository owner and physical-device release gates are recorded as passed.

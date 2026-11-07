@@ -27,7 +27,8 @@ The console is generic tooling; individual Android apps are profiles. One instal
 
 ## Requirements
 
-- Termux with Bash, Git, OpenSSH, Python 3 (installed by the setup script), `coreutils`, `findutils`, and `termux-tools` (for APK hand-off)
+- Termux with Bash, Git, Python 3, `coreutils` and `findutils`; the installer offers to install missing required packages
+- Optional integrations: OpenSSH for SSH-based remotes/key setup, and `termux-tools` for direct APK hand-off to Android. Neither is required for the dashboard, local/GitHub builds, or APK export to Downloads.
 - A project-compatible OpenJDK/JDK for local Gradle builds; `keytool` is used for local Release signing
 - `dialog` is optional and retained for the legacy terminal menu
 - An existing local Git checkout and Android Gradle wrapper for each project
@@ -36,7 +37,7 @@ The console is generic tooling; individual Android apps are profiles. One instal
 - For GitHub Actions signing/dispatch: the same CLI account additionally needs permission to manage environment secrets and run workflows
 - Optional Termux:Widget add-on for a home-screen shortcut; optional Termux:API for clipboard integration
 
-Install Termux add-ons from the same distribution source/signature as the main Termux app. Install the updater/Actions CLI with `pkg install gh`; install a Termux OpenJDK package that provides `keytool` for local signing.
+Install Termux add-ons from the same distribution source/signature as the main Termux app. Install the updater/Actions CLI with `pkg install gh`; install a Termux OpenJDK package that provides `keytool` for local signing. Install `openssh` only when using SSH remotes or the dedicated SSH-key setup, and `termux-tools` only when you want DevConsole to open an APK directly in Android's Package Installer. APK builds and Downloads export do not depend on either optional package.
 
 ## Install and launch the mobile dashboard
 
