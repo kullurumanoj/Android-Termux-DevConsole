@@ -222,7 +222,6 @@ input[type=file]::file-selector-button,input[type=file]::-webkit-file-upload-but
  --glass-panel:rgba(255,255,255,.70);
  --glass-card:rgba(255,255,255,.62);
  --glass-raised:rgba(255,255,255,.80);
- --glass-control:rgba(255,255,255,.80);
  --glass-border:rgba(177,194,201,.62);
  --glass-rim:rgba(255,255,255,.88);
  --glass-shadow:0 18px 42px rgba(34,53,64,.105),inset 0 1px 0 rgba(255,255,255,.88);
@@ -235,7 +234,6 @@ input[type=file]::file-selector-button,input[type=file]::-webkit-file-upload-but
  --glass-panel:rgba(27,34,40,.74);
  --glass-card:rgba(34,42,49,.67);
  --glass-raised:rgba(43,52,60,.78);
- --glass-control:rgba(28,36,42,.86);
  --glass-border:rgba(190,213,209,.20);
  --glass-rim:rgba(235,249,246,.14);
  --glass-shadow:0 20px 48px rgba(0,0,0,.30),inset 0 1px 0 rgba(244,255,252,.085);
@@ -294,11 +292,11 @@ body{
  color:var(--muted);box-shadow:inset 0 1px 0 var(--glass-rim);
 }
 .field,select,input[type=text],input[type=password],input[type=search]{
- background:var(--glass-control);border-color:var(--glass-border);
+ background:var(--surface);border-color:var(--glass-border);
  box-shadow:inset 0 1px 0 var(--glass-rim);
 }
 .field:focus,select:focus,input:focus{
- background:var(--glass-raised);box-shadow:0 0 0 3px var(--glass-accent),inset 0 1px 0 var(--glass-rim);
+ background:var(--surface-raised);box-shadow:0 0 0 3px var(--glass-accent),inset 0 1px 0 var(--glass-rim);
 }
 .btn{box-shadow:0 7px 18px rgba(20,86,76,.15),inset 0 1px 0 rgba(255,255,255,.20)}
 .btn.secondary{
@@ -385,8 +383,8 @@ body{
 :root[data-theme="dark"] .history-status.failed{background:rgba(190,72,84,.19);color:#f0b3ba}
 :root[data-theme="dark"] .history-status.cancelled,:root[data-theme="dark"] .history-status.interrupted{background:rgba(201,145,45,.20);color:#f0d29a}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
- :root{--glass-panel:rgba(255,255,255,.94);--glass-card:rgba(255,255,255,.94);--glass-raised:rgba(255,255,255,.97);--glass-control:rgba(255,255,255,.98)}
- :root[data-theme="dark"]{--glass-panel:rgba(27,34,40,.96);--glass-card:rgba(34,42,49,.96);--glass-raised:rgba(43,52,60,.98);--glass-control:rgba(28,36,42,.98)}
+ :root{--glass-panel:rgba(255,255,255,.94);--glass-card:rgba(255,255,255,.94);--glass-raised:rgba(255,255,255,.97)}
+ :root[data-theme="dark"]{--glass-panel:rgba(27,34,40,.96);--glass-card:rgba(34,42,49,.96);--glass-raised:rgba(43,52,60,.98)}
 }
 @media(max-width:560px){
  :root{--glass-blur:blur(13px) saturate(140%)}
