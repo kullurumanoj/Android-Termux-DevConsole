@@ -473,7 +473,7 @@ body{
 }
 .studio-select-menu,.branch-picker-menu{animation:menu-arrive 160ms var(--motion-ease) both}
 .modal[open]{animation:dialog-arrive 210ms var(--motion-ease-emphasized) both}
-.history-item{animation:card-arrive 300ms var(--motion-ease) both}
+.history-item{animation:history-card-arrive 300ms var(--motion-ease) both}
 .progress-activity{
  position:relative;height:6px;overflow:hidden;margin:15px 1px 2px;border-radius:999px;
  background:var(--surface-raised);border:1px solid var(--glass-border);
@@ -497,7 +497,8 @@ body{
 /* Never transform/filter a page ancestor: fixed custom menus must stay viewport-relative. */
 @keyframes workflow-arrive{from{opacity:.35}to{opacity:1}}
 @keyframes surface-arrive{from{opacity:.45}to{opacity:1}}
-@keyframes card-arrive{from{opacity:0;transform:translateY(8px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes card-arrive{from{opacity:0}to{opacity:1}}
+@keyframes history-card-arrive{from{opacity:0;transform:translateY(8px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes menu-arrive{from{opacity:0;transform:translateY(-4px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes dialog-arrive{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes build-activity{0%{transform:translateX(-110%)}65%{transform:translateX(185%)}100%{transform:translateX(300%)}}
@@ -508,7 +509,7 @@ body{
 .step-enter>.card:nth-of-type(4){animation-delay:70ms}
 .step-enter>.card:nth-of-type(5){animation-delay:105ms}
 @media(hover:hover) and (pointer:fine){
- .card:hover,.history-item:hover{transform:translateY(-2px);border-color:var(--glass-accent-border);box-shadow:0 14px 30px rgba(34,53,64,.09),inset 0 1px 0 var(--glass-rim)}
+ .card:hover,.history-item:hover{border-color:var(--glass-accent-border);box-shadow:0 14px 30px rgba(34,53,64,.09),inset 0 1px 0 var(--glass-rim)}
  .stat:hover{transform:translateY(-1px);border-color:var(--glass-accent-border)}
  .mode-choice:hover,.branch-item:hover,.utility-option:hover{transform:translateY(-1px)}
 }
