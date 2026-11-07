@@ -414,6 +414,126 @@ body{
 :root[data-theme="dark"] .modal{background:var(--glass-panel);border-color:var(--glass-border);color:var(--text)}
 :root[data-theme="dark"] .toast{background:var(--glass-panel);border-color:var(--glass-border);color:var(--text)}
 
+
+
+/* Studio motion and depth system — small, purposeful and safe on mobile GPUs. */
+:root{
+ --motion-ease:cubic-bezier(.22,.72,.18,1);
+ --motion-ease-emphasized:cubic-bezier(.2,.85,.25,1);
+ --motion-fast:150ms;
+ --motion-medium:260ms;
+ --motion-page:340ms;
+ --glass-blur:blur(16px) saturate(150%);
+}
+.panel{
+ border-radius:30px;
+ box-shadow:0 24px 60px rgba(34,53,64,.12),0 4px 14px rgba(34,53,64,.045),inset 0 1px 0 rgba(255,255,255,.28);
+ transition:box-shadow var(--motion-medium) var(--motion-ease),border-color var(--motion-medium) var(--motion-ease);
+}
+:root[data-theme="dark"] .panel{
+ box-shadow:0 26px 64px rgba(0,0,0,.34),0 5px 18px rgba(0,0,0,.2),inset 0 1px 0 rgba(244,255,252,.075);
+}
+.panel::before{
+ box-shadow:inset 0 1px 0 var(--glass-rim),inset 0 -1px 0 rgba(255,255,255,.07),0 1px 2px rgba(18,40,48,.035);
+}
+.card{
+ border-radius:21px;
+ box-shadow:var(--glass-shadow-soft),inset 0 1px 0 rgba(255,255,255,.22);
+ transition:transform var(--motion-medium) var(--motion-ease),border-color var(--motion-fast) ease,box-shadow var(--motion-medium) var(--motion-ease);
+}
+.history-item{
+ border-radius:17px;
+ box-shadow:var(--glass-shadow-soft),inset 0 1px 0 var(--glass-rim);
+ transition:transform var(--motion-medium) var(--motion-ease),border-color var(--motion-fast) ease,box-shadow var(--motion-medium) var(--motion-ease);
+}
+.stat{
+ border-radius:14px;
+ transition:transform var(--motion-fast) var(--motion-ease),border-color var(--motion-fast) ease;
+}
+.stepmark{
+ position:relative;overflow:hidden;
+ transition:transform var(--motion-fast) var(--motion-ease),background var(--motion-medium) var(--motion-ease),border-color var(--motion-medium) var(--motion-ease),box-shadow var(--motion-medium) var(--motion-ease);
+}
+.stepmark.active{transform:translateY(-1px)}
+.stepmark.active::after{
+ content:"";position:absolute;left:18%;right:18%;bottom:0;height:2px;border-radius:2px;
+ background:currentColor;opacity:.48;
+}
+.stepmark .num{transition:transform var(--motion-medium) var(--motion-ease),background var(--motion-medium) ease,box-shadow var(--motion-medium) ease}
+.stepmark.active .num{transform:translateY(-1px) scale(1.035);box-shadow:0 5px 12px rgba(20,121,104,.18)}
+.btn,.iconbtn,.theme-control,.utility-option,.branch-item,.mode-choice,.studio-select-trigger,.branch-picker-trigger{
+ transition:transform var(--motion-fast) var(--motion-ease),background-color var(--motion-fast) ease,border-color var(--motion-fast) ease,box-shadow var(--motion-medium) var(--motion-ease),color var(--motion-fast) ease;
+}
+.btn:not(:disabled):active,.iconbtn:active,.utility-option:active,.branch-item:active,.mode-choice:active{transform:translateY(1px) scale(.985)}
+.btn:focus-visible,.iconbtn:focus-visible,.utility-option:focus-visible,
+.branch-item:focus-visible,.mode-choice:focus-within,.studio-select-trigger:focus-visible,
+.branch-picker-trigger:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.field,select,input[type=text],input[type=password],input[type=search]{
+ transition:background-color var(--motion-fast) ease,border-color var(--motion-fast) ease,box-shadow var(--motion-fast) ease;
+}
+.studio-select-menu,.branch-picker-menu{animation:menu-arrive 160ms var(--motion-ease) both}
+.modal[open]{animation:dialog-arrive 210ms var(--motion-ease-emphasized) both}
+.history-item{animation:card-arrive 300ms var(--motion-ease) both}
+.progress-activity{
+ position:relative;height:6px;overflow:hidden;margin:15px 1px 2px;border-radius:999px;
+ background:var(--surface-raised);border:1px solid var(--glass-border);
+ box-shadow:inset 0 1px 2px rgba(20,30,40,.09);
+}
+.progress-activity span{
+ position:absolute;inset:0 auto 0 0;width:36%;border-radius:inherit;
+ background:linear-gradient(90deg,rgba(20,121,104,.12),var(--accent),rgba(114,189,176,.62));
+ transform:translateX(-110%);animation:build-activity 1.55s var(--motion-ease) infinite;will-change:transform;
+}
+:root[data-theme="dark"] .progress-activity{background:#171e23;box-shadow:inset 0 1px 3px rgba(0,0,0,.38)}
+.progress-activity[data-state="completed"] span{
+ width:100%;transform:translateX(0);animation:none;background:linear-gradient(90deg,#25845e,#51b985);
+}
+.progress-activity[data-state="failed"] span{width:100%;transform:translateX(0);animation:none;background:var(--danger)}
+.progress-activity[data-state="cancelled"] span,
+.progress-activity[data-state="interrupted"] span{
+ width:72%;transform:translateX(0);animation:none;background:var(--warning);
+}
+.progress-activity[data-state="idle"]{opacity:0}
+@keyframes workflow-arrive{
+ from{opacity:0;transform:translateY(9px) scale(.995);filter:blur(2px)}
+ to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}
+}
+@keyframes surface-arrive{from{opacity:.55;transform:translateY(8px) scale(.997)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes card-arrive{from{opacity:0;transform:translateY(8px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes menu-arrive{from{opacity:0;transform:translateY(-4px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes dialog-arrive{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes build-activity{0%{transform:translateX(-110%)}65%{transform:translateX(185%)}100%{transform:translateX(300%)}}
+.surface-enter{animation:surface-arrive var(--motion-page) var(--motion-ease) both}
+.step-enter{animation:workflow-arrive var(--motion-page) var(--motion-ease-emphasized) both}
+.step-enter>.card{animation:card-arrive 380ms var(--motion-ease) both}
+.step-enter>.card:nth-of-type(3){animation-delay:35ms}
+.step-enter>.card:nth-of-type(4){animation-delay:70ms}
+.step-enter>.card:nth-of-type(5){animation-delay:105ms}
+@media(hover:hover) and (pointer:fine){
+ .card:hover,.history-item:hover{transform:translateY(-2px);border-color:var(--glass-accent-border);box-shadow:0 14px 30px rgba(34,53,64,.09),inset 0 1px 0 var(--glass-rim)}
+ .stat:hover{transform:translateY(-1px);border-color:var(--glass-accent-border)}
+ .mode-choice:hover,.branch-item:hover,.utility-option:hover{transform:translateY(-1px)}
+}
+@media(max-width:560px){
+ :root{--glass-blur:blur(11px) saturate(138%)}
+ .panel{border-radius:23px;box-shadow:0 18px 42px rgba(34,53,64,.11),inset 0 1px 0 rgba(255,255,255,.24)}
+ .stepmark.active,.stepmark.active .num{transform:none}
+ .progress-activity{margin-top:13px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ body{padding-top:10px;padding-bottom:16px}
+ .top{margin-bottom:10px}
+ .panel{min-height:0;padding:18px 24px}
+ .stepper{margin-bottom:10px}
+ .stepmark{padding:7px 4px;gap:4px}
+ .progress .log{max-height:170px;min-height:90px}
+}
+@media(prefers-reduced-motion:reduce){
+ .step-enter,.surface-enter,.history-item,.studio-select-menu,.branch-picker-menu,.modal[open]{animation:none!important}
+ .progress-activity span{animation:none!important;transform:translateX(0);opacity:.78}
+ .card,.history-item,.stat,.stepmark,.btn,.iconbtn,.utility-option,.branch-item,.mode-choice{transform:none!important}
+}
+
 </style>
 </head>
 <body>
@@ -548,6 +668,7 @@ body{
  <button class="btn block green" id="startBuild"><svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>Start build</button>
  <div class="progress hidden" id="progressPanel" aria-live="off">
   <div class="row"><div class="progress-title" id="progressTitle">Queued</div><span class="pill" id="progressStatus" role="status" aria-live="polite" aria-atomic="true">Queued</span></div>
+  <div class="progress-activity" id="progressActivity" data-state="queued" aria-hidden="true"><span></span></div>
   <div class="stats"><div class="stat"><span>Current task</span><strong id="currentTask">Queued</strong></div><div class="stat"><span>Elapsed</span><strong id="elapsed">00:00</strong></div><div class="stat"><span>Last output</span><strong id="lastOutput">—</strong></div><div class="stat"><span>Exit code</span><strong id="exitCode">—</strong></div></div>
   <p class="hint" id="quietNotice"></p><pre class="log" id="buildLog" aria-live="off"><span class="empty">Waiting for build output…</span></pre>
   <div class="actions"><button class="btn danger small" id="cancelBuild">Cancel safely</button><button class="btn secondary small" id="copyLiveLog"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy log</button></div>
@@ -795,6 +916,14 @@ body{
   const reduceMotion=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   window.scrollTo({top:0,behavior:reduceMotion?"auto":"smooth"});
  }
+ function playEntrance(node,className){
+  if(!node)return;
+  node.classList.remove(className);
+  if(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  void node.offsetWidth;
+  node.classList.add(className);
+  node.addEventListener("animationend",()=>node.classList.remove(className),{once:true});
+ }
  function showStep(n,focusHeading=true){
    activeStep=n;
    const studioVisible=n===1;
@@ -814,6 +943,8 @@ body{
     const visible=i===n,step=$("step"+i);
     step.classList.toggle("hidden",!visible);step.setAttribute("aria-hidden",visible?"false":"true");
    }
+   playEntrance($("workspace-content"),"surface-enter");
+   playEntrance($("step"+n),"step-enter");
    document.querySelectorAll(".stepmark").forEach(node=>{
     const k=Number(node.dataset.step);node.classList.toggle("active",k===n);node.classList.toggle("done",k<n);
     if(k===n)node.setAttribute("aria-current","step");else node.removeAttribute("aria-current");
@@ -835,6 +966,8 @@ body{
    document.querySelectorAll(".utility-view").forEach(view=>{
     const visible=view.id===target;view.classList.toggle("hidden",!visible);view.setAttribute("aria-hidden",visible?"false":"true");
    });
+   playEntrance($("utilities-content"),"surface-enter");
+   playEntrance($(target),"step-enter");
    scrollWorkspaceToTop();
    const heading=document.querySelector("#"+target+" .heading");
    if(heading){heading.setAttribute("tabindex","-1");heading.focus({preventScroll:true});}
@@ -1056,6 +1189,7 @@ function formatBytes(bytes){
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="build";
   lastBuildStatus="queued";jobDone=false;forgetBuildJob();
   $("progressPanel").classList.remove("hidden");
+  $("progressActivity").dataset.state="queued";
   $("progressTitle").textContent="Submitting build…";
   const status=$("progressStatus");
   status.textContent="Queued";
@@ -1075,6 +1209,7 @@ function formatBytes(bytes){
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";
   jobDone=false;lastBuildStatus="";
   $("progressPanel").classList.add("hidden");
+  $("progressActivity").dataset.state="idle";
   $("startBuild").disabled=false;$("cancelBuild").disabled=true;
   $("continue5").disabled=true;$("continue5").textContent="View result";
  }
@@ -1201,6 +1336,7 @@ function formatBytes(bytes){
    lastBuildStatus=job.status;lastLog=job.output||lastLog;
    const terminal=isTerminalJob(job.status);
    $("progressPanel").classList.remove("hidden");
+   $("progressActivity").dataset.state=job.status||"running";
    $("progressTitle").textContent=job.label||"Build running";$("progressStatus").textContent=job.status;
    $("currentTask").textContent=job.current_task||job.status;$("elapsed").textContent=formatTime(job.elapsed_seconds);
    $("lastOutput").textContent=job.last_output_at?new Date(job.last_output_at).toLocaleTimeString():"—";
