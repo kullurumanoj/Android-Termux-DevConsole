@@ -412,6 +412,38 @@ def main():
             theme_trigger.click()
             theme_menu = mobile.locator("#themeSelectPickerMenu")
             expect(theme_menu).to_be_visible()
+            theme_menu_metrics = mobile.evaluate("""() => {
+                const menu = document.querySelector("#themeSelectPickerMenu");
+                const rect = menu.getBoundingClientRect();
+                const viewport = window.visualViewport;
+                const header = document.querySelector(".top-actions");
+                return {
+                    position: getComputedStyle(menu).position,
+                    left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
+                    viewportLeft: viewport ? Math.max(0, viewport.offsetLeft || 0) : 0,
+                    viewportTop: viewport ? Math.max(0, viewport.offsetTop || 0) : 0,
+                    viewportWidth: viewport ? Math.min(window.innerWidth, viewport.width || window.innerWidth) : window.innerWidth,
+                    viewportHeight: viewport ? Math.min(window.innerHeight, viewport.height || window.innerHeight) : window.innerHeight,
+                    headerBackdropFilter: getComputedStyle(header).backdropFilter,
+                    headerZIndex: getComputedStyle(header).zIndex,
+                    headerRaised: header.classList.contains("theme-menu-open")
+                };
+            }""")
+            assert theme_menu_metrics["position"] == "fixed", (
+                f"theme menu must use viewport positioning: {theme_menu_metrics}"
+            )
+            assert theme_menu_metrics["left"] >= theme_menu_metrics["viewportLeft"] + 8 and (
+                theme_menu_metrics["right"] <= theme_menu_metrics["viewportLeft"] + theme_menu_metrics["viewportWidth"] - 8
+            ), f"theme options must stay inside the screen horizontally: {theme_menu_metrics}"
+            assert theme_menu_metrics["top"] >= theme_menu_metrics["viewportTop"] + 8 and (
+                theme_menu_metrics["bottom"] <= theme_menu_metrics["viewportTop"] + theme_menu_metrics["viewportHeight"] - 8
+            ), f"theme options must stay inside the visible screen vertically: {theme_menu_metrics}"
+            assert theme_menu_metrics["headerBackdropFilter"] == "none", (
+                f"the header container must not capture fixed dropdown coordinates: {theme_menu_metrics}"
+            )
+            assert theme_menu_metrics["headerZIndex"] == "1003" and theme_menu_metrics["headerRaised"], (
+                f"the theme menu's header must paint above the workflow glass panels: {theme_menu_metrics}"
+            )
             expect(theme_trigger).to_have_accessible_name("Appearance System")
             expect(theme_menu.locator(".studio-select-option")).to_have_count(3)
             theme_option_labels = theme_menu.locator(".studio-select-option-label")
@@ -428,6 +460,9 @@ def main():
                 f"mobile header controls should keep 44px touch targets: {dark_secondary_action}"
             )
             expect(theme_menu).not_to_be_visible()
+            assert not mobile.locator(".top-actions").evaluate("(node) => node.classList.contains('theme-menu-open')"), (
+                "closing the theme menu must release the header stacking layer"
+            )
             assert mobile.locator("html").get_attribute("data-theme") == "dark"
             dark_button_text = mobile.locator("#continue1").evaluate("(node) => getComputedStyle(node).color")
             assert dark_button_text == "rgb(16, 33, 31)", (
