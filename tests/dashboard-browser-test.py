@@ -983,6 +983,13 @@ def main():
             source_branch.click()
             branch_menu = source_switch.locator("#updateBranchMenu")
             expect(branch_menu).to_be_visible()
+            expect(source_switch.locator("#studioUpdates")).to_have_class(re.compile("branch-menu-open"))
+            updatebar_stack_level = source_switch.locator("#studioUpdates").evaluate(
+                "(node) => Number(getComputedStyle(node).zIndex)"
+            )
+            assert updatebar_stack_level > 1000, (
+                f"the open source menu container must paint above the glass workflow panel: {updatebar_stack_level}"
+            )
             branch_menu_metrics = branch_menu.evaluate("""node => {
                 const rect = node.getBoundingClientRect();
                 return {width: rect.width, left: rect.left, right: rect.right,
@@ -999,6 +1006,7 @@ def main():
             expect(audit_option).to_contain_text("Complete full project audit")
             audit_option.click()
             expect(branch_menu).not_to_be_visible()
+            expect(source_switch.locator("#studioUpdates")).not_to_have_class(re.compile("branch-menu-open"))
             expect(source_branch).to_contain_text("audit/studio-full-review-and-progressive-disclosure")
             branch_trigger_metrics = source_branch.evaluate("""node => ({
                 height: node.getBoundingClientRect().height,

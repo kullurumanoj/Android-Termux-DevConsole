@@ -217,6 +217,9 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 input[type=file]::file-selector-button,input[type=file]::-webkit-file-upload-button{margin-right:12px;padding:7px 11px;border:1px solid var(--line);border-radius:9px;background:var(--surface-raised);color:var(--text);font:inherit;font-weight:750}
 :root[data-theme="dark"] .btn:focus-visible,:root[data-theme="dark"] .iconbtn:focus-visible,:root[data-theme="dark"] .branch-item:focus-visible,:root[data-theme="dark"] summary:focus-visible{outline-color:rgba(114,189,176,.8)}
 
+/* Keep the open source menu above the main workflow panel's isolated glass layer. */
+.updatebar.branch-menu-open{z-index:1002}
+
 /* Glassmorphism refresh: shared semantic surfaces, with a readable opaque fallback. */
 :root{
  --glass-panel:rgba(255,255,255,.70);
@@ -1490,11 +1493,13 @@ function formatBytes(bytes){
    const menu=$("updateBranchMenu"),trigger=$("updateBranch");
    if(!menu||menu.classList.contains("hidden"))return;
    menu.classList.add("hidden");trigger.setAttribute("aria-expanded","false");
+   $("studioUpdates").classList.remove("branch-menu-open");
    if(restoreFocus)trigger.focus();
   }
   function openSourceBranchMenu(){
    const menu=$("updateBranchMenu"),trigger=$("updateBranch");
    if(trigger.disabled)return;
+   $("studioUpdates").classList.add("branch-menu-open");
    menu.classList.remove("hidden");trigger.setAttribute("aria-expanded","true");
    const selected=menu.querySelector('[aria-checked="true"]')||menu.querySelector("[data-branch]");
    if(selected)selected.focus();
