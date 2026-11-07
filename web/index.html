@@ -641,6 +641,7 @@ body{
    </ul>
    <h3>During a running job</h3>
    <p><strong>Cancel safely</strong> requests cancellation. Refreshing or reloading reconnects to the existing job; it does not start over. Only one queued/running operation is allowed across tabs. A competing request is rejected instead of overlapping Git, Gradle, update or settings operations.</p>
+   <p><strong>Start new workflow</strong> returns to Project and clears this tab’s automatic result-resume selection. The previous build remains available in Build history.</p>
   </section>
   <section class="card guide-section" id="guide-tools">
    <h2>5. Workspace tools</h2>
@@ -1066,6 +1067,16 @@ function formatBytes(bytes){
   $("quietNotice").textContent="";
   $("cancelBuild").disabled=true;
   $("continue5").disabled=true;$("continue5").textContent="Build running…";
+ }
+ function clearBuildResumeStateForNewWorkflow(){
+  // An explicit new workflow dismisses only this tab's automatic resume pointer.
+  // Keep the completed build and its artifacts available in Build history.
+  forgetBuildJob();
+  activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";
+  jobDone=false;lastBuildStatus="";
+  $("progressPanel").classList.add("hidden");
+  $("startBuild").disabled=false;$("cancelBuild").disabled=true;
+  $("continue5").disabled=true;$("continue5").textContent="View result";
  }
  async function runJobRequest(path,payload,purpose){
   if(purpose==="build")resetBuildProgressForNewRun();
@@ -1849,7 +1860,7 @@ function formatBytes(bytes){
   $("copyRelease").onclick=()=>copyApk("release");
   $("copyResultLog").onclick=()=>copyLogs().catch(e=>notify(e.message));$("shareResultLog").onclick=shareLogs;
   $("buildAgain").onclick=()=>{synced=true;showStep(5);};
-  $("newWorkflow").onclick=()=>{synced=false;selectedBranch=profile?profile.branch:"";showStep(1);};
+  $("newWorkflow").onclick=()=>{clearBuildResumeStateForNewWorkflow();synced=false;selectedBranch=profile?profile.branch:"";showStep(1);};
   $("refreshHistory").onclick=()=>loadHistory();
   $("clearHistory").onclick=()=>clearHistory().catch(error=>notify(error.message,"error"));
   $("refresh").onclick=async()=>{

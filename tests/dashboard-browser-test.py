@@ -860,6 +860,14 @@ def main():
             expect(mobile.locator("#debugCopyHint")).to_contain_text("Copied to Android Downloads")
             mobile.locator("#newWorkflow").click()
             expect(mobile.locator("#step1")).to_be_visible()
+            assert mobile.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId')") is None, (
+                "starting a new workflow must clear the previous build's automatic resume pointer"
+            )
+            mobile.reload(wait_until="networkidle")
+            expect(mobile.locator("#step1")).to_be_visible()
+            expect(mobile.locator("#step6")).to_have_attribute("aria-hidden", "true")
+            mobile.locator("#refresh").click()
+            expect(mobile.locator("#step1")).to_be_visible()
             mobile.locator("#workspaceTools").click()
             mobile.locator("#openHistoryTools").click()
             expect(mobile.locator("#historyView")).to_be_visible()
