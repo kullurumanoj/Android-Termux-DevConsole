@@ -27,6 +27,8 @@ PROFILE = {
     "source_commit": "a" * 40,
     "build_head": "a" * 40,
     "build_commit": "a" * 40,
+    "last_sync_at": "",
+    "last_sync_branch": "",
     "network_mode": "online",
     "github_release_ref": "production",
     "signing_mode": "unsigned",
@@ -90,14 +92,14 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "git_available": True, "ssh_available": True, "gh_available": True,
             })
         if path == "/api/update-branches":
+            self.server.update_branch_list_calls += 1
             if self.server.update_branch_error:
                 return self.send_payload(200, {"ok": False, "error": self.server.update_branch_error})
-            return self.send_payload(200, {"ok": True, "installed_branch": "main", "branches": [
-                {"name": "main", "sha": "a" * 40, "installed": True, "last_commit_at": "2026-11-04T08:15:00Z", "message": "Update Studio source picker"},
-                {"name": "audit/studio-full-review-and-progressive-disclosure", "sha": "d" * 40, "installed": False, "last_commit_at": "2026-11-03T12:30:00Z", "message": "Complete full project audit"},
-            ]})
+            return self.send_payload(200, {"ok": True, "installed_branch": "main",
+                                           "branches": list(self.server.update_source_branches)})
         if path == "/api/update-check":
             selected = parse_qs(urlparse(self.path).query).get("branch", ["main"])[0]
+            self.server.last_checked_update_branch = selected
             switching = selected != "main"
             return self.send_payload(200, {
                 "ok": True, "update_available": switching, "branch_switch": switching,
@@ -161,6 +163,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                     job["output"] = "BUILD SUCCESSFUL - CURRENT RUN COMPLETED"
                     job["exit_code"] = 0
                     job["finished_at"] = job["last_output_at"]
+                if job["status"] == "completed" and job.get("action") == "branch-sync":
+                    PROFILE["last_sync_at"] = job.get("finished_at") or job.get("last_output_at") or stamp
+                    PROFILE["last_sync_branch"] = job.get("branch", "")
                 elif job["status"] in ("failed", "cancelled", "interrupted"):
                     job["current_task"] = "Build " + job["status"]
                     job["output"] = "CURRENT RUN " + job["status"].upper()
@@ -204,7 +209,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             job = {"id": "sync-browser-1", "action": "branch-sync", "label": "Prepare main",
                    "status": "queued", "started_at": stamp, "exit_code": None,
                    "current_task": "Waiting for sync worker", "last_output_at": stamp, "elapsed_seconds": 0,
-                   "output": ""}
+                   "branch": body.get("branch", ""), "output": ""}
             self.jobs[job["id"]] = job
             self.server.job_poll_sequences[job["id"]] = statuses
             return self.send_payload(202, {"job_id": job["id"]})
@@ -267,6 +272,12 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), StudioHandler)
     server.last_update_request = {}
     server.update_branch_error = ""
+    server.update_source_branches = [
+        {"name": "main", "sha": "a" * 40, "installed": True, "last_commit_at": "2026-11-04T08:15:00Z", "message": "Update Studio source picker"},
+        {"name": "audit/studio-full-review-and-progressive-disclosure", "sha": "d" * 40, "installed": False, "last_commit_at": "2026-11-03T12:30:00Z", "message": "Complete full project audit"},
+    ]
+    server.update_branch_list_calls = 0
+    server.last_checked_update_branch = ""
     server.job_poll_sequences = {}
     server.branch_fetch_scenarios = []
     server.sync_scenarios = []
@@ -834,6 +845,9 @@ def main():
             expect(mobile.locator("#syncState")).to_have_text("running", timeout=5000)
             expect(mobile.locator("#continue3")).to_be_disabled()
             expect(mobile.locator("#continue3")).to_be_enabled(timeout=5000)
+            expect(mobile.locator("#syncTimestamp")).to_contain_text("feature/latest")
+            assert mobile.locator("#syncTimestamp").get_attribute("datetime"), "successful sync should expose a machine-readable timestamp"
+            assert mobile.locator("#syncTimestamp").get_attribute("title").startswith("Last successful sync:")
             mobile.locator("#continue3").click()
             expect(mobile.locator("#step4")).to_be_visible()
             mobile.locator('input[name="executionMode"][value="github"]').check()
@@ -1141,6 +1155,18 @@ def main():
             expect(source_switch.locator("#studioUpdates")).to_be_visible()
             expect(source_branch).to_contain_text("main")
             expect(source_switch.locator("#updateBranchMeta")).to_contain_text("Last updated")
+            initial_branch_list_calls = server.update_branch_list_calls
+            server.update_source_branches = [
+                {"name": "main", "sha": "a" * 40, "installed": True, "last_commit_at": "2026-11-06T08:15:00Z", "message": "Latest main commit"},
+                {"name": "audit/studio-full-review-and-progressive-disclosure", "sha": "d" * 40, "installed": False, "last_commit_at": "2026-11-05T12:30:00Z", "message": "Audit metadata refreshed after a new push"},
+                {"name": "feature/live-refresh", "sha": "e" * 40, "installed": False, "last_commit_at": "2026-11-07T09:45:00Z", "message": "New branch created after Studio loaded"},
+            ]
+            source_switch.locator("#checkUpdates").click()
+            expect(source_switch.locator("#updateBranch")).to_contain_text("main")
+            expect(source_switch.locator("#updateText")).to_contain_text("Up to date")
+            expect(source_switch.locator("#updateBranchCount")).to_have_text("3 branches")
+            assert server.update_branch_list_calls > initial_branch_list_calls, "Check must request a fresh GitHub branch list"
+            assert server.last_checked_update_branch == "main", "Check must update-check the still-selected branch"
             source_branch.click()
             branch_menu = source_switch.locator("#updateBranchMenu")
             expect(branch_menu).to_be_visible()
@@ -1163,8 +1189,9 @@ def main():
                 f"mobile source menu must stay within viewport bounds: {branch_menu_metrics}"
             )
             audit_option = source_switch.locator('[data-branch="audit/studio-full-review-and-progressive-disclosure"]')
-            expect(audit_option).to_contain_text("Nov 3, 2026")
-            expect(audit_option).to_contain_text("Complete full project audit")
+            expect(audit_option).to_contain_text("Nov 5, 2026")
+            expect(audit_option).to_contain_text("Audit metadata refreshed after a new push")
+            expect(source_switch.locator('[data-branch="feature/live-refresh"]')).to_contain_text("New branch created after Studio loaded")
             audit_option.click()
             expect(branch_menu).not_to_be_visible()
             expect(source_switch.locator("#studioUpdates")).not_to_have_class(re.compile("branch-menu-open"))
