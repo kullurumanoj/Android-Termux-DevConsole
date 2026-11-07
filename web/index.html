@@ -538,6 +538,16 @@ body{
 }
 
 
+
+/* Show the last successful worktree preparation without increasing mobile clutter. */
+#syncStats{grid-template-columns:repeat(3,minmax(0,1fr))}
+#syncTimestamp{display:block;max-width:100%;font-size:12px;line-height:1.45;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+@media(max-width:560px){
+ #syncStats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #syncStats .stat:last-child{grid-column:1/-1}
+ #syncTimestamp{font-size:11.5px}
+}
+
 /* Premium responsive pass — layout rhythm, mobile workflow clarity and consistent controls. */
 :root{
  --ui-radius-panel:26px;
@@ -843,7 +853,7 @@ body{
  <div class="kicker">Step 3 of 6 · Safe synchronization</div><h1 class="heading">Prepare the source</h1>
  <p class="lead">Prepare an isolated worktree for this branch.</p>
  <div class="card"><div class="row"><div><div class="card-title" id="syncBranch">Selected branch</div><p class="card-copy" id="syncProject">Project</p></div><span class="pill" id="syncState">Not synced</span></div>
-  <div class="stats"><div class="stat"><span>Original checkout</span><strong id="sourceHead">—</strong></div><div class="stat"><span>Current build worktree</span><strong id="worktreeHead">—</strong></div></div>
+  <div class="stats sync-stats" id="syncStats"><div class="stat"><span>Original checkout</span><strong id="sourceHead">—</strong></div><div class="stat"><span>Current build worktree</span><strong id="worktreeHead">—</strong></div><div class="stat"><span>Last successful sync</span><time id="syncTimestamp">Never synced</time></div></div>
  </div>
  <div class="notice">Existing edits are preserved. DevConsole never resets or cleans a worktree.</div>
  <details class="learn-more" id="syncLearnMore"><summary>What synchronization changes</summary><div class="learn-content"><p>Studio fetches the selected branch and prepares a detached build worktree. It fast-forwards a clean worktree when possible. If a worktree is dirty or has diverged, Studio leaves it alone and prepares a separate branch-specific worktree.</p></div></details>
@@ -1294,8 +1304,31 @@ function formatBytes(bytes){
    const result=await api("/api/history/clear",{method:"POST"});
    notify(result.message||"Build history cleared.","success");await loadHistory();
   }
-  async function refreshState(){
-  const data=await api("/api/state");profile=data.profile;
+  function renderSyncTimestamp(){
+  const node=$("syncTimestamp");if(!node)return;
+  const raw=profile&&typeof profile.last_sync_at==="string"?profile.last_sync_at:"";
+  const branch=profile&&typeof profile.last_sync_branch==="string"?profile.last_sync_branch:"";
+  if(!raw){
+   node.textContent="Never synced";node.removeAttribute("datetime");
+   node.title="No successful synchronization has been recorded for this project profile.";
+   return;
+  }
+  const date=new Date(raw);
+  if(Number.isNaN(date.getTime())){
+   node.textContent="Timestamp unavailable";node.removeAttribute("datetime");node.title="The saved synchronization timestamp is invalid.";return;
+  }
+  const exact=new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"medium"}).format(date);
+  const elapsed=Math.max(0,Date.now()-date.getTime());let relative="";
+  if(elapsed<60000)relative="just now";
+  else if(elapsed<3600000)relative=Math.round(elapsed/60000)+"m ago";
+  else if(elapsed<86400000)relative=Math.round(elapsed/3600000)+"h ago";
+  else if(elapsed<604800000)relative=Math.round(elapsed/86400000)+"d ago";
+  node.textContent=(branch?branch+" · ":"")+exact+(relative?" · "+relative:"");
+  node.dateTime=date.toISOString();
+  node.title="Last successful sync: "+date.toLocaleString()+" ("+date.toISOString()+")";
+ }
+ async function refreshState(){
+  const data=await api("/api/state");profile=data.profile;renderSyncTimestamp();
   if(!(activeJob&&lastJobPurpose==="build"&&!jobDone))executionMode=profile.network_mode==="offline"?"offline":"online";
   const select=$("profileSelect"),previous=select.value;select.innerHTML="";
   (profile.profiles||[]).forEach(item=>{const opt=document.createElement("option");opt.value=item.slug;opt.textContent=item.name+(item.active?" · Active":"");select.appendChild(opt);});
@@ -1919,16 +1952,46 @@ function formatBytes(bytes){
     list.appendChild(option);
    });
   }
-  async function checkUpdates(manual){
-   const selectedBranch=selectedSourceBranch;
-   if(!selectedBranch){
-    updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
-    if(manual){await loadUpdateBranches();return;}
-    $("updateText").textContent="Source branch list unavailable. Tap Check to retry loading branches.";return;
+  async function refreshUpdateBranchList(preserveSelection=true){
+   const trigger=$("updateBranch"),previous=selectedSourceBranch;
+   trigger.disabled=true;
+   try{
+    const data=await api("/api/update-branches");
+    if(!data.ok)throw new Error(data.error||"Could not list DevConsole source branches.");
+    installedUpdateBranch=data.installed_branch||"main";
+    sourceBranches=Array.isArray(data.branches)?data.branches.slice():[];
+    if(!sourceBranches.some(item=>item.name===installedUpdateBranch)){
+     sourceBranches.unshift({name:installedUpdateBranch,installed:true,last_commit_at:"",message:""});
+    }
+    selectedSourceBranch=preserveSelection&&previous&&sourceBranches.some(item=>item.name===previous)
+     ?previous:installedUpdateBranch;
+    renderSourceBranchOptions();updateSourceBranchTrigger();
+    return {selectedBranch:selectedSourceBranch,selectionChanged:!!(previous&&previous!==selectedSourceBranch)};
+   }finally{
+    trigger.disabled=sourceBranches.length===0;
    }
-   if(manual)$("updateText").textContent="Checking "+selectedBranch+" on GitHub…";
+  }
+  async function checkUpdates(manual){
+   let refreshFailed=false,selectionChanged=false;
    $("checkUpdates").disabled=true;
    try{
+    if(manual){
+     $("updateText").textContent="Refreshing source branches from GitHub…";
+     try{
+      const refreshed=await refreshUpdateBranchList(true);
+      selectionChanged=refreshed.selectionChanged;
+     }catch(error){
+      refreshFailed=true;throw error;
+     }
+    }
+    const selectedBranch=selectedSourceBranch;
+    if(!selectedBranch){
+     updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
+     $("updateText").textContent="Source branch list unavailable. Tap Check to retry loading branches.";return;
+    }
+    $("updateText").textContent=manual
+     ?"Checking "+selectedBranch+" on GitHub…"
+     :"Checking source branch "+selectedBranch+"…";
     const data=await api("/api/update-check?branch="+encodeURIComponent(selectedBranch));
     if(!data.ok){
      updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
@@ -1941,24 +2004,28 @@ function formatBytes(bytes){
      $("updateText").textContent=switching
       ?"Source switch available · "+installedUpdateBranch+" → "+data.branch+" · commit "+data.latest_short
       :"Update available · "+data.branch+" · installed "+data.installed_short+" · latest "+data.latest_short;
+     if(selectionChanged)$("updateText").textContent="Previous branch is no longer available. "+$("updateText").textContent;
      $("applyUpdate").textContent=switching?"Switch & update":"Update";$("applyUpdate").classList.remove("hidden");
     }else{
-     $("updateText").textContent="Up to date · "+data.installed_short+" · "+data.branch;$("applyUpdate").classList.add("hidden");
+     $("updateText").textContent="Up to date · "+data.installed_short+" · "+data.branch;
+     if(selectionChanged)$("updateText").textContent="Previous branch is no longer available. "+$("updateText").textContent;
+     $("applyUpdate").classList.add("hidden");
     }
    }catch(e){
     updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
-    $("updateText").textContent="Could not reach GitHub. Local project features remain available.";
-   }finally{$("checkUpdates").disabled=false;}
+    $("updateText").textContent=refreshFailed
+     ?"Could not refresh source branches: "+e.message
+     :"Could not check GitHub: "+e.message;
+   }finally{
+    $("checkUpdates").disabled=false;
+    $("updateBranch").disabled=sourceBranches.length===0;
+   }
   }
   async function loadUpdateBranches(){
    const trigger=$("updateBranch");trigger.disabled=true;$("updateBranchLabel").textContent="Loading branches…";
    $("updateBranchSubtext").textContent="Reading private repository";$("updateBranchMeta").textContent="Loading last-updated dates…";
    try{
-    const data=await api("/api/update-branches");
-    if(!data.ok)throw new Error(data.error||"Could not list DevConsole source branches.");
-    installedUpdateBranch=data.installed_branch||"main";sourceBranches=data.branches||[];
-    if(!sourceBranches.some(item=>item.name===installedUpdateBranch))sourceBranches.unshift({name:installedUpdateBranch,installed:true,last_commit_at:"",message:""});
-    selectedSourceBranch=installedUpdateBranch;renderSourceBranchOptions();updateSourceBranchTrigger();trigger.disabled=sourceBranches.length===0;
+    await refreshUpdateBranchList(false);
     await checkUpdates(false);
    }catch(e){
     sourceBranches=[];selectedSourceBranch="";$("updateBranchLabel").textContent="Branches unavailable";
