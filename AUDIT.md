@@ -1,8 +1,12 @@
 # Android Termux DevConsole — Product, UX and Engineering Audit
 
-**Audit baseline:** `main` at `8fbc220f1fe13a19ccae4c6b2e3b101b36f08bca`  
-**Review date:** 2026-11-02  
-**Scope:** Termux CLI, Python loopback server, mobile dashboard, offline recovery, updater, release-signing paths, tests and CI.
+**Original audit baseline:** `main` at `8fbc220f1fe13a19ccae4c6b2e3b101b36f08bca` (2026-11-02)  
+**Current follow-up code checkpoint:** `fix/build-progress-state-and-ui-audit` at `5fea575c2166ba6bc92b01e204cbabffb7be4cd5` (2026-11-07)  
+**Documentation synchronization commit:** `fdeedfdb5acfbb42e60cc82564ec5a5a10ad6578` (2026-11-07)  
+**Branch relation at final review:** 12 commits ahead of `main` at `cfac017415c3ab1359ed21441bb897cc17fbd3d5`; 0 commits behind. No open pull request.  
+**Latest CI:** [code checkpoint run 42382772223](https://github.com/kullurumanoj/Android-Termux-DevConsole/actions/runs/42382772223) and [documentation synchronization run 42384567262](https://github.com/kullurumanoj/Android-Termux-DevConsole/actions/runs/42384567262) both completed successfully.  
+**Review date:** 2026-11-07  
+**Scope:** Termux CLI, Python loopback server, mobile dashboard, offline recovery, updater, release-signing paths, tests, documentation and CI.
 
 ## Executive assessment
 
@@ -18,7 +22,7 @@ The most important gaps found in the original review were consistency and produc
 | Source safety | Branch sync uses detached worktrees and preserves dirty worktrees rather than resetting or cleaning them. | Strength | Retained |
 | Branch discovery | Branches are sorted by latest commit date and show commit metadata. | Strength | Retained |
 | Build experience | Live task, elapsed time, last-output time, logs, cancellation and reconnect behavior avoid invented percentage progress. | Strength | Retained |
-| Offline recovery | A service worker caches a dedicated recovery page with Termux restart instructions. The page cannot start Termux automatically; that is an Android/browser boundary. | Strength / limitation | Retained |
+| Offline recovery | A service worker caches a dedicated recovery page with Termux restart instructions. The page uses a prominent red/orange `OFFLINE · DEVCONSOLE UNAVAILABLE` banner, a **Copy command** action for `android-devconsole --web`, and **Copy all commands** for the update/reinstall sequence. It cannot start Termux automatically; that is an Android/browser boundary. | Strength / limitation | Retained and covered by browser tests |
 | Credentials | Keystore files use private permissions; signing passwords travel through stdin and are redacted from logs. | Strength | Retained |
 | Local exposure | The server is loopback-only, uses a per-process token, checks Host/Origin and exposes a fixed action allowlist rather than arbitrary shell execution. | Strength | Retained |
 | Release policy | Dashboard code compared the selected branch to literal `main` and named LocalVault, although the server already exposed `GITHUB_RELEASE_REF`. | High | UI now reads the profile value; the build API enforces the same ref for Release dispatches. |
@@ -132,3 +136,54 @@ The hardening changes are already present on `main`. The associated GitHub Actio
 ### Audit recommendation
 
 The reconciled audit implementation was integrated into `main` by PR #14 on 2026-11-04 (`0196a6c5996520f1b3cfc5618dae48a3019f354d`). The PR and post-merge `main` CI runs passed, including the mobile/desktop Chromium suite. The original audit ref was not merged directly because it predated the updater fixes; PR #14 reconciled those changes with the then-current `main` baseline and retained the newer branch-picker work. Before the next production release, activate main branch protection and complete the physical Android acceptance checklist. Keep the open log-size, installer-atomicity, optional-dependency and modularization work as separate follow-ups.
+
+
+---
+
+## Glass UI refinement — 2026-11-07
+
+### Visual treatment
+
+The dashboard now uses a shared glass-surface token set for the workflow panel, project cards, update bar, step navigation, settings/history panels, branch and form selectors, notices, dialogs, and transient feedback. Light and dark themes each define translucent fills, readable borders, inner rim highlights, and restrained shadows. The background uses soft theme-matched color blooms to make the translucency perceptible without reducing contrast.
+
+Backdrop blur is progressively enhanced with a stronger opaque fallback when `backdrop-filter` is unavailable. Structural surfaces draw their blur on an isolated pseudo-element rather than the container itself, so fixed-position selectors keep their viewport-relative positioning. Warning/success/error notices, history status chips, transient toasts, and artifact-readiness hints keep their established semantic theme fills and text colours; the glass rim does not dilute status contrast. Form fields also retain solid theme-aware fills with a glass rim, rather than becoming translucent, to preserve text clarity across input and password entry. Dense branch/history rows retain their established theme surfaces for legibility and to avoid unnecessary GPU work on phones. The build log remains a deliberately opaque high-contrast surface. No workflow, API, storage, update, or signing behavior was changed.
+
+### Regression coverage
+
+The Chromium browser suite checks the shared glass pseudo-layers and floating overlays in both Light and Dark themes for active backdrop filters, translucent fills, and inner rim highlights; the existing narrow-viewport keyboard test protects fixed menu positioning. It also captures a light-theme mobile screenshot in addition to the existing dark mobile and desktop screenshots. Physical Android validation remains necessary for actual browser/GPU rendering, OLED contrast, and scroll performance.
+
+---
+
+## UI audit follow-up — 2026-11-07
+
+**Baseline:** `main` at `cfac017415c3ab1359ed21441bb897cc17fbd3d5`.
+
+### Findings and fixes
+
+| Area | Root cause | Remediation |
+|---|---|---|
+| Build restoration across tabs | `restoreBuildProgress()` previously trusted the per-tab remembered job ID before querying server-side jobs. A remembered terminal failure could therefore mask a newer queued/running build started in another tab. | Query server-side jobs first, select the newest active local/GitHub build by start time, and use the remembered ID only when no active build exists. |
+| New-attempt progress | The new attempt changed the status text but did not centrally reset all previous run state and status styling before the POST. A stale failure tone, exit code, notice, elapsed time, log or job ID could remain visible during submission or after a failed submission. | Reset the shared build presentation and remembered ID before submitting; present a distinct “Build was not started” state when the API rejects the new request before returning a job ID. |
+| Release dialog accessibility | The release-password dialog did not associate its visible title and explanatory paragraph with the dialog element. | Add `aria-labelledby` and `aria-describedby` references and verify dialog naming, description, initial focus and focus return. |
+| Offline recovery touch target | Copy controls were 38px high, below the 44px minimum used for primary mobile controls. | Raise copy-button height to 44px and suppress active transform feedback for reduced-motion users. |
+| Branch-fetch readiness | Continue could remain enabled against a previously cached branch while a remote fetch was still running, or after the fetch failed. | Lock Continue as soon as Fetch branches starts. Require both a successful fetch job and a successful branch-list refresh before unlocking; keep it locked after failure until retry succeeds. |
+| Worktree-sync readiness | A prior successful sync could leave Continue enabled while a new sync was in progress or after the new sync failed. | Invalidate readiness at sync start, disable Continue through queued/running states, and unlock only after refreshed profile data confirms the selected branch's build worktree is ready. |
+| Mobile Appearance selector | The small-screen rule .theme-control span { display:none } hid nested selected-value and option-label spans as well as the decorative Appearance label. | Narrow the rule to the direct label only; preserve and test visible System/Light/Dark labels and System-mode response to Android color-scheme changes. |
+| Source picker behind glass workflow surface | The new isolated glass surface made the Studio Updates bar its own stacking context, so the branch popup's local z-index could not rise above the next workflow panel. | Raise the update bar stacking level only while its source menu is open, then remove the state on every close path; the browser suite verifies the menu remains clickable and that the stack promotion is cleared after selection. |
+
+### Regression coverage
+
+The Chromium browser suite now covers stale per-tab failure versus a newer active server job, failure followed by a new queued/running/completed build, failed branch-fetch followed by a successful retry, failed source sync followed by a successful retry, Continue-button gating during asynchronous operations, visible mobile theme option labels, System-mode response to OS theme changes, SVG sprite reference and fixed-size consistency, release dialog accessible name/description/focus return, and offline recovery copy-button touch size/reduced-motion behavior.
+
+### Documentation synchronization — 2026-11-07
+
+- Inventoried all tracked Markdown guides and reviewed the README, audit, contribution/publishing guidance, branch-protection guide, device checklist and standalone usage guide against the current source.
+- Checked the two user-facing documentation surfaces separately: the in-dashboard **Workspace tools → How to use Studio** guide in `web/index.html`, and the cached offline recovery page in `web/offline.html`.
+- Added `docs/DOCUMENTATION-INDEX.md` so maintainers can find each maintained document, the in-dashboard guide, the offline page, the CLI help entry point and the tests that cover them.
+- Synchronized the README and both copies of the Studio usage guide with the red/orange offline status banner, the launch-command copy button and the update/reinstall copy button. Clarified that the page cannot start Termux by itself.
+- Expanded the Chromium browser test to check the offline banner treatment and the exact text written by both copy actions, in addition to the existing 44px touch-target and reduced-motion checks.
+- Historical audit/release notes remain historical; current implementation and CI status are recorded separately rather than rewriting dated findings.
+
+### Verification boundary and remaining work
+
+The original UI code checkpoint `5fea575c2166ba6bc92b01e204cbabffb7be4cd5` passed [GitHub Actions run 42382772223](https://github.com/kullurumanoj/Android-Termux-DevConsole/actions/runs/42382772223). The documentation and browser-test synchronization commit `fdeedfdb5acfbb42e60cc82564ec5a5a10ad6578` also passed [GitHub Actions run 42384567262](https://github.com/kullurumanoj/Android-Termux-DevConsole/actions/runs/42384567262). Physical Android acceptance remains mandatory for TalkBack, OEM keyboard/viewport behavior, clipboard behavior in the target browser, downloads, native file picker, Package Installer, visual contrast, and the performance/appearance of the glass surfaces on the target browser/GPU.

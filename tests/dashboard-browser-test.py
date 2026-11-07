@@ -41,6 +41,7 @@ class StudioHandler(BaseHTTPRequestHandler):
     jobs: dict[str, dict] = {}
     history: list[dict] = []
     last_update_request: dict = {}
+    job_poll_sequences: dict[str, list[str]] = {}
 
     def log_message(self, _fmt, *_args):
         return
@@ -143,6 +144,30 @@ class StudioHandler(BaseHTTPRequestHandler):
             job = self.jobs.get(job_id)
             if not job:
                 return self.send_payload(404, {"error": "Job not found"})
+            sequence = getattr(self.server, "job_poll_sequences", {}).get(job_id, [])
+            if sequence:
+                job["status"] = sequence.pop(0)
+                job["last_output_at"] = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+                if job["status"] == "queued":
+                    job["current_task"] = "Waiting for build worker"
+                    job["output"] = ""
+                    job["exit_code"] = None
+                elif job["status"] == "running":
+                    job["current_task"] = "Assembling current APK"
+                    job["output"] = "CURRENT RUN OUTPUT: Gradle is assembling the APK."
+                    job["exit_code"] = None
+                elif job["status"] == "completed":
+                    job["current_task"] = "Build completed"
+                    job["output"] = "BUILD SUCCESSFUL - CURRENT RUN COMPLETED"
+                    job["exit_code"] = 0
+                    job["finished_at"] = job["last_output_at"]
+                elif job["status"] in ("failed", "cancelled", "interrupted"):
+                    job["current_task"] = "Build " + job["status"]
+                    job["output"] = "CURRENT RUN " + job["status"].upper()
+                    job["exit_code"] = 1 if job["status"] == "failed" else None
+                    job["finished_at"] = job["last_output_at"]
+                if not sequence:
+                    self.server.job_poll_sequences.pop(job_id, None)
             return self.send_payload(200, {"job": job})
         return self.send_payload(404, {"error": "Not found"})
 
@@ -162,15 +187,31 @@ class StudioHandler(BaseHTTPRequestHandler):
                    "elapsed_seconds": 2, "output": "DevConsole source updated."}
             self.jobs[job["id"]] = job
             return self.send_payload(202, {"job_id": job["id"]})
+        if path == "/api/branches/fetch":
+            scenarios = getattr(self.server, "branch_fetch_scenarios", [])
+            statuses = list(scenarios.pop(0)) if scenarios else ["queued", "running", "completed"]
+            job = {"id": "branch-fetch-browser-1", "action": "branch-fetch", "label": "Fetch remote branches",
+                   "status": "queued", "started_at": stamp, "exit_code": None,
+                   "current_task": "Waiting for fetch worker", "last_output_at": stamp, "elapsed_seconds": 0,
+                   "output": ""}
+            self.jobs[job["id"]] = job
+            self.server.job_poll_sequences[job["id"]] = statuses
+            return self.send_payload(202, {"job_id": job["id"]})
         if path == "/api/branches/sync":
             PROFILE["branch"] = body.get("branch", PROFILE["branch"])
+            scenarios = getattr(self.server, "sync_scenarios", [])
+            statuses = list(scenarios.pop(0)) if scenarios else ["queued", "running", "completed"]
             job = {"id": "sync-browser-1", "action": "branch-sync", "label": "Prepare main",
-                   "status": "completed", "started_at": stamp, "finished_at": stamp, "exit_code": 0,
-                   "current_task": "Prepared", "last_output_at": stamp, "elapsed_seconds": 1,
-                   "output": "Prepared isolated worktree at main."}
+                   "status": "queued", "started_at": stamp, "exit_code": None,
+                   "current_task": "Waiting for sync worker", "last_output_at": stamp, "elapsed_seconds": 0,
+                   "output": ""}
             self.jobs[job["id"]] = job
-            return self.send_payload(200, {"job_id": job["id"]})
+            self.server.job_poll_sequences[job["id"]] = statuses
+            return self.send_payload(202, {"job_id": job["id"]})
         if path == "/api/build":
+            scenarios = getattr(self.server, "build_scenarios", [])
+            scenario = dict(scenarios.pop(0)) if scenarios else {}
+            poll_statuses = scenario.pop("poll_statuses", [])
             job = {"id": "build-browser-1", "action": "local-build", "label": "Local Online: build",
                    "status": "completed", "started_at": stamp, "finished_at": stamp, "exit_code": 0,
                    "current_task": "Build completed", "last_output_at": stamp, "elapsed_seconds": 7,
@@ -179,7 +220,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                                   "relative_path": "app/build/outputs/apk/debug/app-debug.apk", "size_bytes": 81920},
                                  {"label": "Release AAB", "filename": "app-release.aab",
                                   "relative_path": "app/build/outputs/bundle/release/app-release.aab", "size_bytes": 90112}],
-                   "output": "BUILD SUCCESSFUL\nQA_ARTIFACT app-debug.apk"}
+                   "output": "BUILD SUCCESSFUL\nQA_ARTIFACT app-debug.apk", **scenario}
+            if poll_statuses:
+                self.server.job_poll_sequences[job["id"]] = list(poll_statuses)
             self.jobs[job["id"]] = job
             self.history.append(job)
             self.history.append({
@@ -220,9 +263,14 @@ def main():
     StudioHandler.jobs = {}
     StudioHandler.history = []
     StudioHandler.last_update_request = {}
+    StudioHandler.job_poll_sequences = {}
     server = ThreadingHTTPServer(("127.0.0.1", 0), StudioHandler)
     server.last_update_request = {}
     server.update_branch_error = ""
+    server.job_poll_sequences = {}
+    server.branch_fetch_scenarios = []
+    server.sync_scenarios = []
+    server.build_scenarios = []
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     artifacts = ROOT / "artifacts"
@@ -231,6 +279,40 @@ def main():
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True)
+
+            # A stale failed job remembered by this tab must never mask a newer server-side active build.
+            StudioHandler.jobs = {
+                "build-previous-failed": {
+                    "id": "build-previous-failed", "action": "local-build", "label": "Local Online: build",
+                    "status": "failed", "started_at": "2026-11-06T10:00:00+00:00",
+                    "finished_at": "2026-11-06T10:01:00+00:00", "exit_code": 1,
+                    "current_task": "Previous compile failed", "last_output_at": "2026-11-06T10:01:00+00:00",
+                    "elapsed_seconds": 61, "output": "PREVIOUS RUN FAILURE", "mode": "online",
+                },
+                "build-current-running": {
+                    "id": "build-current-running", "action": "local-build", "label": "Local Online: build",
+                    "status": "running", "started_at": "2026-11-07T10:05:00+00:00",
+                    "current_task": "Assembling current APK", "last_output_at": "2026-11-07T10:05:20+00:00",
+                    "exit_code": None, "elapsed_seconds": 20, "output": "CURRENT ACTIVE BUILD OUTPUT",
+                    "mode": "online",
+                },
+            }
+            restore_page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+            restore_page.goto(base, wait_until="networkidle")
+            expect(restore_page.locator("#progressStatus")).to_have_text("running")
+            restore_page.evaluate("sessionStorage.setItem('devconsole.lastBuildJobId', 'build-previous-failed')")
+            restore_page.reload(wait_until="networkidle")
+            expect(restore_page.locator("#step5")).to_be_visible()
+            expect(restore_page.locator("#progressStatus")).to_have_text("running")
+            expect(restore_page.locator("#progressTitle")).to_have_text("Local Online: build")
+            expect(restore_page.locator("#currentTask")).to_have_text("Assembling current APK")
+            expect(restore_page.locator("#buildLog")).to_contain_text("CURRENT ACTIVE BUILD OUTPUT")
+            assert restore_page.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId')") == "build-current-running"
+            restore_page.close()
+            StudioHandler.jobs = {}
+            StudioHandler.history = []
+            StudioHandler.job_poll_sequences = {}
+
             mobile = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
             mobile.goto(base, wait_until="networkidle")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
@@ -274,7 +356,51 @@ def main():
             mobile.context.set_offline(True)
             mobile.goto(base + "/", wait_until="domcontentloaded")
             expect(mobile.locator("h1")).to_have_text("DevConsole is not running")
+            expect(mobile.locator(".offline-banner")).to_contain_text("OFFLINE · DEVCONSOLE UNAVAILABLE")
+            expect(mobile.locator(".offline-banner")).to_contain_text("not the live dashboard")
+            offline_banner_style = mobile.locator(".offline-banner").evaluate(
+                "(node) => ({background: getComputedStyle(node).backgroundImage, color: getComputedStyle(node).color})"
+            )
+            assert "rgb(167, 46, 22)" in offline_banner_style["background"] and "rgb(199, 70, 22)" in offline_banner_style["background"], (
+                f"offline banner must use the high-contrast red/orange outage treatment: {offline_banner_style}"
+            )
+            assert offline_banner_style["color"] == "rgb(255, 255, 255)", (
+                f"offline status text must remain white on its red/orange banner: {offline_banner_style}"
+            )
             expect(mobile.locator("body")).to_contain_text("android-devconsole --web")
+            offline_copy_heights = mobile.locator(".copy-btn").evaluate_all(
+                "(nodes) => nodes.map(node => node.getBoundingClientRect().height)"
+            )
+            assert len(offline_copy_heights) == 2 and min(offline_copy_heights) >= 44, (
+                f"offline recovery copy actions must keep 44px touch targets: {offline_copy_heights}"
+            )
+            mobile.evaluate("""() => {
+                window.__devConsoleCopiedText = "";
+                Object.defineProperty(navigator, "clipboard", {
+                    configurable: true,
+                    value: { writeText: async (text) => { window.__devConsoleCopiedText = text; } }
+                });
+            }""")
+            mobile.locator('[data-copy-target="launch-command"]').click()
+            expect(mobile.locator("#launch-feedback")).to_contain_text("Command copied to your clipboard")
+            assert mobile.evaluate("window.__devConsoleCopiedText") == "android-devconsole --web"
+            mobile.locator('[data-copy-target="update-command"]').click()
+            expect(mobile.locator("#update-feedback")).to_contain_text("Command copied to your clipboard")
+            assert mobile.evaluate("window.__devConsoleCopiedText") == (
+                "cd ~/Android-Termux-DevConsole\n"
+                "git switch main\n"
+                "git pull --ff-only origin main\n"
+                "bash install.sh\n"
+                "android-devconsole --web"
+            )
+            mobile.emulate_media(reduced_motion="reduce")
+            offline_motion = mobile.locator(".offline-banner").evaluate(
+                "(node) => getComputedStyle(node).animationDuration"
+            )
+            assert offline_motion in ("0s", "0.01ms"), (
+                f"offline recovery must not animate under reduced-motion preference: {offline_motion}"
+            )
+            mobile.emulate_media(reduced_motion="no-preference")
             mobile.context.set_offline(False)
             mobile.goto(base, wait_until="networkidle")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
@@ -288,6 +414,11 @@ def main():
             expect(theme_menu).to_be_visible()
             expect(theme_trigger).to_have_accessible_name("Appearance System")
             expect(theme_menu.locator(".studio-select-option")).to_have_count(3)
+            theme_option_labels = theme_menu.locator(".studio-select-option-label")
+            expect(theme_option_labels).to_have_count(3)
+            for index, label in enumerate(("System", "Light", "Dark")):
+                expect(theme_option_labels.nth(index)).to_be_visible()
+                expect(theme_option_labels.nth(index)).to_have_text(label)
             theme_menu.locator('[data-value="dark"]').click()
             expect(theme).to_have_value("dark")
             expect(theme_trigger).to_contain_text("Dark")
@@ -318,16 +449,65 @@ def main():
             assert dark_palette == {"background": "#121519", "surface": "#1b2025", "text": "#edf0f3"}, (
                 f"dark mode should use neutral graphite surfaces: {dark_palette}"
             )
+
+            dark_glass_surfaces = mobile.evaluate("""() => {
+                const selectors = ["#workspace-content", "#projectSummary", "#studioUpdates",
+                                   ".stepmark.active", "#settings", "#themeSelectPickerMenu",
+                                   "#updateBranchMenu", "#releaseDialog"];
+                const pseudoLayer = new Set(["#workspace-content", "#projectSummary", "#studioUpdates", "#settings"]);
+                return selectors.map(selector => {
+                    const node = document.querySelector(selector);
+                    if (!node) return {selector, missing: true};
+                    const style = pseudoLayer.has(selector) ? getComputedStyle(node, "::before") : getComputedStyle(node);
+                    const host = getComputedStyle(node);
+                    const parts = style.backgroundColor.match(/[0-9.]+/g) || [];
+                    return {selector, missing: false, layer: pseudoLayer.has(selector) ? "before" : "self",
+                            filter: style.backdropFilter, background: style.backgroundColor,
+                            alpha: parts.length >= 4 ? Number(parts[3]) : 1,
+                            border: host.borderTopColor, shadow: host.boxShadow};
+                });
+            }""")
+            assert all(not item["missing"] for item in dark_glass_surfaces), dark_glass_surfaces
+            assert all(item["filter"] != "none" for item in dark_glass_surfaces), (
+                f"shared dark-theme glass layers should receive blur/saturation without filtering popup ancestors: {dark_glass_surfaces}"
+            )
+            assert all(item["alpha"] < 1 for item in dark_glass_surfaces if item["selector"] in
+                       ("#workspace-content", "#projectSummary", "#studioUpdates", "#settings", "#releaseDialog")), (
+                f"dark-theme glass surfaces should retain translucent fills: {dark_glass_surfaces}"
+            )
+            assert all("inset" in item["shadow"] for item in dark_glass_surfaces
+                       if item["selector"] in ("#workspace-content", "#projectSummary", "#studioUpdates", "#settings", "#releaseDialog")), (
+                f"dark-theme glass surfaces should retain a subtle inner rim highlight: {dark_glass_surfaces}"
+            )
+
+            opaque_log_surface = mobile.evaluate("""() => {
+                const node = document.querySelector(".log");
+                if (!node) return null;
+                const style = getComputedStyle(node);
+                return {filter: style.backdropFilter, background: style.backgroundColor, color: style.color};
+            }""")
+            assert opaque_log_surface and opaque_log_surface["filter"] == "none", (
+                f"streaming build logs must remain opaque and avoid backdrop blur: {opaque_log_surface}"
+            )
+
             assert mobile.evaluate("localStorage.getItem('devconsole.colorTheme')") == "dark"
             mobile.screenshot(path=str(artifacts / "studio-mobile-dark.png"), full_page=True)
             theme_trigger.click()
             theme_menu.locator('[data-value="system"]').click()
             expect(theme).to_have_value("system")
-            assert mobile.locator("html").get_attribute("data-theme") == "light"
             assert mobile.evaluate("localStorage.getItem('devconsole.colorTheme')") == "system"
+            mobile.emulate_media(color_scheme="dark")
+            expect(mobile.locator("html")).to_have_attribute("data-theme", "dark")
+            mobile.emulate_media(color_scheme="light")
+            expect(mobile.locator("html")).to_have_attribute("data-theme", "light")
             theme_trigger.click()
             theme_menu.locator('[data-value="light"]').click()
             expect(theme).to_have_value("light")
+            mobile.emulate_media(color_scheme="dark")
+            assert mobile.locator("html").get_attribute("data-theme") == "light", (
+                "an explicit Light preference must not be overridden by Android's dark preference"
+            )
+            mobile.emulate_media(color_scheme="light")
             assert mobile.locator("html").get_attribute("data-theme") == "light"
             light_palette = mobile.evaluate("""() => ({
                 background: getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(),
@@ -337,6 +517,38 @@ def main():
             assert light_palette == {"background": "#f3f4f6", "surface": "#fff", "text": "#20262d"}, (
                 f"light mode should use neutral grey-white surfaces: {light_palette}"
             )
+
+            light_glass_surfaces = mobile.evaluate("""() => {
+                const selectors = ["#workspace-content", "#projectSummary", "#studioUpdates",
+                                   ".stepmark.active", "#settings", "#themeSelectPickerMenu",
+                                   "#updateBranchMenu", "#releaseDialog"];
+                const pseudoLayer = new Set(["#workspace-content", "#projectSummary", "#studioUpdates", "#settings"]);
+                return selectors.map(selector => {
+                    const node = document.querySelector(selector);
+                    if (!node) return {selector, missing: true};
+                    const style = pseudoLayer.has(selector) ? getComputedStyle(node, "::before") : getComputedStyle(node);
+                    const host = getComputedStyle(node);
+                    const parts = style.backgroundColor.match(/[0-9.]+/g) || [];
+                    return {selector, missing: false, layer: pseudoLayer.has(selector) ? "before" : "self",
+                            filter: style.backdropFilter, background: style.backgroundColor,
+                            alpha: parts.length >= 4 ? Number(parts[3]) : 1,
+                            border: host.borderTopColor, shadow: host.boxShadow};
+                });
+            }""")
+            assert all(not item["missing"] for item in light_glass_surfaces), light_glass_surfaces
+            assert all(item["filter"] != "none" for item in light_glass_surfaces), (
+                f"shared light-theme glass layers should receive blur/saturation without filtering popup ancestors: {light_glass_surfaces}"
+            )
+            assert all(item["alpha"] < 1 for item in light_glass_surfaces if item["selector"] in
+                       ("#workspace-content", "#projectSummary", "#studioUpdates", "#settings", "#releaseDialog")), (
+                f"light-theme glass surfaces should retain translucent fills: {light_glass_surfaces}"
+            )
+            assert all("inset" in item["shadow"] for item in light_glass_surfaces
+                       if item["selector"] in ("#workspace-content", "#projectSummary", "#studioUpdates", "#settings", "#releaseDialog")), (
+                f"light-theme glass surfaces should retain a subtle inner rim highlight: {light_glass_surfaces}"
+            )
+
+            mobile.screenshot(path=str(artifacts / "studio-mobile-light.png"), full_page=True)
             expect(mobile.locator("#historyHeading")).to_be_attached()
             expect(mobile.locator("#historyHeading")).not_to_be_visible()
             skip_link = mobile.locator(".skip-link")
@@ -458,6 +670,24 @@ def main():
             )
             assert mobile.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()") == "#147968"
             assert mobile.locator("svg.icon use").count() >= 12
+            icon_audit = mobile.evaluate("""() => {
+                const symbols = new Set([...document.querySelectorAll("svg.icon-sprite symbol")].map(node => node.id));
+                const references = [...document.querySelectorAll("svg use")].map(node =>
+                    (node.getAttribute("href") || node.getAttribute("xlink:href") || "").replace(/^#/, "")
+                ).filter(Boolean);
+                const size = selector => {
+                    const node = document.querySelector(selector);
+                    const style = getComputedStyle(node);
+                    return {width: parseFloat(style.width), height: parseFloat(style.height), flexShrink: style.flexShrink};
+                };
+                return {missing: references.filter(id => !symbols.has(id)),
+                        normal: size("svg.icon:not(.small):not(.large)"),
+                        small: size("svg.icon.small"), large: size("svg.icon.large")};
+            }""")
+            assert not icon_audit["missing"], f"SVG icons must resolve to a bundled symbol: {icon_audit['missing']}"
+            assert icon_audit["normal"] == {"width": 17, "height": 17, "flexShrink": "0"}, icon_audit
+            assert icon_audit["small"] == {"width": 15, "height": 15, "flexShrink": "0"}, icon_audit
+            assert icon_audit["large"] == {"width": 22, "height": 22, "flexShrink": "0"}, icon_audit
 
             mobile.locator("#continue1").click()
             expect(mobile.locator("#step2")).to_be_visible()
@@ -468,9 +698,32 @@ def main():
             branch_meta = mobile.locator("#branchList .branch-item").first.locator(".branch-meta").inner_text()
             assert ":" in branch_meta, "branch commit display should include a time, not only a date"
             mobile.locator("#branchList .branch-item").first.click()
+            expect(mobile.locator("#continue2")).to_be_enabled()
+            server.branch_fetch_scenarios = [["queued", "running", "failed"], ["queued", "running", "completed"]]
+            mobile.locator("#fetchBranches").click()
+            expect(mobile.locator("#continue2")).to_be_disabled()
+            expect(mobile.locator("#branchNotice")).to_contain_text("Fetching remote branches: running", timeout=5000)
+            expect(mobile.locator("#continue2")).to_be_disabled()
+            expect(mobile.locator("#branchNotice")).to_contain_text("did not complete", timeout=5000)
+            expect(mobile.locator("#continue2")).to_be_disabled()
+            expect(mobile.locator("#fetchBranches")).to_be_enabled()
+            mobile.locator("#fetchBranches").click()
+            expect(mobile.locator("#continue2")).to_be_disabled()
+            expect(mobile.locator("#branchNotice")).to_contain_text("Fetching remote branches: running", timeout=5000)
+            expect(mobile.locator("#continue2")).to_be_disabled()
+            expect(mobile.locator("#continue2")).to_be_enabled(timeout=5000)
             mobile.locator("#continue2").click()
             expect(mobile.locator("#step3")).to_be_visible()
+            expect(mobile.locator("#continue3")).to_be_disabled()
+            server.sync_scenarios = [["queued", "running", "failed"], ["queued", "running", "completed"]]
             mobile.locator("#syncSource").click()
+            expect(mobile.locator("#syncState")).to_have_text("running", timeout=5000)
+            expect(mobile.locator("#continue3")).to_be_disabled()
+            expect(mobile.locator("#syncState")).to_have_text("Not ready", timeout=5000)
+            expect(mobile.locator("#continue3")).to_be_disabled()
+            mobile.locator("#syncSource").click()
+            expect(mobile.locator("#syncState")).to_have_text("running", timeout=5000)
+            expect(mobile.locator("#continue3")).to_be_disabled()
             expect(mobile.locator("#continue3")).to_be_enabled(timeout=5000)
             mobile.locator("#continue3").click()
             expect(mobile.locator("#step4")).to_be_visible()
@@ -650,13 +903,13 @@ def main():
                 const item = document.querySelector("#historyList article:has(.history-artifacts li)");
                 const status = item.querySelector(".history-status");
                 const artifact = item.querySelector(".history-artifacts li");
-                const style = node => {
-                    const css = getComputedStyle(node);
+                const style = (node, pseudo = false) => {
+                    const css = pseudo ? getComputedStyle(node, "::before") : getComputedStyle(node);
                     return {background: css.backgroundColor, color: css.color, border: css.borderColor};
                 };
-                return {panel: style(panel), item: style(item), status: style(status), artifact: style(artifact)};
+                return {panel: style(panel, true), item: style(item), status: style(status), artifact: style(artifact)};
             }""")
-            assert dark_history_palette["panel"]["background"] == "rgb(27, 32, 37)", (
+            assert dark_history_palette["panel"]["background"] == "rgba(27, 34, 40, 0.74)", (
                 f"build history panel should use the dark surface token: {dark_history_palette}"
             )
             assert dark_history_palette["item"]["background"] == "rgb(34, 40, 46)"
@@ -671,13 +924,13 @@ def main():
                 const item = document.querySelector("#historyList article:has(.history-artifacts li)");
                 const status = item.querySelector(".history-status");
                 const artifact = item.querySelector(".history-artifacts li");
-                const style = node => {
-                    const css = getComputedStyle(node);
+                const style = (node, pseudo = false) => {
+                    const css = pseudo ? getComputedStyle(node, "::before") : getComputedStyle(node);
                     return {background: css.backgroundColor, color: css.color};
                 };
-                return {panel: style(panel), item: style(item), status: style(status), artifact: style(artifact)};
+                return {panel: style(panel, true), item: style(item), status: style(status), artifact: style(artifact)};
             }""")
-            assert light_history_palette["panel"]["background"] == "rgb(248, 249, 251)"
+            assert light_history_palette["panel"]["background"] == "rgba(255, 255, 255, 0.7)"
             assert light_history_palette["item"]["background"] == "rgb(255, 255, 255)"
             assert light_history_palette["status"]["background"] == "rgb(232, 245, 237)"
             assert light_history_palette["status"]["color"] == "rgb(24, 115, 79)"
@@ -760,6 +1013,13 @@ def main():
             source_branch.click()
             branch_menu = source_switch.locator("#updateBranchMenu")
             expect(branch_menu).to_be_visible()
+            expect(source_switch.locator("#studioUpdates")).to_have_class(re.compile("branch-menu-open"))
+            updatebar_stack_level = source_switch.locator("#studioUpdates").evaluate(
+                "(node) => Number(getComputedStyle(node).zIndex)"
+            )
+            assert updatebar_stack_level > 1000, (
+                f"the open source menu container must paint above the glass workflow panel: {updatebar_stack_level}"
+            )
             branch_menu_metrics = branch_menu.evaluate("""node => {
                 const rect = node.getBoundingClientRect();
                 return {width: rect.width, left: rect.left, right: rect.right,
@@ -776,6 +1036,7 @@ def main():
             expect(audit_option).to_contain_text("Complete full project audit")
             audit_option.click()
             expect(branch_menu).not_to_be_visible()
+            expect(source_switch.locator("#studioUpdates")).not_to_have_class(re.compile("branch-menu-open"))
             expect(source_branch).to_contain_text("audit/studio-full-review-and-progressive-disclosure")
             branch_trigger_metrics = source_branch.evaluate("""node => ({
                 height: node.getBoundingClientRect().height,
@@ -827,6 +1088,91 @@ def main():
                 "commit_sha": "d" * 40,
             }, server.last_update_request
             expect(source_switch.locator("#updateBranch")).to_be_disabled()
+
+            # The release-password dialog must expose its heading/description and return focus on Escape.
+            original_release_settings = {
+                "local_keystore_configured": PROFILE["local_keystore_configured"],
+                "signing_mode": PROFILE["signing_mode"],
+                "local_keystore_alias": PROFILE["local_keystore_alias"],
+            }
+            release_dialog_page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+            try:
+                PROFILE["local_keystore_configured"] = True
+                PROFILE["signing_mode"] = "local"
+                PROFILE["local_keystore_alias"] = "browser-qa"
+                release_dialog_page.goto(base, wait_until="networkidle")
+                release_dialog_page.locator("#continue1").click()
+                release_dialog_page.locator("#branchList .branch-item").first.click()
+                release_dialog_page.locator("#continue2").click()
+                release_dialog_page.locator("#syncSource").click()
+                expect(release_dialog_page.locator("#continue3")).to_be_enabled(timeout=5000)
+                release_dialog_page.locator("#continue3").click()
+                release_dialog_page.locator("#continue4").click()
+                release_dialog_page.locator("#buildKindPickerTrigger").click()
+                release_dialog_page.locator("#buildKindPickerMenu [data-value='release']").click()
+                release_dialog_page.locator("#startBuild").click()
+                release_dialog = release_dialog_page.locator("#releaseDialog")
+                expect(release_dialog).to_be_visible()
+                expect(release_dialog).to_have_attribute("aria-labelledby", "releaseDialogTitle")
+                expect(release_dialog).to_have_attribute("aria-describedby", "releaseDialogDescription")
+                expect(release_dialog).to_have_accessible_name("Release signing passwords")
+                expect(release_dialog).to_have_accessible_description(
+                    "These are passed to the local Termux process through standard input and are not saved in a profile or log."
+                )
+                expect(release_dialog_page.locator("#releaseStore")).to_be_focused()
+                release_dialog_page.keyboard.press("Escape")
+                expect(release_dialog).not_to_be_visible()
+                expect(release_dialog_page.locator("#startBuild")).to_be_focused()
+            finally:
+                PROFILE.update(original_release_settings)
+                release_dialog_page.close()
+
+            # A failed attempt followed by a new attempt must show only the new attempt's state and logs.
+            StudioHandler.jobs = {}
+            StudioHandler.history = []
+            server.job_poll_sequences = {}
+            server.build_scenarios = [
+                {
+                    "id": "build-browser-previous-failed", "status": "failed", "exit_code": 1,
+                    "current_task": "compileDebugKotlin", "elapsed_seconds": 12,
+                    "output": "PREVIOUS RUN FAILURE: compileDebugKotlin",
+                },
+                {
+                    "id": "build-browser-current-run", "status": "queued", "exit_code": None,
+                    "current_task": "Waiting for build worker", "elapsed_seconds": 0,
+                    "output": "", "poll_statuses": ["queued", "running", "completed"],
+                },
+            ]
+            build_retry_page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+            build_retry_page.goto(base, wait_until="networkidle")
+            build_retry_page.locator("#continue1").click()
+            build_retry_page.locator("#branchList .branch-item").first.click()
+            build_retry_page.locator("#continue2").click()
+            build_retry_page.locator("#syncSource").click()
+            expect(build_retry_page.locator("#continue3")).to_be_enabled(timeout=5000)
+            build_retry_page.locator("#continue3").click()
+            build_retry_page.locator("#continue4").click()
+            build_retry_page.locator("#startBuild").click()
+            expect(build_retry_page.locator("#progressStatus")).to_have_text("failed", timeout=8000)
+            expect(build_retry_page.locator("#progressTitle")).to_have_text("Build failed")
+            expect(build_retry_page.locator("#continue5")).to_be_enabled()
+            build_retry_page.locator("#continue5").click()
+            expect(build_retry_page.locator("#resultHeading")).to_have_text("Build failed")
+            build_retry_page.locator("#buildAgain").click()
+            expect(build_retry_page.locator("#step5")).to_be_visible()
+            build_retry_page.locator("#startBuild").click()
+            expect(build_retry_page.locator("#progressStatus")).to_have_text("running", timeout=5000)
+            expect(build_retry_page.locator("#progressTitle")).to_have_text("Local Online: build")
+            expect(build_retry_page.locator("#currentTask")).to_have_text("Assembling current APK")
+            expect(build_retry_page.locator("#buildLog")).to_contain_text("CURRENT RUN OUTPUT")
+            expect(build_retry_page.locator("#buildLog")).not_to_contain_text("PREVIOUS RUN FAILURE")
+            expect(build_retry_page.locator("#progressStatus")).not_to_have_class(re.compile("status-danger"))
+            expect(build_retry_page.locator("#continue5")).to_be_disabled()
+            expect(build_retry_page.locator("#startBuild")).to_be_disabled()
+            expect(build_retry_page.locator("#progressStatus")).to_have_text("completed", timeout=5000)
+            expect(build_retry_page.locator("#progressTitle")).to_have_text("Build completed")
+            expect(build_retry_page.locator("#buildLog")).to_contain_text("CURRENT RUN COMPLETED")
+            build_retry_page.close()
             browser.close()
     finally:
         server.shutdown()

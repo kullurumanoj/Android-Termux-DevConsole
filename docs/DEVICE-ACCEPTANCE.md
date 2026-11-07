@@ -20,17 +20,29 @@ Use this checklist before calling a DevConsole Studio release production-verifie
 - [ ] Add the dashboard to the Android home screen if the browser offers that option; record the actual shortcut name/icon and launch behavior.
 - [ ] Stop the dashboard server, reopen the saved shortcut, and confirm the cached recovery page explains how to restart Termux manually.
 - [ ] Start Termux and run `android-devconsole --web`; confirm the dashboard becomes reachable again.
+- [ ] Confirm the cached recovery page is visually unmistakable as an outage page: the red/orange **OFFLINE · DEVCONSOLE UNAVAILABLE** banner is visible and does not resemble the normal glass workflow dashboard.
 - [ ] Confirm that offline recovery does not display stale build logs, job status, profile data, or API responses.
+- [ ] Tap **Copy command** and verify the clipboard contains exactly `android-devconsole --web`; paste it into Termux and confirm it is usable.
+- [ ] Tap **Copy all commands** and verify the clipboard contains the full update/reinstall sequence in the displayed order, including `git pull --ff-only origin main`.
+- [ ] Confirm each copy action reports success. Where the browser blocks clipboard access, verify the fallback or clear manual-copy error leaves the command visible and selectable.
 
 ## Accessibility and responsive behavior
 
 - [ ] Complete all six steps using TalkBack only. Confirm every control has a meaningful label and the active step is understandable.
 - [ ] Confirm status changes are announced once. Build log streaming must not cause repeated screen-reader announcements.
+- [ ] Start a build that fails, then immediately start a new attempt. Confirm the prior failure banner, exit code and log disappear and the new attempt shows its own queued/running task and output.
+- [ ] Open a second dashboard tab while a build is running. Confirm the active server-side build takes precedence over a stale failed result remembered in the other tab.
+- [ ] In Step 2, start Fetch branches. Confirm Continue is disabled until the remote fetch and refreshed branch list both succeed; after a failed fetch, Continue must remain disabled until a successful retry.
+- [ ] In Step 3, start source synchronization. Confirm Continue remains disabled during queued/running states and after a failed or unconfirmed sync; it becomes available only after the selected branch's build worktree is confirmed ready.
+- [ ] On a phone, open Appearance and confirm the System, Light and Dark option labels are visible. Confirm System follows Android's light/dark changes, while explicit Light and Dark choices remain fixed.
+- [ ] Confirm the offline recovery page's Copy command and Copy all commands buttons are at least 44px high and do not animate under reduced-motion preference.
 - [ ] Open and dismiss both confirmation and release-password dialogs. Confirm focus enters the dialog, stays usable, and returns to the invoking control.
 - [ ] Test a Bluetooth keyboard: skip link, logical Tab order, visible focus, Enter/Space activation, and Escape dismissal.
 - [ ] Set Android display/font scaling to 200% and confirm labels, dialogs, buttons, and build results remain usable without horizontal scrolling.
 - [ ] Test portrait and landscape on a narrow phone and a tablet/foldable width.
 - [ ] Review text, controls, status chips, and focus indicators for contrast in System, Light, and Dark themes.
+- [ ] Verify glass surfaces (workflow panel, cards, update bar, menus, settings and dialogs) remain translucent but readable in both Light and Dark themes, with visible inner rim borders. Confirm open fixed-position menus stay within the visible viewport while the keyboard is shown.
+- [ ] Confirm glass styling degrades to sufficiently opaque surfaces when backdrop-filter is unavailable and remains comfortable with Android's reduced-motion setting.
 
 ## Signing, artifacts, and installer hand-off
 

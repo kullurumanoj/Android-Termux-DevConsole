@@ -75,7 +75,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 :root[data-theme="dark"] .toast.warning{background:#3c301d;border-color:#68502e}
 :root[data-theme="dark"] .history-log pre{background:#15191e}
 :root[data-theme="dark"] .empty{color:#97a2ad}
-@media(max-width:560px){.top-actions{gap:6px}.theme-control{gap:4px;padding:0 7px;min-height:42px}.theme-control .icon{display:none}.theme-control span{display:none}.theme-control select{min-width:68px;padding:6px 18px 6px 4px}.iconbtn{min-width:42px;min-height:42px;padding:8px}}
+@media(max-width:560px){.top-actions{gap:6px}.theme-control{gap:4px;padding:0 7px;min-height:42px}.theme-control .icon{display:none}.theme-control>[data-select-label]{display:none}.theme-control select{min-width:68px;padding:6px 18px 6px 4px}.iconbtn{min-width:42px;min-height:42px;padding:8px}}
 
 
 .utility-options{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:18px}
@@ -217,6 +217,203 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 input[type=file]::file-selector-button,input[type=file]::-webkit-file-upload-button{margin-right:12px;padding:7px 11px;border:1px solid var(--line);border-radius:9px;background:var(--surface-raised);color:var(--text);font:inherit;font-weight:750}
 :root[data-theme="dark"] .btn:focus-visible,:root[data-theme="dark"] .iconbtn:focus-visible,:root[data-theme="dark"] .branch-item:focus-visible,:root[data-theme="dark"] summary:focus-visible{outline-color:rgba(114,189,176,.8)}
 
+/* Keep the open source menu above the main workflow panel's isolated glass layer. */
+.updatebar.branch-menu-open{z-index:1002}
+
+/* Glassmorphism refresh: shared semantic surfaces, with a readable opaque fallback. */
+:root{
+ --glass-panel:rgba(255,255,255,.70);
+ --glass-card:rgba(255,255,255,.62);
+ --glass-raised:rgba(255,255,255,.80);
+ --glass-border:rgba(177,194,201,.62);
+ --glass-rim:rgba(255,255,255,.88);
+ --glass-shadow:0 18px 42px rgba(34,53,64,.105),inset 0 1px 0 rgba(255,255,255,.88);
+ --glass-shadow-soft:0 9px 24px rgba(34,53,64,.075),inset 0 1px 0 rgba(255,255,255,.76);
+ --glass-accent:rgba(20,121,104,.12);
+ --glass-accent-border:rgba(20,121,104,.34);
+ --glass-blur:blur(18px) saturate(150%);
+}
+:root[data-theme="dark"]{
+ --glass-panel:rgba(27,34,40,.74);
+ --glass-card:rgba(34,42,49,.67);
+ --glass-raised:rgba(43,52,60,.78);
+ --glass-border:rgba(190,213,209,.20);
+ --glass-rim:rgba(235,249,246,.14);
+ --glass-shadow:0 20px 48px rgba(0,0,0,.30),inset 0 1px 0 rgba(244,255,252,.085);
+ --glass-shadow-soft:0 10px 28px rgba(0,0,0,.24),inset 0 1px 0 rgba(244,255,252,.065);
+ --glass-accent:rgba(114,189,176,.15);
+ --glass-accent-border:rgba(144,213,202,.36);
+}
+body{
+ background:
+  radial-gradient(ellipse at 7% -8%,rgba(20,121,104,.13),transparent 34rem),
+  radial-gradient(ellipse at 96% 11%,rgba(88,151,173,.11),transparent 31rem),
+  linear-gradient(145deg,#f3f6f5 0%,#e8efed 52%,#eef1f4 100%);
+}
+:root[data-theme="dark"] body{
+ background:
+  radial-gradient(ellipse at 7% -8%,rgba(114,189,176,.105),transparent 34rem),
+  radial-gradient(ellipse at 96% 11%,rgba(67,118,140,.12),transparent 31rem),
+  linear-gradient(145deg,#11171b 0%,#171e24 54%,#12181e 100%);
+}
+.top-actions{
+ padding:5px;border:1px solid var(--glass-border);border-radius:19px;
+ background:var(--glass-panel);box-shadow:var(--glass-shadow-soft);
+ -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+}
+.iconbtn,.theme-control{
+ border-color:var(--glass-border);background:var(--glass-raised);
+ box-shadow:var(--glass-shadow-soft);
+}
+.theme-control{color:var(--muted)}
+.theme-control .studio-select-trigger{background:transparent;box-shadow:none}
+.updatebar{
+ background:var(--glass-panel);border-color:var(--glass-border);
+ box-shadow:var(--glass-shadow);
+}
+.stepmark{
+ background:var(--glass-card);border-color:var(--glass-border);
+ color:var(--muted);box-shadow:var(--glass-shadow-soft);
+}
+.stepmark .num{box-shadow:inset 0 1px 0 rgba(255,255,255,.50)}
+.stepmark.active{
+ background:var(--glass-accent);border-color:var(--glass-accent-border);
+ box-shadow:var(--glass-shadow-soft),inset 0 0 0 1px rgba(255,255,255,.12);
+}
+.stepmark.done{background:rgba(42,142,91,.12);border-color:rgba(56,145,99,.30)}
+.panel{
+ background:var(--glass-panel);border-color:var(--glass-border);
+ box-shadow:var(--glass-shadow),inset 0 0 0 1px rgba(255,255,255,.045);
+}
+.card,.guide-step{
+ background:var(--glass-card);border-color:var(--glass-border);
+ box-shadow:var(--glass-shadow-soft);
+}
+.card{border-radius:20px}
+.pill{
+ background:var(--glass-raised);border-color:var(--glass-border);
+ color:var(--muted);box-shadow:inset 0 1px 0 var(--glass-rim);
+}
+.field,select,input[type=text],input[type=password],input[type=search]{
+ background:var(--surface);border-color:var(--glass-border);
+ box-shadow:inset 0 1px 0 var(--glass-rim);
+}
+.field:focus,select:focus,input:focus{
+ background:var(--surface-raised);box-shadow:0 0 0 3px var(--glass-accent),inset 0 1px 0 var(--glass-rim);
+}
+.btn{box-shadow:0 7px 18px rgba(20,86,76,.15),inset 0 1px 0 rgba(255,255,255,.20)}
+.btn.secondary{
+ background:var(--glass-raised);border-color:var(--glass-border);
+ color:var(--text);box-shadow:var(--glass-shadow-soft);
+}
+.btn.ghost{
+ background:var(--glass-card);border-color:var(--glass-border);
+ color:var(--text);box-shadow:var(--glass-shadow-soft);
+}
+.notice{
+ background:var(--glass-card);border-color:var(--glass-border);color:var(--text);
+ box-shadow:var(--glass-shadow-soft);
+}
+.branch-item,.mode-choice{
+ background:var(--glass-card);border-color:var(--glass-border);color:var(--text);
+ box-shadow:var(--glass-shadow-soft);
+}
+.branch-item.active,.mode-choice.selected{
+ background:var(--glass-accent);border-color:var(--glass-accent-border);
+ box-shadow:var(--glass-shadow-soft),inset 0 0 0 1px rgba(255,255,255,.10);
+}
+.branch-item:hover{background:var(--glass-raised);border-color:var(--glass-accent-border)}
+.progress,.history-panel,.settings{
+ background:var(--glass-panel);border-color:var(--glass-border);
+ box-shadow:var(--glass-shadow);
+}
+.stat{
+ background:var(--glass-raised);border-color:var(--glass-border);
+ box-shadow:var(--glass-shadow-soft);
+}
+.settings summary{color:var(--text)}
+.settings-body{background:transparent}
+.history-empty{background:var(--glass-card);border-color:var(--glass-border)}
+.history-status{border:1px solid var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-rim)}
+.branch-picker-trigger,.studio-select-trigger{
+ background:var(--glass-raised);border-color:var(--glass-border);
+ box-shadow:var(--glass-shadow-soft);
+}
+.branch-picker-menu,.studio-select-menu{
+ background:var(--glass-panel);border-color:var(--glass-border);
+ box-shadow:var(--glass-shadow);
+}
+.branch-picker-heading,.studio-select-heading{border-color:var(--glass-border)}
+.branch-option,.studio-select-option{background:transparent}
+.branch-option:hover,.branch-option.selected,
+.studio-select-option:hover,.studio-select-option[aria-selected=true]{
+ background:var(--glass-accent);
+}
+.learn-more{background:var(--glass-card);border-color:var(--glass-border)}
+:root[data-theme=dark] .learn-more{background:var(--glass-card);border-color:var(--glass-border)}
+.utility-option{
+ background:var(--glass-card);border-color:var(--glass-border);
+ box-shadow:var(--glass-shadow-soft);
+}
+.utility-option:hover{background:var(--glass-raised);border-color:var(--glass-accent-border)}
+.guide-toc a{background:var(--glass-card);border-color:var(--glass-border)}
+.history-log pre,.log{
+ background:#171e24;color:#e8edf2;border-color:#3b4a53;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.055);
+}
+.modal{
+ background:var(--glass-panel);border-color:var(--glass-border);
+ box-shadow:0 26px 72px rgba(0,0,0,.25),inset 0 1px 0 var(--glass-rim);
+}
+.modal::backdrop{background:rgba(12,22,27,.46);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.toast{
+ background:var(--glass-panel);border-color:var(--glass-border);color:var(--text);
+ box-shadow:var(--glass-shadow);
+}
+.artifact-action-hint{background:var(--glass-card);border-color:var(--glass-border);color:var(--muted)}
+.artifact-action-hint.ready{background:var(--success-soft);border-color:rgba(56,151,101,.38);color:var(--success)}
+.artifact-action-hint.warning{background:var(--warning-soft);border-color:rgba(201,145,45,.38);color:var(--warning)}
+:root[data-theme="dark"] .history-log pre,:root[data-theme="dark"] .log{background:#11171c}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+ :root{--glass-panel:rgba(255,255,255,.94);--glass-card:rgba(255,255,255,.94);--glass-raised:rgba(255,255,255,.97)}
+ :root[data-theme="dark"]{--glass-panel:rgba(27,34,40,.96);--glass-card:rgba(34,42,49,.96);--glass-raised:rgba(43,52,60,.98)}
+}
+@media(max-width:560px){
+ :root{--glass-blur:blur(13px) saturate(140%)}
+ .panel{border-radius:22px}
+ .top-actions{padding:4px;border-radius:17px}
+}
+@media(prefers-reduced-motion:reduce){
+ .top-actions,.updatebar,.stepmark,.panel,.card,.settings,.history-panel,.history-item,
+ .progress,.stat,.mode-choice,.branch-item,.branch-picker-menu,.branch-picker-trigger,
+ .studio-select-trigger,.studio-select-menu,.modal,.toast{transition:none!important}
+}
+
+
+/* Blur decorative surface layers, not popup ancestors: fixed menus remain viewport-relative. */
+.top-actions,.updatebar,.panel,.card,.settings,.history-panel{
+ position:relative;isolation:isolate;background:transparent!important;
+}
+.top-actions::before,.updatebar::before,.panel::before,.card::before,
+.settings::before,.history-panel::before{
+ content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;
+ pointer-events:none;border:1px solid var(--glass-border);
+ box-shadow:inset 0 1px 0 var(--glass-rim);
+ -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+}
+.top-actions::before,.updatebar::before,.panel::before,
+.settings::before,.history-panel::before{background:var(--glass-panel)}
+.card::before{background:var(--glass-card)}
+.stepmark,.branch-picker-menu,.studio-select-menu,.modal,.toast{
+ -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+}
+:root[data-theme="dark"] .updatebar{border-color:var(--glass-border)}
+:root[data-theme="dark"] .card{border-color:var(--glass-border)}
+:root[data-theme="dark"] .settings,
+:root[data-theme="dark"] .history-panel{border-color:var(--glass-border)}
+:root[data-theme="dark"] .modal{background:var(--glass-panel);border-color:var(--glass-border);color:var(--text)}
+:root[data-theme="dark"] .toast{background:var(--glass-panel);border-color:var(--glass-border);color:var(--text)}
+
 </style>
 </head>
 <body>
@@ -296,7 +493,7 @@ input[type=file]::file-selector-button,input[type=file]::-webkit-file-upload-but
  <label class="section-label" for="branchSelect">Search branches</label>
  <input id="branchSelect" type="search" placeholder="Type a branch name…" autocomplete="off" list="branchOptions"><datalist id="branchOptions"></datalist>
  <div class="branch-list" id="branchList"><div class="card-copy">Loading local cached branches…</div></div>
- <div class="notice" id="branchNotice">Choose a branch to continue.</div>
+ <div class="notice" id="branchNotice" aria-live="polite">Choose a branch to continue.</div>
  <details class="learn-more" id="branchLearnMore"><summary>Branch selection details</summary><div class="learn-content"><p>The list includes remote branches and local-only branches. Fetch branches refreshes Git's remote-tracking references and requires internet access, even when Gradle is set to Offline. The newest commit is selected automatically; a manual choice is kept until that branch disappears.</p></div></details>
  <div class="navrow"><button class="btn secondary" data-back="1">Back</button><button class="btn" id="continue2" disabled>Continue</button></div>
 </section>
@@ -308,7 +505,7 @@ input[type=file]::file-selector-button,input[type=file]::-webkit-file-upload-but
  </div>
  <div class="notice">Existing edits are preserved. DevConsole never resets or cleans a worktree.</div>
  <details class="learn-more" id="syncLearnMore"><summary>What synchronization changes</summary><div class="learn-content"><p>Studio fetches the selected branch and prepares a detached build worktree. It fast-forwards a clean worktree when possible. If a worktree is dirty or has diverged, Studio leaves it alone and prepares a separate branch-specific worktree.</p></div></details>
- <button class="btn block" id="syncSource"><svg class="icon" aria-hidden="true"><use href="#i-sync"></use></svg>Fetch &amp; prepare build worktree</button><div id="syncFeedback" class="hint">No source synchronization has run in this session.</div>
+ <button class="btn block" id="syncSource"><svg class="icon" aria-hidden="true"><use href="#i-sync"></use></svg>Fetch &amp; prepare build worktree</button><div id="syncFeedback" class="hint" aria-live="polite">No source synchronization has run in this session.</div>
  <div class="navrow"><button class="btn secondary" data-back="2">Back</button><button class="btn" id="continue3" disabled>Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step4">
@@ -458,7 +655,7 @@ input[type=file]::file-selector-button,input[type=file]::-webkit-file-upload-but
    <p>The DevConsole source repository is private, so automatic update checks need GitHub CLI (<code>gh</code>) installed and authenticated in Termux. Run <code>gh auth login</code> once; the active account must have read access to the DevConsole repository. The updater uses the existing CLI credential only for its request, keeps it in process memory and does not expose it to this browser dashboard. If the check reports 401/403/404, run <code>gh auth status</code> in Termux and sign in again if needed.</p>
    <p>The service worker caches a small offline recovery page, manifest and icon; it does not cache build status, job logs, profile data or API responses. If the dashboard server is stopped, open Termux and run:</p>
    <p><code>android-devconsole --web</code></p>
-   <p>The offline page cannot start Termux or wake the server automatically. To stop it intentionally, run <code>android-devconsole --web-stop</code>. Use <code>android-devconsole --terminal</code> for the legacy menu, profile creation and initial SSH key setup.</p>
+   <p>The cached recovery page is deliberately different from the live dashboard: it shows a prominent red/orange <strong>OFFLINE · DEVCONSOLE UNAVAILABLE</strong> banner, a <strong>Start DevConsole</strong> command card and an <strong>Update DevConsole</strong> command card. Tap <strong>Copy command</strong> to copy <code>android-devconsole --web</code>; tap <strong>Copy all commands</strong> to copy the complete update/reinstall sequence for an existing checkout. Each button reports whether copying succeeded. The browser Clipboard API is tried first, with a legacy copy fallback; when both are blocked, the page reports the failure and leaves the command visible for manual selection. The page does not show cached build logs, profile data or job status and cannot start Termux or wake the server automatically. To stop it intentionally, run <code>android-devconsole --web-stop</code>. Use <code>android-devconsole --terminal</code> for the legacy menu, profile creation and initial SSH key setup.</p>
   </section>
   <section class="card guide-section" id="guide-troubleshoot">
    <h2>7. Troubleshooting</h2>
@@ -537,8 +734,8 @@ input[type=file]::file-selector-button,input[type=file]::-webkit-file-upload-but
 </div>
 <div class="toast-region" id="toastRegion" role="region" aria-label="Notifications" aria-live="polite" aria-atomic="false"></div>
 <dialog class="modal confirm-modal" id="confirmDialog" aria-labelledby="confirmTitle"><form method="dialog"><div class="confirm-eyebrow">Confirm action</div><h3 id="confirmTitle">Continue?</h3><p id="confirmMessage"></p><div class="modal-actions"><button value="cancel" class="btn secondary">Cancel</button><button id="confirmAccept" value="confirm" class="btn green">Continue</button></div></form></dialog>
-<dialog class="modal" id="releaseDialog"><form id="releaseForm">
- <h3>Release signing passwords</h3><p>These are passed to the local Termux process through standard input and are not saved in a profile or log.</p>
+<dialog class="modal" id="releaseDialog" aria-labelledby="releaseDialogTitle" aria-describedby="releaseDialogDescription"><form id="releaseForm">
+ <h3 id="releaseDialogTitle">Release signing passwords</h3><p id="releaseDialogDescription">These are passed to the local Termux process through standard input and are not saved in a profile or log.</p>
  <label class="section-label" for="releaseStore">Keystore password</label><input class="field" id="releaseStore" type="password" autocomplete="new-password" required>
  <label class="section-label" for="releaseKey">Private-key password</label><input class="field" id="releaseKey" type="password" autocomplete="new-password" required>
  <div class="modal-actions"><button type="button" class="btn secondary" id="cancelRelease">Cancel</button><button type="submit" class="btn green">Continue</button></div>
@@ -578,6 +775,7 @@ input[type=file]::file-selector-button,input[type=file]::-webkit-file-upload-but
  }
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
  let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false;
+ let branchFetchInProgress=false,branchFetchRequired=false,branchFetchMessage="",sourceSyncInProgress=false;
  let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
  function rememberBuildJob(jobId){try{sessionStorage.setItem(BUILD_JOB_STORAGE_KEY,jobId);}catch(_){}}
@@ -797,12 +995,25 @@ function formatBytes(bytes){
   const slug=$("profileSelect").value;if(!slug)throw new Error("Choose a configured project.");
   if(slug===profile.slug)return;
   await startAction("profile",[slug],"Switching project");await refreshState();
-  branches=[];selectedBranch="";branchSelectionManual=false;$("branchSelect").value="";synced=false;
+  branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;branchFetchRequired=false;branchFetchMessage="";sourceSyncInProgress=false;synced=false;
  }
  async function fetchBranches(){
-  const job=await runJobRequest("/api/branches/fetch",{},"branch-fetch");
-  if(job.status!=="completed")throw new Error((job.output||"Branch fetch failed.").slice(-1200));
-  await loadBranches(true);
+  branchFetchInProgress=true;branchFetchRequired=true;branchFetchMessage="";
+  $("fetchBranches").disabled=true;$("fetchBranches").setAttribute("aria-busy","true");
+  $("continue2").disabled=true;$("branchNotice").textContent="Fetching remote branches…";
+  try{
+   const job=await runJobRequest("/api/branches/fetch",{},"branch-fetch");
+   if(job.status!=="completed")throw new Error((job.output||"Branch fetch failed.").slice(-1200));
+   await loadBranches(true);
+   branchFetchRequired=false;branchFetchMessage="";
+  }catch(error){
+   branchFetchMessage=error.message;
+   throw error;
+  }finally{
+   branchFetchInProgress=false;$("fetchBranches").disabled=false;$("fetchBranches").removeAttribute("aria-busy");
+   renderBranches();
+   if(branchFetchRequired)$("branchNotice").textContent="Remote branch fetch did not complete: "+branchFetchMessage+". Retry Fetch branches before continuing.";
+  }
  }
  async function loadBranches(reload){
   if(!profile)return;$("branchCurrent").textContent="Current target: "+profile.branch;
@@ -821,7 +1032,7 @@ function formatBytes(bytes){
    branches.forEach(b=>{const opt=document.createElement("option");opt.value=b.name;datalist.appendChild(opt);});
    renderBranches();
    if(!reload)$("branchNotice").textContent="Showing locally cached branches. Fetch branches to refresh the remote list.";
-  }catch(e){$("branchList").textContent=e.message;$("branchNotice").textContent="Unable to read branches. Verify this project is a Git checkout.";}
+  }catch(e){$("branchList").textContent=e.message;$("branchNotice").textContent="Unable to read branches. Verify this project is a Git checkout.";if(reload)throw e;}
  }
  function renderBranches(){
   const query=$("branchSelect").value.trim().toLowerCase(),list=$("branchList");list.innerHTML="";
@@ -835,17 +1046,35 @@ function formatBytes(bytes){
    const meta=document.createElement("span");meta.className="branch-meta";const updated=Number(b.last_commit_at)>0?new Date(Number(b.last_commit_at)*1000).toLocaleString(undefined,{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"}):"date unknown";
    meta.textContent=(b.remote?"Remote":"Local cache")+" · Updated "+updated+" · "+(b.sha||"no SHA").slice(0,8);left.append(name,meta);
    const right=document.createElement("span");right.className="pill";right.textContent=b.name===profile.branch?"Current target":(b.name===selectedBranch?"Selected":"Select");
-   button.append(left,right);button.onclick=()=>{selectedBranch=b.name;branchSelectionManual=true;$("branchSelect").value=b.name;renderBranches();$("continue2").disabled=false;};list.append(button);
+   button.append(left,right);button.onclick=()=>{if(selectedBranch!==b.name){synced=false;$("continue3").disabled=true;$("syncState").textContent="Not synced";$("syncFeedback").textContent="The selected branch changed. Fetch and prepare this branch before continuing.";}selectedBranch=b.name;branchSelectionManual=true;$("branchSelect").value=b.name;renderBranches();};list.append(button);
   });
-  $("continue2").disabled=!branches.some(b=>b.name===selectedBranch);
+  $("continue2").disabled=branchFetchInProgress||branchFetchRequired||!branches.some(b=>b.name===selectedBranch);
   $("branchNotice").textContent=selectedBranch?"Selected "+selectedBranch+". The original checkout stays on "+profile.source_branch+".":"Choose a branch to continue.";
  }
+ function resetBuildProgressForNewRun(){
+  activeJob=null;lastJobId="";lastLog="";lastJobPurpose="build";
+  lastBuildStatus="queued";jobDone=false;forgetBuildJob();
+  $("progressPanel").classList.remove("hidden");
+  $("progressTitle").textContent="Submitting build…";
+  const status=$("progressStatus");
+  status.textContent="Queued";
+  status.classList.remove("status-danger","status-success","status-warning");
+  status.classList.add("status-warning");
+  $("currentTask").textContent="Waiting for build worker";
+  $("elapsed").textContent="00:00";$("lastOutput").textContent="—";$("exitCode").textContent="—";
+  $("buildLog").textContent="Submitting the new build…";
+  $("quietNotice").textContent="";
+  $("cancelBuild").disabled=true;
+  $("continue5").disabled=true;$("continue5").textContent="Build running…";
+ }
  async function runJobRequest(path,payload,purpose){
+  if(purpose==="build")resetBuildProgressForNewRun();
   const started=await api(path,{method:"POST",body:JSON.stringify(payload||{})});
   activeJob=purpose==="build"?started.job_id:null;lastJobId=started.job_id;lastJobPurpose=purpose;lastLog="";
   if(purpose==="build"){
-   jobDone=false;lastBuildStatus="queued";rememberBuildJob(started.job_id);
-   $("progressPanel").classList.remove("hidden");$("buildLog").textContent="Starting…";
+   rememberBuildJob(started.job_id);
+   $("buildLog").textContent="Waiting for the build worker…";
+   $("cancelBuild").disabled=false;
    $("continue5").disabled=true;$("continue5").textContent="Build running…";
   }
   return await pollJob(started.job_id,purpose);
@@ -906,18 +1135,37 @@ function formatBytes(bytes){
   if(polling&&activeJob&&lastJobPurpose==="build"){
    const current=await api("/api/jobs/"+activeJob);updateJobUi(current.job,"build");return true;
   }
-  let jobId=rememberedBuildJob(),jobData=null;
-  if(jobId){
-   try{jobData=(await api("/api/jobs/"+jobId)).job;}
-   catch(error){if(error.status!==404)throw error;forgetBuildJob();jobId="";lastJobId="";}
-  }
-  if(!jobData){
+  const rememberedId=rememberedBuildJob();
+  let jobId="",jobData=null,listingError=null;
+  try{
    const data=await api("/api/jobs");
    const active=(data.jobs||[]).filter(job=>
-    ["local-build","github-build"].includes(job.action)&&["queued","running"].includes(job.status));
-   const latest=active[active.length-1];
-   if(latest){jobId=latest.id;jobData=(await api("/api/jobs/"+jobId)).job;rememberBuildJob(jobId);}
+    job&&job.id&&["local-build","github-build"].includes(job.action)&&["queued","running"].includes(job.status));
+   active.sort((a,b)=>{
+    const stamp=value=>{const parsed=Date.parse(value||"");return Number.isFinite(parsed)?parsed:0;};
+    return stamp(b.started_at)-stamp(a.started_at);
+   });
+   if(active.length){
+    jobId=active[0].id;
+    try{jobData=(await api("/api/jobs/"+jobId)).job;}
+    catch(error){
+     if(error.status===404){forgetBuildJob();lastJobId="";return false;}
+     throw error;
+    }
+    rememberBuildJob(jobId);
+   }
+  }catch(error){listingError=error;}
+  // A remembered terminal result is useful only when no server-side build is active.
+  // This also prevents a stale failed run in another tab from masking the current run.
+  if(!jobData&&!jobId&&rememberedId){
+   jobId=rememberedId;
+   try{jobData=(await api("/api/jobs/"+jobId)).job;}
+   catch(error){
+    if(error.status!==404)throw error;
+    forgetBuildJob();lastJobId="";jobId="";
+   }
   }
+  if(!jobData&&listingError)throw listingError;
   if(!jobData||!["local-build","github-build"].includes(jobData.action))return false;
   activeJob=isTerminalJob(jobData.status)?null:jobId;
   lastJobId=jobId;lastJobPurpose="build";lastLog=jobData.output||"";lastBuildStatus=jobData.status;
@@ -956,7 +1204,7 @@ function formatBytes(bytes){
   }else if(purpose==="source"){
    $("syncState").textContent=job.status==="completed"?"Prepared":job.status;$("syncFeedback").textContent=job.output||job.label||"";
   }else if(purpose==="branch-fetch"){
-   $("branchNotice").textContent=job.status==="completed"?"Remote branch list refreshed.":"Fetching remote branches: "+job.status;
+   $("branchNotice").textContent=job.status==="completed"?"Remote branch list refreshed.":isTerminalJob(job.status)?"Remote branch fetch "+job.status+".":"Fetching remote branches: "+job.status;
   }else if(purpose==="install"){
    const label=lastInstallAction==="installrelease"?"Release APK":"Debug APK";
    $("installFeedback").classList.remove("hidden");
@@ -989,15 +1237,24 @@ function formatBytes(bytes){
  }
  async function prepareSource(){
   if(!selectedBranch)throw new Error("Select a branch first.");
-  $("syncSource").disabled=true;$("syncFeedback").textContent="Fetching "+selectedBranch+"…";
+  sourceSyncInProgress=true;synced=false;
+  $("continue3").disabled=true;$("syncSource").disabled=true;$("syncSource").setAttribute("aria-busy","true");
+  $("syncState").textContent="Fetching";$("syncFeedback").textContent="Fetching "+selectedBranch+"…";
   try{
    const job=await runJobRequest("/api/branches/sync",{branch:selectedBranch},"source");
    if(job.status!=="completed")throw new Error((job.output||"Source synchronization failed.").slice(-1200));
    await refreshState();synced=profile.branch===selectedBranch&&!!profile.build_head;
    $("syncBranch").textContent=selectedBranch;$("syncProject").textContent=profile.name+" · "+profile.build_dir;
-   $("syncState").textContent=synced?"Ready":"Prepared";$("sourceHead").textContent=profile.source_commit;$("worktreeHead").textContent=profile.build_commit;
-   $("continue3").disabled=!synced;$("syncFeedback").textContent="Ready at "+profile.build_commit+". Original checkout remains unchanged.";return job;
-  }finally{$("syncSource").disabled=false;}
+   $("syncState").textContent=synced?"Ready":"Not ready";
+   $("sourceHead").textContent=profile.source_commit;$("worktreeHead").textContent=profile.build_commit;
+   if(!synced)throw new Error("Sync finished, but Studio could not confirm a ready build worktree for the selected branch.");
+   $("syncFeedback").textContent="Ready at "+profile.build_commit+". Original checkout remains unchanged.";return job;
+  }catch(error){
+   synced=false;$("syncState").textContent="Not ready";$("syncFeedback").textContent=error.message;throw error;
+  }finally{
+   sourceSyncInProgress=false;$("syncSource").disabled=false;$("syncSource").removeAttribute("aria-busy");
+   $("continue3").disabled=!synced;
+  }
  }
  function renderMode(){
   document.querySelectorAll(".mode-choice").forEach(n=>n.classList.toggle("selected",n.querySelector("input").value===executionMode));
@@ -1066,13 +1323,25 @@ function formatBytes(bytes){
   }
   if(executionMode!=="github"&&task==="release"&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))throw new Error("Release signing is not ready. Configure the existing production keystore in the Release signing section above, then enable Local Termux signing.");
   $("startBuild").disabled=true;$("continue5").disabled=true;$("continue5").textContent="Build running…";
-  lastBuildStatus="queued";jobDone=false;
-  $("progressPanel").classList.remove("hidden");$("progressTitle").textContent="Submitting build…";$("progressStatus").textContent="Queued";
   try{
    const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[]},"build");
    if(job.status==="missing")return job;
-   $("progressTitle").textContent=job.status==="completed"?"Build completed":job.status==="cancelled"?"Build cancelled":"Build failed";
+   $("progressTitle").textContent=job.status==="completed"?"Build completed":job.status==="cancelled"?"Build cancelled":job.status==="failed"?"Build failed":"Build ended · "+job.status;
    $("continue5").disabled=false;return job;
+  }catch(error){
+   if(!activeJob){
+    forgetBuildJob();lastJobId="";lastLog="";lastBuildStatus="";jobDone=false;
+    $("progressTitle").textContent="Build was not started";
+    $("progressStatus").textContent="Not started";
+    $("progressStatus").classList.remove("status-success","status-warning");
+    $("progressStatus").classList.add("status-danger");
+    $("currentTask").textContent="Submission failed";$("elapsed").textContent="00:00";
+    $("lastOutput").textContent="—";$("exitCode").textContent="—";
+    $("buildLog").textContent="The new build could not be started.\n\n"+error.message;
+    $("quietNotice").textContent="No current build is running. Correct the issue and try again.";
+    $("cancelBuild").disabled=true;$("continue5").disabled=true;
+   }
+   throw error;
   }finally{if(jobDone||!activeJob)$("startBuild").disabled=false;}
  }
  async function cancelBuild(){
@@ -1224,11 +1493,13 @@ function formatBytes(bytes){
    const menu=$("updateBranchMenu"),trigger=$("updateBranch");
    if(!menu||menu.classList.contains("hidden"))return;
    menu.classList.add("hidden");trigger.setAttribute("aria-expanded","false");
+   $("studioUpdates").classList.remove("branch-menu-open");
    if(restoreFocus)trigger.focus();
   }
   function openSourceBranchMenu(){
    const menu=$("updateBranchMenu"),trigger=$("updateBranch");
    if(trigger.disabled)return;
+   $("studioUpdates").classList.add("branch-menu-open");
    menu.classList.remove("hidden");trigger.setAttribute("aria-expanded","true");
    const selected=menu.querySelector('[aria-checked="true"]')||menu.querySelector("[data-branch]");
    if(selected)selected.focus();
@@ -1550,13 +1821,13 @@ function formatBytes(bytes){
   $("continue1").onclick=async()=>{try{await selectProject();await loadBranches(false);showStep(2);}catch(e){notify(e.message);}};
   $("refreshDeviceReadiness").onclick=()=>refreshDeviceReadiness().catch(e=>{$("deviceSetupFeedback").textContent=e.message;});
   $("enableTermuxFileSharing").onclick=enableTermuxFileSharing;
-  $("continue2").onclick=()=>{if(branches.some(b=>b.name===selectedBranch))showStep(3);};
-  $("continue3").onclick=()=>showStep(4);
+  $("continue2").onclick=()=>{if(!branchFetchInProgress&&!branchFetchRequired&&branches.some(b=>b.name===selectedBranch))showStep(3);};
+  $("continue3").onclick=()=>{if(synced&&!sourceSyncInProgress)showStep(4);};
   $("continue4").onclick=()=>{if(executionMode==="github"&&!$("workflowSelect").value){notify("Select a GitHub Actions workflow.");return;}showStep(5);};
   $("continue5").onclick=()=>{if(!jobDone||!isTerminalJob(lastBuildStatus))return;showStep(6);};
   document.querySelectorAll("[data-back]").forEach(btn=>btn.onclick=()=>showStep(Number(btn.dataset.back)));
   $("branchSelect").addEventListener("input",renderBranches);
-  $("fetchBranches").onclick=async()=>{try{$("fetchBranches").disabled=true;await fetchBranches();}catch(e){notify(e.message);}finally{$("fetchBranches").disabled=false;}};
+  $("fetchBranches").onclick=()=>fetchBranches().catch(e=>notify(e.message));
   document.querySelectorAll('input[name="executionMode"]').forEach(input=>input.onchange=()=>{executionMode=input.value;renderMode();renderExecution();});
   $("workflowSelect").onchange=renderExecution;$("reloadWorkflows").onclick=()=>{workflowsLoaded=true;loadWorkflows();};
   $("buildKind").onchange=renderExecution;

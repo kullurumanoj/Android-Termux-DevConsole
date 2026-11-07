@@ -85,7 +85,7 @@ The progress panel shows the job status, current task (when Gradle emits it), el
 
 Use **Cancel safely** to request cancellation. Local jobs are stopped through their process group. GitHub jobs are correlated with the newly-dispatched run before cancellation is sent; if GitHub never exposes that run, the log may advise cancelling it in GitHub manually.
 
-Refreshing the page reconnects to the existing server-side job; it does not start a second build or cancel the first one. Only one queued/running background operation is admitted at a time across tabs. A competing operation is rejected rather than allowed to overlap Git, Gradle, update or settings actions.
+Refreshing the page reconnects to the existing server-side job; it does not start a second build or cancel the first one. The dashboard checks server-side queued/running builds before restoring a terminal result remembered by the current browser tab, so an older failed run cannot hide a newer build running in another tab. Starting another attempt clears the previous attempt's progress, exit code, notice, elapsed time, log and status styling before submitting the new request. Only one queued/running background operation is admitted at a time across tabs. A competing operation is rejected rather than allowed to overlap Git, Gradle, update or settings actions.
 
 ### Step 6 — Result
 
@@ -142,6 +142,8 @@ Because the DevConsole source repository is private, branch discovery and update
 ## 6. Offline recovery
 
 The service worker caches a small offline recovery page, the web-app manifest and the app icon. It does not cache API responses, job status, logs, profile data or the full dashboard for offline operation.
+
+The cached recovery page is deliberately different from the live dashboard: it shows a prominent red/orange **OFFLINE · DEVCONSOLE UNAVAILABLE** banner, a **Start DevConsole** command card and an **Update DevConsole** command card. Tap **Copy command** to copy `android-devconsole --web`; tap **Copy all commands** to copy the complete update/reinstall sequence for an existing checkout. Each button reports whether copying succeeded. The browser Clipboard API is tried first, with a legacy copy fallback; when both are blocked, the page reports the failure and leaves the command visible for manual selection. The page does not show cached build logs, profile data or job status.
 
 If the dashboard server is stopped, open Termux and run:
 
