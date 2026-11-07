@@ -447,6 +447,16 @@ def main():
                        if item["selector"] in ("#workspace-content", "#projectSummary", "#studioUpdates", "#settings", "#releaseDialog")), (
                 f"dark-theme glass surfaces should retain a subtle inner rim highlight: {dark_glass_surfaces}"
             )
+
+            opaque_log_surface = mobile.evaluate("""() => {
+                const node = document.querySelector(".log");
+                if (!node) return null;
+                const style = getComputedStyle(node);
+                return {filter: style.backdropFilter, background: style.backgroundColor, color: style.color};
+            }""")
+            assert opaque_log_surface and opaque_log_surface["filter"] == "none", (
+                f"streaming build logs must remain opaque and avoid backdrop blur: {opaque_log_surface}"
+            )
             assert mobile.evaluate("localStorage.getItem('devconsole.colorTheme')") == "dark"
             mobile.screenshot(path=str(artifacts / "studio-mobile-dark.png"), full_page=True)
             theme_trigger.click()

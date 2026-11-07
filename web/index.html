@@ -403,6 +403,20 @@ body{
  .studio-select-trigger,.studio-select-menu,.modal,.toast{transition:none!important}
 }
 
+
+/* Apply blur only to primary panels and floating surfaces; dense rows stay lightweight. */
+.top-actions,.updatebar,.stepmark,.panel,.card,.settings,.history-panel,
+.branch-picker-menu,.studio-select-menu,.modal,.toast{
+ -webkit-backdrop-filter:var(--glass-blur);
+ backdrop-filter:var(--glass-blur);
+}
+:root[data-theme="dark"] .updatebar{background:var(--glass-panel);border-color:var(--glass-border)}
+:root[data-theme="dark"] .card{background:var(--glass-card);border-color:var(--glass-border)}
+:root[data-theme="dark"] .settings,
+:root[data-theme="dark"] .history-panel{background:var(--glass-panel);border-color:var(--glass-border)}
+:root[data-theme="dark"] .modal{background:var(--glass-panel);border-color:var(--glass-border);color:var(--text)}
+:root[data-theme="dark"] .toast{background:var(--glass-panel);border-color:var(--glass-border);color:var(--text)}
+
 </style>
 </head>
 <body>

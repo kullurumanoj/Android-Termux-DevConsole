@@ -142,7 +142,7 @@ The reconciled audit implementation was integrated into `main` by PR #14 on 2026
 
 The dashboard now uses a shared glass-surface token set for the workflow panel, project cards, update bar, step navigation, settings/history panels, branch and form selectors, notices, dialogs, and transient feedback. Light and dark themes each define translucent fills, readable borders, inner rim highlights, and restrained shadows. The background uses soft theme-matched color blooms to make the translucency perceptible without reducing contrast.
 
-Backdrop blur is progressively enhanced with a stronger opaque fallback when `backdrop-filter` is unavailable. The build log remains a deliberately opaque high-contrast surface. No workflow, API, storage, update, or signing behavior was changed.
+Backdrop blur is progressively enhanced with a stronger opaque fallback when `backdrop-filter` is unavailable. Blur is limited to primary panels and floating surfaces; dense branch/history rows retain lightweight translucent fills to avoid unnecessary GPU work on phones. The build log remains a deliberately opaque high-contrast surface. No workflow, API, storage, update, or signing behavior was changed.
 
 ### Regression coverage
 
