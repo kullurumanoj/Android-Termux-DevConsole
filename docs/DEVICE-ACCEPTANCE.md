@@ -28,6 +28,9 @@ Use this checklist before calling a DevConsole Studio release production-verifie
 - [ ] Confirm status changes are announced once. Build log streaming must not cause repeated screen-reader announcements.
 - [ ] Start a build that fails, then immediately start a new attempt. Confirm the prior failure banner, exit code and log disappear and the new attempt shows its own queued/running task and output.
 - [ ] Open a second dashboard tab while a build is running. Confirm the active server-side build takes precedence over a stale failed result remembered in the other tab.
+- [ ] In Step 2, start Fetch branches. Confirm Continue is disabled until the remote fetch and refreshed branch list both succeed; after a failed fetch, Continue must remain disabled until a successful retry.
+- [ ] In Step 3, start source synchronization. Confirm Continue remains disabled during queued/running states and after a failed or unconfirmed sync; it becomes available only after the selected branch's build worktree is confirmed ready.
+- [ ] On a phone, open Appearance and confirm the System, Light and Dark option labels are visible. Confirm System follows Android's light/dark changes, while explicit Light and Dark choices remain fixed.
 - [ ] Confirm the offline recovery page's Copy command and Copy all commands buttons are at least 44px high and do not animate under reduced-motion preference.
 - [ ] Open and dismiss both confirmation and release-password dialogs. Confirm focus enters the dialog, stays usable, and returns to the invoking control.
 - [ ] Test a Bluetooth keyboard: skip link, logical Tab order, visible focus, Enter/Space activation, and Escape dismissal.

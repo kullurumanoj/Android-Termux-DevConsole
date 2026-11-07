@@ -187,14 +187,27 @@ class StudioHandler(BaseHTTPRequestHandler):
                    "elapsed_seconds": 2, "output": "DevConsole source updated."}
             self.jobs[job["id"]] = job
             return self.send_payload(202, {"job_id": job["id"]})
+        if path == "/api/branches/fetch":
+            scenarios = getattr(self.server, "branch_fetch_scenarios", [])
+            statuses = list(scenarios.pop(0)) if scenarios else ["queued", "running", "completed"]
+            job = {"id": "branch-fetch-browser-1", "action": "branch-fetch", "label": "Fetch remote branches",
+                   "status": "queued", "started_at": stamp, "exit_code": None,
+                   "current_task": "Waiting for fetch worker", "last_output_at": stamp, "elapsed_seconds": 0,
+                   "output": ""}
+            self.jobs[job["id"]] = job
+            self.server.job_poll_sequences[job["id"]] = statuses
+            return self.send_payload(202, {"job_id": job["id"]})
         if path == "/api/branches/sync":
             PROFILE["branch"] = body.get("branch", PROFILE["branch"])
+            scenarios = getattr(self.server, "sync_scenarios", [])
+            statuses = list(scenarios.pop(0)) if scenarios else ["queued", "running", "completed"]
             job = {"id": "sync-browser-1", "action": "branch-sync", "label": "Prepare main",
-                   "status": "completed", "started_at": stamp, "finished_at": stamp, "exit_code": 0,
-                   "current_task": "Prepared", "last_output_at": stamp, "elapsed_seconds": 1,
-                   "output": "Prepared isolated worktree at main."}
+                   "status": "queued", "started_at": stamp, "exit_code": None,
+                   "current_task": "Waiting for sync worker", "last_output_at": stamp, "elapsed_seconds": 0,
+                   "output": ""}
             self.jobs[job["id"]] = job
-            return self.send_payload(200, {"job_id": job["id"]})
+            self.server.job_poll_sequences[job["id"]] = statuses
+            return self.send_payload(202, {"job_id": job["id"]})
         if path == "/api/build":
             scenarios = getattr(self.server, "build_scenarios", [])
             scenario = dict(scenarios.pop(0)) if scenarios else {}
@@ -255,6 +268,8 @@ def main():
     server.last_update_request = {}
     server.update_branch_error = ""
     server.job_poll_sequences = {}
+    server.branch_fetch_scenarios = []
+    server.sync_scenarios = []
     server.build_scenarios = []
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -369,6 +384,11 @@ def main():
             expect(theme_menu).to_be_visible()
             expect(theme_trigger).to_have_accessible_name("Appearance System")
             expect(theme_menu.locator(".studio-select-option")).to_have_count(3)
+            theme_option_labels = theme_menu.locator(".studio-select-option-label")
+            expect(theme_option_labels).to_have_count(3)
+            for index, label in enumerate(("System", "Light", "Dark")):
+                expect(theme_option_labels.nth(index)).to_be_visible()
+                expect(theme_option_labels.nth(index)).to_have_text(label)
             theme_menu.locator('[data-value="dark"]').click()
             expect(theme).to_have_value("dark")
             expect(theme_trigger).to_contain_text("Dark")
@@ -404,11 +424,19 @@ def main():
             theme_trigger.click()
             theme_menu.locator('[data-value="system"]').click()
             expect(theme).to_have_value("system")
-            assert mobile.locator("html").get_attribute("data-theme") == "light"
             assert mobile.evaluate("localStorage.getItem('devconsole.colorTheme')") == "system"
+            mobile.emulate_media(color_scheme="dark")
+            expect(mobile.locator("html")).to_have_attribute("data-theme", "dark")
+            mobile.emulate_media(color_scheme="light")
+            expect(mobile.locator("html")).to_have_attribute("data-theme", "light")
             theme_trigger.click()
             theme_menu.locator('[data-value="light"]').click()
             expect(theme).to_have_value("light")
+            mobile.emulate_media(color_scheme="dark")
+            assert mobile.locator("html").get_attribute("data-theme") == "light", (
+                "an explicit Light preference must not be overridden by Android's dark preference"
+            )
+            mobile.emulate_media(color_scheme="light")
             assert mobile.locator("html").get_attribute("data-theme") == "light"
             light_palette = mobile.evaluate("""() => ({
                 background: getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(),
@@ -567,9 +595,32 @@ def main():
             branch_meta = mobile.locator("#branchList .branch-item").first.locator(".branch-meta").inner_text()
             assert ":" in branch_meta, "branch commit display should include a time, not only a date"
             mobile.locator("#branchList .branch-item").first.click()
+            expect(mobile.locator("#continue2")).to_be_enabled()
+            server.branch_fetch_scenarios = [["queued", "running", "failed"], ["queued", "running", "completed"]]
+            mobile.locator("#fetchBranches").click()
+            expect(mobile.locator("#continue2")).to_be_disabled()
+            expect(mobile.locator("#branchNotice")).to_contain_text("Fetching remote branches: running", timeout=5000)
+            expect(mobile.locator("#continue2")).to_be_disabled()
+            expect(mobile.locator("#branchNotice")).to_contain_text("did not complete", timeout=5000)
+            expect(mobile.locator("#continue2")).to_be_disabled()
+            expect(mobile.locator("#fetchBranches")).to_be_enabled()
+            mobile.locator("#fetchBranches").click()
+            expect(mobile.locator("#continue2")).to_be_disabled()
+            expect(mobile.locator("#branchNotice")).to_contain_text("Fetching remote branches: running", timeout=5000)
+            expect(mobile.locator("#continue2")).to_be_disabled()
+            expect(mobile.locator("#continue2")).to_be_enabled(timeout=5000)
             mobile.locator("#continue2").click()
             expect(mobile.locator("#step3")).to_be_visible()
+            expect(mobile.locator("#continue3")).to_be_disabled()
+            server.sync_scenarios = [["queued", "running", "failed"], ["queued", "running", "completed"]]
             mobile.locator("#syncSource").click()
+            expect(mobile.locator("#syncState")).to_have_text("running", timeout=5000)
+            expect(mobile.locator("#continue3")).to_be_disabled()
+            expect(mobile.locator("#syncState")).to_have_text("Not ready", timeout=5000)
+            expect(mobile.locator("#continue3")).to_be_disabled()
+            mobile.locator("#syncSource").click()
+            expect(mobile.locator("#syncState")).to_have_text("running", timeout=5000)
+            expect(mobile.locator("#continue3")).to_be_disabled()
             expect(mobile.locator("#continue3")).to_be_enabled(timeout=5000)
             mobile.locator("#continue3").click()
             expect(mobile.locator("#step4")).to_be_visible()
