@@ -506,6 +506,8 @@ def _profile_state(config_root: Path) -> dict:
         "source_dirty_count": len(source_dirty.splitlines()) if source_dirty else 0,
         "build_head": build_head, "build_commit": build_head[:12] if build_head else "not synced",
         "build_dirty_count": len(build_dirty.splitlines()) if build_dirty else 0,
+        "last_sync_at": values.get("LAST_SYNC_AT", ""),
+        "last_sync_branch": values.get("LAST_SYNC_BRANCH", ""),
         "package": values.get("ANDROID_PACKAGE", ""),
         "debug_apk": artifact(debug_relative), "release_apk": artifact(release_relative),
         "release_aab": artifact(aab_relative), "network_mode": "online",
@@ -753,7 +755,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _update_profile_source(self, profile_file: Path, branch: str, root: Path, worktree: Path):
         original = profile_file.read_text(encoding="utf-8")
-        updates = {"TARGET_BRANCH": branch, "BUILD_WORKTREE_ROOT": str(root), "BUILD_WORKTREE_DIR": str(worktree)}
+        updates = {"TARGET_BRANCH": branch, "BUILD_WORKTREE_ROOT": str(root), "BUILD_WORKTREE_DIR": str(worktree),
+                   "LAST_SYNC_AT": now_iso(), "LAST_SYNC_BRANCH": branch}
         lines = original.splitlines(); seen = set(); out = []
         for line in lines:
             match = re.match(r"^([A-Z][A-Z0-9_]*)=", line)
