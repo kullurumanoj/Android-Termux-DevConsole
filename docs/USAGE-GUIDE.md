@@ -133,7 +133,7 @@ Generating the dedicated SSH key itself is available from `android-devconsole --
 
 ## 5. Appearance and Studio updates
 
-The Appearance selector in the top bar supports **System**, **Light** and **Dark**. The selected preference is saved in the browser on that device. System follows the Android/browser appearance preference.
+The Appearance selector in the top bar supports **System**, **Light** and **Dark**. The selected preference is saved in the browser on that device. System follows the Android/browser appearance preference. The glass surfaces use layered fills, inner rim highlights and restrained elevation; smaller screens use less blur to avoid unnecessary GPU work. Workflow and workspace-tool views animate into place, while cards, selectors and dialogs use short, consistent motion and controls give pressed, hover and keyboard-focus feedback. The build activity rail moves indeterminately while a build is queued/running and settles into a terminal state when the job completes; it does not imply a numeric percentage. The interface honours Android/browser reduced-motion preferences.
 
 The **Studio updates** strip at the top of the dashboard has its own DevConsole source-branch selector. It defaults to the installed source branch. Choose another branch, tap **Check**, review the target commit, then tap **Switch &amp; update** and confirm. This is separate from Step 2, which chooses a branch of the Android project being built. Switching updates only the DevConsole CLI/dashboard runtime—not your Android project checkout, project branches, build worktrees, profiles, signing material or build outputs. The updater rechecks the selected commit before download and rolls back installed files if replacement fails.
 
