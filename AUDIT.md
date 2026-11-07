@@ -132,3 +132,27 @@ The hardening changes are already present on `main`. The associated GitHub Actio
 ### Audit recommendation
 
 The reconciled audit implementation was integrated into `main` by PR #14 on 2026-11-04 (`0196a6c5996520f1b3cfc5618dae48a3019f354d`). The PR and post-merge `main` CI runs passed, including the mobile/desktop Chromium suite. The original audit ref was not merged directly because it predated the updater fixes; PR #14 reconciled those changes with the then-current `main` baseline and retained the newer branch-picker work. Before the next production release, activate main branch protection and complete the physical Android acceptance checklist. Keep the open log-size, installer-atomicity, optional-dependency and modularization work as separate follow-ups.
+
+
+---
+
+## UI audit follow-up — 2026-11-07
+
+**Baseline:** `main` at `cfac017415c3ab1359ed21441bb897cc17fbd3d5`.
+
+### Findings and fixes
+
+| Area | Root cause | Remediation |
+|---|---|---|
+| Build restoration across tabs | `restoreBuildProgress()` previously trusted the per-tab remembered job ID before querying server-side jobs. A remembered terminal failure could therefore mask a newer queued/running build started in another tab. | Query server-side jobs first, select the newest active local/GitHub build by start time, and use the remembered ID only when no active build exists. |
+| New-attempt progress | The new attempt changed the status text but did not centrally reset all previous run state and status styling before the POST. A stale failure tone, exit code, notice, elapsed time, log or job ID could remain visible during submission or after a failed submission. | Reset the shared build presentation and remembered ID before submitting; present a distinct “Build was not started” state when the API rejects the new request before returning a job ID. |
+| Release dialog accessibility | The release-password dialog did not associate its visible title and explanatory paragraph with the dialog element. | Add `aria-labelledby` and `aria-describedby` references and verify dialog naming, description, initial focus and focus return. |
+| Offline recovery touch target | Copy controls were 38px high, below the 44px minimum used for primary mobile controls. | Raise copy-button height to 44px and suppress active transform feedback for reduced-motion users. |
+
+### Regression coverage
+
+The Chromium browser suite now covers stale per-tab failure versus a newer active server job, failure followed by a new queued/running/completed build, SVG sprite reference and fixed-size consistency, release dialog accessible name/description/focus return, and offline recovery copy-button touch size/reduced-motion behavior.
+
+### Verification boundary and remaining work
+
+This follow-up adds source-level regression assertions; CI and the browser suite must still be executed on the resulting branch. Physical Android acceptance remains mandatory for TalkBack, OEM keyboard/viewport behavior, downloads, native file picker, Package Installer, and visual contrast. The existing workflow's `push` trigger must not be used as an implicit validation mechanism without explicit authorization.

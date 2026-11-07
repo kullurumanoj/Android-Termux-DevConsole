@@ -537,8 +537,8 @@ input[type=file]::file-selector-button,input[type=file]::-webkit-file-upload-but
 </div>
 <div class="toast-region" id="toastRegion" role="region" aria-label="Notifications" aria-live="polite" aria-atomic="false"></div>
 <dialog class="modal confirm-modal" id="confirmDialog" aria-labelledby="confirmTitle"><form method="dialog"><div class="confirm-eyebrow">Confirm action</div><h3 id="confirmTitle">Continue?</h3><p id="confirmMessage"></p><div class="modal-actions"><button value="cancel" class="btn secondary">Cancel</button><button id="confirmAccept" value="confirm" class="btn green">Continue</button></div></form></dialog>
-<dialog class="modal" id="releaseDialog"><form id="releaseForm">
- <h3>Release signing passwords</h3><p>These are passed to the local Termux process through standard input and are not saved in a profile or log.</p>
+<dialog class="modal" id="releaseDialog" aria-labelledby="releaseDialogTitle" aria-describedby="releaseDialogDescription"><form id="releaseForm">
+ <h3 id="releaseDialogTitle">Release signing passwords</h3><p id="releaseDialogDescription">These are passed to the local Termux process through standard input and are not saved in a profile or log.</p>
  <label class="section-label" for="releaseStore">Keystore password</label><input class="field" id="releaseStore" type="password" autocomplete="new-password" required>
  <label class="section-label" for="releaseKey">Private-key password</label><input class="field" id="releaseKey" type="password" autocomplete="new-password" required>
  <div class="modal-actions"><button type="button" class="btn secondary" id="cancelRelease">Cancel</button><button type="submit" class="btn green">Continue</button></div>
@@ -840,12 +840,30 @@ function formatBytes(bytes){
   $("continue2").disabled=!branches.some(b=>b.name===selectedBranch);
   $("branchNotice").textContent=selectedBranch?"Selected "+selectedBranch+". The original checkout stays on "+profile.source_branch+".":"Choose a branch to continue.";
  }
+ function resetBuildProgressForNewRun(){
+  activeJob=null;lastJobId="";lastLog="";lastJobPurpose="build";
+  lastBuildStatus="queued";jobDone=false;forgetBuildJob();
+  $("progressPanel").classList.remove("hidden");
+  $("progressTitle").textContent="Submitting build…";
+  const status=$("progressStatus");
+  status.textContent="Queued";
+  status.classList.remove("status-danger","status-success","status-warning");
+  status.classList.add("status-warning");
+  $("currentTask").textContent="Waiting for build worker";
+  $("elapsed").textContent="00:00";$("lastOutput").textContent="—";$("exitCode").textContent="—";
+  $("buildLog").textContent="Submitting the new build…";
+  $("quietNotice").textContent="";
+  $("cancelBuild").disabled=true;
+  $("continue5").disabled=true;$("continue5").textContent="Build running…";
+ }
  async function runJobRequest(path,payload,purpose){
+  if(purpose==="build")resetBuildProgressForNewRun();
   const started=await api(path,{method:"POST",body:JSON.stringify(payload||{})});
   activeJob=purpose==="build"?started.job_id:null;lastJobId=started.job_id;lastJobPurpose=purpose;lastLog="";
   if(purpose==="build"){
-   jobDone=false;lastBuildStatus="queued";rememberBuildJob(started.job_id);
-   $("progressPanel").classList.remove("hidden");$("buildLog").textContent="Starting…";
+   rememberBuildJob(started.job_id);
+   $("buildLog").textContent="Waiting for the build worker…";
+   $("cancelBuild").disabled=false;
    $("continue5").disabled=true;$("continue5").textContent="Build running…";
   }
   return await pollJob(started.job_id,purpose);
@@ -906,18 +924,37 @@ function formatBytes(bytes){
   if(polling&&activeJob&&lastJobPurpose==="build"){
    const current=await api("/api/jobs/"+activeJob);updateJobUi(current.job,"build");return true;
   }
-  let jobId=rememberedBuildJob(),jobData=null;
-  if(jobId){
-   try{jobData=(await api("/api/jobs/"+jobId)).job;}
-   catch(error){if(error.status!==404)throw error;forgetBuildJob();jobId="";lastJobId="";}
-  }
-  if(!jobData){
+  const rememberedId=rememberedBuildJob();
+  let jobId="",jobData=null,listingError=null;
+  try{
    const data=await api("/api/jobs");
    const active=(data.jobs||[]).filter(job=>
-    ["local-build","github-build"].includes(job.action)&&["queued","running"].includes(job.status));
-   const latest=active[active.length-1];
-   if(latest){jobId=latest.id;jobData=(await api("/api/jobs/"+jobId)).job;rememberBuildJob(jobId);}
+    job&&job.id&&["local-build","github-build"].includes(job.action)&&["queued","running"].includes(job.status));
+   active.sort((a,b)=>{
+    const stamp=value=>{const parsed=Date.parse(value||"");return Number.isFinite(parsed)?parsed:0;};
+    return stamp(b.started_at)-stamp(a.started_at);
+   });
+   if(active.length){
+    jobId=active[0].id;
+    try{jobData=(await api("/api/jobs/"+jobId)).job;}
+    catch(error){
+     if(error.status===404){forgetBuildJob();lastJobId="";return false;}
+     throw error;
+    }
+    rememberBuildJob(jobId);
+   }
+  }catch(error){listingError=error;}
+  // A remembered terminal result is useful only when no server-side build is active.
+  // This also prevents a stale failed run in another tab from masking the current run.
+  if(!jobData&&!jobId&&rememberedId){
+   jobId=rememberedId;
+   try{jobData=(await api("/api/jobs/"+jobId)).job;}
+   catch(error){
+    if(error.status!==404)throw error;
+    forgetBuildJob();lastJobId="";jobId="";
+   }
   }
+  if(!jobData&&listingError)throw listingError;
   if(!jobData||!["local-build","github-build"].includes(jobData.action))return false;
   activeJob=isTerminalJob(jobData.status)?null:jobId;
   lastJobId=jobId;lastJobPurpose="build";lastLog=jobData.output||"";lastBuildStatus=jobData.status;
@@ -1066,13 +1103,25 @@ function formatBytes(bytes){
   }
   if(executionMode!=="github"&&task==="release"&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))throw new Error("Release signing is not ready. Configure the existing production keystore in the Release signing section above, then enable Local Termux signing.");
   $("startBuild").disabled=true;$("continue5").disabled=true;$("continue5").textContent="Build running…";
-  lastBuildStatus="queued";jobDone=false;
-  $("progressPanel").classList.remove("hidden");$("progressTitle").textContent="Submitting build…";$("progressStatus").textContent="Queued";
   try{
    const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[]},"build");
    if(job.status==="missing")return job;
-   $("progressTitle").textContent=job.status==="completed"?"Build completed":job.status==="cancelled"?"Build cancelled":"Build failed";
+   $("progressTitle").textContent=job.status==="completed"?"Build completed":job.status==="cancelled"?"Build cancelled":job.status==="failed"?"Build failed":"Build ended · "+job.status;
    $("continue5").disabled=false;return job;
+  }catch(error){
+   if(!activeJob){
+    forgetBuildJob();lastJobId="";lastLog="";lastBuildStatus="";jobDone=false;
+    $("progressTitle").textContent="Build was not started";
+    $("progressStatus").textContent="Not started";
+    $("progressStatus").classList.remove("status-success","status-warning");
+    $("progressStatus").classList.add("status-danger");
+    $("currentTask").textContent="Submission failed";$("elapsed").textContent="00:00";
+    $("lastOutput").textContent="—";$("exitCode").textContent="—";
+    $("buildLog").textContent="The new build could not be started.\n\n"+error.message;
+    $("quietNotice").textContent="No current build is running. Correct the issue and try again.";
+    $("cancelBuild").disabled=true;$("continue5").disabled=true;
+   }
+   throw error;
   }finally{if(jobDone||!activeJob)$("startBuild").disabled=false;}
  }
  async function cancelBuild(){

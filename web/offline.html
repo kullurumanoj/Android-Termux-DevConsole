@@ -27,7 +27,7 @@ li{padding-left:3px;margin:3px 0}
 .command-card{margin:12px 0 17px;padding:13px;border:1px solid var(--line);border-radius:16px;background:#fff8f1}
 .command-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 9px}
 .command-heading strong{font-size:13px;font-weight:900;color:var(--text)}
-.copy-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:8px 11px;border:1px solid #c84b22;border-radius:10px;background:#fff;color:#9c3215;font:800 12px/1 system-ui,-apple-system,sans-serif;cursor:pointer;touch-action:manipulation}
+.copy-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:8px 11px;border:1px solid #c84b22;border-radius:10px;background:#fff;color:#9c3215;font:800 12px/1 system-ui,-apple-system,sans-serif;cursor:pointer;touch-action:manipulation}
 .copy-btn:active{transform:scale(.98)}
 .copy-btn:focus-visible,.button:focus-visible{outline:3px solid #e68a51;outline-offset:3px}
 .copy-btn.copied{border-color:#27764d;background:#eaf6ed;color:#1c623d}
@@ -47,6 +47,7 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
 @media(max-width:420px){body{padding:12px 10px}main{padding:17px;border-radius:19px}.offline-banner{padding:12px;gap:10px}.status-copy strong{font-size:11px}.command-card{padding:10px}.copy-btn{padding:8px 9px}}
 @media(prefers-color-scheme:dark){:root{--bg:#1b1411;--surface:#261b17;--line:#62402f;--text:#fff0e7;--muted:#d2b9aa;--accent:#f07843;--accent-dark:#ff986b;--warning-bg:#3a251a;--warning-line:#9e5b35}body{background:radial-gradient(ellipse at 50% -12%,rgba(210,83,34,.2),transparent 34rem),var(--bg)}main{box-shadow:0 20px 54px rgba(0,0,0,.38)}.command-card{background:#2e201a;border-color:#66412f}.command-heading strong{color:var(--text)}.copy-btn{background:#38231b;border-color:#ad512d;color:#ffb18d}.copy-btn.copied{background:#183c2b;border-color:#397b56;color:#a8edc1}.copy-btn.failed{background:#48211d;border-color:#a84a3f;color:#ffb3a8}.note{color:#f0c29d}.note strong{color:#ffb184}code{color:#ffb18d}}
 @media(prefers-reduced-motion:no-preference){.offline-banner{animation:arrive .38s ease-out both}@keyframes arrive{from{opacity:.65;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}}
+@media(prefers-reduced-motion:reduce){.copy-btn:active{transform:none}}
 </style>
 </head>
 <body>
