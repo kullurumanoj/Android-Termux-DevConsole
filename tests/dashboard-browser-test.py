@@ -693,7 +693,7 @@ def main():
             expect(mobile.locator("#step2")).to_be_visible()
             step_motion = mobile.locator("#step2").evaluate("(node) => ({animation: getComputedStyle(node).animationName, transition: getComputedStyle(document.querySelector('.stepmark.active')).transitionDuration})")
             assert step_motion["animation"] == "workflow-arrive", f"workflow navigation should animate the active step: {step_motion}"
-            assert float(step_motion["transition"].replace("s", "")) > 0, f"stepper state should transition smoothly: {step_motion}"
+            assert float(step_motion["transition"].split(",")[0].strip().removesuffix("s")) > 0, f"stepper state should transition smoothly: {step_motion}"
             expect(mobile.locator("#branchList .branch-item")).to_have_count(1)
             expect(mobile.locator("#branchList .branch-item.active .branch-name")).to_have_text("feature/latest")
             expect(mobile.locator("#branchList .branch-item.active")).to_have_attribute("aria-pressed", "true")
