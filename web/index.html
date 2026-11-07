@@ -46,7 +46,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 :root[data-theme="dark"] .stepmark.done{background:#253532;border-color:#45615a;color:#a9d7cc}
 :root[data-theme="dark"] .stepmark.done .num{background:#304640;color:#b6e1d6}
 :root[data-theme="dark"] .section-label{color:var(--text)}
-:root[data-theme="dark"] .field,:root[data-theme="dark"] select,:root[data-theme="dark"] input[type=text],:root[data-theme="dark"] input[type=password],:root[data-theme="dark"] input[type=search]{background:var(--surface);color:var(--text);border-color:var(--line-strong)}
+:root[data-theme="dark"] .field,:root[data-theme="dark"] select,:root[data-theme="dark"] input[type=text],:root[data-theme="dark"] input[type=password],:root[data-theme="dark"] input[type=search],:root[data-theme="dark"] input[type=file]{background:var(--surface);color:var(--text);border-color:var(--line-strong)}
 :root[data-theme="dark"] input::placeholder{color:#89939e}
 :root[data-theme="dark"] .card{background:linear-gradient(145deg,var(--surface),var(--surface-soft))}
 :root[data-theme="dark"] .pill{background:var(--surface-raised);color:var(--muted)}
@@ -462,14 +462,15 @@ body{
 .stepmark .num{transition:transform var(--motion-medium) var(--motion-ease),background var(--motion-medium) ease,box-shadow var(--motion-medium) ease}
 .stepmark.active .num{transform:translateY(-1px) scale(1.035);box-shadow:0 5px 12px rgba(20,121,104,.18)}
 .btn,.iconbtn,.theme-control,.utility-option,.branch-item,.mode-choice,.studio-select-trigger,.branch-picker-trigger{
- transition:transform var(--motion-fast) var(--motion-ease),background-color var(--motion-fast) ease,border-color var(--motion-fast) ease,box-shadow var(--motion-medium) var(--motion-ease);
+ transition:transform var(--motion-fast) var(--motion-ease),border-color var(--motion-fast) ease,box-shadow var(--motion-medium) var(--motion-ease);
 }
 .btn:not(:disabled):active,.iconbtn:active,.utility-option:active,.branch-item:active,.mode-choice:active{transform:translateY(1px) scale(.985)}
 .btn:focus-visible,.iconbtn:focus-visible,.utility-option:focus-visible,
 .branch-item:focus-visible,.mode-choice:focus-within,.studio-select-trigger:focus-visible,
 .branch-picker-trigger:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 .field,select,input[type=text],input[type=password],input[type=search]{
- transition:background-color var(--motion-fast) ease,border-color var(--motion-fast) ease,box-shadow var(--motion-fast) ease;
+ /* Theme fills and foregrounds switch immediately to avoid transient contrast loss. */
+ transition:border-color var(--motion-fast) ease,box-shadow var(--motion-fast) ease;
 }
 .studio-select-menu,.branch-picker-menu{animation:menu-arrive 160ms var(--motion-ease) both}
 .modal[open]{animation:dialog-arrive 210ms var(--motion-ease-emphasized) both}
