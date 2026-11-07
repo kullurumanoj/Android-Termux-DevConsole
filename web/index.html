@@ -219,6 +219,8 @@ input[type=file]::file-selector-button,input[type=file]::-webkit-file-upload-but
 
 /* Keep the open source menu above the main workflow panel's isolated glass layer. */
 .updatebar.branch-menu-open{z-index:1002}
+/* Raise the header's own stacking context while its viewport-positioned theme menu is open. */
+.top-actions.theme-menu-open{z-index:1003}
 
 /* Glassmorphism refresh: shared semantic surfaces, with a readable opaque fallback. */
 :root{
@@ -259,7 +261,8 @@ body{
 .top-actions{
  padding:5px;border:1px solid var(--glass-border);border-radius:19px;
  background:var(--glass-panel);box-shadow:var(--glass-shadow-soft);
- -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+ /* The ::before layer supplies the blur; this parent must not trap fixed dropdowns. */
+ -webkit-backdrop-filter:none;backdrop-filter:none;
 }
 .iconbtn,.theme-control{
  border-color:var(--glass-border);background:var(--glass-raised);
@@ -1862,6 +1865,7 @@ function formatBytes(bytes){
  function closeCustomSelect(picker,restoreFocus){
   if(!picker||!picker.wrapper.classList.contains("open"))return;
   picker.wrapper.classList.remove("open","opens-up");picker.menu.classList.add("hidden");
+  if(picker.wrapper.classList.contains("theme-select-picker"))picker.wrapper.closest(".top-actions")?.classList.remove("theme-menu-open");
   picker.trigger.setAttribute("aria-expanded","false");
   if(restoreFocus)picker.trigger.focus();
  }
@@ -1876,6 +1880,7 @@ function formatBytes(bytes){
  function openCustomSelect(picker,where){
   if(!picker||picker.trigger.disabled)return;
   syncCustomSelect(picker.select);picker.menu.classList.remove("hidden");picker.wrapper.classList.add("open");
+  if(picker.wrapper.classList.contains("theme-select-picker"))picker.wrapper.closest(".top-actions")?.classList.add("theme-menu-open");
   picker.trigger.setAttribute("aria-expanded","true");
   positionCustomSelect(picker);
   if(!picker.search.classList.contains("hidden")){
