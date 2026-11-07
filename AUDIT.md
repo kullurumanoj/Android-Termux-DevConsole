@@ -136,6 +136,20 @@ The reconciled audit implementation was integrated into `main` by PR #14 on 2026
 
 ---
 
+## Glass UI refinement — 2026-11-07
+
+### Visual treatment
+
+The dashboard now uses a shared glass-surface token set for the workflow panel, project cards, update bar, step navigation, settings/history panels, branch and form selectors, notices, dialogs, and transient feedback. Light and dark themes each define translucent fills, readable borders, inner rim highlights, and restrained shadows. The background uses soft theme-matched color blooms to make the translucency perceptible without reducing contrast.
+
+Backdrop blur is progressively enhanced with a stronger opaque fallback when `backdrop-filter` is unavailable. The build log remains a deliberately opaque high-contrast surface. No workflow, API, storage, update, or signing behavior was changed.
+
+### Regression coverage
+
+The Chromium browser suite checks the shared glass surfaces in both Light and Dark themes for active backdrop filters, translucent fills, and inner rim highlights. It also captures a light-theme mobile screenshot in addition to the existing dark mobile and desktop screenshots. Physical Android validation remains necessary for actual browser/GPU rendering, OLED contrast, and scroll performance.
+
+---
+
 ## UI audit follow-up — 2026-11-07
 
 **Baseline:** `main` at `cfac017415c3ab1359ed21441bb897cc17fbd3d5`.
@@ -158,4 +172,4 @@ The Chromium browser suite now covers stale per-tab failure versus a newer activ
 
 ### Verification boundary and remaining work
 
-The follow-up is committed to the authorized feature branch; its configured push-triggered GitHub Actions run must be checked before treating the change as CI-verified. Physical Android acceptance remains mandatory for TalkBack, OEM keyboard/viewport behavior, downloads, native file picker, Package Installer, and visual contrast.
+The follow-up is committed to the authorized feature branch; its configured push-triggered GitHub Actions run must be checked before treating the change as CI-verified. Physical Android acceptance remains mandatory for TalkBack, OEM keyboard/viewport behavior, downloads, native file picker, Package Installer, visual contrast, and the performance/appearance of the new glass surfaces on the target browser/GPU.

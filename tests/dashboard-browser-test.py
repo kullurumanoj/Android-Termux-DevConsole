@@ -419,6 +419,34 @@ def main():
             assert dark_palette == {"background": "#121519", "surface": "#1b2025", "text": "#edf0f3"}, (
                 f"dark mode should use neutral graphite surfaces: {dark_palette}"
             )
+
+            dark_glass_surfaces = mobile.evaluate("""() => {
+                const selectors = ["#workspace-content", "#projectSummary", "#studioUpdates",
+                                   ".stepmark.active", "#settings", "#themeSelectPickerMenu",
+                                   "#updateBranchMenu", "#releaseDialog"];
+                return selectors.map(selector => {
+                    const node = document.querySelector(selector);
+                    if (!node) return {selector, missing: true};
+                    const style = getComputedStyle(node);
+                    const parts = style.backgroundColor.match(/[0-9.]+/g) || [];
+                    return {selector, missing: false, filter: style.backdropFilter,
+                            background: style.backgroundColor,
+                            alpha: parts.length >= 4 ? Number(parts[3]) : 1,
+                            border: style.borderTopColor, shadow: style.boxShadow};
+                });
+            }""")
+            assert all(not item["missing"] for item in dark_glass_surfaces), dark_glass_surfaces
+            assert all(item["filter"] != "none" for item in dark_glass_surfaces), (
+                f"shared dark-theme surfaces should receive the glass blur/saturation treatment: {dark_glass_surfaces}"
+            )
+            assert all(item["alpha"] < 1 for item in dark_glass_surfaces if item["selector"] in
+                       ("#workspace-content", "#projectSummary", "#studioUpdates", "#settings", "#releaseDialog")), (
+                f"dark-theme glass panels should retain translucent surfaces: {dark_glass_surfaces}"
+            )
+            assert all("inset" in item["shadow"] for item in dark_glass_surfaces
+                       if item["selector"] in ("#workspace-content", "#projectSummary", "#studioUpdates", "#settings", "#releaseDialog")), (
+                f"dark-theme glass surfaces should retain a subtle inner rim highlight: {dark_glass_surfaces}"
+            )
             assert mobile.evaluate("localStorage.getItem('devconsole.colorTheme')") == "dark"
             mobile.screenshot(path=str(artifacts / "studio-mobile-dark.png"), full_page=True)
             theme_trigger.click()
@@ -446,6 +474,35 @@ def main():
             assert light_palette == {"background": "#f3f4f6", "surface": "#fff", "text": "#20262d"}, (
                 f"light mode should use neutral grey-white surfaces: {light_palette}"
             )
+
+            light_glass_surfaces = mobile.evaluate("""() => {
+                const selectors = ["#workspace-content", "#projectSummary", "#studioUpdates",
+                                   ".stepmark.active", "#settings", "#themeSelectPickerMenu",
+                                   "#updateBranchMenu", "#releaseDialog"];
+                return selectors.map(selector => {
+                    const node = document.querySelector(selector);
+                    if (!node) return {selector, missing: true};
+                    const style = getComputedStyle(node);
+                    const parts = style.backgroundColor.match(/[0-9.]+/g) || [];
+                    return {selector, missing: false, filter: style.backdropFilter,
+                            background: style.backgroundColor,
+                            alpha: parts.length >= 4 ? Number(parts[3]) : 1,
+                            border: style.borderTopColor, shadow: style.boxShadow};
+                });
+            }""")
+            assert all(not item["missing"] for item in light_glass_surfaces), light_glass_surfaces
+            assert all(item["filter"] != "none" for item in light_glass_surfaces), (
+                f"shared light-theme surfaces should receive the glass blur/saturation treatment: {light_glass_surfaces}"
+            )
+            assert all(item["alpha"] < 1 for item in light_glass_surfaces if item["selector"] in
+                       ("#workspace-content", "#projectSummary", "#studioUpdates", "#settings", "#releaseDialog")), (
+                f"light-theme glass panels should retain translucent surfaces: {light_glass_surfaces}"
+            )
+            assert all("inset" in item["shadow"] for item in light_glass_surfaces
+                       if item["selector"] in ("#workspace-content", "#projectSummary", "#studioUpdates", "#settings", "#releaseDialog")), (
+                f"light-theme glass surfaces should retain a subtle inner rim highlight: {light_glass_surfaces}"
+            )
+            mobile.screenshot(path=str(artifacts / "studio-mobile-light.png"), full_page=True)
             expect(mobile.locator("#historyHeading")).to_be_attached()
             expect(mobile.locator("#historyHeading")).not_to_be_visible()
             skip_link = mobile.locator(".skip-link")
