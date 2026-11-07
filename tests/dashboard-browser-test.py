@@ -979,7 +979,6 @@ def main():
             assert reduced_view_seconds <= 0.00002, (
                 f"workspace page motion must respect reduced-motion: {reduced_view_animation}"
             )
-            mobile.locator("[data-tool-home]").first.click()
             expect(mobile.locator("#utilityHome")).to_be_visible()
             mobile.emulate_media(reduced_motion="no-preference")
             mobile.set_viewport_size({"width": 844, "height": 390})
