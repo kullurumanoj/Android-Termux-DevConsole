@@ -2,8 +2,9 @@
 
 **Original audit baseline:** `main` at `8fbc220f1fe13a19ccae4c6b2e3b101b36f08bca` (2026-11-02)  
 **Current follow-up code checkpoint:** `fix/build-progress-state-and-ui-audit` at `5fea575c2166ba6bc92b01e204cbabffb7be4cd5` (2026-11-07)  
-**Branch relation at review:** 11 commits ahead of `main` at `cfac017415c3ab1359ed21441bb897cc17fbd3d5`; 0 commits behind. No open pull request.  
-**Latest CI for this code checkpoint:** [DevConsole tests run 42382772223](https://github.com/kullurumanoj/Android-Termux-DevConsole/actions/runs/42382772223) completed successfully.  
+**Documentation synchronization commit:** `fdeedfdb5acfbb42e60cc82564ec5a5a10ad6578` (2026-11-07)  
+**Branch relation at final review:** 12 commits ahead of `main` at `cfac017415c3ab1359ed21441bb897cc17fbd3d5`; 0 commits behind. No open pull request.  
+**Latest CI:** [code checkpoint run 42382772223](https://github.com/kullurumanoj/Android-Termux-DevConsole/actions/runs/42382772223) and [documentation synchronization run 42384567262](https://github.com/kullurumanoj/Android-Termux-DevConsole/actions/runs/42384567262) both completed successfully.  
 **Review date:** 2026-11-07  
 **Scope:** Termux CLI, Python loopback server, mobile dashboard, offline recovery, updater, release-signing paths, tests, documentation and CI.
 
@@ -185,4 +186,4 @@ The Chromium browser suite now covers stale per-tab failure versus a newer activ
 
 ### Verification boundary and remaining work
 
-The code checkpoint `5fea575c2166ba6bc92b01e204cbabffb7be4cd5` has a successful push-triggered GitHub Actions run: [DevConsole tests run 42382772223](https://github.com/kullurumanoj/Android-Termux-DevConsole/actions/runs/42382772223). The documentation/test synchronization in this commit requires its own subsequent CI run. Physical Android acceptance remains mandatory for TalkBack, OEM keyboard/viewport behavior, clipboard behavior in the target browser, downloads, native file picker, Package Installer, visual contrast, and the performance/appearance of the glass surfaces on the target browser/GPU.
+The original UI code checkpoint `5fea575c2166ba6bc92b01e204cbabffb7be4cd5` passed [GitHub Actions run 42382772223](https://github.com/kullurumanoj/Android-Termux-DevConsole/actions/runs/42382772223). The documentation and browser-test synchronization commit `fdeedfdb5acfbb42e60cc82564ec5a5a10ad6578` also passed [GitHub Actions run 42384567262](https://github.com/kullurumanoj/Android-Termux-DevConsole/actions/runs/42384567262). Physical Android acceptance remains mandatory for TalkBack, OEM keyboard/viewport behavior, clipboard behavior in the target browser, downloads, native file picker, Package Installer, visual contrast, and the performance/appearance of the glass surfaces on the target browser/GPU.
