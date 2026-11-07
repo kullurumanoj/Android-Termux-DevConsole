@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from datetime import datetime
 import json
 import os
 import socket
@@ -273,7 +274,8 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert profile_state["branch"] == "feature/workspace-test"
         assert profile_state["build_head"] == feature_sha
         assert profile_state["last_sync_branch"] == "feature/workspace-test"
-        assert re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\+00:00", profile_state["last_sync_at"]), profile_state["last_sync_at"]
+        parsed_sync_at = datetime.fromisoformat(profile_state["last_sync_at"])
+        assert parsed_sync_at.tzinfo is not None and profile_state["last_sync_at"].endswith("+00:00"), profile_state["last_sync_at"]
         assert Path(profile_state["build_dir"]).is_dir()
         debug_artifact = Path(profile_state["build_dir"]) / "app/build/outputs/apk/debug/app-debug.apk"
         debug_artifact.parent.mkdir(parents=True, exist_ok=True)
