@@ -115,7 +115,6 @@ HOME="$TEST_HOME" PREFIX="$TEST_PREFIX" \
   bash "$TEST_PREFIX/bin/android-devconsole" --web-stop > /dev/null
 
 printf 'PASS: shell syntax, installation, dashboard startup/shutdown and signing-profile safety checks.\n'
- "$PROFILE"
 
 # A failed mid-transaction upgrade must restore the previous runtime files.
 ROLLBACK_SOURCE="$TMP/rollback-source"
