@@ -100,7 +100,7 @@ source_path="${@: -2:1}"
 target_path="${@: -1}"
 if [[ "$source_path" == *.stage.* && "$target_path" == */tools/setup-aapt2-compat.sh && ! -e "$INSTALL_FAIL_MARKER" ]]; then
   : > "$INSTALL_FAIL_MARKER"
-  printf 'Injected install failure for rollback regression test.\\n' >&2
+  printf 'Injected install failure for rollback regression test.\n' >&2
   exit 73
 fi
 exec "$REAL_MV" "$@"

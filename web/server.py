@@ -29,13 +29,13 @@ MAX_OUTPUT_BYTES = MAX_RETURNED_LOG_BYTES
 MAX_DURABLE_LOG_BYTES = 4 * 1024 * 1024
 DURABLE_LOG_TRUNCATION_MARKER = (
     "[Earlier job output was truncated to keep this saved log within 4 MiB. "
-    "The most recent output is retained.]\\n"
+    "The most recent output is retained.]\n"
 )
 LIVE_OUTPUT_TRUNCATION_MARKER = (
-    "[Earlier live output omitted to keep the dashboard response within 1 MiB.]\\n"
+    "[Earlier live output omitted to keep the dashboard response within 1 MiB.]\n"
 )
 LOG_DOWNLOAD_TRUNCATION_MARKER = (
-    "[Showing the most recent 1 MiB of this saved log; earlier output is not included.]\\n"
+    "[Showing the most recent 1 MiB of this saved log; earlier output is not included.]\n"
 )
 MAX_HISTORY_BUILDS = 60
 MAX_HISTORY_OPERATIONS = 40

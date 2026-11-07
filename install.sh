@@ -40,12 +40,12 @@ if command -v pkg >/dev/null 2>&1; then
     printf 'Install required Termux packages: %s? [Y/n] ' "${missing[*]}"
     read -r answer || true
     if [[ ! "${answer:-}" =~ ^[Nn]$ ]]; then
-      pkg install -y "${missing[@]}" || { printf 'Package installation failed. Fix the missing packages and rerun install.sh.\\n' >&2; exit 1; }
+      pkg install -y "${missing[@]}" || { printf 'Package installation failed. Fix the missing packages and rerun install.sh.\n' >&2; exit 1; }
     fi
   fi
   for executable in git dirname find python3; do
     command -v "$executable" >/dev/null 2>&1 || {
-      printf 'Required command %s is still missing. Install its Termux package and rerun install.sh.\\n' "$executable" >&2
+      printf 'Required command %s is still missing. Install its Termux package and rerun install.sh.\n' "$executable" >&2
       exit 1
     }
   done
@@ -53,7 +53,7 @@ if command -v pkg >/dev/null 2>&1; then
   command -v ssh-keygen >/dev/null 2>&1 || optional_missing+=("openssh · SSH authentication")
   command -v termux-open >/dev/null 2>&1 || optional_missing+=("termux-tools · direct APK hand-off")
   if (("${#optional_missing[@]}")); then
-    printf 'Optional integrations not installed (dashboard, builds and APK export still work): %s\\n' "${optional_missing[*]}"
+    printf 'Optional integrations not installed (dashboard, builds and APK export still work): %s\n' "${optional_missing[*]}"
   fi
 fi
 
@@ -70,17 +70,17 @@ INSTALL_TRANSACTION_ACTIVE=1
 cleanup_install_transaction() {
   local status="${1:-0}" i
   if [[ "$status" -ne 0 && "$INSTALL_TRANSACTION_ACTIVE" == 1 ]]; then
-    printf 'Install failed; restoring the previous DevConsole runtime.\\n' >&2
+    printf 'Install failed; restoring the previous DevConsole runtime.\n' >&2
     for ((i=${#INSTALL_TARGETS[@]}-1; i>=0; i--)); do
       [[ "${INSTALL_APPLIED[$i]:-0}" == 1 ]] || continue
       if [[ "${INSTALL_HAD_TARGET[$i]:-0}" == 1 ]]; then
         if mv -f -- "${INSTALL_BACKUPS[$i]}" "${INSTALL_TARGETS[$i]}"; then
           INSTALL_BACKUPS[$i]=""
         else
-          printf 'ERROR: Could not restore %s from its installer backup.\\n' "${INSTALL_TARGETS[$i]}" >&2
+          printf 'ERROR: Could not restore %s from its installer backup.\n' "${INSTALL_TARGETS[$i]}" >&2
         fi
       else
-        rm -f -- "${INSTALL_TARGETS[$i]}" || printf 'ERROR: Could not remove partially installed %s.\\n' "${INSTALL_TARGETS[$i]}" >&2
+        rm -f -- "${INSTALL_TARGETS[$i]}" || printf 'ERROR: Could not remove partially installed %s.\n' "${INSTALL_TARGETS[$i]}" >&2
       fi
     done
   fi
@@ -95,10 +95,10 @@ trap 'cleanup_install_transaction "$?"' EXIT
 
 stage_install_copy() {
   local source="$1" target="$2" mode="$3" stage backup="" had_target=0
-  [[ -f "$source" ]] || { printf 'Installer source is missing: %s\\n' "$source" >&2; return 1; }
+  [[ -f "$source" ]] || { printf 'Installer source is missing: %s\n' "$source" >&2; return 1; }
   mkdir -p -- "$(dirname "$target")"
   if [[ -L "$target" || ( -e "$target" && ! -f "$target" ) ]]; then
-    printf 'Refusing to replace a non-regular install target: %s\\n' "$target" >&2
+    printf 'Refusing to replace a non-regular install target: %s\n' "$target" >&2
     return 1
   fi
   stage="$(mktemp "${target}.stage.XXXXXX")"
@@ -117,7 +117,7 @@ stage_install_text() {
   local target="$1" mode="$2" content="$3" stage backup="" had_target=0
   mkdir -p -- "$(dirname "$target")"
   if [[ -L "$target" || ( -e "$target" && ! -f "$target" ) ]]; then
-    printf 'Refusing to replace a non-regular install target: %s\\n' "$target" >&2
+    printf 'Refusing to replace a non-regular install target: %s\n' "$target" >&2
     return 1
   fi
   stage="$(mktemp "${target}.stage.XXXXXX")"
@@ -142,9 +142,9 @@ if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   if [[ "$candidate_branch" =~ ^[A-Za-z0-9._/-]{1,120}$ && "$candidate_branch" != *..* ]]; then UPDATE_BRANCH="$candidate_branch"; fi
   if [[ "$candidate_sha" =~ ^[0-9a-f]{40}$ ]]; then INSTALLED_SHA="$candidate_sha"; fi
 fi
-compat_wrapper="$(printf '#!/usr/bin/env bash\\nexec %q "$@"\\n' "$SHARE_DIR/tools/setup-aapt2-compat.sh")"
-shortcut_content="$(printf '#!/data/data/com.termux/files/usr/bin/bash\\nexec %q --web\\n' "$BIN_DIR/android-devconsole")"
-state_content="$(printf 'UPDATE_BRANCH=%s\\nINSTALLED_SHA=%s\\n' "$UPDATE_BRANCH" "$INSTALLED_SHA")"
+compat_wrapper="$(printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$SHARE_DIR/tools/setup-aapt2-compat.sh")"
+shortcut_content="$(printf '#!/data/data/com.termux/files/usr/bin/bash\nexec %q --web\n' "$BIN_DIR/android-devconsole")"
+state_content="$(printf 'UPDATE_BRANCH=%s\nINSTALLED_SHA=%s\n' "$UPDATE_BRANCH" "$INSTALLED_SHA")"
 
 stage_install_copy "$ROOT/bin/android-devconsole" "$BIN_DIR/android-devconsole" 755
 stage_install_copy "$ROOT/web/server.py" "$SHARE_DIR/server.py" 644
@@ -161,9 +161,9 @@ stage_install_text "$SHORTCUT_DIR/Android Dev Console" 700 "$shortcut_content"
 stage_install_text "$CONFIG_ROOT/install-state" 600 "$state_content"
 
 for ((i=0; i<${#INSTALL_TARGETS[@]}; i++)); do
+  INSTALL_APPLIED[$i]=1
   mv -f -- "${INSTALL_STAGES[$i]}" "${INSTALL_TARGETS[$i]}"
   INSTALL_STAGES[$i]=""
-  INSTALL_APPLIED[$i]=1
 done
 INSTALL_TRANSACTION_ACTIVE=0
 
