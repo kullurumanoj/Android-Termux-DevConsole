@@ -25,6 +25,18 @@ MAX_BODY = 32 * 1024
 MAX_KEYSTORE_BYTES = 20 * 1024 * 1024
 MAX_OUTPUT_LINES = 4000
 MAX_RETURNED_LOG_BYTES = 1024 * 1024
+MAX_OUTPUT_BYTES = MAX_RETURNED_LOG_BYTES
+MAX_DURABLE_LOG_BYTES = 4 * 1024 * 1024
+DURABLE_LOG_TRUNCATION_MARKER = (
+    "[Earlier job output was truncated to keep this saved log within 4 MiB. "
+    "The most recent output is retained.]\\n"
+)
+LIVE_OUTPUT_TRUNCATION_MARKER = (
+    "[Earlier live output omitted to keep the dashboard response within 1 MiB.]\\n"
+)
+LOG_DOWNLOAD_TRUNCATION_MARKER = (
+    "[Showing the most recent 1 MiB of this saved log; earlier output is not included.]\\n"
+)
 MAX_HISTORY_BUILDS = 60
 MAX_HISTORY_OPERATIONS = 40
 MAX_HISTORY_JOBS = MAX_HISTORY_BUILDS + MAX_HISTORY_OPERATIONS
@@ -400,13 +412,18 @@ def _restore_job_index(state_root: Path) -> None:
             current_task = "Interrupted when Studio restarted"
         log_file = log_dir / f"dashboard-{job_id}.log"
         output = deque(maxlen=MAX_OUTPUT_LINES)
+        output_bytes = 0
+        output_truncated = False
         try:
             with log_file.open("r", encoding="utf-8", errors="replace") as stream:
                 stream.seek(0, os.SEEK_END)
                 end = stream.tell()
-                stream.seek(max(0, end - MAX_RETURNED_LOG_BYTES))
+                stream.seek(max(0, end - MAX_OUTPUT_BYTES))
                 tail = stream.read()
-            output.extend(line + "\n" for line in tail.splitlines()[-MAX_OUTPUT_LINES:])
+            lines = tail.splitlines()[-MAX_OUTPUT_LINES:]
+            output.extend(line + "\n" for line in lines)
+            output_bytes = sum(len(line.encode("utf-8")) for line in output)
+            output_truncated = end > MAX_OUTPUT_BYTES or len(tail.splitlines()) > MAX_OUTPUT_LINES
         except OSError:
             pass
         context = _safe_job_context(record.get("context", {}))
@@ -420,6 +437,9 @@ def _restore_job_index(state_root: Path) -> None:
             "exit_code": record.get("exit_code") if isinstance(record.get("exit_code"), int) else None,
             "log_file": str(log_file),
             "output": output,
+            "output_bytes": output_bytes,
+            "output_truncated": output_truncated,
+            "log_truncated": False,
             "current_task": current_task,
             "last_output_at": record.get("last_output_at") if isinstance(record.get("last_output_at"), str) else None,
             "cancel_requested": False,
@@ -502,10 +522,55 @@ def _profile_state(config_root: Path) -> dict:
 def _append_job(job: dict, log, text: str) -> None:
     if not text: return
     if not text.endswith("\n"): text += "\n"
-    log.write(text); log.flush()
+
+    # Keep the on-disk log useful but finite. Trim to a recent tail whenever a
+    # write crosses the 4 MiB hard ceiling; the marker makes omitted output clear.
+    log.write(text)
+    log.flush()
+    if os.fstat(log.fileno()).st_size > MAX_DURABLE_LOG_BYTES:
+        marker_bytes = DURABLE_LOG_TRUNCATION_MARKER.encode("utf-8")
+        keep_bytes = MAX_DURABLE_LOG_BYTES - len(marker_bytes)
+        with open(job["log_file"], "rb") as saved_log:
+            saved_log.seek(0, os.SEEK_END)
+            current_size = saved_log.tell()
+            offset = max(0, current_size - keep_bytes)
+            saved_log.seek(offset)
+            tail_bytes = saved_log.read()
+        if offset:
+            first_newline = tail_bytes.find(b"\n")
+            if first_newline >= 0:
+                tail_bytes = tail_bytes[first_newline + 1:]
+        tail_bytes = tail_bytes[-keep_bytes:]
+        tail_text = tail_bytes.decode("utf-8", errors="replace")
+        log.seek(0)
+        log.truncate(0)
+        log.write(DURABLE_LOG_TRUNCATION_MARKER + tail_text)
+        log.flush()
+        job["log_truncated"] = True
+
+    # Bound live output by both bytes and lines so one huge Gradle line cannot
+    # inflate the in-memory API response or the dashboard's working set.
+    live_text = text
+    live_bytes = live_text.encode("utf-8", errors="replace")
+    if len(live_bytes) > MAX_OUTPUT_BYTES:
+        prefix = "[An oversized output line was shortened in the live view.]\n"
+        available = max(0, MAX_OUTPUT_BYTES - len(prefix.encode("utf-8")))
+        live_text = prefix + live_bytes[-available:].decode("utf-8", errors="replace")
+    live_size = len(live_text.encode("utf-8"))
     with JOBS_LOCK:
-        job["output"].append(text); job["last_output_at"] = now_iso()
-        last = text.rstrip(); task_match = re.search(r"> Task ([^\s]+)", last)
+        output = job.setdefault("output", deque(maxlen=MAX_OUTPUT_LINES))
+        output_bytes = job.get("output_bytes")
+        if not isinstance(output_bytes, int):
+            output_bytes = sum(len(item.encode("utf-8")) for item in output)
+        while output and (output_bytes + live_size > MAX_OUTPUT_BYTES or len(output) >= MAX_OUTPUT_LINES):
+            removed = output.popleft()
+            output_bytes -= len(removed.encode("utf-8"))
+            job["output_truncated"] = True
+        output.append(live_text)
+        job["output_bytes"] = output_bytes + live_size
+        job["last_output_at"] = now_iso()
+        last = text.rstrip()
+        task_match = re.search(r"> Task ([^\s]+)", last)
         if task_match: job["current_task"] = task_match.group(1)
         elif last.startswith("> Configure project"): job["current_task"] = "Configure project"
         elif last.startswith("FAILURE:"): job["current_task"] = "Build failed"
@@ -568,6 +633,7 @@ class Handler(BaseHTTPRequestHandler):
         job = {"id": job_id, "action": action, "label": label, "status": "queued",
                "started_at": now_iso(), "finished_at": None, "exit_code": None,
                "log_file": str(log_dir / f"dashboard-{job_id}.log"), "output": deque(maxlen=MAX_OUTPUT_LINES),
+               "output_bytes": 0, "output_truncated": False, "log_truncated": False,
                "current_task": "Queued", "last_output_at": now_iso(), "cancel_requested": False,
                "process": None, "remote_run_id": None, "remote_run_url": None,
                "context": _safe_job_context(context or {}), "artifacts": []}
@@ -613,8 +679,9 @@ class Handler(BaseHTTPRequestHandler):
         for key in ("profile_slug", "profile_name", "branch", "commit", "mode", "task"):
             data[key] = context.get(key, "")
         data["artifacts"] = job.get("artifacts", [])
-        if include_output: data["output"] = "".join(job.get("output", []))
-        else: data["tail"] = "".join(list(job.get("output", []))[-8:])
+        truncation_note = LIVE_OUTPUT_TRUNCATION_MARKER if job.get("output_truncated") else ""
+        if include_output: data["output"] = truncation_note + "".join(job.get("output", []))
+        else: data["tail"] = truncation_note + "".join(list(job.get("output", []))[-8:])
         return data
 
     def _append_job_message(self, job_id: str, message: str):
@@ -969,7 +1036,9 @@ class Handler(BaseHTTPRequestHandler):
             if match.group(2)=="/log":
                 try: payload=log_file.read_bytes()
                 except OSError: payload=(public.get("output") or "").encode("utf-8")
-                self._send(200,payload[-MAX_RETURNED_LOG_BYTES:],"text/plain; charset=utf-8",
+                if len(payload) > MAX_RETURNED_LOG_BYTES:
+                    payload = LOG_DOWNLOAD_TRUNCATION_MARKER.encode("utf-8") + payload[-MAX_RETURNED_LOG_BYTES:]
+                self._send(200,payload,"text/plain; charset=utf-8",
                            {"Content-Disposition":'attachment; filename="devconsole-build.log"'})
             else: self._json(200,{"job":public})
             return
