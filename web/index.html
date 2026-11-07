@@ -494,11 +494,9 @@ body{
  width:72%;transform:translateX(0);animation:none;background:var(--warning);
 }
 .progress-activity[data-state="idle"]{opacity:0}
-@keyframes workflow-arrive{
- from{opacity:0;transform:translateY(9px) scale(.995);filter:blur(2px)}
- to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}
-}
-@keyframes surface-arrive{from{opacity:.55;transform:translateY(8px) scale(.997)}to{opacity:1;transform:translateY(0) scale(1)}}
+/* Never transform/filter a page ancestor: fixed custom menus must stay viewport-relative. */
+@keyframes workflow-arrive{from{opacity:.35}to{opacity:1}}
+@keyframes surface-arrive{from{opacity:.45}to{opacity:1}}
 @keyframes card-arrive{from{opacity:0;transform:translateY(8px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes menu-arrive{from{opacity:0;transform:translateY(-4px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes dialog-arrive{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
@@ -923,7 +921,14 @@ body{
   if(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
   void node.offsetWidth;
   node.classList.add(className);
-  node.addEventListener("animationend",()=>node.classList.remove(className),{once:true});
+  const finish=event=>{
+   if(event.target!==node)return;
+   node.classList.remove(className);
+   node.removeEventListener("animationend",finish);
+   node.removeEventListener("animationcancel",finish);
+  };
+  node.addEventListener("animationend",finish);
+  node.addEventListener("animationcancel",finish);
  }
  function showStep(n,focusHeading=true){
    activeStep=n;
