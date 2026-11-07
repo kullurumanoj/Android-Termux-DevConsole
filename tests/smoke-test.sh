@@ -105,9 +105,7 @@ fi
 exec "$REAL_MV" "$@"
 SH
 chmod 755 "$FAIL_BIN/mv"
-if HOME="$TMP/termux-home" XDG_CONFIG_HOME="$TMP/termux-home/.config" PREFIX="$TMP/prefix" \\
-   REAL_MV="$REAL_MV" INSTALL_FAIL_MARKER="$TMP/install-fail-once" PATH="$FAIL_BIN:$PATH" \\
-   bash "$ROLLBACK_SOURCE/install.sh" > "$TMP/rollback-install.log" 2>&1; then
+if HOME="$TMP/termux-home" XDG_CONFIG_HOME="$TMP/termux-home/.config" PREFIX="$TMP/prefix" REAL_MV="$REAL_MV" INSTALL_FAIL_MARKER="$TMP/install-fail-once" PATH="$FAIL_BIN:$PATH" bash "$ROLLBACK_SOURCE/install.sh" > "$TMP/rollback-install.log" 2>&1; then
   echo 'FAIL: installer unexpectedly succeeded during the injected mid-transaction failure.' >&2
   exit 1
 fi
