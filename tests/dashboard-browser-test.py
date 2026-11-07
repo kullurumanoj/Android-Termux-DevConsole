@@ -424,24 +424,26 @@ def main():
                 const selectors = ["#workspace-content", "#projectSummary", "#studioUpdates",
                                    ".stepmark.active", "#settings", "#themeSelectPickerMenu",
                                    "#updateBranchMenu", "#releaseDialog"];
+                const pseudoLayer = new Set(["#workspace-content", "#projectSummary", "#studioUpdates", "#settings"]);
                 return selectors.map(selector => {
                     const node = document.querySelector(selector);
                     if (!node) return {selector, missing: true};
-                    const style = getComputedStyle(node);
+                    const style = pseudoLayer.has(selector) ? getComputedStyle(node, "::before") : getComputedStyle(node);
+                    const host = getComputedStyle(node);
                     const parts = style.backgroundColor.match(/[0-9.]+/g) || [];
-                    return {selector, missing: false, filter: style.backdropFilter,
-                            background: style.backgroundColor,
+                    return {selector, missing: false, layer: pseudoLayer.has(selector) ? "before" : "self",
+                            filter: style.backdropFilter, background: style.backgroundColor,
                             alpha: parts.length >= 4 ? Number(parts[3]) : 1,
-                            border: style.borderTopColor, shadow: style.boxShadow};
+                            border: host.borderTopColor, shadow: host.boxShadow};
                 });
             }""")
             assert all(not item["missing"] for item in dark_glass_surfaces), dark_glass_surfaces
             assert all(item["filter"] != "none" for item in dark_glass_surfaces), (
-                f"shared dark-theme surfaces should receive the glass blur/saturation treatment: {dark_glass_surfaces}"
+                f"shared dark-theme glass layers should receive blur/saturation without filtering popup ancestors: {dark_glass_surfaces}"
             )
             assert all(item["alpha"] < 1 for item in dark_glass_surfaces if item["selector"] in
                        ("#workspace-content", "#projectSummary", "#studioUpdates", "#settings", "#releaseDialog")), (
-                f"dark-theme glass panels should retain translucent surfaces: {dark_glass_surfaces}"
+                f"dark-theme glass surfaces should retain translucent fills: {dark_glass_surfaces}"
             )
             assert all("inset" in item["shadow"] for item in dark_glass_surfaces
                        if item["selector"] in ("#workspace-content", "#projectSummary", "#studioUpdates", "#settings", "#releaseDialog")), (
@@ -457,6 +459,7 @@ def main():
             assert opaque_log_surface and opaque_log_surface["filter"] == "none", (
                 f"streaming build logs must remain opaque and avoid backdrop blur: {opaque_log_surface}"
             )
+
             assert mobile.evaluate("localStorage.getItem('devconsole.colorTheme')") == "dark"
             mobile.screenshot(path=str(artifacts / "studio-mobile-dark.png"), full_page=True)
             theme_trigger.click()
@@ -489,29 +492,32 @@ def main():
                 const selectors = ["#workspace-content", "#projectSummary", "#studioUpdates",
                                    ".stepmark.active", "#settings", "#themeSelectPickerMenu",
                                    "#updateBranchMenu", "#releaseDialog"];
+                const pseudoLayer = new Set(["#workspace-content", "#projectSummary", "#studioUpdates", "#settings"]);
                 return selectors.map(selector => {
                     const node = document.querySelector(selector);
                     if (!node) return {selector, missing: true};
-                    const style = getComputedStyle(node);
+                    const style = pseudoLayer.has(selector) ? getComputedStyle(node, "::before") : getComputedStyle(node);
+                    const host = getComputedStyle(node);
                     const parts = style.backgroundColor.match(/[0-9.]+/g) || [];
-                    return {selector, missing: false, filter: style.backdropFilter,
-                            background: style.backgroundColor,
+                    return {selector, missing: false, layer: pseudoLayer.has(selector) ? "before" : "self",
+                            filter: style.backdropFilter, background: style.backgroundColor,
                             alpha: parts.length >= 4 ? Number(parts[3]) : 1,
-                            border: style.borderTopColor, shadow: style.boxShadow};
+                            border: host.borderTopColor, shadow: host.boxShadow};
                 });
             }""")
             assert all(not item["missing"] for item in light_glass_surfaces), light_glass_surfaces
             assert all(item["filter"] != "none" for item in light_glass_surfaces), (
-                f"shared light-theme surfaces should receive the glass blur/saturation treatment: {light_glass_surfaces}"
+                f"shared light-theme glass layers should receive blur/saturation without filtering popup ancestors: {light_glass_surfaces}"
             )
             assert all(item["alpha"] < 1 for item in light_glass_surfaces if item["selector"] in
                        ("#workspace-content", "#projectSummary", "#studioUpdates", "#settings", "#releaseDialog")), (
-                f"light-theme glass panels should retain translucent surfaces: {light_glass_surfaces}"
+                f"light-theme glass surfaces should retain translucent fills: {light_glass_surfaces}"
             )
             assert all("inset" in item["shadow"] for item in light_glass_surfaces
                        if item["selector"] in ("#workspace-content", "#projectSummary", "#studioUpdates", "#settings", "#releaseDialog")), (
                 f"light-theme glass surfaces should retain a subtle inner rim highlight: {light_glass_surfaces}"
             )
+
             mobile.screenshot(path=str(artifacts / "studio-mobile-light.png"), full_page=True)
             expect(mobile.locator("#historyHeading")).to_be_attached()
             expect(mobile.locator("#historyHeading")).not_to_be_visible()

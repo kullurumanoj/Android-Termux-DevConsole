@@ -37,7 +37,7 @@ Use this checklist before calling a DevConsole Studio release production-verifie
 - [ ] Set Android display/font scaling to 200% and confirm labels, dialogs, buttons, and build results remain usable without horizontal scrolling.
 - [ ] Test portrait and landscape on a narrow phone and a tablet/foldable width.
 - [ ] Review text, controls, status chips, and focus indicators for contrast in System, Light, and Dark themes.
-- [ ] Verify glass surfaces (workflow panel, cards, update bar, menus, settings and dialogs) remain translucent but readable in both Light and Dark themes, with visible inner rim borders.
+- [ ] Verify glass surfaces (workflow panel, cards, update bar, menus, settings and dialogs) remain translucent but readable in both Light and Dark themes, with visible inner rim borders. Confirm open fixed-position menus stay within the visible viewport while the keyboard is shown.
 - [ ] Confirm glass styling degrades to sufficiently opaque surfaces when backdrop-filter is unavailable and remains comfortable with Android's reduced-motion setting.
 
 ## Signing, artifacts, and installer hand-off

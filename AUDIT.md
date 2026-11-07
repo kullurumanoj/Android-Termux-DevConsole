@@ -142,11 +142,11 @@ The reconciled audit implementation was integrated into `main` by PR #14 on 2026
 
 The dashboard now uses a shared glass-surface token set for the workflow panel, project cards, update bar, step navigation, settings/history panels, branch and form selectors, notices, dialogs, and transient feedback. Light and dark themes each define translucent fills, readable borders, inner rim highlights, and restrained shadows. The background uses soft theme-matched color blooms to make the translucency perceptible without reducing contrast.
 
-Backdrop blur is progressively enhanced with a stronger opaque fallback when `backdrop-filter` is unavailable. Blur is limited to primary panels and floating surfaces; dense branch/history rows retain lightweight translucent fills to avoid unnecessary GPU work on phones. The build log remains a deliberately opaque high-contrast surface. No workflow, API, storage, update, or signing behavior was changed.
+Backdrop blur is progressively enhanced with a stronger opaque fallback when `backdrop-filter` is unavailable. Structural surfaces draw their blur on an isolated pseudo-element rather than the container itself, so fixed-position selectors keep their viewport-relative positioning. Dense branch/history rows retain lightweight translucent fills to avoid unnecessary GPU work on phones. The build log remains a deliberately opaque high-contrast surface. No workflow, API, storage, update, or signing behavior was changed.
 
 ### Regression coverage
 
-The Chromium browser suite checks the shared glass surfaces in both Light and Dark themes for active backdrop filters, translucent fills, and inner rim highlights. It also captures a light-theme mobile screenshot in addition to the existing dark mobile and desktop screenshots. Physical Android validation remains necessary for actual browser/GPU rendering, OLED contrast, and scroll performance.
+The Chromium browser suite checks the shared glass pseudo-layers and floating overlays in both Light and Dark themes for active backdrop filters, translucent fills, and inner rim highlights; the existing narrow-viewport keyboard test protects fixed menu positioning. It also captures a light-theme mobile screenshot in addition to the existing dark mobile and desktop screenshots. Physical Android validation remains necessary for actual browser/GPU rendering, OLED contrast, and scroll performance.
 
 ---
 
