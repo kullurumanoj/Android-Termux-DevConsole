@@ -356,12 +356,42 @@ def main():
             mobile.context.set_offline(True)
             mobile.goto(base + "/", wait_until="domcontentloaded")
             expect(mobile.locator("h1")).to_have_text("DevConsole is not running")
+            expect(mobile.locator(".offline-banner")).to_contain_text("OFFLINE · DEVCONSOLE UNAVAILABLE")
+            expect(mobile.locator(".offline-banner")).to_contain_text("not the live dashboard")
+            offline_banner_style = mobile.locator(".offline-banner").evaluate(
+                "(node) => ({background: getComputedStyle(node).backgroundImage, color: getComputedStyle(node).color})"
+            )
+            assert "rgb(167, 46, 22)" in offline_banner_style["background"] and "rgb(199, 70, 22)" in offline_banner_style["background"], (
+                f"offline banner must use the high-contrast red/orange outage treatment: {offline_banner_style}"
+            )
+            assert offline_banner_style["color"] == "rgb(255, 255, 255)", (
+                f"offline status text must remain white on its red/orange banner: {offline_banner_style}"
+            )
             expect(mobile.locator("body")).to_contain_text("android-devconsole --web")
             offline_copy_heights = mobile.locator(".copy-btn").evaluate_all(
                 "(nodes) => nodes.map(node => node.getBoundingClientRect().height)"
             )
             assert len(offline_copy_heights) == 2 and min(offline_copy_heights) >= 44, (
                 f"offline recovery copy actions must keep 44px touch targets: {offline_copy_heights}"
+            )
+            mobile.evaluate("""() => {
+                window.__devConsoleCopiedText = "";
+                Object.defineProperty(navigator, "clipboard", {
+                    configurable: true,
+                    value: { writeText: async (text) => { window.__devConsoleCopiedText = text; } }
+                });
+            }""")
+            mobile.locator('[data-copy-target="launch-command"]').click()
+            expect(mobile.locator("#launch-feedback")).to_contain_text("Command copied to your clipboard")
+            assert mobile.evaluate("window.__devConsoleCopiedText") == "android-devconsole --web"
+            mobile.locator('[data-copy-target="update-command"]').click()
+            expect(mobile.locator("#update-feedback")).to_contain_text("Command copied to your clipboard")
+            assert mobile.evaluate("window.__devConsoleCopiedText") == (
+                "cd ~/Android-Termux-DevConsole\n"
+                "git switch main\n"
+                "git pull --ff-only origin main\n"
+                "bash install.sh\n"
+                "android-devconsole --web"
             )
             mobile.emulate_media(reduced_motion="reduce")
             offline_motion = mobile.locator(".offline-banner").evaluate(

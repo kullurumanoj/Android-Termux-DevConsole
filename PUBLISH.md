@@ -95,4 +95,4 @@ git pull --ff-only origin main
 - Never commit keystores, passwords, GitHub tokens, private SSH keys, local signing state, build outputs, Gradle caches or logs.
 - The repository's `.gitignore` excludes common signing-key and environment-file patterns, but always inspect `git status --short` before committing.
 
-See [README.md](README.md) for installation and feature documentation, [docs/USAGE-GUIDE.md](docs/USAGE-GUIDE.md) for the detailed Studio walkthrough (also available in-app under Workspace tools → How to use Studio), [CONTRIBUTING.md](CONTRIBUTING.md) for required checks, and [docs/BRANCH-PROTECTION.md](docs/BRANCH-PROTECTION.md) for the recommended `main` branch rules.
+See [README.md](README.md) for installation and feature documentation, [docs/DOCUMENTATION-INDEX.md](docs/DOCUMENTATION-INDEX.md) for the maintained documentation map, [docs/USAGE-GUIDE.md](docs/USAGE-GUIDE.md) for the detailed Studio walkthrough (also available in-app under Workspace tools → How to use Studio), [CONTRIBUTING.md](CONTRIBUTING.md) for required checks, and [docs/BRANCH-PROTECTION.md](docs/BRANCH-PROTECTION.md) for the recommended `main` branch rules.

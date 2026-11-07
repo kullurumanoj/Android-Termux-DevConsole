@@ -1,8 +1,11 @@
 # Android Termux DevConsole — Product, UX and Engineering Audit
 
-**Audit baseline:** `main` at `8fbc220f1fe13a19ccae4c6b2e3b101b36f08bca`  
-**Review date:** 2026-11-02  
-**Scope:** Termux CLI, Python loopback server, mobile dashboard, offline recovery, updater, release-signing paths, tests and CI.
+**Original audit baseline:** `main` at `8fbc220f1fe13a19ccae4c6b2e3b101b36f08bca` (2026-11-02)  
+**Current follow-up code checkpoint:** `fix/build-progress-state-and-ui-audit` at `5fea575c2166ba6bc92b01e204cbabffb7be4cd5` (2026-11-07)  
+**Branch relation at review:** 11 commits ahead of `main` at `cfac017415c3ab1359ed21441bb897cc17fbd3d5`; 0 commits behind. No open pull request.  
+**Latest CI for this code checkpoint:** [DevConsole tests run 42382772223](https://github.com/kullurumanoj/Android-Termux-DevConsole/actions/runs/42382772223) completed successfully.  
+**Review date:** 2026-11-07  
+**Scope:** Termux CLI, Python loopback server, mobile dashboard, offline recovery, updater, release-signing paths, tests, documentation and CI.
 
 ## Executive assessment
 
@@ -18,7 +21,7 @@ The most important gaps found in the original review were consistency and produc
 | Source safety | Branch sync uses detached worktrees and preserves dirty worktrees rather than resetting or cleaning them. | Strength | Retained |
 | Branch discovery | Branches are sorted by latest commit date and show commit metadata. | Strength | Retained |
 | Build experience | Live task, elapsed time, last-output time, logs, cancellation and reconnect behavior avoid invented percentage progress. | Strength | Retained |
-| Offline recovery | A service worker caches a dedicated recovery page with Termux restart instructions. The page cannot start Termux automatically; that is an Android/browser boundary. | Strength / limitation | Retained |
+| Offline recovery | A service worker caches a dedicated recovery page with Termux restart instructions. The page uses a prominent red/orange `OFFLINE · DEVCONSOLE UNAVAILABLE` banner, a **Copy command** action for `android-devconsole --web`, and **Copy all commands** for the update/reinstall sequence. It cannot start Termux automatically; that is an Android/browser boundary. | Strength / limitation | Retained and covered by browser tests |
 | Credentials | Keystore files use private permissions; signing passwords travel through stdin and are redacted from logs. | Strength | Retained |
 | Local exposure | The server is loopback-only, uses a per-process token, checks Host/Origin and exposes a fixed action allowlist rather than arbitrary shell execution. | Strength | Retained |
 | Release policy | Dashboard code compared the selected branch to literal `main` and named LocalVault, although the server already exposed `GITHUB_RELEASE_REF`. | High | UI now reads the profile value; the build API enforces the same ref for Release dispatches. |
@@ -171,6 +174,15 @@ The Chromium browser suite checks the shared glass pseudo-layers and floating ov
 
 The Chromium browser suite now covers stale per-tab failure versus a newer active server job, failure followed by a new queued/running/completed build, failed branch-fetch followed by a successful retry, failed source sync followed by a successful retry, Continue-button gating during asynchronous operations, visible mobile theme option labels, System-mode response to OS theme changes, SVG sprite reference and fixed-size consistency, release dialog accessible name/description/focus return, and offline recovery copy-button touch size/reduced-motion behavior.
 
+### Documentation synchronization — 2026-11-07
+
+- Inventoried all tracked Markdown guides and reviewed the README, audit, contribution/publishing guidance, branch-protection guide, device checklist and standalone usage guide against the current source.
+- Checked the two user-facing documentation surfaces separately: the in-dashboard **Workspace tools → How to use Studio** guide in `web/index.html`, and the cached offline recovery page in `web/offline.html`.
+- Added `docs/DOCUMENTATION-INDEX.md` so maintainers can find each maintained document, the in-dashboard guide, the offline page, the CLI help entry point and the tests that cover them.
+- Synchronized the README and both copies of the Studio usage guide with the red/orange offline status banner, the launch-command copy button and the update/reinstall copy button. Clarified that the page cannot start Termux by itself.
+- Expanded the Chromium browser test to check the offline banner treatment and the exact text written by both copy actions, in addition to the existing 44px touch-target and reduced-motion checks.
+- Historical audit/release notes remain historical; current implementation and CI status are recorded separately rather than rewriting dated findings.
+
 ### Verification boundary and remaining work
 
-The follow-up is committed to the authorized feature branch; its configured push-triggered GitHub Actions run must be checked before treating the change as CI-verified. Physical Android acceptance remains mandatory for TalkBack, OEM keyboard/viewport behavior, downloads, native file picker, Package Installer, visual contrast, and the performance/appearance of the new glass surfaces on the target browser/GPU.
+The code checkpoint `5fea575c2166ba6bc92b01e204cbabffb7be4cd5` has a successful push-triggered GitHub Actions run: [DevConsole tests run 42382772223](https://github.com/kullurumanoj/Android-Termux-DevConsole/actions/runs/42382772223). The documentation/test synchronization in this commit requires its own subsequent CI run. Physical Android acceptance remains mandatory for TalkBack, OEM keyboard/viewport behavior, clipboard behavior in the target browser, downloads, native file picker, Package Installer, visual contrast, and the performance/appearance of the glass surfaces on the target browser/GPU.

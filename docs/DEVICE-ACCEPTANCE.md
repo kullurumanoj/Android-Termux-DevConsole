@@ -20,7 +20,11 @@ Use this checklist before calling a DevConsole Studio release production-verifie
 - [ ] Add the dashboard to the Android home screen if the browser offers that option; record the actual shortcut name/icon and launch behavior.
 - [ ] Stop the dashboard server, reopen the saved shortcut, and confirm the cached recovery page explains how to restart Termux manually.
 - [ ] Start Termux and run `android-devconsole --web`; confirm the dashboard becomes reachable again.
+- [ ] Confirm the cached recovery page is visually unmistakable as an outage page: the red/orange **OFFLINE · DEVCONSOLE UNAVAILABLE** banner is visible and does not resemble the normal glass workflow dashboard.
 - [ ] Confirm that offline recovery does not display stale build logs, job status, profile data, or API responses.
+- [ ] Tap **Copy command** and verify the clipboard contains exactly `android-devconsole --web`; paste it into Termux and confirm it is usable.
+- [ ] Tap **Copy all commands** and verify the clipboard contains the full update/reinstall sequence in the displayed order, including `git pull --ff-only origin main`.
+- [ ] Confirm each copy action reports success. Where the browser blocks clipboard access, verify the fallback or clear manual-copy error leaves the command visible and selectable.
 
 ## Accessibility and responsive behavior
 

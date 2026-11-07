@@ -143,6 +143,8 @@ Because the DevConsole source repository is private, branch discovery and update
 
 The service worker caches a small offline recovery page, the web-app manifest and the app icon. It does not cache API responses, job status, logs, profile data or the full dashboard for offline operation.
 
+The cached recovery page is deliberately different from the live dashboard: it shows a prominent red/orange **OFFLINE · DEVCONSOLE UNAVAILABLE** banner, a **Start DevConsole** command card and an **Update DevConsole** command card. Tap **Copy command** to copy `android-devconsole --web`; tap **Copy all commands** to copy the complete update/reinstall sequence for an existing checkout. Each button reports whether copying succeeded. The browser Clipboard API is tried first, with a legacy copy fallback; when both are blocked, the page reports the failure and leaves the command visible for manual selection. The page does not show cached build logs, profile data or job status.
+
 If the dashboard server is stopped, open Termux and run:
 
 ```bash
