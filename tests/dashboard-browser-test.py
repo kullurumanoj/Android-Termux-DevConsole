@@ -691,6 +691,9 @@ def main():
 
             mobile.locator("#continue1").click()
             expect(mobile.locator("#step2")).to_be_visible()
+            step_motion = mobile.locator("#step2").evaluate("(node) => ({animation: getComputedStyle(node).animationName, transition: getComputedStyle(document.querySelector('.stepmark.active')).transitionDuration})")
+            assert step_motion["animation"] == "workflow-arrive", f"workflow navigation should animate the active step: {step_motion}"
+            assert float(step_motion["transition"].replace("s", "")) > 0, f"stepper state should transition smoothly: {step_motion}"
             expect(mobile.locator("#branchList .branch-item")).to_have_count(1)
             expect(mobile.locator("#branchList .branch-item.active .branch-name")).to_have_text("feature/latest")
             expect(mobile.locator("#branchList .branch-item.active")).to_have_attribute("aria-pressed", "true")
@@ -845,6 +848,11 @@ def main():
             expect(mobile.locator("#buildKind")).to_have_value("build")
             mobile.locator("#startBuild").click()
             expect(mobile.locator("#progressStatus")).to_have_text("completed", timeout=8000)
+            expect(mobile.locator("#progressActivity")).to_have_attribute("data-state", "completed")
+            activity_finish = mobile.locator("#progressActivity span").evaluate("(node) => ({animation: getComputedStyle(node).animationName, width: node.getBoundingClientRect().width})")
+            assert activity_finish["animation"] == "none" and activity_finish["width"] > 0, (
+                f"completed builds should settle the indeterminate activity indicator: {activity_finish}"
+            )
             expect(mobile.locator("#continue5")).to_be_enabled()
             mobile.locator("#continue5").click()
             expect(mobile.locator("#resultHeading")).to_have_text("Build completed")
@@ -963,6 +971,13 @@ def main():
             assert float(reduced_transition.replace("s", "")) <= 0.00002, (
                 f"reduced-motion transition duration is not reduced: {reduced_transition}"
             )
+            mobile.locator("#workspaceTools").click()
+            reduced_view_animation = mobile.locator("#utilities-content").evaluate("(node) => getComputedStyle(node).animationDuration")
+            assert reduced_view_animation in ("0s", "0.01ms"), (
+                f"workspace page motion must respect reduced-motion: {reduced_view_animation}"
+            )
+            mobile.locator("[data-tool-home]").first.click()
+            expect(mobile.locator("#utilityHome")).to_be_visible()
             mobile.emulate_media(reduced_motion="no-preference")
             mobile.set_viewport_size({"width": 844, "height": 390})
             assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), (
