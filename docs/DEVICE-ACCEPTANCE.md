@@ -44,6 +44,8 @@ Use this checklist before calling a DevConsole Studio release production-verifie
 - [ ] Review text, controls, status chips, and focus indicators for contrast in System, Light, and Dark themes.
 - [ ] Verify glass surfaces (workflow panel, cards, update bar, menus, settings and dialogs) remain translucent but readable in both Light and Dark themes, with visible inner rim borders. Confirm open fixed-position menus stay within the visible viewport while the keyboard is shown.
 - [ ] Confirm glass styling degrades to sufficiently opaque surfaces when backdrop-filter is unavailable and remains comfortable with Android's reduced-motion setting.
+- [ ] Exercise several workflow and workspace-tool transitions in both themes. Confirm motion is smooth without flashes, large layout jumps or sustained GPU load; verify all non-essential motion is suppressed when Android's Reduce animations/Remove animations setting or browser reduced-motion emulation is enabled.
+- [ ] Watch the build activity rail while a real Gradle build runs, then verify it settles into the correct success/failure/cancelled state. Confirm no numeric percentage is shown unless the build tool provides a trustworthy value.
 
 ## Signing, artifacts, and installer hand-off
 
