@@ -973,7 +973,10 @@ def main():
             )
             mobile.locator("#workspaceTools").click()
             reduced_view_animation = mobile.locator("#utilities-content").evaluate("(node) => getComputedStyle(node).animationDuration")
-            assert reduced_view_animation in ("0s", "0.01ms"), (
+            reduced_view_seconds = (float(reduced_view_animation.removesuffix("ms")) / 1000
+                                   if reduced_view_animation.endswith("ms")
+                                   else float(reduced_view_animation.removesuffix("s")))
+            assert reduced_view_seconds <= 0.00002, (
                 f"workspace page motion must respect reduced-motion: {reduced_view_animation}"
             )
             mobile.locator("[data-tool-home]").first.click()
