@@ -46,7 +46,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 :root[data-theme="dark"] .stepmark.done{background:#253532;border-color:#45615a;color:#a9d7cc}
 :root[data-theme="dark"] .stepmark.done .num{background:#304640;color:#b6e1d6}
 :root[data-theme="dark"] .section-label{color:var(--text)}
-:root[data-theme="dark"] .field,:root[data-theme="dark"] select,:root[data-theme="dark"] input[type=text],:root[data-theme="dark"] input[type=password],:root[data-theme="dark"] input[type=search]{background:var(--surface);color:var(--text);border-color:var(--line-strong)}
+:root[data-theme="dark"] .field,:root[data-theme="dark"] select,:root[data-theme="dark"] input[type=text],:root[data-theme="dark"] input[type=password],:root[data-theme="dark"] input[type=search],:root[data-theme="dark"] input[type=file]{background:var(--surface);color:var(--text);border-color:var(--line-strong)}
 :root[data-theme="dark"] input::placeholder{color:#89939e}
 :root[data-theme="dark"] .card{background:linear-gradient(145deg,var(--surface),var(--surface-soft))}
 :root[data-theme="dark"] .pill{background:var(--surface-raised);color:var(--muted)}
@@ -414,6 +414,126 @@ body{
 :root[data-theme="dark"] .modal{background:var(--glass-panel);border-color:var(--glass-border);color:var(--text)}
 :root[data-theme="dark"] .toast{background:var(--glass-panel);border-color:var(--glass-border);color:var(--text)}
 
+
+
+/* Studio motion and depth system — small, purposeful and safe on mobile GPUs. */
+:root{
+ --motion-ease:cubic-bezier(.22,.72,.18,1);
+ --motion-ease-emphasized:cubic-bezier(.2,.85,.25,1);
+ --motion-fast:150ms;
+ --motion-medium:260ms;
+ --motion-page:340ms;
+ --glass-blur:blur(16px) saturate(150%);
+}
+.panel{
+ border-radius:30px;
+ box-shadow:0 24px 60px rgba(34,53,64,.12),0 4px 14px rgba(34,53,64,.045),inset 0 1px 0 rgba(255,255,255,.28);
+ transition:box-shadow var(--motion-medium) var(--motion-ease),border-color var(--motion-medium) var(--motion-ease);
+}
+:root[data-theme="dark"] .panel{
+ box-shadow:0 26px 64px rgba(0,0,0,.34),0 5px 18px rgba(0,0,0,.2),inset 0 1px 0 rgba(244,255,252,.075);
+}
+.panel::before{
+ box-shadow:inset 0 1px 0 var(--glass-rim),inset 0 -1px 0 rgba(255,255,255,.07),0 1px 2px rgba(18,40,48,.035);
+}
+.card{
+ border-radius:21px;
+ box-shadow:var(--glass-shadow-soft),inset 0 1px 0 rgba(255,255,255,.22);
+ transition:transform var(--motion-medium) var(--motion-ease),border-color var(--motion-fast) ease,box-shadow var(--motion-medium) var(--motion-ease);
+}
+.history-item{
+ border-radius:17px;
+ box-shadow:var(--glass-shadow-soft),inset 0 1px 0 var(--glass-rim);
+ transition:transform var(--motion-medium) var(--motion-ease),border-color var(--motion-fast) ease,box-shadow var(--motion-medium) var(--motion-ease);
+}
+.stat{
+ border-radius:14px;
+ transition:transform var(--motion-fast) var(--motion-ease),border-color var(--motion-fast) ease;
+}
+.stepmark{
+ position:relative;overflow:hidden;
+ transition:transform var(--motion-fast) var(--motion-ease),background var(--motion-medium) var(--motion-ease),border-color var(--motion-medium) var(--motion-ease),box-shadow var(--motion-medium) var(--motion-ease);
+}
+.stepmark.active{transform:translateY(-1px)}
+.stepmark.active::after{
+ content:"";position:absolute;left:18%;right:18%;bottom:0;height:2px;border-radius:2px;
+ background:currentColor;opacity:.48;
+}
+.stepmark .num{transition:transform var(--motion-medium) var(--motion-ease),background var(--motion-medium) ease,box-shadow var(--motion-medium) ease}
+.stepmark.active .num{transform:translateY(-1px) scale(1.035);box-shadow:0 5px 12px rgba(20,121,104,.18)}
+.btn,.iconbtn,.theme-control,.utility-option,.branch-item,.mode-choice,.studio-select-trigger,.branch-picker-trigger{
+ transition:transform var(--motion-fast) var(--motion-ease),border-color var(--motion-fast) ease,box-shadow var(--motion-medium) var(--motion-ease);
+}
+.btn:not(:disabled):active,.iconbtn:active,.utility-option:active,.branch-item:active,.mode-choice:active{transform:translateY(1px) scale(.985)}
+.btn:focus-visible,.iconbtn:focus-visible,.utility-option:focus-visible,
+.branch-item:focus-visible,.mode-choice:focus-within,.studio-select-trigger:focus-visible,
+.branch-picker-trigger:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.field,select,input[type=text],input[type=password],input[type=search]{
+ /* Theme fills and foregrounds switch immediately to avoid transient contrast loss. */
+ transition:border-color var(--motion-fast) ease,box-shadow var(--motion-fast) ease;
+}
+.studio-select-menu,.branch-picker-menu{animation:menu-arrive 160ms var(--motion-ease) both}
+.modal[open]{animation:dialog-arrive 210ms var(--motion-ease-emphasized) both}
+.history-item{animation:history-card-arrive 300ms var(--motion-ease) both}
+.progress-activity{
+ position:relative;height:6px;overflow:hidden;margin:15px 1px 2px;border-radius:999px;
+ background:var(--surface-raised);border:1px solid var(--glass-border);
+ box-shadow:inset 0 1px 2px rgba(20,30,40,.09);
+}
+.progress-activity span{
+ position:absolute;inset:0 auto 0 0;width:36%;border-radius:inherit;
+ background:linear-gradient(90deg,rgba(20,121,104,.12),var(--accent),rgba(114,189,176,.62));
+ transform:translateX(-110%);animation:build-activity 1.55s var(--motion-ease) infinite;will-change:transform;
+}
+:root[data-theme="dark"] .progress-activity{background:#171e23;box-shadow:inset 0 1px 3px rgba(0,0,0,.38)}
+.progress-activity[data-state="completed"] span{
+ width:100%;transform:translateX(0);animation:none;background:linear-gradient(90deg,#25845e,#51b985);
+}
+.progress-activity[data-state="failed"] span{width:100%;transform:translateX(0);animation:none;background:var(--danger)}
+.progress-activity[data-state="cancelled"] span,
+.progress-activity[data-state="interrupted"] span{
+ width:72%;transform:translateX(0);animation:none;background:var(--warning);
+}
+.progress-activity[data-state="idle"]{opacity:0}
+/* Never transform/filter a page ancestor: fixed custom menus must stay viewport-relative. */
+@keyframes workflow-arrive{from{opacity:.35}to{opacity:1}}
+@keyframes surface-arrive{from{opacity:.45}to{opacity:1}}
+@keyframes card-arrive{from{opacity:0}to{opacity:1}}
+@keyframes history-card-arrive{from{opacity:0;transform:translateY(8px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes menu-arrive{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+@keyframes dialog-arrive{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes build-activity{0%{transform:translateX(-110%)}65%{transform:translateX(185%)}100%{transform:translateX(300%)}}
+.surface-enter{animation:surface-arrive var(--motion-page) var(--motion-ease) both}
+.step-enter{animation:workflow-arrive var(--motion-page) var(--motion-ease-emphasized) both}
+.step-enter>.card{animation:card-arrive 380ms var(--motion-ease) both}
+.step-enter>.card:nth-of-type(3){animation-delay:35ms}
+.step-enter>.card:nth-of-type(4){animation-delay:70ms}
+.step-enter>.card:nth-of-type(5){animation-delay:105ms}
+@media(hover:hover) and (pointer:fine){
+ .card:hover,.history-item:hover{border-color:var(--glass-accent-border);box-shadow:0 14px 30px rgba(34,53,64,.09),inset 0 1px 0 var(--glass-rim)}
+ .stat:hover{transform:translateY(-1px);border-color:var(--glass-accent-border)}
+ .mode-choice:hover,.branch-item:hover,.utility-option:hover{transform:translateY(-1px)}
+}
+@media(max-width:560px){
+ :root{--glass-blur:blur(11px) saturate(138%)}
+ .panel{border-radius:23px;box-shadow:0 18px 42px rgba(34,53,64,.11),inset 0 1px 0 rgba(255,255,255,.24)}
+ .stepmark.active,.stepmark.active .num{transform:none}
+ .progress-activity{margin-top:13px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ body{padding-top:10px;padding-bottom:16px}
+ .top{margin-bottom:10px}
+ .panel{min-height:0;padding:18px 24px}
+ .stepper{margin-bottom:10px}
+ .stepmark{padding:7px 4px;gap:4px}
+ .progress .log{max-height:170px;min-height:90px}
+}
+@media(prefers-reduced-motion:reduce){
+ .step-enter,.surface-enter,.history-item,.studio-select-menu,.branch-picker-menu,.modal[open]{animation:none!important}
+ .progress-activity span{animation:none!important;transform:translateX(0);opacity:.78}
+ .card,.history-item,.stat,.stepmark,.btn,.iconbtn,.utility-option,.branch-item,.mode-choice{transform:none!important}
+}
+
 </style>
 </head>
 <body>
@@ -548,6 +668,7 @@ body{
  <button class="btn block green" id="startBuild"><svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>Start build</button>
  <div class="progress hidden" id="progressPanel" aria-live="off">
   <div class="row"><div class="progress-title" id="progressTitle">Queued</div><span class="pill" id="progressStatus" role="status" aria-live="polite" aria-atomic="true">Queued</span></div>
+  <div class="progress-activity" id="progressActivity" data-state="queued" aria-hidden="true"><span></span></div>
   <div class="stats"><div class="stat"><span>Current task</span><strong id="currentTask">Queued</strong></div><div class="stat"><span>Elapsed</span><strong id="elapsed">00:00</strong></div><div class="stat"><span>Last output</span><strong id="lastOutput">—</strong></div><div class="stat"><span>Exit code</span><strong id="exitCode">—</strong></div></div>
   <p class="hint" id="quietNotice"></p><pre class="log" id="buildLog" aria-live="off"><span class="empty">Waiting for build output…</span></pre>
   <div class="actions"><button class="btn danger small" id="cancelBuild">Cancel safely</button><button class="btn secondary small" id="copyLiveLog"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy log</button></div>
@@ -635,12 +756,13 @@ body{
    <h2>4. Results, APK Downloads and logs</h2>
    <ul>
     <li><strong>Copy Debug/Release to Downloads</strong> retries an export. Filenames include the app version; the original build output remains in the worktree.</li>
-    <li><strong>Try Open Installer</strong> asks Termux to hand the APK to Android. A successful hand-off does not prove installation completed.</li>
+    <li><strong>Try Open Installer</strong> asks Termux to hand the APK to Android. This optional action needs `termux-tools` (`termux-open`); without it, open the versioned APK from Android Downloads. A successful hand-off does not prove installation completed.</li>
     <li>If Android does not show the installer, open Downloads and tap the versioned APK. Android may require Install unknown apps approval and confirmation.</li>
     <li>Use <strong>Copy logs</strong> or <strong>Share / download logs</strong> for diagnostics. If Android rejects an update because the signing key differs, DevConsole will not uninstall the current app or bypass that restriction.</li>
    </ul>
    <h3>During a running job</h3>
    <p><strong>Cancel safely</strong> requests cancellation. Refreshing or reloading reconnects to the existing job; it does not start over. Only one queued/running operation is allowed across tabs. A competing request is rejected instead of overlapping Git, Gradle, update or settings operations.</p>
+   <p><strong>Start new workflow</strong> returns to Project and clears this tab’s automatic result-resume selection. The previous build remains available in Build history.</p>
   </section>
   <section class="card guide-section" id="guide-tools">
    <h2>5. Workspace tools</h2>
@@ -651,6 +773,7 @@ body{
   <section class="card guide-section" id="guide-updates">
    <h2>6. Appearance, updates and offline recovery</h2>
    <p>The top-bar Appearance selector supports <strong>System</strong>, <strong>Light</strong> and <strong>Dark</strong>. The preference is stored in this browser on this device.</p>
+   <p>Workflow and workspace-tool views use restrained entrance motion; cards, selectors and dialogs use short, consistent feedback. The glass surfaces combine translucent fills, inner rims and layered elevation, with lighter blur on small screens. Build activity is shown as an indeterminate rail while Gradle runs and settles into a terminal state afterward; no overall percentage is invented. The dashboard respects Android/browser reduced-motion preferences.</p>
    <p><strong>Studio updates</strong> has its own DevConsole source-branch selector. It defaults to the installed source branch. Choose another branch, tap <strong>Check</strong>, review the target commit, then tap <strong>Switch &amp; update</strong> and confirm. This is separate from Step 2, which chooses a branch of the Android project being built. Switching updates only DevConsole's CLI/dashboard runtime—not your Android project checkout, project branches, build worktrees, profiles, signing material or build outputs. The updater rechecks the selected commit before downloading and rolls back installed files if replacement fails.</p>
    <p>The DevConsole source repository is private, so automatic update checks need GitHub CLI (<code>gh</code>) installed and authenticated in Termux. Run <code>gh auth login</code> once; the active account must have read access to the DevConsole repository. The updater uses the existing CLI credential only for its request, keeps it in process memory and does not expose it to this browser dashboard. If the check reports 401/403/404, run <code>gh auth status</code> in Termux and sign in again if needed.</p>
    <p>The service worker caches a small offline recovery page, manifest and icon; it does not cache build status, job logs, profile data or API responses. If the dashboard server is stopped, open Termux and run:</p>
@@ -682,7 +805,7 @@ body{
   <section class="card" id="deviceSetupCard">
   <div class="row"><div><div class="card-title">Device readiness</div><p class="card-copy" id="deviceSetupSummary">Checking Termux tools and permissions…</p></div><button class="btn secondary small" id="refreshDeviceReadiness">Recheck</button></div>
   <div class="stats">
-   <div class="stat"><span>APK sharing tool</span><strong id="deviceTermuxOpen">Checking…</strong></div>
+   <div class="stat"><span>Direct installer hand-off · optional</span><strong id="deviceTermuxOpen">Checking…</strong></div>
    <div class="stat"><span>Termux file sharing</span><strong id="deviceFileSharing">Checking…</strong></div>
    <div class="stat"><span>Java runtime · local builds</span><strong id="deviceJava">Checking…</strong></div>
    <div class="stat"><span>Keytool · local signing</span><strong id="deviceKeytool">Checking…</strong></div>
@@ -794,6 +917,21 @@ body{
   const reduceMotion=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   window.scrollTo({top:0,behavior:reduceMotion?"auto":"smooth"});
  }
+ function playEntrance(node,className){
+  if(!node)return;
+  node.classList.remove(className);
+  if(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  void node.offsetWidth;
+  node.classList.add(className);
+  const finish=event=>{
+   if(event.target!==node)return;
+   node.classList.remove(className);
+   node.removeEventListener("animationend",finish);
+   node.removeEventListener("animationcancel",finish);
+  };
+  node.addEventListener("animationend",finish);
+  node.addEventListener("animationcancel",finish);
+ }
  function showStep(n,focusHeading=true){
    activeStep=n;
    const studioVisible=n===1;
@@ -813,6 +951,8 @@ body{
     const visible=i===n,step=$("step"+i);
     step.classList.toggle("hidden",!visible);step.setAttribute("aria-hidden",visible?"false":"true");
    }
+   playEntrance($("workspace-content"),"surface-enter");
+   playEntrance($("step"+n),"step-enter");
    document.querySelectorAll(".stepmark").forEach(node=>{
     const k=Number(node.dataset.step);node.classList.toggle("active",k===n);node.classList.toggle("done",k<n);
     if(k===n)node.setAttribute("aria-current","step");else node.removeAttribute("aria-current");
@@ -834,6 +974,8 @@ body{
    document.querySelectorAll(".utility-view").forEach(view=>{
     const visible=view.id===target;view.classList.toggle("hidden",!visible);view.setAttribute("aria-hidden",visible?"false":"true");
    });
+   playEntrance($("utilities-content"),"surface-enter");
+   playEntrance($(target),"step-enter");
    scrollWorkspaceToTop();
    const heading=document.querySelector("#"+target+" .heading");
    if(heading){heading.setAttribute("tabindex","-1");heading.focus({preventScroll:true});}
@@ -942,7 +1084,7 @@ function formatBytes(bytes){
   try{
    const data=await api("/api/device-readiness");deviceReadiness=data;if(profile)renderArtifactActions();
    const set=(id,ok,good,bad)=>{const node=$(id);node.textContent=ok?good:bad;node.classList.toggle("status-success",ok);node.classList.toggle("status-warning",!ok);};
-   set("deviceTermuxOpen",data.termux_open_available,"Installed","Missing · pkg install termux-tools");
+   set("deviceTermuxOpen",data.termux_open_available,"Installed","Optional · pkg install termux-tools");
    set("deviceFileSharing",data.allow_external_apps,"Enabled · saved","Opt-in required");
    set("deviceJava",data.java_available,"Available","Missing · local Gradle builds need Java");
    set("deviceKeytool",data.keytool_available,"Available","Optional · required for local key validation");
@@ -1055,6 +1197,7 @@ function formatBytes(bytes){
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="build";
   lastBuildStatus="queued";jobDone=false;forgetBuildJob();
   $("progressPanel").classList.remove("hidden");
+  $("progressActivity").dataset.state="queued";
   $("progressTitle").textContent="Submitting build…";
   const status=$("progressStatus");
   status.textContent="Queued";
@@ -1066,6 +1209,17 @@ function formatBytes(bytes){
   $("quietNotice").textContent="";
   $("cancelBuild").disabled=true;
   $("continue5").disabled=true;$("continue5").textContent="Build running…";
+ }
+ function clearBuildResumeStateForNewWorkflow(){
+  // An explicit new workflow dismisses only this tab's automatic resume pointer.
+  // Keep the completed build and its artifacts available in Build history.
+  forgetBuildJob();
+  activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";
+  jobDone=false;lastBuildStatus="";
+  $("progressPanel").classList.add("hidden");
+  $("progressActivity").dataset.state="idle";
+  $("startBuild").disabled=false;$("cancelBuild").disabled=true;
+  $("continue5").disabled=true;$("continue5").textContent="View result";
  }
  async function runJobRequest(path,payload,purpose){
   if(purpose==="build")resetBuildProgressForNewRun();
@@ -1190,6 +1344,7 @@ function formatBytes(bytes){
    lastBuildStatus=job.status;lastLog=job.output||lastLog;
    const terminal=isTerminalJob(job.status);
    $("progressPanel").classList.remove("hidden");
+   $("progressActivity").dataset.state=job.status||"running";
    $("progressTitle").textContent=job.label||"Build running";$("progressStatus").textContent=job.status;
    $("currentTask").textContent=job.current_task||job.status;$("elapsed").textContent=formatTime(job.elapsed_seconds);
    $("lastOutput").textContent=job.last_output_at?new Date(job.last_output_at).toLocaleTimeString():"—";
@@ -1849,7 +2004,7 @@ function formatBytes(bytes){
   $("copyRelease").onclick=()=>copyApk("release");
   $("copyResultLog").onclick=()=>copyLogs().catch(e=>notify(e.message));$("shareResultLog").onclick=shareLogs;
   $("buildAgain").onclick=()=>{synced=true;showStep(5);};
-  $("newWorkflow").onclick=()=>{synced=false;selectedBranch=profile?profile.branch:"";showStep(1);};
+  $("newWorkflow").onclick=()=>{clearBuildResumeStateForNewWorkflow();synced=false;selectedBranch=profile?profile.branch:"";showStep(1);};
   $("refreshHistory").onclick=()=>loadHistory();
   $("clearHistory").onclick=()=>clearHistory().catch(error=>notify(error.message,"error"));
   $("refresh").onclick=async()=>{

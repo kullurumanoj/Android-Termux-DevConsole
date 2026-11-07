@@ -13,7 +13,8 @@ Use this checklist before calling a DevConsole Studio release production-verifie
 ## Install, launch, and offline recovery
 
 - [ ] Authenticate GitHub CLI in Termux (`gh auth login`) with an account that can read the private DevConsole repository.
-- [ ] Install/update DevConsole from the canonical `main` branch and run `bash install.sh`.
+- [ ] Install/update DevConsole from the canonical `main` branch and run `bash install.sh`. Confirm a failed file replacement restores the previously installed runtime as covered by the installer rollback smoke test.
+- [ ] Confirm installation succeeds without optional `openssh` and `termux-tools` when only the dashboard, builds and Downloads export are needed; the readiness card should label direct installer hand-off as optional.
 - [ ] Confirm **Studio updates** can check the private repository and identify the current source commit.
 - [ ] Open Studio from Termux and confirm the address remains `127.0.0.1`; do not expose the server on Wi-Fi.
 - [ ] Open the dashboard once while online and confirm the service worker becomes active.
@@ -43,12 +44,15 @@ Use this checklist before calling a DevConsole Studio release production-verifie
 - [ ] Review text, controls, status chips, and focus indicators for contrast in System, Light, and Dark themes.
 - [ ] Verify glass surfaces (workflow panel, cards, update bar, menus, settings and dialogs) remain translucent but readable in both Light and Dark themes, with visible inner rim borders. Confirm open fixed-position menus stay within the visible viewport while the keyboard is shown.
 - [ ] Confirm glass styling degrades to sufficiently opaque surfaces when backdrop-filter is unavailable and remains comfortable with Android's reduced-motion setting.
+- [ ] Exercise several workflow and workspace-tool transitions in both themes. Confirm motion is smooth without flashes, large layout jumps or sustained GPU load; verify all non-essential motion is suppressed when Android's Reduce animations/Remove animations setting or browser reduced-motion emulation is enabled.
+- [ ] Watch the build activity rail while a real Gradle build runs, then verify it settles into the correct success/failure/cancelled state. Confirm no numeric percentage is shown unless the build tool provides a trustworthy value.
 
 ## Signing, artifacts, and installer hand-off
 
 - [ ] Use a non-production test keystore for the test pass. Confirm the keystore remains in private Termux app storage and passwords are never shown in logs.
 - [ ] Build a Debug APK and verify the file appears in Android Downloads with the expected versioned name.
 - [ ] Open the APK from Downloads and verify Android presents the expected package-installer confirmation. Do not grant unknown-app installation permission automatically.
+- [ ] With `termux-tools` installed and Termux file sharing enabled, test **Try Open Installer**. Without `termux-tools`, confirm the app gives a clear optional-dependency message and the APK remains available in Downloads.
 - [ ] Confirm a failed export does not turn a successful Gradle build into a failed build; use the Result screen's retry action.
 - [ ] Confirm local artifact downloads remain inside the recorded build worktree and reject missing or path-escaping files.
 - [ ] Dispatch a test GitHub workflow. Confirm Recent Builds links to the newly-created matching run, not a prior run on the same branch; download remote artifacts from that GitHub run.

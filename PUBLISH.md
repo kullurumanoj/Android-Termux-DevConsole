@@ -11,10 +11,12 @@ Use Termux from the same distribution source as its add-ons:
 
 ```bash
 pkg update
-pkg install -y git gh openssh python
+pkg install -y git gh python
+# Optional: only when using SSH remotes or direct Android APK installer hand-off
+pkg install -y openssh termux-tools
 ```
 
-The DevConsole installer checks the required commands and can offer to install missing Termux packages. `dialog` is optional; the mobile browser dashboard is the primary interface.
+The DevConsole installer checks required commands and can offer to install missing Termux packages. OpenSSH (SSH remotes/key setup) and termux-tools (direct APK installer hand-off) are optional; missing either does not block the dashboard, builds or APK export to Downloads. `dialog` is also optional; the mobile browser dashboard is the primary interface.
 
 ## 2. Clone and install
 

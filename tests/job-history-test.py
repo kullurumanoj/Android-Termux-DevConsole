@@ -44,4 +44,32 @@ with tempfile.TemporaryDirectory(prefix="devconsole-history-retention-") as temp
     assert (log_dir / f"dashboard-{operation_ids[-1]}.log").is_file()
     assert len(list(log_dir.glob("dashboard-*.log"))) == server.MAX_HISTORY_JOBS
 
-print("Bounded history and orphaned log cleanup tests passed.")
+# A noisy or stuck Gradle process must not grow private job logs or live API memory without bound.
+# Use a separate live temporary directory: the history-pruning fixture above has
+# already exited its TemporaryDirectory context by this point.
+with tempfile.TemporaryDirectory(prefix="devconsole-large-log-") as large_temp:
+    large_log = Path(large_temp) / "large-output.log"
+    large_job = {
+        "id": str(uuid.uuid4()), "action": "local-build", "label": "large output",
+        "status": "running", "started_at": server.now_iso(), "finished_at": None,
+        "exit_code": None, "current_task": "Running", "last_output_at": server.now_iso(),
+        "remote_run_id": None, "remote_run_url": None, "context": {}, "artifacts": [],
+        "log_file": str(large_log), "output": __import__("collections").deque(maxlen=server.MAX_OUTPUT_LINES),
+        "output_bytes": 0, "output_truncated": False, "log_truncated": False,
+    }
+    with large_log.open("w+", encoding="utf-8") as stream:
+        server._append_job(large_job, stream, "HEAD_MARKER " + ("x" * (server.MAX_DURABLE_LOG_BYTES + 128)))
+        server._append_job(large_job, stream, "TAIL_MARKER")
+    assert large_log.stat().st_size <= server.MAX_DURABLE_LOG_BYTES
+    saved_log = large_log.read_text(encoding="utf-8")
+    assert server.DURABLE_LOG_TRUNCATION_MARKER in saved_log
+    assert "TAIL_MARKER" in saved_log
+    assert "HEAD_MARKER" not in saved_log
+    assert large_job["log_truncated"] is True
+    assert large_job["output_truncated"] is True
+    assert large_job["output_bytes"] <= server.MAX_OUTPUT_BYTES
+    assert len("".join(large_job["output"]).encode("utf-8")) <= server.MAX_OUTPUT_BYTES
+    public_output = server.Handler._public_job(large_job, include_output=True)["output"]
+    assert public_output.startswith(server.LIVE_OUTPUT_TRUNCATION_MARKER)
+
+print("Bounded history, log storage and live-output retention tests passed.")
