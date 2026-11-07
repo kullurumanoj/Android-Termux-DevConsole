@@ -45,7 +45,45 @@ PROFILE="$TMP/termux-home/.config/android-devconsole/profiles/localvault.conf"
 [[ "$(stat -c '%a' "$PROFILE")" == 600 ]]
 printf '# preserve-existing-profile\n' >> "$PROFILE"
 HOME="$TMP/termux-home" XDG_CONFIG_HOME="$TMP/termux-home/.config" PREFIX="$TMP/prefix" bash "$ROOT/install.sh" >/dev/null
-grep -q '^# preserve-existing-profile
+grep -q '^# preserve-existing-profile$' "$PROFILE"
+
+# A failed mid-transaction upgrade must restore the previous runtime files.
+ROLLBACK_SOURCE="$TMP/rollback-source"
+cp -a "$ROOT" "$ROLLBACK_SOURCE"
+printf '\n# rollback-upgrade-sentinel\n' >> "$ROLLBACK_SOURCE/bin/android-devconsole"
+printf '\n# rollback-upgrade-sentinel\n' >> "$ROLLBACK_SOURCE/web/server.py"
+INSTALL_CLI="$TMP/prefix/bin/android-devconsole"
+INSTALL_SERVER="$TMP/prefix/share/android-devconsole/web/server.py"
+INSTALL_HTML="$TMP/prefix/share/android-devconsole/web/index.html"
+BEFORE_CLI="$(sha256sum "$INSTALL_CLI" | cut -d' ' -f1)"
+BEFORE_SERVER="$(sha256sum "$INSTALL_SERVER" | cut -d' ' -f1)"
+BEFORE_HTML="$(sha256sum "$INSTALL_HTML" | cut -d' ' -f1)"
+FAIL_BIN="$TMP/fail-bin"
+mkdir -p "$FAIL_BIN"
+REAL_MV="$(command -v mv)"
+cat > "$FAIL_BIN/mv" <<'SH'
+#!/usr/bin/env bash
+source_path="${@: -2:1}"
+target_path="${@: -1}"
+if [[ "$source_path" == *.stage.* && "$target_path" == */tools/setup-aapt2-compat.sh && ! -e "$INSTALL_FAIL_MARKER" ]]; then
+  : > "$INSTALL_FAIL_MARKER"
+  printf 'Injected install failure for rollback regression test.\n' >&2
+  exit 73
+fi
+exec "$REAL_MV" "$@"
+SH
+chmod 755 "$FAIL_BIN/mv"
+if HOME="$TMP/termux-home" XDG_CONFIG_HOME="$TMP/termux-home/.config" PREFIX="$TMP/prefix" REAL_MV="$REAL_MV" INSTALL_FAIL_MARKER="$TMP/install-fail-once" PATH="$FAIL_BIN:$PATH" bash "$ROLLBACK_SOURCE/install.sh" > "$TMP/rollback-install.log" 2>&1; then
+  echo 'FAIL: installer unexpectedly succeeded during the injected mid-transaction failure.' >&2
+  exit 1
+fi
+[[ "$(sha256sum "$INSTALL_CLI" | cut -d' ' -f1)" == "$BEFORE_CLI" ]]
+[[ "$(sha256sum "$INSTALL_SERVER" | cut -d' ' -f1)" == "$BEFORE_SERVER" ]]
+[[ "$(sha256sum "$INSTALL_HTML" | cut -d' ' -f1)" == "$BEFORE_HTML" ]]
+grep -q 'restoring the previous DevConsole runtime' "$TMP/rollback-install.log"
+
+# The distributed profile must carry both local and GitHub signing mappings,
+# but never actual password values or a machine-specific keystore path.
 grep -q '^SIGNING_MODE="unsigned"$' "$ROOT/profiles/localvault.example.conf"
 grep -q '^LOCAL_SIGNING_KEYSTORE_PATH_ENV="LOCALVAULT_KEYSTORE_PATH"$' "$ROOT/profiles/localvault.example.conf"
 grep -q '^GITHUB_KEYSTORE_SECRET="LOCALVAULT_KEYSTORE_BASE64"$' "$ROOT/profiles/localvault.example.conf"
