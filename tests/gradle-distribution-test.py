@@ -176,6 +176,20 @@ class GradleDistributionTests(unittest.TestCase):
             )
             self.assertFalse((gradle_dir / "ORIGINAL_WRAPPER_EXECUTED").exists())
 
+            # A second project with the same distribution must reuse the same
+            # verified ZIP and extraction, without requiring a native wrapper cache.
+            second_gradle_dir, second_wrapper = create_project(root / "second-project")
+            second_capture = root / "second-project-args.txt"
+            second = run_helper(
+                second_gradle_dir, second_wrapper, cache_root, root / "second-gradle-user-home",
+                ":app:tasks", offline=True,
+                env={"GRADLE_ARGS_CAPTURE": str(second_capture)},
+            )
+            self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+            self.assertIn("Reusing SHA-256-verified persistent cache", second.stdout)
+            self.assertIn(str(install_dir), second.stdout)
+            self.assertEqual(second_capture.read_text(encoding="utf-8").splitlines(), [":app:tasks"])
+
     def test_offline_without_any_cache_fails_before_starting_project_wrapper(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
