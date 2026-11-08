@@ -207,7 +207,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'pollJob(started.job_id,"install")' in html
         assert 'id="signingMode"' not in html and 'id="keystoreFile"' not in html
         assert 'navigator.serviceWorker.register("/sw.js"' in html
-        assert 'sessionStorage.getItem(BUILD_JOB_STORAGE_KEY)' in html
+        assert 'sessionStorage.getItem(buildJobStorageKey())' in html
         assert 'return await pollJob(started.job_id,purpose)' in html
         assert 'return await pollJob(activeJob,purpose)' not in html
         assert 'if(error.status===404)' in html
