@@ -785,6 +785,26 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  .utility-mode-bar>.btn{width:100%;min-height:42px}
  .utility-mode-copy{align-items:flex-start;flex-direction:column;gap:7px}
 }
+
+/* Content-first UI: diagnostics remain accessible without dominating the workflow. */
+.project-summary-meta{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}.project-summary-meta .pill{font-size:11px}
+.technical-details{margin-top:9px}.technical-details .learn-content{display:grid;gap:9px}
+.technical-field{display:grid;gap:4px;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft)}
+.technical-field-label,.artifact-detail-label{font-size:10px;font-weight:800;letter-spacing:.045em;text-transform:uppercase;color:var(--muted)}
+.technical-field code,.artifact-path{display:block;max-width:100%;color:var(--text);font-size:11px;line-height:1.5;white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+.technical-copy-row{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap}.technical-copy-row .btn{min-height:38px}
+.artifact-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:13px}
+.artifact-entry{min-width:0;padding:13px;border:1px solid var(--line);border-radius:15px;background:var(--surface-soft)}
+.artifact-heading{display:flex;align-items:center;gap:10px;min-width:0}.artifact-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:12px;background:var(--accent-soft);color:var(--accent-strong)}
+.artifact-heading-copy{flex:1;min-width:0}.artifact-heading-copy .card-title{margin:0}
+.artifact-meta{margin:4px 0 0;color:var(--muted);font-size:11px;line-height:1.4;overflow-wrap:anywhere}.artifact-heading>.pill{flex:none;font-size:10px}
+.artifact-entry .artifact-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:13px}
+.artifact-entry .artifact-actions .btn{width:100%;min-width:0;padding:9px 7px;font-size:11px;white-space:normal}.artifact-entry .artifact-action-hint{margin-bottom:0}
+.artifact-path{margin:5px 0 9px;padding:9px 10px;border-radius:9px;background:var(--surface);border:1px solid var(--line)}
+.diagnostic-disclosure{margin-top:11px}.diagnostic-disclosure>summary{color:var(--muted)}.diagnostic-meta{font-size:10px;font-weight:650;color:var(--muted);text-align:right}.diagnostic-disclosure .log{margin:0}
+#studioUpdates .update-technical{margin-top:7px}
+@media(max-width:560px){.artifact-grid{grid-template-columns:minmax(0,1fr);gap:9px}.artifact-entry{padding:12px}.artifact-entry .artifact-actions .btn{font-size:11.5px}.technical-field code,.artifact-path{font-size:10.5px}}
+
 </style>
 </head>
 <body data-app-view="workflow">
@@ -837,6 +857,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <button class="btn green small hidden" id="applyUpdate"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Update</button>
  </div>
  <div class="selected-branch-meta" id="updateBranchMeta">Last updated —</div>
+  <details class="learn-more technical-details update-technical hidden" id="updateTechnicalDetails"><summary>Version details</summary><div class="learn-content"><p id="updateTechnicalText">No source version details.</p></div></details>
 </section>
 <nav class="stepper" id="stepper" aria-label="Build workflow">
  <div class="stepmark active" data-step="1"><span class="num"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg></span><span class="stepname">Project</span></div>
@@ -884,7 +905,8 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  <div class="kicker">Step 3 of 6 · Safe synchronization</div><h1 class="heading">Prepare the source</h1>
  <p class="lead">Prepare an isolated worktree for this branch.</p>
  <div class="card"><div class="row"><div><div class="card-title" id="syncBranch">Selected branch</div><p class="card-copy" id="syncProject">Project</p></div><span class="pill" id="syncState">Not synced</span></div>
-  <div class="stats sync-stats" id="syncStats"><div class="stat"><span>Original checkout</span><strong id="sourceHead">—</strong></div><div class="stat"><span>Current build worktree</span><strong id="worktreeHead">—</strong></div><div class="stat"><span>Last successful sync</span><time id="syncTimestamp">Never synced</time></div></div>
+  <div class="stats sync-stats" id="syncStats"><div class="stat"><span>Source revision</span><strong id="sourceHead">—</strong></div><div class="stat"><span>Build revision</span><strong id="worktreeHead">—</strong></div><div class="stat"><span>Last successful sync</span><time id="syncTimestamp">Never synced</time></div></div>
+  <details class="learn-more technical-details" id="syncTechnicalDetails"><summary>Full revision details</summary><div class="learn-content"><div class="technical-field"><span class="technical-field-label">Source commit</span><code id="sourceHeadFull">Not available</code></div><div class="technical-field"><span class="technical-field-label">Build commit</span><code id="worktreeHeadFull">Not available</code></div></div></details>
  </div>
  <div class="notice">Existing edits are preserved. DevConsole never resets or cleans a worktree.</div>
  <details class="learn-more" id="syncLearnMore"><summary>What synchronization changes</summary><div class="learn-content"><p>Studio fetches the selected branch and prepares a detached build worktree. It fast-forwards a clean worktree when possible. If a worktree is dirty or has diverged, Studio leaves it alone and prepares a separate branch-specific worktree.</p></div></details>
@@ -933,7 +955,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <div class="row"><div class="progress-title" id="progressTitle">Queued</div><span class="pill" id="progressStatus" role="status" aria-live="polite" aria-atomic="true">Queued</span></div>
   <div class="progress-activity" id="progressActivity" data-state="queued" aria-hidden="true"><span></span></div>
   <div class="stats"><div class="stat"><span>Current task</span><strong id="currentTask">Queued</strong></div><div class="stat"><span>Elapsed</span><strong id="elapsed">00:00</strong></div><div class="stat"><span>Last output</span><strong id="lastOutput">—</strong></div><div class="stat"><span>Exit code</span><strong id="exitCode">—</strong></div></div>
-  <p class="hint" id="quietNotice"></p><pre class="log" id="buildLog" aria-live="off"><span class="empty">Waiting for build output…</span></pre>
+  <p class="hint" id="quietNotice"></p><details class="learn-more diagnostic-disclosure" id="liveLogDetails"><summary><span>Live build output</span><span class="diagnostic-meta" id="liveLogMeta">Open to inspect task output</span></summary><div class="learn-content"><pre class="log" id="buildLog" aria-live="off"><span class="empty">Waiting for build output…</span></pre></div></details>
   <div class="actions"><button class="btn danger small" id="cancelBuild">Cancel safely</button><button class="btn secondary small" id="copyLiveLog"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy log</button></div>
  </div>
  <div class="navrow"><button class="btn secondary" data-back="4" id="back5">Back</button><button class="btn" id="continue5" disabled>View result</button></div>
@@ -941,16 +963,28 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 <section class="step-panel hidden" id="step6">
  <div class="kicker">Step 6 of 6 · Build result</div><h1 class="heading" id="resultHeading">Build result</h1><p class="lead" id="resultSummary">Your operation status and generated artifacts are shown here.</p>
  <div class="card"><div class="row"><div class="card-title">Execution summary</div><span class="pill" id="resultStatus">—</span></div>
-  <div class="stats"><div class="stat"><span>Exit code</span><strong id="resultExit">—</strong></div><div class="stat"><span>Elapsed</span><strong id="resultElapsed">—</strong></div><div class="stat"><span>Branch</span><strong id="resultBranch">—</strong></div><div class="stat"><span>Commit</span><strong id="resultCommit">—</strong></div></div>
+  <div class="stats"><div class="stat"><span>Elapsed</span><strong id="resultElapsed">—</strong></div><div class="stat"><span>Branch</span><strong id="resultBranch">—</strong></div><div class="stat"><span>Commit</span><strong id="resultCommit">—</strong></div></div>
+  <details class="learn-more technical-details" id="resultTechnicalDetails"><summary>Technical details</summary><div class="learn-content"><div class="technical-field"><span class="technical-field-label">Exit code</span><strong id="resultExit">—</strong></div><div class="technical-field"><span class="technical-field-label">Full commit</span><code id="resultCommitFull">Not available</code></div></div></details>
  </div>
- <div class="card"><div class="card-title">APK artifacts</div><p class="card-copy">Local APKs are exported to Downloads when access is ready.</p>
-  <details class="learn-more" id="artifactLearnMore"><summary>APK and installer details</summary><div class="learn-content"><p>Exported filenames include the app version. You can retry the copy from this screen. Opening the installer only hands the APK to Android; Android still requires your approval. An APK signed with a different certificate cannot update the installed app in place.</p></div></details>
-  <div class="section-label">Debug APK</div><div class="card-copy wraptext" id="debugPath">Not available</div><div class="actions artifact-actions"><button class="btn secondary small" id="installDebug"><svg class="icon small" aria-hidden="true"><use href="#i-package"></use></svg>Try Open Debug Installer</button><button class="btn secondary small" id="copyDebug"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Copy Debug to Downloads</button></div><p class="artifact-action-hint missing" id="debugCopyHint" role="status" aria-live="polite">Build a Debug APK to enable copying.</p>
-  <div class="section-label">Release APK</div><div class="card-copy wraptext" id="releasePath">Not available</div><div class="actions artifact-actions"><button class="btn secondary small" id="installRelease"><svg class="icon small" aria-hidden="true"><use href="#i-package"></use></svg>Try Open Release Installer</button><button class="btn secondary small" id="copyRelease"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Copy Release to Downloads</button></div><p class="artifact-action-hint missing" id="releaseCopyHint" role="status" aria-live="polite">Build a Release APK to enable copying.</p>
+ <div class="card" id="artifactResultsCard"><div class="row"><div class="card-title">APK artifacts</div><span class="pill" id="artifactOverviewStatus">Not built</span></div><p class="card-copy" id="artifactOverview">Generated APKs appear here when a build completes.</p>
+  <details class="learn-more" id="artifactLearnMore"><summary>APK and installer details</summary><div class="learn-content"><p>Copy to Downloads creates a versioned copy and leaves the original build output unchanged. Install asks Android to open the Package Installer; Android still requires your approval. An APK signed with a different certificate cannot update the installed app in place.</p></div></details>
+  <div class="artifact-grid">
+   <section class="artifact-entry" id="debugArtifactCard"><div class="artifact-heading"><span class="artifact-icon"><svg class="icon large" aria-hidden="true"><use href="#i-package"></use></svg></span><div class="artifact-heading-copy"><div class="card-title">Debug APK</div><p class="artifact-meta" id="debugArtifactMeta">Not built yet</p></div><span class="pill status-result-warning" id="debugArtifactStatus">Not built</span></div>
+    <div class="actions artifact-actions"><button class="btn secondary small" id="installDebug"><svg class="icon small" aria-hidden="true"><use href="#i-package"></use></svg>Install</button><button class="btn secondary small" id="copyDebug"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Copy to Downloads</button></div>
+    <p class="artifact-action-hint missing" id="debugCopyHint" role="status" aria-live="polite">Build a Debug APK to enable these actions.</p>
+    <details class="learn-more technical-details" id="debugArtifactDetails"><summary>Technical details</summary><div class="learn-content"><span class="artifact-detail-label">Build output path</span><code class="artifact-path" id="debugPath">Not configured</code><div class="technical-copy-row"><span class="hint">The original artifact stays in the build worktree.</span><button class="btn ghost small" id="copyDebugPath" type="button">Copy path</button></div></div></details>
+   </section>
+   <section class="artifact-entry" id="releaseArtifactCard"><div class="artifact-heading"><span class="artifact-icon"><svg class="icon large" aria-hidden="true"><use href="#i-package"></use></svg></span><div class="artifact-heading-copy"><div class="card-title">Release APK</div><p class="artifact-meta" id="releaseArtifactMeta">Not built yet</p></div><span class="pill status-result-warning" id="releaseArtifactStatus">Not built</span></div>
+    <div class="actions artifact-actions"><button class="btn secondary small" id="installRelease"><svg class="icon small" aria-hidden="true"><use href="#i-package"></use></svg>Install</button><button class="btn secondary small" id="copyRelease"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Copy to Downloads</button></div>
+    <p class="artifact-action-hint missing" id="releaseCopyHint" role="status" aria-live="polite">Build a Release APK to enable these actions.</p>
+    <details class="learn-more technical-details" id="releaseArtifactDetails"><summary>Technical details</summary><div class="learn-content"><span class="artifact-detail-label">Build output path</span><code class="artifact-path" id="releasePath">Not configured</code><div class="technical-copy-row"><span class="hint">The original artifact stays in the build worktree.</span><button class="btn ghost small" id="copyReleasePath" type="button">Copy path</button></div></div></details>
+   </section>
+  </div>
   <div class="notice hidden" id="installFeedback" role="status" aria-live="polite"></div>
-  <pre class="log hidden" id="installLog" aria-live="polite">No installer action yet.</pre>
+  <details class="learn-more diagnostic-disclosure hidden" id="installDiagnostics"><summary>Transfer diagnostics</summary><div class="learn-content"><pre class="log" id="installLog" aria-live="polite">No installer action yet.</pre></div></details>
  </div>
- <div class="card"><div class="row"><div class="card-title">Build logs</div><span class="pill" id="resultLogState">Saved locally</span></div><pre class="log" id="resultLog"><span class="empty">No logs for this operation.</span></pre>
+ <div class="card"><div class="row"><div class="card-title">Build diagnostics</div><span class="pill" id="resultLogState">Saved locally</span></div>
+  <details class="learn-more diagnostic-disclosure" id="resultLogDetails"><summary><span>Full build log</span><span class="diagnostic-meta" id="resultLogMeta">Available for troubleshooting</span></summary><div class="learn-content"><pre class="log" id="resultLog"><span class="empty">No logs for this operation.</span></pre></div></details>
   <div class="actions"><button class="btn secondary small" id="copyResultLog"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy logs</button><button class="btn secondary small" id="shareResultLog"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Share / download logs</button></div>
  </div>
  <div class="actions"><button class="btn secondary" id="buildAgain">Build again</button><button class="btn" id="newWorkflow">Start new workflow</button></div>
@@ -1286,6 +1320,10 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
    if(target==="advancedView")loadConcurrencySettings();
   }
   function openWorkspaceTools(){showToolsView("utilityHome");}
+  function friendlyStatus(value){const key=String(value||"").toLowerCase();return ({queued:"Queued",running:"Running",completed:"Completed",failed:"Failed",cancelled:"Cancelled",interrupted:"Interrupted",prepared:"Ready"})[key]||"Status unavailable";}
+  function shortRevision(value){const raw=String(value||"").trim();return raw?raw.slice(0,8):"—";}
+  function technicalField(label,value){const row=document.createElement("div");row.className="technical-field";const title=document.createElement("span");title.className="technical-field-label";title.textContent=label;const content=document.createElement("code");content.className="technical-value";content.textContent=value||"Not configured";row.append(title,content);return row;}
+  async function copyText(value){const content=String(value||"");if(!content)throw new Error("There is no path to copy.");if(navigator.clipboard&&navigator.clipboard.writeText){try{await navigator.clipboard.writeText(content);return;}catch(_){}}const field=document.createElement("textarea");field.value=content;field.setAttribute("readonly","");field.style.position="fixed";field.style.opacity="0";field.style.pointerEvents="none";document.body.append(field);field.select();const copied=document.execCommand&&document.execCommand("copy");field.remove();if(!copied)throw new Error("Clipboard access is unavailable. Select the path in Technical details to copy it.");}
   function formatTime(seconds){
   const s=Math.max(0,Number(seconds)||0),m=Math.floor(s/60),r=s%60,h=Math.floor(m/60);
   return h?String(h).padStart(2,"0")+":"+String(m%60).padStart(2,"0")+":"+String(r).padStart(2,"0"):String(m).padStart(2,"0")+":"+String(r).padStart(2,"0");
@@ -1591,13 +1629,20 @@ function formatBytes(bytes){
  function renderProject(){
   if(!profile)return;
   const item=(profile.profiles||[]).find(x=>x.slug===($("profileSelect").value||profile.slug));
-  $("projectSummary").innerHTML="";
+  const summary=$("projectSummary");summary.replaceChildren();
   const title=document.createElement("div");title.className="card-title";title.textContent=item?item.name:profile.name;
-  const details=document.createElement("p");details.className="card-copy";details.textContent=(profile.repo||"Local project")+" · "+(profile.project_dir||"No source checkout configured");
-  const paths=document.createElement("p");paths.className="hint";paths.textContent="Target: "+profile.branch+" · Build worktree: "+(profile.build_dir||"not configured");
-  $("projectSummary").append(title,details,paths);$("profileSelect").value=profile.slug||$("profileSelect").value;syncCustomSelect($("profileSelect"));
- }
- async function selectProject(){
+  const repo=String(profile.repo||"").trim();
+  const repositoryLabel=repo&&repo!=="Not configured"?repo.replace(/^https?:\/\/github\.com\//i,"").replace(/\.git$/i,""):"Local Android project";
+  const details=document.createElement("p");details.className="card-copy project-repository";details.textContent=repositoryLabel;
+  const meta=document.createElement("div");meta.className="project-summary-meta";
+  const branch=document.createElement("span");branch.className="pill";branch.textContent="Target · "+(profile.branch||"Not configured");
+  const isolation=document.createElement("span");isolation.className="pill";isolation.textContent=profile.build_dir?"Isolated worktree":"Worktree not configured";meta.append(branch,isolation);
+  const technical=document.createElement("details");technical.className="learn-more technical-details";const summaryLabel=document.createElement("summary");summaryLabel.textContent="Technical details";
+  const body=document.createElement("div");body.className="learn-content";
+  body.append(technicalField("Repository",repo),technicalField("Source checkout",profile.project_dir),technicalField("Build worktree",profile.build_dir),technicalField("Profile file",profile.profile_file),technicalField("Source branch",profile.source_branch),technicalField("Target branch",profile.branch));
+  technical.append(summaryLabel,body);summary.append(title,details,meta,technical);
+  $("profileSelect").value=profile.slug||$("profileSelect").value;syncCustomSelect($("profileSelect"));
+ }async function selectProject(){
   const slug=$("profileSelect").value;if(!slug)throw new Error("Choose a configured project.");
   if(projectSelectionPromise&&projectSelectionSlug===slug)return projectSelectionPromise;
   if(slug===profile.slug&&slug===selectedProfileSlug)return profile;
@@ -1869,11 +1914,12 @@ function formatBytes(bytes){
    const job=await runJobRequest("/api/branches/sync",{branch:selectedBranch},"source");
    if(job.status!=="completed")throw new Error((job.output||"Source synchronization failed.").slice(-1200));
    await refreshState();synced=profile.branch===selectedBranch&&!!profile.build_head;
-   $("syncBranch").textContent=selectedBranch;$("syncProject").textContent=profile.name+" · "+profile.build_dir;
+   $("syncBranch").textContent=selectedBranch;$("syncProject").textContent=profile.name;
    $("syncState").textContent=synced?"Ready":"Not ready";
-   $("sourceHead").textContent=profile.source_commit;$("worktreeHead").textContent=profile.build_commit;
+   $("sourceHead").textContent=shortRevision(profile.source_head||profile.source_commit);$("worktreeHead").textContent=shortRevision(profile.build_head||profile.build_commit);
+    $("sourceHeadFull").textContent=profile.source_head||profile.source_commit||"Not available";$("worktreeHeadFull").textContent=profile.build_head||profile.build_commit||"Not available";
    if(!synced)throw new Error("Sync finished, but Studio could not confirm a ready build worktree for the selected branch.");
-   $("syncFeedback").textContent="Ready at "+profile.build_commit+". Original checkout remains unchanged.";return job;
+   $("syncFeedback").textContent="The selected branch is ready in its isolated build worktree. Your original checkout is unchanged.";return job;
   }catch(error){
    synced=false;$("syncState").textContent="Not ready";$("syncFeedback").textContent=error.message;throw error;
   }finally{
