@@ -543,7 +543,7 @@ def main():
             assert not mobile_ui_metrics["rowsOverlap"] or mobile_ui_metrics["brand"]["right"] <= mobile_ui_metrics["actions"]["left"] + 1, (
                 f"brand and header controls must not collide: {mobile_ui_metrics}"
             )
-            assert mobile_ui_metrics["stepCount"] == 5, f"workflow must retain all six steps: {mobile_ui_metrics}"
+            assert mobile_ui_metrics["stepCount"] == 5, f"workflow must retain all five steps: {mobile_ui_metrics}"
             assert mobile_ui_metrics["stepperScrollWidth"] <= mobile_ui_metrics["stepperClientWidth"] + 1, (
                 f"five-step navigation must fit without horizontal scrolling: {mobile_ui_metrics}"
             )
