@@ -108,6 +108,27 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         encoding="utf-8",
     )
 
+    # More isolated fixtures prove that five distinct project profiles can run concurrently.
+    for extra_slug in ("parallel3", "parallel4", "parallel5", "parallel6"):
+        extra_source = tmp / f"{extra_slug}-source"
+        run(["git", "clone", str(bare), str(extra_source)])
+        extra_profile = profiles / f"{extra_slug}.conf"
+        extra_profile.write_text(
+            f'PROFILE_NAME="{extra_slug.title()} Project"\n'
+            f'PROJECT_DIR="{extra_source}"\n'
+            'REMOTE_NAME="origin"\n'
+            'TARGET_BRANCH="main"\n'
+            f'BUILD_WORKTREE_DIR="{tmp / (extra_slug + "-devconsole")}"\n'
+            'GRADLE_BUILD_TASKS="assembleDebug"\n'
+            'GRADLE_VALIDATE_TASKS="testDebugUnitTest lintDebug"\n'
+            'GRADLE_RELEASE_TASKS="assembleRelease"\n'
+            'GRADLE_ARGS="--no-daemon"\n'
+            'APK_RELATIVE_PATH="app/build/outputs/apk/debug/app-debug.apk"\n'
+            'RELEASE_APK_RELATIVE_PATH="app/build/outputs/apk/release/app-release.apk"\n'
+            'SIGNING_MODE="unsigned"\n',
+            encoding="utf-8",
+        )
+
     fake_cli = tmp / "fake-cli"
     fake_cli.write_text(
         "#!/usr/bin/env python3\n"
@@ -224,6 +245,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert '"/api/update-branches"' in html and '"/api/update-check?branch="+encodeURIComponent(selectedBranch)' in html
         assert 'JSON.stringify({branch:target,commit_sha:updateCommit})' in html
         assert 'async function restoreBuildProgress()' in html
+        assert 'id="maxConcurrentJobs"' in html and 'id="saveConcurrencySettings"' in html
+        assert 'async function loadConcurrencySettings()' in html
+        assert 'async function saveConcurrencySettings()' in html
         restore_start = html.index('async function restoreBuildProgress()')
         restore_end = html.index('function updateJobUi(job,purpose)', restore_start)
         restore_logic = html[restore_start:restore_end]
@@ -242,6 +266,31 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
             raise AssertionError("invalid DevConsole source branch was accepted for update")
         except urllib.error.HTTPError as exc:
             assert exc.code == 400
+
+        concurrency = request(base, token, "/api/settings")
+        assert concurrency["max_concurrent_project_jobs"] == 5
+        assert concurrency["default_max_concurrent_project_jobs"] == 5
+        assert concurrency["minimum_max_concurrent_project_jobs"] == 1
+        assert concurrency["maximum_max_concurrent_project_jobs"] == 10
+        assert concurrency["active_project_jobs"] == 0
+        configured = request(base, token, "/api/settings/concurrency", {
+            "max_concurrent_project_jobs": 7
+        }, "POST")
+        assert configured["max_concurrent_project_jobs"] == 7
+        assert json.loads((state / "settings.json").read_text(encoding="utf-8"))["max_concurrent_project_jobs"] == 7
+        assert (state / "settings.json").stat().st_mode & 0o777 == 0o600
+        assert request(base, token, "/api/settings")["max_concurrent_project_jobs"] == 7
+        for invalid_limit in (0, 11, True, "5"):
+            try:
+                request(base, token, "/api/settings/concurrency", {
+                    "max_concurrent_project_jobs": invalid_limit
+                }, "POST")
+                raise AssertionError(f"invalid concurrency limit was accepted: {invalid_limit!r}")
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 400
+        request(base, token, "/api/settings/concurrency", {
+            "max_concurrent_project_jobs": 5
+        }, "POST")
 
         readiness = request(base, token, "/api/device-readiness")
         assert readiness["allow_external_apps"] is False
@@ -365,11 +414,13 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert copy_result["status"] == "completed"
         assert "ACTION_COPYRELEASE" in copy_result["output"]
 
-        # Two different projects may build together; a second job for the same
-        # project is still rejected, and each tab sees only its own job stream.
+        # The default limit admits five distinct project jobs, serializes a given
+        # project, and rejects a sixth job until capacity becomes available.
+        job_ids = []
         job_id = request(base, token, "/api/build?profile=test", {
             "task": "validate", "mode": "online", "branch": "feature/workspace-test", "inputs": []
         }, "POST")["job_id"]
+        job_ids.append(("test", job_id))
         deadline = time.time() + 5
         while time.time() < deadline:
             job = request(base, token, "/api/jobs/" + job_id)["job"]
@@ -389,15 +440,34 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         parallel_job_id = request(base, token, "/api/build?profile=parallel", {
             "task": "validate", "mode": "online", "branch": "main", "inputs": []
         }, "POST")["job_id"]
-        deadline = time.time() + 5
+        job_ids.append(("parallel", parallel_job_id))
+        for extra_slug in ("parallel3", "parallel4", "parallel5"):
+            extra_job_id = request(base, token, f"/api/build?profile={extra_slug}", {
+                "task": "validate", "mode": "online", "branch": "main", "inputs": []
+            }, "POST")["job_id"]
+            job_ids.append((extra_slug, extra_job_id))
+
+        deadline = time.time() + 8
         while time.time() < deadline:
-            parallel_job = request(base, token, "/api/jobs/" + parallel_job_id)["job"]
-            first_job = request(base, token, "/api/jobs/" + job_id)["job"]
-            if parallel_job["status"] == "running" and first_job["status"] == "running" and "LONG_JOB_STARTED" in parallel_job["output"]:
+            running = []
+            for slug, active_id in job_ids:
+                active_job = request(base, token, "/api/jobs/" + active_id)["job"]
+                if active_job["status"] == "running" and "LONG_JOB_STARTED" in active_job["output"]:
+                    running.append(active_id)
+            if len(running) == 5:
                 break
             time.sleep(0.1)
         else:
-            raise AssertionError("two project jobs did not run concurrently")
+            raise AssertionError(f"five project jobs did not run concurrently: {len(running)}")
+
+        assert request(base, token, "/api/settings")["active_project_jobs"] == 5
+        try:
+            request(base, token, "/api/build?profile=parallel6", {
+                "task": "validate", "mode": "online", "branch": "main", "inputs": []
+            }, "POST")
+            raise AssertionError("a sixth project job exceeded the configured limit")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 409
 
         first_project_jobs = request(base, token, "/api/jobs?profile=test")["jobs"]
         second_project_jobs = request(base, token, "/api/jobs?profile=parallel")["jobs"]
@@ -405,15 +475,14 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert all(item["profile_slug"] == "test" for item in first_project_jobs)
         assert any(item["id"] == parallel_job_id for item in second_project_jobs)
         assert all(item["profile_slug"] == "parallel" for item in second_project_jobs)
-        assert "PROFILE_SLUG=parallel" in parallel_job["output"]
+        assert "PROFILE_SLUG=parallel" in request(base, token, "/api/jobs/" + parallel_job_id)["job"]["output"]
         assert (config / "active-profile").read_text(encoding="utf-8") == str(profile)
 
-        request(base, token, "/api/jobs/" + parallel_job_id + "/cancel", {}, "POST")
-        parallel_job = wait_job(base, token, parallel_job_id, timeout=8)
-        assert parallel_job["status"] == "cancelled"
-        request(base, token, "/api/jobs/" + job_id + "/cancel", {}, "POST")
-        job = wait_job(base, token, job_id, timeout=8)
-        assert job["status"] == "cancelled"
+        for slug, active_id in job_ids:
+            request(base, token, "/api/jobs/" + active_id + "/cancel", {}, "POST")
+        for slug, active_id in job_ids:
+            cancelled_job = wait_job(base, token, active_id, timeout=8)
+            assert cancelled_job["status"] == "cancelled", f"{slug} job did not cancel safely"
 
         # The native-picker upload endpoint stores only a private Termux file, never a user-entered path.
         uploaded = request(base, token, "/api/keystore-upload", b"test-keystore-bytes", "POST",
