@@ -1693,6 +1693,9 @@ function formatBytes(bytes){
    $("installLog").classList.remove("hidden");
    $("installLog").textContent=job.output||job.tail||"Waiting for Termux to request the Android installer…";
    $("installLog").scrollTop=$("installLog").scrollHeight;
+  }else if(purpose==="import"){
+   const output=job.output||job.tail||job.label||"Importing GitHub project…";
+   $("githubImportFeedback").textContent=output.slice(-900);
   }else if(purpose==="action"){
    $("releaseSigningFeedback").textContent=job.status==="completed"?"Completed.":job.status==="failed"?"Failed. Review the job output.":job.status;
   }else if(purpose==="device"){
