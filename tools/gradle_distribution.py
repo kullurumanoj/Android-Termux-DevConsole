@@ -274,6 +274,8 @@ def download_distribution(
     errors: list[str] = []
     for url in candidate_urls(original_url, filename):
         for attempt in range(DOWNLOAD_ATTEMPTS_PER_HOST):
+            if partial.is_symlink():
+                raise DistributionError(f"Refusing to resume an unsafe symbolic-link partial download: {partial}")
             offset = partial.stat().st_size if partial.exists() else 0
             headers = {"User-Agent": USER_AGENT}
             if offset:
@@ -312,17 +314,24 @@ def download_distribution(
                         content_length = response.headers.get("Content-Length")
                         total = int(content_length) if content_length and content_length.isdigit() else None
                     partial.parent.mkdir(parents=True, exist_ok=True)
+                    downloaded_bytes = start_offset if mode == "ab" else 0
+                    next_progress = ((downloaded_bytes // (16 * 1024 * 1024)) + 1) * (16 * 1024 * 1024)
                     with partial.open(mode) as output:
                         while True:
                             chunk = response.read(1024 * 1024)
                             if not chunk:
                                 break
                             output.write(chunk)
+                            downloaded_bytes += len(chunk)
+                            if downloaded_bytes >= next_progress:
+                                log(f"Received {downloaded_bytes:,} bytes of {filename}.")
+                                next_progress += 16 * 1024 * 1024
                         output.flush()
                         os.fsync(output.fileno())
                 received = partial.stat().st_size
                 if total is not None and received != total:
                     raise OSError(f"Download ended at {received:,} of {total:,} bytes.")
+                log(f"Downloaded {received:,} bytes; verifying SHA-256 for {filename}.")
                 actual = sha256_file(partial)
                 if actual.lower() != expected.lower():
                     try:
@@ -440,10 +449,14 @@ def cached_archive(archive: Path, checksum_file: Path, expected: Optional[str]) 
 
 
 def _safe_extract(archive: Path, target_root: Path, version_dir: str) -> Path:
+    if target_root.is_symlink():
+        raise DistributionError("Refusing to extract Gradle into a symbolic-link cache directory.")
     target_root.mkdir(parents=True, exist_ok=True, mode=0o700)
     installed = target_root / version_dir
     launcher = installed / "bin" / "gradle"
-    if launcher.is_file() and not launcher.is_symlink():
+    if installed.is_symlink():
+        raise DistributionError("Refusing to use a symbolic-link Gradle installation directory.")
+    if launcher.is_file() and not launcher.is_symlink() and os.access(launcher, os.X_OK):
         return installed
 
     staging = target_root / f".{version_dir}.extract-{os.getpid()}"
@@ -545,10 +558,14 @@ def run(args: argparse.Namespace) -> int:
             log(f"Starting Gradle {version_dir} from the existing local installation.")
             return subprocess.run(command, cwd=gradle_dir, check=False).returncode
 
+    if cache_root.is_symlink() or archive_dir.is_symlink():
+        raise DistributionError("Refusing to use a symbolic-link Gradle distribution cache path.")
     archive_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(cache_root, 0o700)
     os.chmod(archive_dir, 0o700)
     lock_path = archive_dir / (filename + ".lock")
+    if lock_path.is_symlink():
+        raise DistributionError("Refusing to use a symbolic-link Gradle download lock.")
     with lock_path.open("a+") as lock_handle:
         os.chmod(lock_path, 0o600)
         fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
