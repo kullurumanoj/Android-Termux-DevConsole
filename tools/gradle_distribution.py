@@ -585,12 +585,24 @@ def run(args: argparse.Namespace) -> int:
     archive = archive_dir / filename
     checksum_file = archive_dir / (filename + ".sha256")
     installed_root = cache_root / "installed"
-    if native and offline:
-        gradle_home, _zip_file, _marker = native
-        log(f"Offline mode: reusing existing Gradle Wrapper installation at {gradle_home}.")
-        command = [str(gradle_home / "bin" / "gradle"), *task_args]
-        log(f"Starting Gradle {version_dir} from the existing local installation.")
-        return subprocess.run(command, cwd=gradle_dir, check=False).returncode
+
+    # A completed Gradle Wrapper installation is already shared by projects
+    # through GRADLE_USER_HOME. Reuse it rather than downloading the same version
+    # again. When the project pins a checksum, verify the retained ZIP first.
+    if native:
+        gradle_home, native_zip, _marker = native
+        native_is_acceptable = not explicit_checksum
+        if explicit_checksum and native_zip.is_file() and not native_zip.is_symlink():
+            native_is_acceptable = sha256_file(native_zip).lower() == explicit_checksum
+            if not native_is_acceptable:
+                log("Existing Wrapper cache does not match distributionSha256Sum; it will not be used.")
+        elif explicit_checksum:
+            log("Pinned SHA-256 is configured, but the Wrapper cache ZIP is unavailable for verification.")
+        if native_is_acceptable:
+            log(f"Reusing existing Gradle Wrapper installation at {gradle_home}.")
+            command = [str(gradle_home / "bin" / "gradle"), *task_args]
+            log(f"Starting Gradle {version_dir} from the existing local installation.")
+            return subprocess.run(command, cwd=gradle_dir, check=False).returncode
 
     archive_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(cache_root, 0o700)
