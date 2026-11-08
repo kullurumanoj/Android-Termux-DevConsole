@@ -1365,19 +1365,25 @@ function formatBytes(bytes){
      const item=document.createElement("article");item.className="history-item";
      const top=document.createElement("div");top.className="history-top";
      const name=document.createElement("div");name.className="history-name";name.textContent=job.label||job.task||"Build";
-     const status=document.createElement("span");status.className="history-status "+(job.status||"");status.textContent=job.status||"unknown";top.append(name,status);
+     const status=document.createElement("span");status.className="history-status "+(job.status||"");status.textContent=friendlyStatus(job.status);top.append(name,status);
      const meta=document.createElement("div");meta.className="history-meta";
      const date=job.started_at?new Date(job.started_at).toLocaleString():"Date unavailable";
      const mode={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"}[job.mode]||"Execution mode unavailable";
-     meta.textContent=[job.profile_name||"Project",job.branch||"Branch unavailable",job.commit?"#"+job.commit.slice(0,8):"",mode,date,formatTime(job.elapsed_seconds||0)].filter(Boolean).join(" · ");
+     meta.textContent=[job.profile_name||"Project",job.branch||"",mode,date,formatTime(job.elapsed_seconds||0)].filter(Boolean).join(" · ");
      item.append(top,meta);
      const runUrl=safeGitHubRunUrl(job.remote_run_url);
      if(runUrl){
       const runActions=document.createElement("div");runActions.className="history-controls";
-      const openRun=document.createElement("a");openRun.className="btn secondary small";openRun.href=runUrl;
-      openRun.target="_blank";openRun.rel="noopener noreferrer";openRun.textContent="Open GitHub Actions run";
-      openRun.setAttribute("aria-label","Open the matching GitHub Actions run in a new tab");
-      runActions.append(openRun);item.append(runActions);
+      const openRun=document.createElement("a");openRun.className="btn secondary small";openRun.href=runUrl;openRun.target="_blank";openRun.rel="noopener noreferrer";openRun.textContent="Open GitHub Actions run";
+      openRun.setAttribute("aria-label","Open the matching GitHub Actions run in a new tab");runActions.append(openRun);item.append(runActions);
+     }
+     if(job.commit||job.action){
+      const technical=document.createElement("details");technical.className="learn-more technical-details";
+      const summary=document.createElement("summary");summary.textContent="Technical details";technical.append(summary);
+      const body=document.createElement("div");body.className="learn-content";
+      if(job.commit)body.append(technicalField("Commit",job.commit));
+      if(job.action)body.append(technicalField("Operation",job.action));
+      technical.append(body);item.append(technical);
      }
      const artifacts=Array.isArray(job.artifacts)?job.artifacts:[];
      if(artifacts.length){
@@ -1393,7 +1399,7 @@ function formatBytes(bytes){
       });item.append(artifactList);
      }else{
       const note=document.createElement("div");note.className="history-meta";
-      note.textContent=job.mode==="github"&&job.status==="completed"?"Build ran on GitHub Actions. Check that workflow run for its uploaded artifacts.":"No APK/AAB file was found at the configured output paths.";
+      note.textContent=job.mode==="github"&&job.status==="completed"?"Build completed on GitHub Actions. Open the workflow run to check uploaded artifacts.":"No APK or AAB was generated for this build.";
       item.append(note);
      }
      const details=document.createElement("details");details.className="history-log";
@@ -1406,9 +1412,9 @@ function formatBytes(bytes){
      });
      item.append(details);list.append(item);
     });
-   }catch(error){list.replaceChildren();const failed=document.createElement("div");failed.className="history-empty";failed.textContent="Build history is unavailable: "+error.message;list.append(failed);}
+   }catch(error){list.replaceChildren();const failed=document.createElement("div");failed.className="history-empty";failed.textContent="Build history is unavailable. Refresh and try again.";list.append(failed);}
   }
-  async function clearHistory(){
+ async function clearHistory(){
    if(!(await confirmAction("Remove saved build records and their matching DevConsole logs? APK/AAB outputs in worktrees and Downloads will not be deleted. Logs for other DevConsole operations will be preserved.","Clear build history","Clear history")))return;
    const result=await api("/api/history/clear",{method:"POST"});
    notify(result.message||"Build history cleared.","success");await loadHistory();
@@ -1709,8 +1715,9 @@ function formatBytes(bytes){
    button.setAttribute("aria-pressed",b.name===selectedBranch?"true":"false");
    const left=document.createElement("span");left.className="branch-row-left";
    const name=document.createElement("span");name.className="branch-name";name.textContent=b.name;
-   const meta=document.createElement("span");meta.className="branch-meta";const updated=Number(b.last_commit_at)>0?new Date(Number(b.last_commit_at)*1000).toLocaleString(undefined,{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"}):"date unknown";
-   meta.textContent=(b.remote?"Remote":"Local cache")+" · Updated "+updated+" · "+(b.sha||"no SHA").slice(0,8);left.append(name,meta);
+   const meta=document.createElement("span");meta.className="branch-meta";
+   const updated=Number(b.last_commit_at)>0?new Date(Number(b.last_commit_at)*1000).toLocaleString(undefined,{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}):"date unavailable";
+   meta.textContent=(b.remote?"Remote":"Local only")+" · Updated "+updated;left.append(name,meta);
    const right=document.createElement("span");right.className="pill";right.textContent=b.name===profile.branch?"Current target":(b.name===selectedBranch?"Selected":"Select");
    button.append(left,right);button.onclick=()=>{if(selectedBranch!==b.name){synced=false;$("continue3").disabled=true;$("syncState").textContent="Not synced";$("syncFeedback").textContent="The selected branch changed. Fetch and prepare this branch before continuing.";}selectedBranch=b.name;branchSelectionManual=true;$("branchSelect").value=b.name;renderBranches();};list.append(button);
   });
@@ -2066,56 +2073,43 @@ function formatBytes(bytes){
   const button=action==="installrelease"?$("installRelease"):$("installDebug");
   const artifact=action==="installrelease"?profile.release_apk:profile.debug_apk;
   const label=action==="installrelease"?"Release APK":"Debug APK";
-  if(!artifact||!artifact.exists)throw new Error(label+" is not present at the configured artifact path.");
-  button.disabled=true;
-  $("installFeedback").classList.remove("hidden");
-  setInstallFeedbackTone(null);
-  $("installLog").classList.remove("hidden");
-  $("installFeedback").textContent="Requesting Android Package Installer for "+label+"…";
+  if(!artifact||!artifact.exists)throw new Error(label+" is not available yet.");
+  button.disabled=true;$("installFeedback").classList.remove("hidden");$("installDiagnostics").classList.remove("hidden");setInstallFeedbackTone(null);
+  $("installFeedback").textContent="Opening Android Package Installer for "+label+"…";
   $("installLog").textContent="Starting Termux installer hand-off…";
   try{
    const started=await api("/api/action",{method:"POST",body:JSON.stringify({action:action,inputs:[],confirmed:true})});
    const job=await pollJob(started.job_id,"install");
    if(job.status!=="completed"){
-    setInstallFeedbackTone("warn");$("installFeedback").textContent="Installer hand-off failed. See the diagnostic output below.";
-    $("installLog").textContent=(job.output||"The Termux installer action failed.").slice(-1800);
-    return;
+    setInstallFeedbackTone("warn");$("installFeedback").textContent="Android's installer could not be opened. See Transfer diagnostics.";
+    $("installLog").textContent=(job.output||"The Termux installer action failed.").slice(-1800);return;
    }
-   setInstallFeedbackTone("ok");$("installFeedback").textContent="Termux accepted the installer request for "+label+". If Android did not show the installer, open Downloads and tap the versioned APK copy. DevConsole does not claim the app is installed until Android confirms it."
-   $("installLog").textContent=(job.output||"Termux accepted the installer request.")+"\n\nIf Android's installer did not appear, open Downloads and tap the versioned APK copy. The request is not proof of installation.";
-  }catch(error){
-   setInstallFeedbackTone("warn");$("installFeedback").textContent="Could not request Android Package Installer.";
-   $("installLog").textContent=error.message;
-  }finally{
-   button.disabled=!(artifact&&artifact.exists);
-  }
+   setInstallFeedbackTone("ok");$("installFeedback").textContent="Android Package Installer was requested. Complete the confirmation on Android; this request does not confirm that installation finished.";
+   $("installLog").textContent=(job.output||"Termux accepted the installer request.")+"\n\nIf Android's installer did not appear, open Downloads and tap the versioned APK copy.";
+  }catch(error){setInstallFeedbackTone("warn");$("installFeedback").textContent="Could not request Android Package Installer. See Transfer diagnostics.";$("installLog").textContent=error.message;}
+  finally{button.disabled=!(artifact&&artifact.exists);}
  }
  async function copyApk(kind){
   const release=kind==="release",action=release?"copyrelease":"copydebug";
   const artifact=release?profile.release_apk:profile.debug_apk;
   const button=release?$("copyRelease"):$("copyDebug");
   const label=release?"Release APK":"Debug APK";
-  if(!artifact||!artifact.exists){notify(label+" is not present at the configured artifact path.","warning");return;}
+  if(!artifact||!artifact.exists){notify(label+" is not available yet.","warning");return;}
   lastCopyAction=action;button.disabled=true;
-  $("installFeedback").classList.remove("hidden");setInstallFeedbackTone(null);$("installLog").classList.remove("hidden");
-  $("installFeedback").textContent="Copying "+label+" into Android Downloads…";
+  $("installFeedback").classList.remove("hidden");$("installDiagnostics").classList.remove("hidden");setInstallFeedbackTone(null);
+  $("installFeedback").textContent="Copying "+label+" to Android Downloads…";
   $("installLog").textContent="Creating a versioned copy. The original build artifact will not be changed.";
   try{
    const result=await startAction(action,[],label,true,"copy");
-   const pathLine=(result.output||"").split(/\r?\n/).find(line=>line.startsWith("APK_COPY_PATH="));
    if(result.status==="completed"){
-    setInstallFeedbackTone("ok");$("installFeedback").textContent=label+" copied to Android Downloads"+(pathLine?": "+pathLine.slice("APK_COPY_PATH=".length):"")+". Tap the APK in Downloads to install it.";
-    $("installLog").textContent=result.output||"Copy completed.";
-    await refreshDeviceReadiness().catch(()=>{});
-    setArtifactCopyFeedback(kind,"Copied to Android Downloads. Tap the versioned APK in Downloads when you are ready to install.","ready");
+    setInstallFeedbackTone("ok");$("installFeedback").textContent=label+" copied to Android Downloads. Open Downloads when you are ready to install it.";
+    $("installLog").textContent=result.output||"Copy completed.";await refreshDeviceReadiness().catch(()=>{});
+    setArtifactCopyFeedback(kind,"Copied to Android Downloads. Open Downloads to install it.","ready");
    }
   }catch(error){
-   setInstallFeedbackTone("warn");$("installFeedback").textContent="Could not copy "+label+" to Downloads.";
-   setArtifactCopyFeedback(kind,"Copy failed. "+error.message,"warning");
-   $("installLog").textContent=error.message;
-  }finally{
-   button.disabled=!(artifact&&artifact.exists);
-  }
+   setInstallFeedbackTone("warn");$("installFeedback").textContent="Could not copy "+label+" to Downloads. See Transfer diagnostics.";
+   setArtifactCopyFeedback(kind,"Copy failed. Check Transfer diagnostics for details.","warning");$("installLog").textContent=error.message;
+  }finally{button.disabled=!(artifact&&artifact.exists);}
  }
  async function fetchFullLogs(){
   if(lastJobId){
