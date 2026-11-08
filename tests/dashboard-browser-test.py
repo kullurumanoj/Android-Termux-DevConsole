@@ -81,7 +81,11 @@ class StudioHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/") and not self.authorized():
             return self.send_payload(403, {"error": "Unauthorized"})
         if path == "/api/health":
-            return self.send_payload(200, {"ok": True, "app": "DevConsole Studio"})
+            return self.send_payload(200, {
+                "ok": True, "app": "DevConsole Studio", "api_version": 2,
+                "capabilities": ["project_profile_removal", "configurable_project_concurrency"],
+                "active_project_jobs": 0,
+            })
         if path == "/api/state":
             return self.send_payload(200, {"profile": PROFILE, "port": self.server.server_port})
         if path == "/api/settings":
