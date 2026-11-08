@@ -833,7 +833,12 @@ body{
  <div class="kicker">Step 1 of 6 · Workspace</div><h1 class="heading">Choose a project</h1>
  <p class="lead">Choose the Android project for this tab. Open DevConsole in separate browser tabs to work on different projects at once. The default is five simultaneous project jobs; adjust the limit in Workspace tools → Advanced settings.</p>
  <label class="section-label" for="profileSelect">Configured project</label><select id="profileSelect"><option>Loading projects…</option></select>
- <div class="actions"><button class="btn secondary small" id="openGitHubImport" type="button">Import from GitHub</button></div>
+ <div class="actions">
+  <button class="btn secondary small" id="openGitHubImport" type="button">Import from GitHub</button>
+  <button class="btn danger small" id="removeProject" type="button">Remove selected project</button>
+ </div>
+ <p class="hint">Removing a project unregisters it from DevConsole only. Its source checkout, build worktree, outputs and keystore files stay on disk.</p>
+ <p class="hint" id="removeProjectFeedback" role="status" aria-live="polite"></p>
  <div class="card hidden" id="githubImportPanel">
   <div class="row"><div><div class="card-title">GitHub repositories</div><p class="card-copy">Private repositories are included. Select a repository to clone and create its Android build profile.</p></div><button class="btn secondary small" id="refreshGitHubRepos" type="button">Refresh</button></div>
   <label class="section-label" for="githubImportSearch">Search repositories</label><input class="field" id="githubImportSearch" type="search" placeholder="Search by repository name or description" autocomplete="off">
@@ -1402,6 +1407,33 @@ function formatBytes(bytes){
   (profile.profiles||[]).forEach(item=>{const opt=document.createElement("option");opt.value=item.slug;opt.textContent=item.name+(item.active?" · Active":"");select.appendChild(opt);});
   if(previous && [...select.options].some(o=>o.value===previous))select.value=previous;
   renderProject();return profile;
+ }
+ async function removeSelectedProject(){
+  const slug=$("profileSelect").value;
+  if(!slug){notify("Choose a configured project first.");return;}
+  const option=$("profileSelect").selectedOptions[0];
+  const projectName=option?option.textContent.replace(/\\s+·\\s+Active$/,""):slug;
+  if(!(await confirmAction(
+   "Remove "+projectName+" from DevConsole? This removes its project profile and DevConsole signing-settings record only. The original source checkout, build worktree, APK/AAB outputs, actual keystore files and saved build history will remain on disk.",
+   "Remove project from DevConsole","Remove project")))return;
+  const button=$("removeProject"),feedback=$("removeProjectFeedback");
+  button.disabled=true;feedback.textContent="Removing project profile…";
+  try{
+   const result=await api("/api/projects/remove",{method:"POST",body:JSON.stringify({slug})});
+   try{sessionStorage.removeItem(BUILD_JOB_STORAGE_KEY+"."+slug);}catch(_){}
+   if(selectedProfileSlug===slug){
+    setSelectedProject("");
+    activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";jobDone=false;lastBuildStatus="";
+    branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;
+    branchFetchRequired=false;branchFetchMessage="";sourceSyncInProgress=false;synced=false;
+   }
+   await refreshState();
+   feedback.textContent=result.message||("Removed "+projectName+" from DevConsole.");
+   notify(result.message||("Removed "+projectName+" from DevConsole."),"success");
+  }catch(error){
+   feedback.textContent=error.message;
+   throw error;
+  }finally{button.disabled=false;}
  }
  async function loadGitHubRepositories(){
   if(githubImportLoading)return;
@@ -2385,6 +2417,9 @@ function formatBytes(bytes){
   }
   $("continue1").onclick=async()=>{try{await selectProject();await loadBranches(false);showStep(2);}catch(e){notify(e.message);}};
   $("openGitHubImport").onclick=()=>{$("githubImportPanel").classList.remove("hidden");loadGitHubRepositories();};
+  $("removeProject").onclick=()=>removeSelectedProject().catch(error=>{
+   $("removeProjectFeedback").textContent=error.message;notify(error.message,"error");
+  });
   $("refreshGitHubRepos").onclick=()=>loadGitHubRepositories();
   $("githubImportSearch").addEventListener("input",renderGitHubRepositories);
   $("refreshDeviceReadiness").onclick=()=>refreshDeviceReadiness().catch(e=>{$("deviceSetupFeedback").textContent=e.message;});
