@@ -940,7 +940,7 @@ def main():
             expect(mobile.locator("#continue2")).to_be_disabled()
             expect(mobile.locator("#branchNotice")).to_contain_text("Remote branch fetch did not complete", timeout=5000)
             expect(mobile.locator("#branchFetchDetails")).not_to_have_attribute("open", "")
-            expect(mobile.locator("#branchFetchDiagnostic")).to_contain_text("Branch fetch failed")
+            expect(mobile.locator("#branchFetchDiagnostic")).to_contain_text("CURRENT RUN FAILED")
             expect(mobile.locator("#continue2")).to_be_disabled()
             expect(mobile.locator("#fetchBranches")).to_be_enabled()
             mobile.locator("#fetchBranches").click()
