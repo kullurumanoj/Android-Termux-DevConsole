@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Offline tests for GitHub discovery and Android project profile import."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "web"))
+import project_import as importer  # noqa: E402
+
+
+class ProjectImportTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.home = Path(self.temp.name)
+        self.bin_dir = self.home / "bin"
+        self.bin_dir.mkdir()
+        self.gh = self.bin_dir / "gh"
+        self.gh.write_text(textwrap.dedent(r'''\
+            #!/usr/bin/env python3
+            import json
+            import pathlib
+            import sys
+
+            args = sys.argv[1:]
+            repos = {
+                "kullurumanoj/BetaWatch": {
+                    "name": "BetaWatch",
+                    "nameWithOwner": "kullurumanoj/BetaWatch",
+                    "isPrivate": True,
+                    "defaultBranchRef": {"name": "main"},
+                },
+                "kullurumanoj/PodLink": {
+                    "name": "PodLink",
+                    "nameWithOwner": "kullurumanoj/PodLink",
+                    "isPrivate": True,
+                    "defaultBranchRef": {"name": "main"},
+                },
+            }
+            if args[:2] == ["auth", "status"]:
+                raise SystemExit(0)
+            if args[:2] == ["repo", "list"]:
+                print(json.dumps([
+                    dict(repos["kullurumanoj/BetaWatch"], description="Beta app", updatedAt="2026-11-08T00:00:00Z"),
+                    dict(repos["kullurumanoj/PodLink"], description="AirPods companion", updatedAt="2026-11-07T00:00:00Z"),
+                ]))
+                raise SystemExit(0)
+            if args[:2] == ["repo", "view"]:
+                print(json.dumps(repos[args[2]]))
+                raise SystemExit(0)
+            if args[:2] == ["repo", "clone"]:
+                repo, dest = args[2], pathlib.Path(args[3])
+                dest.mkdir(parents=True)
+                if repo.endswith("/BetaWatch"):
+                    (dest / "settings.gradle.kts").write_text('rootProject.name = "BetaWatch"\ninclude(":app")\n')
+                    (dest / "gradlew").write_text("#!/usr/bin/env sh\n")
+                    app = dest / "app"
+                    app.mkdir()
+                    (app / "build.gradle.kts").write_text(
+                        'plugins { id("com.android.application") }\n'
+                        'android { namespace = "com.betawatch.app"\n'
+                        'defaultConfig { applicationId = "com.betawatch.app" } }\n'
+                    )
+                elif repo.endswith("/PodLink"):
+                    (dest / "build.sh").write_text(
+                        'ROOT="$PWD"\nSOURCE_HOME="$ROOT/.build-source"\n'
+                        'SOURCE_DIR="$SOURCE_HOME/PodLink"\n'
+                    )
+                    (dest / "PodLink-Android-Source.tar.xz").write_bytes(b"fixture archive")
+                    (dest / "README.md").write_text(
+                        "Android application ID: \x60io.auralink.podlink\x60\n"
+                    )
+                raise SystemExit(0)
+            print("unexpected fake gh arguments: " + repr(args), file=sys.stderr)
+            raise SystemExit(2)
+        ''').lstrip(), encoding="utf-8")
+        self.gh.chmod(0o755)
+        self.old_home = os.environ.get("HOME")
+        self.old_path = os.environ.get("PATH", "")
+        os.environ["HOME"] = str(self.home)
+        os.environ["PATH"] = str(self.bin_dir) + os.pathsep + self.old_path
+        self.addCleanup(self.restore_environment)
+        self.config = self.home / ".config" / "android-devconsole"
+
+    def restore_environment(self):
+        if self.old_home is None:
+            os.environ.pop("HOME", None)
+        else:
+            os.environ["HOME"] = self.old_home
+        os.environ["PATH"] = self.old_path
+
+    def test_repository_discovery_includes_private_repositories(self):
+        repositories = importer.list_repositories()
+        self.assertEqual(
+            [item["name_with_owner"] for item in repositories],
+            ["kullurumanoj/BetaWatch", "kullurumanoj/PodLink"],
+        )
+        self.assertTrue(repositories[0]["is_private"])
+        self.assertEqual(repositories[0]["default_branch"], "main")
+
+    def test_beta_watch_import_creates_profile_with_detected_android_settings(self):
+        result = importer.import_repository(self.config, "kullurumanoj/BetaWatch")
+        profile = self.config / "profiles" / "betawatch.conf"
+        content = profile.read_text(encoding="utf-8")
+        self.assertEqual(result["name"], "Beta Watch")
+        self.assertIn("GRADLE_RELEASE_TASKS=:app:assembleRelease", content)
+        self.assertIn("GRADLE_VALIDATE_TASKS=':app:testDebugUnitTest :app:assembleDebug'", content)
+        self.assertIn("APK_RELATIVE_PATH=app/build/outputs/apk/debug/app-debug.apk", content)
+        self.assertIn("RELEASE_APK_RELATIVE_PATH=app/build/outputs/apk/release/app-release.apk", content)
+        self.assertIn("ANDROID_PACKAGE=com.betawatch.app", content)
+        self.assertIn("GITHUB_REPO=kullurumanoj/BetaWatch", content)
+        self.assertIn("GITHUB_SIGNING_ENVIRONMENT=production-release", content)
+        self.assertEqual((self.config / "active-profile").read_text().strip(), str(profile))
+        self.assertEqual(profile.stat().st_mode & 0o777, 0o600)
+        self.assertTrue((self.home / "AndroidProjects" / "BetaWatch" / "gradlew").is_file())
+
+    def test_podlink_archive_project_is_imported_with_isolated_prepare_step(self):
+        result = importer.import_repository(self.config, "kullurumanoj/PodLink")
+        profile = self.config / "profiles" / "podlink.conf"
+        content = profile.read_text(encoding="utf-8")
+        self.assertEqual(result["application_id"], "io.auralink.podlink")
+        self.assertIn("GRADLE_PROJECT_DIR=.build-source/PodLink", content)
+        self.assertIn("GRADLE_PREPARE_SCRIPT=build.sh", content)
+        self.assertIn("GRADLE_PREPARE_ARGS=--extract-only", content)
+        self.assertIn("APK_RELATIVE_PATH=.build-source/PodLink/app/build/outputs/apk/debug/app-debug.apk", content)
+        self.assertIn("GRADLE_RELEASE_TASKS=:app:assembleRelease", content)
+
+    def test_existing_local_destination_is_never_overwritten(self):
+        destination = self.home / "AndroidProjects" / "BetaWatch"
+        destination.mkdir(parents=True)
+        sentinel = destination / "keep.txt"
+        sentinel.write_text("keep me")
+        with self.assertRaisesRegex(importer.GitHubImportError, "already exists"):
+            importer.import_repository(self.config, "kullurumanoj/BetaWatch")
+        self.assertEqual(sentinel.read_text(), "keep me")
+        self.assertFalse((self.config / "profiles" / "betawatch.conf").exists())
+
+    def test_repository_identifier_is_strictly_validated(self):
+        for value in ("../outside", "owner/name/extra", "-owner/repo", "owner/../repo", "owner;touch x/repo"):
+            with self.subTest(value=value), self.assertRaises(importer.GitHubImportError):
+                importer.validate_repository(value)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
