@@ -76,9 +76,9 @@ printf 'PASS: Local Offline adds one --offline flag; Local Online removes a prof
 # Archive-backed imports may keep Gradle in a nested directory and run a
 # preparation helper only inside the isolated build worktree.
 cat > "$WORKTREE/prepare.sh" <<'PREPARE'
-#!/usr/bin/env bash
-set -Eeuo pipefail
-[[ "$#" -gt 0 && "$1" == "--extract-only" ]]
+#!/usr/bin/env sh
+set -eu
+[ "$#" -gt 0 ] && [ "$1" = "--extract-only" ]
 mkdir -p "$WORKTREE/.build-source/PodLink"
 cat > "$WORKTREE/.build-source/PodLink/gradlew" <<'GRADLE'
 #!/usr/bin/env bash
