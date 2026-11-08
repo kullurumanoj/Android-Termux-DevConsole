@@ -27,7 +27,13 @@ The readiness card reports missing tools; it does not install every optional int
 
 Choose the configured project profile from the selector. The summary shows the repository, source checkout and active target/build-worktree paths.
 
-Switching profiles changes which project Studio operates on. A profile is local configuration, not a clone: its `PROJECT_DIR` must already be a Git checkout containing the project's Gradle wrapper. Use the legacy terminal menu to add a new reusable profile.
+To add a project, choose **Import from GitHub** on this screen. DevConsole lists repositories from the authenticated personal GitHub account, including private repositories. Search or refresh the list, then choose **Import** beside a repository. Confirm the import; Studio clones it into `~/AndroidProjects/`, detects the Gradle root, application module, application ID and standard APK paths, writes a separate profile, and selects the new profile automatically. It does not replace or modify existing checkouts or profiles. If the destination folder already exists, the import stops rather than overwriting it.
+
+The first import requires GitHub CLI in Termux (`pkg install gh` and `gh auth login`). GitHub credentials remain in the CLI credential store; the dashboard does not receive or store a token. If repository discovery fails, check the GitHub CLI login and press **Refresh**.
+
+For archive-backed Android repositories such as PodLink, the imported profile records the build helper and nested Gradle directory. The helper is executed in the isolated build worktree before Gradle, so source preparation and builds no longer require manual terminal steps.
+
+The legacy terminal menu remains available for advanced/manual profile creation. Switching profiles changes which project Studio operates on; each imported project has its own source checkout and separate build-worktree path.
 
 ### Step 2 — Branch
 
@@ -172,7 +178,9 @@ The mobile dashboard is the primary interface. The legacy menu remains available
 
 ## 8. Troubleshooting
 
-- **The project selector is empty:** create a profile from the terminal menu and verify its checkout path. The profile must point to an existing Git repository.
+- **A GitHub repository is missing from import:** confirm `gh auth status` in Termux, then use **Refresh**. The dashboard lists personal repositories visible to that authenticated GitHub account.
+- **Import says the destination already exists:** DevConsole leaves the folder untouched. Inspect `~/AndroidProjects/<repository-name>` and move or rename it yourself before retrying.
+- **A repository is not detected as an Android project:** it must contain a standard Gradle wrapper and Android application module, or a supported archive-backed `build.sh` layout.
 - **The branch is missing:** tap **Fetch branches** while online; the list is based on cached local/remote-tracking refs.
 - **Sync does not advance:** inspect the worktree status and commit shown on Step 3. Studio intentionally preserves dirty worktrees rather than resetting them.
 - **Local Offline build fails resolving dependencies:** switch to Local Online once to download required dependencies, then retry offline.
