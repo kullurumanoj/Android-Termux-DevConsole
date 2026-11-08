@@ -25,6 +25,10 @@ The `profiles/localvault.example.conf` file is an example **consumer profile** f
 
 The console is generic tooling; individual Android apps are profiles. One install can manage LocalVault and other Android repositories without copying scripts into each app repository.
 
+### Run two projects at once
+
+Open the DevConsole dashboard in two browser tabs. Choose a different project profile in each tab; each tab remembers its own selection and build history. You can run up to **two project jobs at the same time**, one per project. DevConsole serializes operations for the same project so that two builds cannot race over one build worktree. The CLI workers are pinned to the selected profile and do not change the terminal's global active project.
+
 ## Requirements
 
 - Termux with Bash, Git, Python 3, `coreutils` and `findutils`; the installer offers to install missing required packages

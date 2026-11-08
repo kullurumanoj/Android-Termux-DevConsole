@@ -64,6 +64,7 @@ MAX_HISTORY_BUILDS = 60
 MAX_HISTORY_OPERATIONS = 40
 MAX_HISTORY_JOBS = MAX_HISTORY_BUILDS + MAX_HISTORY_OPERATIONS
 MAX_HISTORY_INDEX_BYTES = 1024 * 1024
+MAX_CONCURRENT_PROJECT_JOBS = 2
 
 
 def _trim_job_history_locked() -> None:
@@ -209,15 +210,25 @@ def _expand_path(value: str) -> str:
     elif value.startswith("~/"): value = str(Path(home) / value[2:])
     return str(Path(value).expanduser()) if value else ""
 
-def _active_profile(config_root: Path) -> tuple[Path | None, dict[str, str]]:
+def _active_profile(config_root: Path, profile_slug: str | None = None) -> tuple[Path | None, dict[str, str]]:
     profiles = config_root / "profiles"; candidate: Path | None = None
-    try:
-        selected = (config_root / "active-profile").read_text(encoding="utf-8").strip()
-        selected_path = Path(selected).resolve()
-        if selected_path.parent == profiles.resolve() and selected_path.suffix == ".conf" and selected_path.is_file():
-            candidate = selected_path
-    except OSError: pass
-    if candidate is None:
+    if profile_slug is not None:
+        if not isinstance(profile_slug, str) or not PROFILE_SLUG_RE.fullmatch(profile_slug):
+            return None, {}
+        try:
+            selected_path = (profiles / f"{profile_slug}.conf").resolve()
+            if selected_path.parent == profiles.resolve() and selected_path.suffix == ".conf" and selected_path.is_file():
+                candidate = selected_path
+        except OSError:
+            candidate = None
+    else:
+        try:
+            selected = (config_root / "active-profile").read_text(encoding="utf-8").strip()
+            selected_path = Path(selected).resolve()
+            if selected_path.parent == profiles.resolve() and selected_path.suffix == ".conf" and selected_path.is_file():
+                candidate = selected_path
+        except OSError: pass
+    if candidate is None and profile_slug is None:
         try: candidate = sorted(profiles.glob("*.conf"))[0]
         except (OSError, IndexError): candidate = None
     if candidate is None: return None, {}
@@ -245,7 +256,8 @@ def _safe_job_context(value: object) -> dict:
         return {}
     safe = {}
     limits = {"profile_slug": 64, "profile_name": 120, "branch": 240,
-              "commit": 40, "mode": 20, "task": 20, "build_dir": 4096}
+              "commit": 40, "mode": 20, "task": 20, "build_dir": 4096,
+              "github_repo": 200}
     for key, limit in limits.items():
         item = value.get(key, "")
         if isinstance(item, str) and len(item) <= limit:
@@ -487,8 +499,8 @@ def _restore_job_index(state_root: Path) -> None:
         _trim_job_history_locked()
     _persist_job_index(state_root)
 
-def _profile_state(config_root: Path) -> dict:
-    candidate, values = _active_profile(config_root)
+def _profile_state(config_root: Path, profile_slug: str | None = None) -> dict:
+    candidate, values = _active_profile(config_root, profile_slug)
     options = []
     try:
         for entry in sorted((config_root / "profiles").glob("*.conf")):
@@ -654,6 +666,18 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(payload, dict): raise ValueError("Invalid request object.")
         return payload
 
+    def _requested_profile_slug(self) -> str | None:
+        values = parse_qs(urlparse(self.path).query, keep_blank_values=True).get("profile", [])
+        if len(values) > 1:
+            raise ValueError("Choose exactly one project profile.")
+        if not values or not values[0]:
+            return None
+        slug = values[0]
+        if not PROFILE_SLUG_RE.fullmatch(slug):
+            raise ValueError("The selected project profile is invalid.")
+        return slug
+
+
     def _new_job(self, action: str, label: str, context: dict | None = None) -> dict:
         job_id = str(uuid.uuid4()); log_dir = self.server.state_root / "logs"; log_dir.mkdir(parents=True, exist_ok=True)
         os.chmod(self.server.state_root, 0o700); os.chmod(log_dir, 0o700)
@@ -670,18 +694,39 @@ class Handler(BaseHTTPRequestHandler):
         return job
 
     def _start_job(self, action: str, label: str, target, args: tuple = (), context: dict | None = None) -> str:
-        # Admission check and job creation are atomic across browser tabs.
+        # Admit two distinct project-scoped jobs; serialize operations per project.
+        safe_context = _safe_job_context(context or {})
+        requested_slug = safe_context.get("profile_slug", "")
         with JOB_START_LOCK:
             with JOBS_LOCK:
-                active = next((item for item in JOBS.values()
-                               if item["status"] in ("queued", "running")), None)
-                if active:
-                    active_label = active.get("label") or active.get("action") or "Another operation"
+                active = [item for item in JOBS.values()
+                          if item["status"] in ("queued", "running")]
+                if requested_slug:
+                    conflicts = [
+                        item for item in active
+                        if not _safe_job_context(item.get("context", {})).get("profile_slug")
+                        or _safe_job_context(item.get("context", {})).get("profile_slug") == requested_slug
+                    ]
+                    if conflicts:
+                        blocker = conflicts[0]
+                        active_label = blocker.get("label") or blocker.get("action") or "Another operation"
+                        raise OperationBusyError(
+                            f"{active_label} is still {blocker['status']} for this project. "
+                            "Finish or cancel it before starting another operation for the same project."
+                        )
+                    if len(active) >= MAX_CONCURRENT_PROJECT_JOBS:
+                        raise OperationBusyError(
+                            f"DevConsole already has {MAX_CONCURRENT_PROJECT_JOBS} project jobs running. "
+                            "Wait for one to finish before starting another."
+                        )
+                elif active:
+                    blocker = active[0]
+                    active_label = blocker.get("label") or blocker.get("action") or "Another operation"
                     raise OperationBusyError(
-                        f"{active_label} is still {active['status']}. "
-                        "Wait for it to finish before starting another operation."
+                        f"{active_label} is still {blocker['status']}. "
+                        "A global operation must wait until all project jobs finish."
                     )
-            job = self._new_job(action, label, context)
+            job = self._new_job(action, label, safe_context)
             if not _persist_job_index(self.server.state_root):
                 with JOBS_LOCK:
                     JOBS.pop(job["id"], None)
@@ -758,16 +803,17 @@ class Handler(BaseHTTPRequestHandler):
         try: self._finish_job(job_id, worker(job_id, *args))
         except Exception as exc: self._finish_job(job_id, 1, f"DevConsole operation failed: {type(exc).__name__}: {exc}")
 
-    def _profile_or_error(self) -> tuple[dict, dict[str, str], Path]:
-        state = _profile_state(self.server.config_root); candidate, values = _active_profile(self.server.config_root)
+    def _profile_or_error(self, profile_slug: str | None = None) -> tuple[dict, dict[str, str], Path]:
+        state = _profile_state(self.server.config_root, profile_slug)
+        candidate, values = _active_profile(self.server.config_root, profile_slug)
         if not candidate or not state["project_dir"]: raise ValueError("Select a configured project profile first.")
         project = Path(state["project_dir"]).resolve()
         if _run_capture(["git", "-C", str(project), "rev-parse", "--is-inside-work-tree"]).returncode:
             raise ValueError("The configured source checkout is missing or is not a Git repository.")
         return state, values, candidate
 
-    def _run_fetch_branches(self, job_id: str):
-        state, values, _ = self._profile_or_error(); remote = values.get("REMOTE_NAME", "origin")
+    def _run_fetch_branches(self, job_id: str, profile_slug: str | None = None):
+        state, values, _ = self._profile_or_error(profile_slug); remote = values.get("REMOTE_NAME", "origin")
         if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", remote): raise ValueError("The configured Git remote name is invalid.")
         return self._run_stream(job_id, ["git","-C",state["project_dir"],"fetch","--prune","--no-tags",remote,
                                          f"+refs/heads/*:refs/remotes/{remote}/*"], cwd=str(Path.home()))
@@ -794,8 +840,8 @@ class Handler(BaseHTTPRequestHandler):
         tmp.write_text("\n".join(out).rstrip() + "\n", encoding="utf-8")
         os.chmod(tmp, 0o600); os.replace(tmp, profile_file)
 
-    def _run_sync_branch(self, job_id: str, branch: str):
-        state, values, profile_file = self._profile_or_error()
+    def _run_sync_branch(self, job_id: str, branch: str, profile_slug: str | None = None):
+        state, values, profile_file = self._profile_or_error(profile_slug)
         if not self._valid_branch(branch): raise ValueError("The selected branch name is invalid.")
         if _run_capture(["git","check-ref-format","--branch",branch],cwd=state["project_dir"]).returncode:
             raise ValueError("Git rejected this branch name.")
@@ -955,8 +1001,15 @@ class Handler(BaseHTTPRequestHandler):
                        {"Cache-Control":"no-cache","Service-Worker-Allowed":"/"}); return
         if path.startswith("/api/") and not self._authorized():
             self._json(403,{"error":"Local dashboard authorization failed. Reopen it from Termux."}); return
+        try:
+            profile_slug = self._requested_profile_slug()
+        except ValueError as exc:
+            self._json(400, {"error": str(exc)}); return
         if path=="/api/state":
-            self._json(200,{"profile":_profile_state(self.server.config_root),"port":self.server.server_port}); return
+            state = _profile_state(self.server.config_root, profile_slug)
+            if profile_slug and not state["slug"]:
+                self._json(404, {"error": "The selected project profile no longer exists."}); return
+            self._json(200,{"profile":state,"port":self.server.server_port}); return
         if path=="/api/github/repositories":
             try: self._json(200,{"repositories":list_repositories()})
             except GitHubImportError as exc: self._json(400,{"error":str(exc)})
@@ -978,7 +1031,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path=="/api/branches":
             try:
-                state,values,_=self._profile_or_error(); project=state["project_dir"]; remote=values.get("REMOTE_NAME","origin"); prefix=remote+"/"
+                state,values,_=self._profile_or_error(profile_slug); project=state["project_dir"]; remote=values.get("REMOTE_NAME","origin"); prefix=remote+"/"
                 local={}; remote_branches={}
                 for ref in ("refs/heads",f"refs/remotes/{remote}"):
                     result=_run_capture(["git","-C",project,"for-each-ref","--format=%(refname:short)%09%(objectname)%09%(committerdate:unix)%09%(upstream:track)",ref])
@@ -1010,7 +1063,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path=="/api/workflows":
             try:
-                state,values,_=self._profile_or_error(); repo=values.get("GITHUB_REPO","")
+                state,values,_=self._profile_or_error(profile_slug); repo=values.get("GITHUB_REPO","")
                 if not repo: self._json(200,{"available":False,"workflows":[],"error":"Set GITHUB_REPO in this project profile."}); return
                 result=_run_capture(["gh","workflow","list","--repo",repo,"--json","name,path,state"],timeout=20)
                 if result.returncode:
@@ -1023,10 +1076,18 @@ class Handler(BaseHTTPRequestHandler):
         if path=="/api/history":
             with JOBS_LOCK:
                 builds = [job for job in JOBS.values() if job.get("action") in ("local-build", "github-build")]
+                if profile_slug:
+                    builds = [job for job in builds
+                              if _safe_job_context(job.get("context", {})).get("profile_slug") == profile_slug]
                 jobs = [self._public_job(job) for job in builds[-MAX_HISTORY_BUILDS:]][::-1]
             self._json(200, {"jobs": jobs, "retained": len(jobs)}); return
         if path=="/api/jobs":
-            with JOBS_LOCK: jobs=[self._public_job(job) for job in list(JOBS.values())[-MAX_HISTORY_JOBS:]]
+            with JOBS_LOCK:
+                visible = list(JOBS.values())
+                if profile_slug:
+                    visible = [job for job in visible
+                               if _safe_job_context(job.get("context", {})).get("profile_slug") == profile_slug]
+                jobs=[self._public_job(job) for job in visible[-MAX_HISTORY_JOBS:]]
             self._json(200,{"jobs":jobs}); return
         artifact_match = re.fullmatch(r"/api/history/([a-f0-9-]{36})/artifacts/([0-5])", path)
         if artifact_match:
@@ -1079,6 +1140,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path=urlparse(self.path).path
         if not self._authorized(): self._json(403,{"error":"Local dashboard authorization failed. Reload the page."}); return
+        try:
+            profile_slug = self._requested_profile_slug()
+        except ValueError as exc:
+            self._json(400, {"error": str(exc)}); return
         if path=="/api/github/import":
             try:
                 payload=self._body_json(4096)
@@ -1096,7 +1161,7 @@ class Handler(BaseHTTPRequestHandler):
                 if length<=0 or length>MAX_KEYSTORE_BYTES: self._json(413,{"error":"Keystore must be between 1 byte and 20 MB."}); return
                 filename=unquote(self.headers.get("X-File-Name","keystore.jks")); suffix=Path(filename).suffix.lower()
                 if suffix not in (".jks",".keystore",".p12",".pfx"): self._json(400,{"error":"Choose a .jks, .keystore, .p12 or .pfx file."}); return
-                state=_profile_state(self.server.config_root); slug=state.get("slug","")
+                state=_profile_state(self.server.config_root, profile_slug); slug=state.get("slug","")
                 if not slug: self._json(400,{"error":"Select a project before uploading a keystore."}); return
                 content=self.rfile.read(length)
                 if len(content)!=length: self._json(400,{"error":"The keystore upload was incomplete."}); return
@@ -1144,11 +1209,16 @@ class Handler(BaseHTTPRequestHandler):
             self._json(202,{"job_id":job_id}); return
         if path in ("/api/branches/fetch","/api/branches/sync"):
             try:
+                state, _, _ = self._profile_or_error(profile_slug)
+                context = {"profile_slug": state["slug"], "profile_name": state["name"]}
                 if path.endswith("/sync"):
                     branch=self._body_json(4096).get("branch")
                     if not self._valid_branch(branch): raise ValueError("Select a valid branch.")
-                    job_id=self._start_job("branch-sync","Prepare isolated source worktree",self._guard_worker,(self._run_sync_branch,branch))
-                else: job_id=self._start_job("branch-fetch","Fetch remote branches",self._guard_worker,(self._run_fetch_branches,))
+                    job_id=self._start_job("branch-sync","Prepare isolated source worktree",self._guard_worker,
+                                           (self._run_sync_branch,branch,state["slug"]), context=context)
+                else:
+                    job_id=self._start_job("branch-fetch","Fetch remote branches",self._guard_worker,
+                                           (self._run_fetch_branches,state["slug"]), context=context)
                 self._json(202,{"job_id":job_id})
             except OperationBusyError as exc: self._json(409,{"error":str(exc)})
             except (ValueError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)})
@@ -1161,7 +1231,7 @@ class Handler(BaseHTTPRequestHandler):
                 if mode not in ("offline","online","github"): raise ValueError("Choose Local Offline, Local Online or GitHub Actions.")
                 if not isinstance(inputs,list) or len(inputs)>3 or any(not isinstance(v,str) or len(v)>4096 or "\n" in v or "\r" in v for v in inputs):
                     raise ValueError("Invalid build input.")
-                state,values,_=self._profile_or_error()
+                state,values,_=self._profile_or_error(profile_slug)
                 artifact_defaults = {"APK_RELATIVE_PATH": "app/build/outputs/apk/debug/app-debug.apk",
                     "RELEASE_APK_RELATIVE_PATH": "app/build/outputs/apk/release/app-release.apk",
                     "RELEASE_AAB_RELATIVE_PATH": "app/build/outputs/bundle/release/app-release.aab"}
@@ -1181,6 +1251,7 @@ class Handler(BaseHTTPRequestHandler):
                     history_context = {
                         "profile_slug": state["slug"], "profile_name": state["name"],
                         "branch": branch, "commit": state["build_commit"], "mode": mode, "task": task,
+                        "github_repo": values.get("GITHUB_REPO", ""),
                         "artifact_candidates": [
                             {"label": "Debug APK", "relative_path": values.get("APK_RELATIVE_PATH", "app/build/outputs/apk/debug/app-debug.apk")},
                             {"label": "Release APK", "relative_path": values.get("RELEASE_APK_RELATIVE_PATH", "app/build/outputs/apk/release/app-release.apk")},
@@ -1219,6 +1290,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not job: self._json(404,{"error":"Job not found"}); return
                 if job["status"] not in ("queued","running"): self._json(409,{"error":"This job has already finished."}); return
                 job["cancel_requested"]=True; process=job.get("process"); remote_run_id=job.get("remote_run_id"); action=job.get("action")
+                github_repo=_safe_job_context(job.get("context", {})).get("github_repo", "")
             _persist_job_index(self.server.state_root)
             if process is not None:
                 try: os.killpg(process.pid,signal.SIGINT)
@@ -1239,11 +1311,8 @@ class Handler(BaseHTTPRequestHandler):
                     try: os.killpg(proc.pid,signal.SIGKILL)
                     except (ProcessLookupError,PermissionError,OSError): pass
                 threading.Thread(target=escalate_cancel,args=(process,job_id),daemon=True).start()
-            if remote_run_id and action=="github-build":
-                try:
-                    _,values,_=self._profile_or_error()
-                    threading.Thread(target=lambda:_run_capture(["gh","run","cancel",str(remote_run_id),"--repo",values.get("GITHUB_REPO","")],timeout=20),daemon=True).start()
-                except ValueError: pass
+            if remote_run_id and action=="github-build" and github_repo:
+                threading.Thread(target=lambda:_run_capture(["gh","run","cancel",str(remote_run_id),"--repo",github_repo],timeout=20),daemon=True).start()
             self._json(202,{"cancel_requested":True}); return
         if path!="/api/action": self._json(404,{"error":"Not found"}); return
         try: payload=self._body_json()
@@ -1265,17 +1334,25 @@ class Handler(BaseHTTPRequestHandler):
         network_mode=payload.get("network_mode","online")
         if network_mode not in ("offline","online"): self._json(400,{"error":"Invalid local Gradle network mode."}); return
         input_blob="".join(v+"\n" for v in inputs)
+        context = None
+        if action not in ("fileshare", "profile"):
+            try:
+                state, _, _ = self._profile_or_error(profile_slug)
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)}); return
+            context = {"profile_slug": state["slug"], "profile_name": state["name"]}
         try:
             job_id=self._start_job(action,action.title(),self._guard_worker,
-                                   (self._cli_worker,action,input_blob,bool(payload.get("confirmed",False)),network_mode))
+                                   (self._cli_worker,action,input_blob,bool(payload.get("confirmed",False)),network_mode),
+                                   context=context)
         except OperationBusyError as exc: self._json(409,{"error":str(exc)}); return
         self._json(202,{"job_id":job_id})
 
-    def _cleanup_uploaded_keystore(self, input_blob: str) -> None:
+    def _cleanup_uploaded_keystore(self, input_blob: str, profile_slug: str = "") -> None:
         """Delete a transient native-picker upload, never a permanent signing copy."""
         try:
             source = input_blob.splitlines()[0] if input_blob else ""
-            slug = _profile_state(self.server.config_root).get("slug", "")
+            slug = _profile_state(self.server.config_root, profile_slug or None).get("slug", "")
             if not source or not slug:
                 return
             directory = (self.server.config_root / "keystores" / slug).resolve()
@@ -1290,9 +1367,12 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     def _cli_worker(self,job_id:str,action:str,input_blob:str,confirmed:bool,network_mode:str="online"):
+        with JOBS_LOCK:
+            profile_slug = _safe_job_context(JOBS[job_id].get("context", {})).get("profile_slug", "")
         env=os.environ.copy(); env["ANDROID_DEVCONSOLE_NONINTERACTIVE"]="1"
         env["ANDROID_DEVCONSOLE_CONFIRM"]="1" if confirmed else "0"
         env["ANDROID_DEVCONSOLE_GRADLE_MODE"]=network_mode
+        if profile_slug: env["ANDROID_DEVCONSOLE_PROFILE_SLUG"] = profile_slug
         try:
             code=self._run_stream(job_id,[self.server.cli_path,"--web-action",action],cwd=str(Path.home()),env=env,input_text=input_blob)
             if code==0 and action in ("build","release"):
@@ -1302,6 +1382,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not cancelled:
                     self._append_job_message(job_id,"Build succeeded. Copying the versioned APK to Android Downloads when shared-storage access is available…")
                     copy_env=os.environ.copy(); copy_env["ANDROID_DEVCONSOLE_NONINTERACTIVE"]="1"
+                    if profile_slug: copy_env["ANDROID_DEVCONSOLE_PROFILE_SLUG"] = profile_slug
                     copy_code=self._run_stream(job_id,[self.server.cli_path,"--web-action",copy_action],
                                                 cwd=str(Path.home()),env=copy_env)
                     if copy_code!=0:
@@ -1311,7 +1392,7 @@ class Handler(BaseHTTPRequestHandler):
             return code
         except Exception as exc: raise RuntimeError(f"Dashboard action could not start: {type(exc).__name__}: {exc}") from exc
         finally:
-            if action=="localkey": self._cleanup_uploaded_keystore(input_blob)
+            if action=="localkey": self._cleanup_uploaded_keystore(input_blob, profile_slug)
             input_blob=""
 
     def _github_import_worker(self,job_id:str,repository:str):

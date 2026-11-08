@@ -258,7 +258,11 @@ load_profile() {
     message "Invalid profile" "GRADLE_RELEASE_TASKS must contain valid Gradle task names. Check $file."
     return 1
   }
-  printf '%s\n' "$file" > "$ACTIVE_FILE"
+  # Dashboard workers are pinned to a profile and must not change the global
+  # terminal/default project selection while another tab is using it.
+  if [[ -z "${ANDROID_DEVCONSOLE_PROFILE_SLUG:-}" ]]; then
+    printf '%s\n' "$file" > "$ACTIVE_FILE"
+  fi
 }
 
 choose_profile() {
@@ -1392,7 +1396,15 @@ run_web_action() {
   esac
 }
 
-if [[ -f "$ACTIVE_FILE" ]]; then
+if [[ -n "${ANDROID_DEVCONSOLE_PROFILE_SLUG:-}" ]]; then
+  if [[ "$ANDROID_DEVCONSOLE_PROFILE_SLUG" =~ ^[A-Za-z0-9_-]{1,64}$ ]] &&
+     [[ -f "$PROFILE_DIR/$ANDROID_DEVCONSOLE_PROFILE_SLUG.conf" ]]; then
+    load_profile "$PROFILE_DIR/$ANDROID_DEVCONSOLE_PROFILE_SLUG.conf" || exit 2
+  else
+    printf 'Invalid or missing DevConsole project profile: %s\n' "$ANDROID_DEVCONSOLE_PROFILE_SLUG" >&2
+    exit 2
+  fi
+elif [[ -f "$ACTIVE_FILE" ]]; then
   saved="$(cat "$ACTIVE_FILE")"
   if [[ "$saved" == "$PROFILE_DIR/"* && -f "$saved" ]]; then load_profile "$saved" || true; fi
 fi

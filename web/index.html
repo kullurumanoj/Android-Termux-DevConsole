@@ -831,7 +831,7 @@ body{
 <main class="panel" id="workspace-content" tabindex="-1">
 <section class="step-panel" id="step1">
  <div class="kicker">Step 1 of 6 · Workspace</div><h1 class="heading">Choose a project</h1>
- <p class="lead">Choose the Android project you want to build.</p>
+ <p class="lead">Choose the Android project for this tab. Open DevConsole in a second browser tab, select a different project there, and both projects can build at the same time (up to two active project jobs).</p>
  <label class="section-label" for="profileSelect">Configured project</label><select id="profileSelect"><option>Loading projects…</option></select>
  <div class="actions"><button class="btn secondary small" id="openGitHubImport" type="button">Import from GitHub</button></div>
  <div class="card hidden" id="githubImportPanel">
@@ -1141,15 +1141,26 @@ body{
  let branchFetchInProgress=false,branchFetchRequired=false,branchFetchMessage="",sourceSyncInProgress=false;
  let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
  let githubRepositories=[],githubImportLoading=false;
+ const PROJECT_STORAGE_KEY="devconsole.selectedProjectSlug";
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
- function rememberBuildJob(jobId){try{sessionStorage.setItem(BUILD_JOB_STORAGE_KEY,jobId);}catch(_){}}
- function rememberedBuildJob(){try{return sessionStorage.getItem(BUILD_JOB_STORAGE_KEY)||"";}catch(_){return "";}}
- function forgetBuildJob(){try{sessionStorage.removeItem(BUILD_JOB_STORAGE_KEY);}catch(_){}}
+ let selectedProfileSlug="";
+ try{selectedProfileSlug=sessionStorage.getItem(PROJECT_STORAGE_KEY)||"";}catch(_){}
+ function setSelectedProject(slug){
+  selectedProfileSlug=slug||"";
+  try{if(selectedProfileSlug)sessionStorage.setItem(PROJECT_STORAGE_KEY,selectedProfileSlug);else sessionStorage.removeItem(PROJECT_STORAGE_KEY);}catch(_){}
+ }
+ function buildJobStorageKey(){return BUILD_JOB_STORAGE_KEY+"."+selectedProfileSlug;}
+ function rememberBuildJob(jobId){try{sessionStorage.setItem(buildJobStorageKey(),jobId);}catch(_){}}
+ function rememberedBuildJob(){try{return sessionStorage.getItem(buildJobStorageKey())||"";}catch(_){return "";}}
+ function forgetBuildJob(){try{sessionStorage.removeItem(buildJobStorageKey());}catch(_){}}
  function isTerminalJob(status){return ["completed","failed","cancelled","interrupted"].includes(status);}
  async function api(path,options={}){
   const headers={"X-DevConsole-Token":token,...(options.headers||{})};
   if(options.body && !(options.body instanceof Blob)) headers["Content-Type"]="application/json";
-  const response=await fetch(path,{...options,headers,cache:"no-store"});
+  const scopedPath=path.startsWith("/api/")&&selectedProfileSlug
+   ?path+(path.includes("?")?"&":"?")+"profile="+encodeURIComponent(selectedProfileSlug)
+   :path;
+  const response=await fetch(scopedPath,{...options,headers,cache:"no-store"});
   const payload=options.raw?await response.text():await response.json().catch(()=>({error:"Invalid server response"}));
   if(!response.ok){const error=new Error((payload&&payload.error)||("HTTP "+response.status));error.status=response.status;throw error;}
   return payload;
@@ -1337,7 +1348,15 @@ function formatBytes(bytes){
   node.title="Last successful sync: "+date.toLocaleString()+" ("+date.toISOString()+")";
  }
  async function refreshState(){
-  const data=await api("/api/state");profile=data.profile;renderSyncTimestamp();
+  let data;
+  try{data=await api("/api/state");}
+  catch(error){
+   if(selectedProfileSlug&&error.status===404){setSelectedProject("");data=await api("/api/state");}
+   else throw error;
+  }
+  profile=data.profile;
+  if(profile.slug)setSelectedProject(profile.slug);
+  renderSyncTimestamp();
   if(!(activeJob&&lastJobPurpose==="build"&&!jobDone))executionMode=profile.network_mode==="offline"?"offline":"online";
   const select=$("profileSelect"),previous=select.value;select.innerHTML="";
   (profile.profiles||[]).forEach(item=>{const opt=document.createElement("option");opt.value=item.slug;opt.textContent=item.name+(item.active?" · Active":"");select.appendChild(opt);});
@@ -1395,6 +1414,7 @@ function formatBytes(bytes){
   try{
    const job=await runJobRequest("/api/github/import",{repository:fullName},"import");
    if(job.status!=="completed")throw new Error((job.output||"Repository import failed.").slice(-1400));
+   setSelectedProject("");
    await refreshState();
    $("githubImportPanel").classList.add("hidden");
    notify(fullName+" imported. Its profile is ready in the project selector.");
@@ -1461,7 +1481,11 @@ function formatBytes(bytes){
  async function selectProject(){
   const slug=$("profileSelect").value;if(!slug)throw new Error("Choose a configured project.");
   if(slug===profile.slug)return;
-  await startAction("profile",[slug],"Switching project");await refreshState();
+  // Project selection belongs to this browser tab; it must not mutate the
+  // terminal's global default profile or another tab's selected project.
+  setSelectedProject(slug);
+  activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";jobDone=false;lastBuildStatus="";
+  await refreshState();
   branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;branchFetchRequired=false;branchFetchMessage="";sourceSyncInProgress=false;synced=false;
  }
  async function fetchBranches(){

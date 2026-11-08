@@ -86,12 +86,35 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
     )
     (config / "active-profile").write_text(str(profile), encoding="utf-8")
 
+    # A second independent checkout/profile proves that jobs are scoped to a
+    # project, not to whichever project is globally active in the terminal.
+    parallel_source = tmp / "parallel-source"
+    run(["git", "clone", str(bare), str(parallel_source)])
+    parallel_build_root = tmp / "ParallelProject-termux-devconsole"
+    parallel_profile = profiles / "parallel.conf"
+    parallel_profile.write_text(
+        'PROFILE_NAME="Parallel Project"\n'
+        f'PROJECT_DIR="{parallel_source}"\n'
+        'REMOTE_NAME="origin"\n'
+        'TARGET_BRANCH="main"\n'
+        f'BUILD_WORKTREE_DIR="{parallel_build_root}"\n'
+        'GRADLE_BUILD_TASKS="assembleDebug"\n'
+        'GRADLE_VALIDATE_TASKS="testDebugUnitTest lintDebug"\n'
+        'GRADLE_RELEASE_TASKS="assembleRelease"\n'
+        'GRADLE_ARGS="--no-daemon"\n'
+        'APK_RELATIVE_PATH="app/build/outputs/apk/debug/app-debug.apk"\n'
+        'RELEASE_APK_RELATIVE_PATH="app/build/outputs/apk/release/app-release.apk"\n'
+        'SIGNING_MODE="unsigned"\n',
+        encoding="utf-8",
+    )
+
     fake_cli = tmp / "fake-cli"
     fake_cli.write_text(
         "#!/usr/bin/env python3\n"
         "import os, sys, time\n"
         "action=sys.argv[2] if len(sys.argv)>2 else ''\n"
         "data=sys.stdin.read()\n"
+        "print('PROFILE_SLUG='+os.environ.get('ANDROID_DEVCONSOLE_PROFILE_SLUG','missing'), flush=True)\n"
         "if action == 'localkey': sys.exit(7 if 'FAIL_LOCALKEY' in data else 0)\n"
         "if action == 'status': print('DASHBOARD_ACTION_OK')\n"
         "elif action == 'sync': print('STDIN_SECRET_RECEIVED' if data == 'TEST_SECRET\\n' else 'STDIN_MISMATCH')\n"
@@ -194,6 +217,8 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert '"--prune","--no-tags"' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert '%(upstream:track)' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert 'id="projectLearnMore"' in html and 'id="buildLearnMore"' in html
+        assert "Open DevConsole in a second browser tab" in html
+        assert "devconsole.selectedProjectSlug" in html and "function buildJobStorageKey()" in html
         assert 'id="historyLearnMore"' in html and 'class="learn-more"' in html
         assert 'id="updateBranch"' in html and 'aria-label="DevConsole source branch"' in html
         assert '"/api/update-branches"' in html and '"/api/update-check?branch="+encodeURIComponent(selectedBranch)' in html
@@ -229,6 +254,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         initial_profile = request(base, token, "/api/state")["profile"]
         assert initial_profile["local_keystore_configured"] is False
         assert initial_profile["local_keystore_alias"] == ""
+        parallel_state = request(base, token, "/api/state?profile=parallel")["profile"]
+        assert parallel_state["slug"] == "parallel"
+        assert parallel_state["project_dir"] == str(parallel_source)
+        assert parallel_state["project_dir"] != initial_profile["project_dir"]
+        assert (config / "active-profile").read_text(encoding="utf-8") == str(profile) + "\n"
 
         # The API requires the per-server token.
         req = urllib.request.Request(base + "/api/state", headers={"X-DevConsole-Token": "wrong"})
@@ -242,6 +272,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         job_id = request(base, token, "/api/action", {"action": "status", "inputs": [], "confirmed": True}, "POST")["job_id"]
         job = wait_job(base, token, job_id)
         assert job["status"] == "completed" and "DASHBOARD_ACTION_OK" in job["output"]
+        assert "PROFILE_SLUG=test" in job["output"]
 
         secret = "TEST_SECRET"
         job_id = request(base, token, "/api/action", {"action": "sync", "inputs": [secret], "confirmed": True}, "POST")["job_id"]
@@ -327,8 +358,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert copy_result["status"] == "completed"
         assert "ACTION_COPYRELEASE" in copy_result["output"]
 
-        # Cancellation signals the entire local process group and reports cancelled, not success.
-        job_id = request(base, token, "/api/build", {
+        # Two different projects may build together; a second job for the same
+        # project is still rejected, and each tab sees only its own job stream.
+        job_id = request(base, token, "/api/build?profile=test", {
             "task": "validate", "mode": "online", "branch": "feature/workspace-test", "inputs": []
         }, "POST")["job_id"]
         deadline = time.time() + 5
@@ -338,17 +370,40 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
                 break
             time.sleep(0.1)
         else:
-            raise AssertionError("long-running test job did not start")
-        active_jobs = request(base, token, "/api/jobs")["jobs"]
-        recovered = next((item for item in active_jobs if item["id"] == job_id), None)
-        assert recovered is not None
-        assert recovered["action"] == "local-build" and recovered["status"] == "running"
-        assert "LONG_JOB_STARTED" in request(base, token, "/api/jobs/" + job_id)["job"]["output"]
+            raise AssertionError("first long-running project job did not start")
         try:
-            request(base, token, "/api/action", {"action": "status", "inputs": [], "confirmed": True}, "POST")
-            raise AssertionError("a second background operation was admitted while a build was running")
+            request(base, token, "/api/action?profile=test", {
+                "action": "status", "inputs": [], "confirmed": True
+            }, "POST")
+            raise AssertionError("a second job for the same project was admitted")
         except urllib.error.HTTPError as exc:
             assert exc.code == 409
+
+        parallel_job_id = request(base, token, "/api/build?profile=parallel", {
+            "task": "validate", "mode": "online", "branch": "main", "inputs": []
+        }, "POST")["job_id"]
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            parallel_job = request(base, token, "/api/jobs/" + parallel_job_id)["job"]
+            first_job = request(base, token, "/api/jobs/" + job_id)["job"]
+            if parallel_job["status"] == "running" and first_job["status"] == "running" and "LONG_JOB_STARTED" in parallel_job["output"]:
+                break
+            time.sleep(0.1)
+        else:
+            raise AssertionError("two project jobs did not run concurrently")
+
+        first_project_jobs = request(base, token, "/api/jobs?profile=test")["jobs"]
+        second_project_jobs = request(base, token, "/api/jobs?profile=parallel")["jobs"]
+        assert any(item["id"] == job_id for item in first_project_jobs)
+        assert all(item["profile_slug"] == "test" for item in first_project_jobs)
+        assert any(item["id"] == parallel_job_id for item in second_project_jobs)
+        assert all(item["profile_slug"] == "parallel" for item in second_project_jobs)
+        assert "PROFILE_SLUG=parallel" in parallel_job["output"]
+        assert (config / "active-profile").read_text(encoding="utf-8") == str(profile) + "\n"
+
+        request(base, token, "/api/jobs/" + parallel_job_id + "/cancel", {}, "POST")
+        parallel_job = wait_job(base, token, parallel_job_id, timeout=8)
+        assert parallel_job["status"] == "cancelled"
         request(base, token, "/api/jobs/" + job_id + "/cancel", {}, "POST")
         job = wait_job(base, token, job_id, timeout=8)
         assert job["status"] == "cancelled"
@@ -477,7 +532,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert local_profile["branch"] == "devconsole/local-only"
         assert local_profile["build_head"] == local_branch_sha
 
-        print("PASS: Studio routes, PWA assets, progressive-disclosure UX, Termux readiness and APK export, private bounded build history, restart recovery, artifact downloads, concurrency control, branch pruning/local-only sync/selection/timestamps and worktree safety, cancellation, private keystore upload and signing readiness.")
+        print("PASS: Studio routes, PWA assets, per-tab multi-project selection, two-project concurrent jobs, same-project serialization, CLI profile pinning, Termux readiness/APK export, private bounded history, restart recovery, artifacts, branch sync and worktree safety, cancellation, private keystore upload and signing readiness.")
     finally:
         server.terminate()
         try:
