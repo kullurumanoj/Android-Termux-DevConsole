@@ -41,7 +41,7 @@ run_check "Shell syntax" bash -c '
   bash -n bin/android-devconsole install.sh tools/setup-aapt2-compat.sh \
     tools/devconsole-local-checks.sh tests/smoke-test.sh \
     tests/signing-integration-test.sh tests/gradle-network-mode-test.sh \
-    tests/gradle-distribution-test.py tests/termux-device-setup-test.sh tests/aapt2-compat-test.sh
+    tests/termux-device-setup-test.sh tests/aapt2-compat-test.sh
 '
 
 run_check "Python syntax" python3 -c '
