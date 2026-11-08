@@ -254,6 +254,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'themeLabel=select.closest(".theme-control")' not in html
         assert all(f'id="step{number}"' in html for number in range(1, 6))
         assert 'id="step6"' not in html and 'id="viewResult"' in html
+        assert 'data-back="3" id="back4"' in html
         assert 'id="continue5"' not in html
         assert 'data-step="4"' in html and 'data-step="5"' in html
         assert 'const workflowPosition=n;' in html
@@ -299,7 +300,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'if(!rememberedId)return false;' in restore_logic
         assert 'api("/api/jobs")' not in restore_logic
         assert 'if(!jobDone||!isTerminalJob(lastBuildStatus))return' in html
-        assert '$("continue5").disabled=true;$("continue5").textContent="Build running…"' in html
+        assert '$("viewResult").disabled=true;$("viewResult").textContent="Build running…"' in html
         invalid_update_check = request(base, token, "/api/update-check?branch=../../outside")
         assert invalid_update_check["ok"] is False
         assert "valid DevConsole source branch" in invalid_update_check["error"]
