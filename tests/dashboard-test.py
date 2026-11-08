@@ -244,6 +244,10 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="updateBranch"' in html and 'aria-label="DevConsole source branch"' in html
         assert '"/api/update-branches"' in html and '"/api/update-check?branch="+encodeURIComponent(selectedBranch)' in html
         assert 'JSON.stringify({branch:target,commit_sha:updateCommit})' in html
+        assert 'id="removeProject"' in html
+        assert 'async function removeSelectedProject()' in html
+        assert 'This removes its project profile and DevConsole signing-settings record only.' in html
+        assert 'if path=="/api/projects/remove":' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert 'async function restoreBuildProgress()' in html
         assert 'id="maxConcurrentJobs"' in html and 'id="saveConcurrencySettings"' in html
         assert 'async function loadConcurrencySettings()' in html
@@ -430,6 +434,12 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         else:
             raise AssertionError("first long-running project job did not start")
         try:
+            request(base, token, "/api/projects/remove", {"slug": "test"}, "POST")
+            raise AssertionError("a project profile with an active job was removed")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 409
+
+        try:
             request(base, token, "/api/action?profile=test", {
                 "action": "status", "inputs": [], "confirmed": True
             }, "POST")
@@ -483,6 +493,39 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         for slug, active_id in job_ids:
             cancelled_job = wait_job(base, token, active_id, timeout=8)
             assert cancelled_job["status"] == "cancelled", f"{slug} job did not cancel safely"
+
+        # Removing a project unregisters its profile only. Its local source,
+        # build files and external signing keystore are retained.
+        parallel_signing_dir = config / "signing"
+        parallel_signing_dir.mkdir(parents=True, exist_ok=True)
+        parallel_keystore = tmp / "parallel-release.jks"
+        parallel_keystore.write_bytes(b"KEEP-PARALLEL-KEYSTORE")
+        parallel_signing = parallel_signing_dir / "parallel.conf"
+        parallel_signing.write_text(
+            'SIGNING_MODE="local"\n'
+            f'LOCAL_KEYSTORE_PATH="{parallel_keystore}"\n'
+            'LOCAL_KEY_ALIAS="parallel-release"\n',
+            encoding="utf-8",
+        )
+        removed_parallel = request(base, token, "/api/projects/remove", {
+            "slug": "parallel"
+        }, "POST")
+        assert removed_parallel["removed"] is True
+        assert removed_parallel["slug"] == "parallel"
+        assert not parallel_profile.exists()
+        assert not parallel_signing.exists()
+        assert parallel_source.is_dir() and (parallel_source / ".git").is_dir()
+        assert parallel_keystore.read_bytes() == b"KEEP-PARALLEL-KEYSTORE"
+        assert parallel_build_root.exists() is False or parallel_build_root.is_dir()
+        assert removed_parallel["source_and_build_files_preserved"] is True
+        assert removed_parallel["keystore_files_preserved"] is True
+        assert removed_parallel["build_history_preserved"] is True
+        try:
+            request(base, token, "/api/state?profile=parallel")
+            raise AssertionError("removed project profile remained available through the API")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 404
+        assert all(item["slug"] != "parallel" for item in request(base, token, "/api/state")["profile"]["profiles"])
 
         # The selected limit is kept in the state directory and survives a server restart.
         request(base, token, "/api/settings/concurrency", {
@@ -613,6 +656,17 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         local_profile = request(base, token, "/api/state")["profile"]
         assert local_profile["branch"] == "devconsole/local-only"
         assert local_profile["build_head"] == local_branch_sha
+
+        # Removing the active profile selects another configured profile and
+        # still leaves the original checkout intact.
+        removed_active = request(base, token, "/api/projects/remove", {"slug": "test"}, "POST")
+        assert removed_active["removed"] is True
+        assert not profile.exists()
+        assert source.is_dir() and (source / ".git").is_dir()
+        active_after_remove = Path((config / "active-profile").read_text(encoding="utf-8").strip())
+        assert active_after_remove.name == "parallel3.conf"
+        fallback_state = request(base, token, "/api/state")["profile"]
+        assert fallback_state["slug"] == "parallel3"
 
         print("PASS: Studio routes, PWA assets, per-tab multi-project selection, five-project concurrent jobs, configurable concurrency persistence, same-project serialization, CLI profile pinning, Termux readiness/APK export, private bounded history, restart recovery, artifacts, branch sync and worktree safety, cancellation, private keystore upload and signing readiness.")
     finally:
