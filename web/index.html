@@ -936,13 +936,11 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 <main class="panel" id="workspace-content" tabindex="-1">
 <section class="step-panel" id="step1">
  <div class="kicker">Step 1 of 6 · Workspace</div><h1 class="heading">Choose a project</h1>
- <p class="lead">Choose the Android project for this tab. Open DevConsole in separate browser tabs to work on different projects at once. The default is five simultaneous project jobs; adjust the limit in Workspace tools → Advanced settings.</p>
  <label class="section-label" for="profileSelect">Configured project</label><select id="profileSelect"><option>Loading projects…</option></select>
  <div class="actions">
   <button class="btn secondary small" id="openGitHubImport" type="button">Import from GitHub</button>
   <button class="btn danger small" id="removeProject" type="button">Remove selected project</button>
  </div>
- <p class="hint">Removing a project unregisters it from DevConsole only. Its source checkout, build worktree, outputs and keystore files stay on disk.</p>
  <p class="hint" id="removeProjectFeedback" role="status" aria-live="polite"></p>
  <div class="card hidden" id="githubImportPanel">
   <div class="row"><div><div class="card-title">GitHub repositories</div><p class="card-copy">Private repositories are included. Matching local Git checkouts and profiles are reused; unrelated folders are preserved.</p></div><button class="btn secondary small" id="refreshGitHubRepos" type="button">Refresh</button></div>
@@ -958,44 +956,39 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 </section>
 <section class="step-panel hidden" id="step2">
  <div class="kicker">Step 2 of 6 · Source selection</div><h1 class="heading">Select a branch</h1>
- <p class="lead">Select the branch you want to build.</p>
- <div class="row"><span class="pill" id="branchCurrent">Current target: —</span><button class="btn secondary small" id="fetchBranches"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Fetch branches</button></div>
+ <div class="actions"><button class="btn secondary small" id="fetchBranches"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Fetch branches</button></div>
  <label class="section-label" for="branchSelect">Search branches</label>
  <input id="branchSelect" type="search" placeholder="Type a branch name…" autocomplete="off" list="branchOptions"><datalist id="branchOptions"></datalist>
- <div class="branch-list" id="branchList"><div class="card-copy">Loading local cached branches…</div></div>
- <div class="notice" id="branchNotice" aria-live="polite">Choose a branch to continue.</div>
+ <div class="branch-list" id="branchList"><div class="card-copy">Loading branches…</div></div>
+ <div class="notice hidden" id="branchNotice" aria-live="polite"></div>
   <div class="diagnostic-panel hidden" id="branchFetchDetails"><div class="diagnostic-log-head"><div class="diagnostic-label">Fetch output</div><button class="btn ghost small" id="copyBranchFetchLog" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy log</button></div><pre class="log" id="branchFetchDiagnostic">No fetch details.</pre></div>
  <aside class="inline-guidance" id="branchLearnMore"><div class="inline-guidance-copy"><p>Remote and local branches are listed together. Fetching them needs internet, even in Offline build mode.</p></div></aside>
  <div class="navrow"><button class="btn secondary" data-back="1">Back</button><button class="btn" id="continue2" disabled>Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step3">
- <div class="kicker">Step 3 of 6 · Safe synchronization</div><h1 class="heading">Prepare the source</h1>
- <p class="lead">Prepare an isolated worktree for this branch.</p>
- <div class="card"><div class="row"><div><div class="card-title" id="syncBranch">Selected branch</div><p class="card-copy" id="syncProject">Project</p></div><span class="pill" id="syncState">Not synced</span></div>
-  <div class="stats sync-stats" id="syncStats"><div class="stat"><span>Source revision</span><strong id="sourceHead">—</strong></div><div class="stat"><span>Build revision</span><strong id="worktreeHead">—</strong></div><div class="stat"><span>Last successful sync</span><time id="syncTimestamp">Never synced</time></div></div>
+ <div class="kicker">Step 3 of 6 · Build source</div><h1 class="heading">Prepare the build source</h1>
+ <div class="card"><div class="row"><div><div class="card-title" id="syncBranch">Selected branch</div><p class="card-copy" id="syncProject">Project</p></div><span class="pill" id="syncState">Not prepared</span></div>
+  <div class="stats sync-stats hidden" id="syncStats"><div class="stat"><span>Source revision</span><strong id="sourceHead">—</strong></div><div class="stat"><span>Build revision</span><strong id="worktreeHead">—</strong></div><div class="stat"><span>Last successful sync</span><time id="syncTimestamp">Never synced</time></div></div>
   <span class="hidden" id="sourceHeadFull">Not available</span><span class="hidden" id="worktreeHeadFull">Not available</span>
  </div>
- <div class="notice">Existing edits are preserved. DevConsole never resets or cleans a worktree.</div>
  
- <button class="btn block" id="syncSource"><svg class="icon" aria-hidden="true"><use href="#i-sync"></use></svg>Fetch &amp; prepare build worktree</button><div id="syncFeedback" class="hint" aria-live="polite">No source synchronization has run in this session.</div>
+ <button class="btn block" id="syncSource"><svg class="icon" aria-hidden="true"><use href="#i-sync"></use></svg>Fetch &amp; prepare build worktree</button><div id="syncFeedback" class="hint hidden" aria-live="polite"></div>
  <div class="navrow"><button class="btn secondary" data-back="2">Back</button><button class="btn" id="continue3" disabled>Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step4">
  <div class="kicker">Step 4 of 6 · Execution setup</div><h1 class="heading">Choose where to build</h1>
- <p class="lead">Choose where Gradle runs.</p>
  <div class="mode-grid">
   <label class="mode-choice" id="modeOffline"><input type="radio" name="executionMode" value="offline"><span><strong>Local Offline</strong><small>On this phone · cached dependencies only</small></span></label>
   <label class="mode-choice selected" id="modeOnline"><input type="radio" name="executionMode" value="online" checked><span><strong>Local Online</strong><small>On this phone · can download dependencies</small></span></label>
   <label class="mode-choice" id="modeGithub"><input type="radio" name="executionMode" value="github"><span><strong>GitHub Actions</strong><small>On a GitHub-hosted runner</small></span></label>
  </div>
- <div class="notice" id="modeNote">Gradle will run on this phone and may download missing dependencies.</div>
+ <div class="notice hidden" id="modeNote" role="note">Local Online can download missing Gradle dependencies. Use it when a dependency is not already cached on this phone.</div>
  
  <div id="workflowPanel" class="card hidden"><label class="section-label" for="workflowSelect">GitHub Actions workflow</label><select id="workflowSelect"><option value="">Loading workflows…</option></select><div class="workflow-file-inline"><span>Workflow file</span><code class="technical-value" id="workflowFilePath">Select a workflow to see its file path.</code></div><p class="hint" id="workflowHint">GitHub CLI must be installed and authenticated in Termux.</p><button class="btn secondary small" id="reloadWorkflows">Refresh workflows</button></div>
  <div class="navrow"><button class="btn secondary" data-back="3">Back</button><button class="btn" id="continue4">Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step5">
  <div class="kicker">Step 5 of 6 · Build execution</div><h1 class="heading">Run the build</h1>
- <p class="lead">Choose an operation, then start the build.</p>
  
  <label class="section-label" for="buildKind">Build operation</label>
  <select id="buildKind"><option value="build">Debug APK</option><option value="validate">Validation (tests, lint and build)</option><option value="release">Release APK · signed</option></select>
@@ -1029,7 +1022,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  <div class="navrow"><button class="btn secondary" data-back="4" id="back5">Back</button><button class="btn" id="continue5" disabled>View result</button></div>
 </section>
 <section class="step-panel hidden" id="step6">
- <div class="kicker">Step 6 of 6 · Build result</div><h1 class="heading" id="resultHeading">Build result</h1><p class="lead" id="resultSummary">Your operation status and generated artifacts are shown here.</p>
+ <div class="kicker">Step 6 of 6 · Build result</div><h1 class="heading" id="resultHeading">Build result</h1>
  <div class="card"><div class="row"><div class="card-title">Execution summary</div><span class="pill" id="resultStatus">—</span></div>
   <div class="stats"><div class="stat"><span>Elapsed</span><strong id="resultElapsed">—</strong></div><div class="stat"><span>Branch</span><strong id="resultBranch">—</strong></div><div class="stat"><span>Commit</span><strong id="resultCommit">—</strong></div></div>
   <div class="hidden"><span id="resultExit">—</span><span id="resultCommitFull">Not available</span></div>
@@ -1298,7 +1291,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  function beginOperation(purpose,title,detail){
   activeOperationPurpose=purpose||"action";activeOperationTitle=title||"Working…";activeOperationJobId="";lastJobId="";lastJobPurpose=activeOperationPurpose;lastLog="";mountOperationDock(activeOperationPurpose);
   const d=$("operationDock");d.classList.remove("hidden");d.dataset.state="queued";d.setAttribute("aria-busy","true");$("operationActivity").dataset.state="queued";
-  $("operationTitle").textContent=activeOperationTitle;$("operationStatus").textContent="Starting";$("operationTask").textContent=detail||"Sending the request to Termux…";$("operationElapsed").textContent="00:00";
+  $("operationTitle").textContent=activeOperationTitle;$("operationStatus").textContent="Starting";$("operationTask").classList.remove("hidden");$("operationTask").textContent=detail||"Sending the request to Termux…";$("operationElapsed").textContent="00:00";
   $("operationLastOutput").textContent="Waiting for the server to accept the operation…";$("operationLog").textContent="Starting operation…";
   $("operationDetails").classList.add("hidden");$("operationDetailsToggle").textContent="View output";$("operationDetailsToggle").setAttribute("aria-expanded","false");$("operationDismiss").classList.add("hidden");
  }
@@ -1309,7 +1302,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  }
  function operationFailure(message,unknown=false){
   const d=$("operationDock");d.classList.remove("hidden");d.dataset.state=unknown?"unknown":"failed";d.setAttribute("aria-busy","false");$("operationActivity").dataset.state="failed";
-  $("operationStatus").textContent=unknown?"Status unknown":"Failed";$("operationTask").textContent=String(message||"Operation could not be confirmed.");$("operationLastOutput").textContent=String(message||"Operation could not be confirmed.");$("operationLog").textContent+="\n"+String(message||"");$("operationDismiss").classList.remove("hidden");
+  $("operationStatus").textContent=unknown?"Status unknown":"Failed";$("operationTask").classList.remove("hidden");$("operationTask").textContent=String(message||"Operation could not be confirmed.");$("operationLastOutput").textContent=String(message||"Operation could not be confirmed.");$("operationLog").textContent+="\n"+String(message||"");$("operationDismiss").classList.remove("hidden");
  }
  function updateOperation(job,purpose){
   if(!job||purpose==="build")return;const d=$("operationDock"),status=String(job.status||"running").toLowerCase(),terminal=isTerminalJob(status)||status==="missing";
@@ -1319,8 +1312,8 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   if(purpose==="import"){if(/receiving objects|resolving deltas|remote:|cloning into/i.test(last))phase=last;else if(/detecting|gradle|android project/i.test(last))phase="Detecting the Android Gradle project…";else if(/profile|reus|creat|selected it in studio/i.test(last))phase="Creating or reusing the DevConsole project profile…";else phase=last||"Importing repository and preparing the project profile…";}
   else if(purpose==="studio-update"){phase=/checking/i.test(last)?"Verifying the selected GitHub commit…":/downloading/i.test(last)?"Downloading the DevConsole source archive…":/validat/i.test(last)?"Validating the update…":/installing/i.test(last)?"Installing the CLI and dashboard files…":last||"Applying the DevConsole source update…";}
   else if(!phase||["Queued","Completed","Failed"].includes(phase))phase=last||"Working in Termux…";
-  if(status==="queued")phase="Waiting for a Termux worker to start…";if(status==="completed")phase=purpose==="studio-update"?"Update installed. Studio is restarting…":"Operation completed successfully.";if(status==="failed")phase="Operation failed. Open Live output for details.";
-  $("operationTask").textContent=phase;$("operationElapsed").textContent=formatTime(job.elapsed_seconds);$("operationLastOutput").textContent=last||"The operation is running. Waiting for output…";$("operationLog").textContent=output||"Waiting for the operation to emit output…";if(!$("operationDetails").classList.contains("hidden"))$("operationLog").scrollTop=$("operationLog").scrollHeight;$("operationDismiss").classList.toggle("hidden",!terminal);
+  if(status==="queued")phase="Waiting for a Termux worker to start…";if(status==="completed")phase=purpose==="studio-update"?"Update installed. Studio is restarting…":"";if(status==="failed")phase="Operation failed. Open Live output for details.";
+  $("operationTask").textContent=phase;$("operationTask").classList.toggle("hidden",status==="completed"&&purpose!=="studio-update");$("operationElapsed").textContent=formatTime(job.elapsed_seconds);$("operationLastOutput").textContent=last||"The operation is running. Waiting for output…";$("operationLog").textContent=output||"Waiting for the operation to emit output…";if(!$("operationDetails").classList.contains("hidden"))$("operationLog").scrollTop=$("operationLog").scrollHeight;$("operationDismiss").classList.toggle("hidden",!terminal);
  }
  function toggleOperationDetails(){const el=$("operationDetails"),open=el.classList.contains("hidden");el.classList.toggle("hidden",!open);$("operationDetailsToggle").textContent=open?"Hide output":"View output";$("operationDetailsToggle").setAttribute("aria-expanded",open?"true":"false");}
  function dismissOperation(){const d=$("operationDock");if(d.getAttribute("aria-busy")!=="true")d.classList.add("hidden");}
@@ -1794,7 +1787,7 @@ function formatBytes(bytes){
  async function fetchBranches(){
   branchFetchInProgress=true;branchFetchRequired=true;branchFetchMessage="";
   $("fetchBranches").disabled=true;$("fetchBranches").setAttribute("aria-busy","true");
-  $("continue2").disabled=true;$("branchNotice").textContent="Fetching remote branches…";
+  $("continue2").disabled=true;$("branchNotice").textContent="";$("branchNotice").classList.add("hidden");
   try{
    const job=await runJobRequest("/api/branches/fetch",{},"branch-fetch");
    if(job.status!=="completed")throw new Error((job.output||"Branch fetch failed.").slice(-1200));
@@ -1806,12 +1799,12 @@ function formatBytes(bytes){
   }finally{
    branchFetchInProgress=false;$("fetchBranches").disabled=false;$("fetchBranches").removeAttribute("aria-busy");
    renderBranches();
-   if(branchFetchRequired){$("branchNotice").textContent="Remote branch fetch did not complete. Retry Fetch branches before continuing.";$("branchFetchDiagnostic").textContent=branchFetchMessage||"No diagnostic output was returned.";$("branchFetchDetails").classList.remove("hidden");}
+   if(branchFetchRequired){$("branchNotice").textContent="Remote branch fetch did not complete. Retry Fetch branches before continuing.";$("branchNotice").classList.remove("hidden");$("branchFetchDiagnostic").textContent=branchFetchMessage||"No diagnostic output was returned.";$("branchFetchDetails").classList.remove("hidden");}
    else $("branchFetchDetails").classList.add("hidden");
   }
  }
  async function loadBranches(reload){
-  if(!profile)return;$("branchCurrent").textContent="Current target: "+profile.branch;
+  if(!profile)return;
   try{
    const data=await api("/api/branches");
    branches=(data.branches||[]).slice().sort((a,b)=>{
@@ -1826,26 +1819,25 @@ function formatBytes(bytes){
    const datalist=$("branchOptions");datalist.innerHTML="";
    branches.forEach(b=>{const opt=document.createElement("option");opt.value=b.name;datalist.appendChild(opt);});
    renderBranches();
-   if(!reload)$("branchNotice").textContent="Showing locally cached branches. Fetch branches to refresh the remote list.";
-  }catch(e){$("branchList").textContent=e.message;$("branchNotice").textContent="Unable to read branches. Verify this project is a Git checkout.";if(reload)throw e;}
+   $("branchNotice").textContent="";$("branchNotice").classList.add("hidden");
+  }catch(e){$("branchList").textContent=e.message;$("branchNotice").textContent="Unable to read branches. Verify this project is a Git checkout.";$("branchNotice").classList.remove("hidden");if(reload)throw e;}
  }
  function renderBranches(){
   const query=$("branchSelect").value.trim().toLowerCase(),list=$("branchList");list.innerHTML="";
   const filtered=branches.filter(b=>b.name.toLowerCase().includes(query)).slice(0,100);
-  if(!filtered.length){const msg=document.createElement("p");msg.className="card-copy";msg.textContent="No matching cached branch. Fetch remote branches or refine the search.";list.append(msg);}
+  if(!filtered.length){const msg=document.createElement("p");msg.className="card-copy";msg.textContent="No matching branch. Refine the search or fetch remote branches.";list.append(msg);}
   filtered.forEach(b=>{
    const button=document.createElement("button");button.type="button";button.className="branch-item"+(b.name===selectedBranch?" active":"");
    button.setAttribute("aria-pressed",b.name===selectedBranch?"true":"false");
    const left=document.createElement("span");left.className="branch-row-left";
    const name=document.createElement("span");name.className="branch-name";name.textContent=b.name;
    const meta=document.createElement("span");meta.className="branch-meta";
-   const updated=Number(b.last_commit_at)>0?new Date(Number(b.last_commit_at)*1000).toLocaleString(undefined,{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}):"date unavailable";
-   meta.textContent=(b.remote?"Remote":"Local only")+" · Updated "+updated;left.append(name,meta);
+   meta.textContent=b.remote?"Remote branch":"Local only";left.append(name,meta);
    const right=document.createElement("span");right.className="pill";right.textContent=b.name===profile.branch?"Current target":(b.name===selectedBranch?"Selected":"Select");
-   button.append(left,right);button.onclick=()=>{if(selectedBranch!==b.name){synced=false;$("continue3").disabled=true;$("syncState").textContent="Not synced";$("syncFeedback").textContent="The selected branch changed. Fetch and prepare this branch before continuing.";}selectedBranch=b.name;branchSelectionManual=true;$("branchSelect").value=b.name;renderBranches();};list.append(button);
+   button.append(left,right);button.onclick=()=>{if(selectedBranch!==b.name){synced=false;$("continue3").disabled=true;$("syncState").textContent="Not prepared";$("syncFeedback").textContent="";$("syncFeedback").classList.add("hidden");}selectedBranch=b.name;branchSelectionManual=true;$("branchSelect").value=b.name;renderBranches();};list.append(button);
   });
   $("continue2").disabled=branchFetchInProgress||branchFetchRequired||!branches.some(b=>b.name===selectedBranch);
-  $("branchNotice").textContent=selectedBranch?"Selected "+selectedBranch+". The original checkout stays on "+profile.source_branch+".":"Choose a branch to continue.";
+  $("branchNotice").textContent="";$("branchNotice").classList.add("hidden");
  }
  function resetBuildProgressForNewRun(){
   activeOperationJobId="";lastBuildJobId="";
@@ -2001,9 +1993,9 @@ function formatBytes(bytes){
    $("progressStatus").classList.remove("status-danger","status-success","status-warning");$("progressStatus").classList.add(tone);
   }else if(purpose==="source"){
    $("syncState").textContent=job.status==="completed"?"Ready":friendlyStatus(job.status);
-   $("syncFeedback").textContent=job.status==="completed"?"The selected branch is prepared in its isolated build worktree.":job.status==="failed"?"Could not prepare this branch. Review diagnostics and retry.":"Preparing the selected branch…";
+   const syncFailed=isTerminalJob(job.status)&&job.status!=="completed";$("syncFeedback").textContent=syncFailed?"Could not prepare this branch. Review the operation output and retry.":"";$("syncFeedback").classList.toggle("hidden",!syncFailed);
   }else if(purpose==="branch-fetch"){
-   $("branchNotice").textContent=job.status==="completed"?"Remote branches refreshed.":isTerminalJob(job.status)?"Could not refresh remote branches. Retry Fetch branches.":"Refreshing remote branches…";
+   const fetchFailed=isTerminalJob(job.status)&&job.status!=="completed";$("branchNotice").textContent=fetchFailed?"Remote branch fetch did not complete. Retry Fetch branches.":"";$("branchNotice").classList.toggle("hidden",!fetchFailed);
   }else if(purpose==="install"){
    const label=lastInstallAction==="installrelease"?"Release APK":"Debug APK";
    $("installFeedback").classList.remove("hidden");$("installDiagnostics").classList.remove("hidden");
@@ -2037,7 +2029,7 @@ function formatBytes(bytes){
   if(!selectedBranch)throw new Error("Select a branch first.");
   sourceSyncInProgress=true;synced=false;
   $("continue3").disabled=true;$("syncSource").disabled=true;$("syncSource").setAttribute("aria-busy","true");
-  $("syncState").textContent="Fetching";$("syncFeedback").textContent="Fetching "+selectedBranch+"…";
+  $("syncState").textContent="Preparing";$("syncFeedback").textContent="";$("syncFeedback").classList.add("hidden");
   try{
    const job=await runJobRequest("/api/branches/sync",{branch:selectedBranch},"source");
    if(job.status!=="completed")throw new Error((job.output||"Source synchronization failed.").slice(-1200));
@@ -2047,9 +2039,9 @@ function formatBytes(bytes){
    $("sourceHead").textContent=shortRevision(profile.source_head||profile.source_commit);$("worktreeHead").textContent=shortRevision(profile.build_head||profile.build_commit);
     $("sourceHeadFull").textContent=profile.source_head||profile.source_commit||"Not available";$("worktreeHeadFull").textContent=profile.build_head||profile.build_commit||"Not available";
    if(!synced)throw new Error("Sync finished, but Studio could not confirm a ready build worktree for the selected branch.");
-   $("syncFeedback").textContent="The selected branch is ready in its isolated build worktree. Your original checkout is unchanged.";return job;
+   $("syncFeedback").textContent="";$("syncFeedback").classList.add("hidden");return job;
   }catch(error){
-   synced=false;$("syncState").textContent="Not ready";$("syncFeedback").textContent=error.message;throw error;
+   synced=false;$("syncState").textContent="Not ready";$("syncFeedback").textContent="Could not prepare this branch. Review the operation output and retry.";$("syncFeedback").classList.remove("hidden");throw error;
   }finally{
    sourceSyncInProgress=false;$("syncSource").disabled=false;$("syncSource").removeAttribute("aria-busy");
    $("continue3").disabled=!synced;
@@ -2059,7 +2051,7 @@ function formatBytes(bytes){
   document.querySelectorAll(".mode-choice").forEach(n=>n.classList.toggle("selected",n.querySelector("input").value===executionMode));
   document.querySelector('input[name="executionMode"][value="'+executionMode+'"]').checked=true;
   $("workflowPanel").classList.toggle("hidden",executionMode!=="github");
-  $("modeNote").textContent=executionMode==="offline"?"Gradle will run on this phone using cached dependencies only.":executionMode==="online"?"Gradle will run on this phone and may download missing dependencies.":"The selected workflow runs on a GitHub-hosted runner.";
+  $("modeNote").textContent="Local Online can download missing Gradle dependencies. Use it when a dependency is not already cached on this phone.";$("modeNote").classList.toggle("hidden",executionMode!=="online");
   if(executionMode==="github"&&!workflowsLoaded){workflowsLoaded=true;loadWorkflows();}
  }
  async function loadWorkflows(){
@@ -2357,6 +2349,7 @@ function formatBytes(bytes){
   }
   async function checkUpdates(manual){
    let refreshFailed=false,selectionChanged=false;
+    $("updateTechnicalDetails").classList.add("hidden");
    $("checkUpdates").disabled=true;
    try{
     if(manual){
@@ -2374,7 +2367,7 @@ function formatBytes(bytes){
     if(!data.ok)throw new Error(data.error||"The update service returned an unavailable response.");
     installedUpdateBranch=data.installed_branch||installedUpdateBranch||"main";
     checkedUpdateBranch=data.branch;updateCommit=data.latest_sha;
-    const switching=!!data.branch_switch,technical=$("updateTechnicalDetails");technical.classList.remove("hidden");
+    const switching=!!data.branch_switch,technical=$("updateTechnicalDetails");
     $("updateTechnicalText").textContent=switching?"Installed: "+installedUpdateBranch+" · "+(data.installed_short||"unavailable")+" → "+data.branch+" · "+(data.latest_short||"unavailable"):"Installed and latest: "+data.branch+" · revision "+(data.latest_short||"unavailable");
     if(data.update_available){
      $("updateText").textContent=switching?"A DevConsole source switch is available for "+data.branch+".":"A DevConsole update is available for "+data.branch+".";
