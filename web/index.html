@@ -807,7 +807,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 
 
 /* Shared control rhythm and persistent cross-screen job feedback. */
-.btn{min-height:46px;border-radius:12px;font-weight:800}.btn.small{min-height:40px}
+.btn{min-height:46px;border-radius:12px;font-weight:800}.btn.small{min-height:44px}
 .field,select,input[type=text],input[type=password],input[type=search],input[type=number]{min-height:48px;border-radius:12px}
 .card,.progress,.history-panel,.settings,.notice,.setting-block,.history-item{border-radius:16px}
 .operation-dock{position:fixed;z-index:950;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(760px,calc(100vw - 24px));max-height:min(42vh,360px);overflow:auto;padding:12px 14px;border:1px solid var(--line-strong);border-radius:17px;background:var(--surface-raised);color:var(--text);box-shadow:0 16px 48px rgba(17,29,24,.22);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
@@ -818,7 +818,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 .operation-status{flex:0 0 auto;padding:4px 8px;border:1px solid var(--line);border-radius:99px;background:var(--surface-soft);font-size:10px;font-weight:850;color:var(--muted)}
 .operation-task{margin:4px 0 0;color:var(--muted);font-size:11.5px;line-height:1.4;overflow-wrap:anywhere}
 .operation-time{display:grid;gap:2px;flex:0 0 auto;text-align:right}.operation-time span{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px}.operation-time strong{font-size:12px;font-variant-numeric:tabular-nums}
-.operation-controls{display:flex;gap:5px;flex:0 0 auto}.operation-controls .btn{min-height:35px;padding:6px 9px;font-size:10.5px}
+.operation-controls{display:flex;gap:5px;flex:0 0 auto}.operation-controls .btn{min-height:40px;padding:6px 9px;font-size:10.5px}
 .operation-rail{height:4px;margin-top:10px;overflow:hidden;border-radius:99px;background:var(--surface-soft)}.operation-rail span{display:block;width:38%;height:100%;background:var(--accent);transform:translateX(-110%)}
 .operation-dock[data-state=queued] .operation-rail span,.operation-dock[data-state=running] .operation-rail span{animation:dcslide 1.3s ease-in-out infinite}
 .operation-dock[data-state=completed] .operation-rail span{width:100%;transform:none;background:var(--success)}
@@ -831,7 +831,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 .operation-last-output{margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft);font-size:11px;line-height:1.45;overflow-wrap:anywhere}
 .operation-log-details>summary{color:var(--accent);font-size:11px;font-weight:850}.operation-log-details .log{min-height:48px;max-height:150px;margin-top:7px}
 @keyframes dcspin{to{transform:rotate(360deg)}}@keyframes dcslide{to{transform:translateX(290%)}}
-@media(max-width:560px){.operation-dock{left:8px;bottom:calc(8px + env(safe-area-inset-bottom));transform:none;width:calc(100vw - 16px);padding:10px}.operation-time{display:none}.operation-title{font-size:12px}.operation-task{font-size:10.5px}.operation-controls .btn{min-height:34px;padding:5px 7px;font-size:10px}}
+@media(max-width:560px){.operation-dock{left:8px;bottom:calc(8px + env(safe-area-inset-bottom));transform:none;width:calc(100vw - 16px);padding:10px}.operation-time{display:none}.operation-title{font-size:12px}.operation-task{font-size:10.5px}.operation-controls .btn{min-height:40px;padding:5px 7px;font-size:10px}}
 @media(prefers-reduced-motion:reduce){.operation-spinner,.operation-dock[data-state=queued] .operation-rail span,.operation-dock[data-state=running] .operation-rail span{animation:none!important}}
 
 
@@ -1210,7 +1210,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <div class="operation-title-row"><strong class="operation-title" id="operationTitle">Starting operation…</strong><span class="operation-status" id="operationStatus" aria-live="polite">Starting</span></div>
   <p class="operation-task" id="operationTask" aria-live="polite">Sending the request to Termux…</p></div>
   <div class="operation-time"><span>Elapsed</span><strong id="operationElapsed">00:00</strong></div>
-  <div class="operation-controls"><button class="btn ghost small" id="operationDetailsToggle" type="button" aria-expanded="false">Details</button><button class="btn ghost small hidden" id="operationDismiss" type="button">Dismiss</button></div>
+  <div class="operation-controls"><button class="btn ghost small" id="operationDetailsToggle" type="button" aria-expanded="false" aria-controls="operationDetails">Details</button><button class="btn ghost small hidden" id="operationDismiss" type="button">Dismiss</button></div>
  </div><div class="operation-rail" aria-hidden="true"><span></span></div>
  <div class="operation-details hidden" id="operationDetails"><p class="operation-last-output" id="operationLastOutput">Waiting for output…</p><details class="operation-log-details"><summary>Live output</summary><pre class="log" id="operationLog">Waiting for output…</pre></details></div>
 </section>
