@@ -868,6 +868,9 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 .branch-picker-menu,.studio-select-menu,.modal,.toast{border-color:var(--glass-border);background:var(--glass-raised);box-shadow:var(--glass-shadow);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
 .branch-picker-trigger,.studio-select-trigger{border-color:var(--glass-border);background:var(--glass-raised);box-shadow:var(--glass-shadow-soft)}
 :root[data-theme="dark"] .branch-option:hover,:root[data-theme="dark"] .branch-option.selected{background:var(--glass-accent)}
+.diagnostic-log-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:5px}
+.diagnostic-log-head .diagnostic-label{margin:0}
+.diagnostic-log-head .btn{flex:0 0 auto}
 </style>
 </head>
 <body data-app-view="workflow">
@@ -961,7 +964,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  <input id="branchSelect" type="search" placeholder="Type a branch name…" autocomplete="off" list="branchOptions"><datalist id="branchOptions"></datalist>
  <div class="branch-list" id="branchList"><div class="card-copy">Loading local cached branches…</div></div>
  <div class="notice" id="branchNotice" aria-live="polite">Choose a branch to continue.</div>
-  <div class="diagnostic-panel hidden" id="branchFetchDetails"><div class="diagnostic-label">Fetch output</div><pre class="log" id="branchFetchDiagnostic">No fetch details.</pre></div>
+  <div class="diagnostic-panel hidden" id="branchFetchDetails"><div class="diagnostic-log-head"><div class="diagnostic-label">Fetch output</div><button class="btn ghost small" id="copyBranchFetchLog" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy log</button></div><pre class="log" id="branchFetchDiagnostic">No fetch details.</pre></div>
  <aside class="inline-guidance" id="branchLearnMore"><div class="inline-guidance-copy"><p>Remote and local branches are listed together. Fetching them needs internet, even in Offline build mode.</p></div></aside>
  <div class="navrow"><button class="btn secondary" data-back="1">Back</button><button class="btn" id="continue2" disabled>Continue</button></div>
 </section>
@@ -1046,7 +1049,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
    </section>
   </div>
   <div class="notice hidden" id="installFeedback" role="status" aria-live="polite"></div>
-  <div class="diagnostic-panel hidden" id="installDiagnostics"><div class="diagnostic-label">Transfer output</div><pre class="log" id="installLog" aria-live="polite">No installer action yet.</pre></div>
+  <div class="diagnostic-panel hidden" id="installDiagnostics"><div class="diagnostic-log-head"><div class="diagnostic-label">Transfer output</div><button class="btn ghost small" id="copyInstallLog" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy log</button></div><pre class="log" id="installLog" aria-live="polite">No installer action yet.</pre></div>
  </div>
  <div class="card"><div class="row"><div class="card-title">Build diagnostics</div><span class="pill" id="resultLogState">Saved locally</span></div>
   <details class="learn-more diagnostic-disclosure" id="resultLogDetails"><summary><span>Full build log</span><span class="diagnostic-meta" id="resultLogMeta">Available for troubleshooting</span></summary><div class="learn-content"><pre class="log" id="resultLog"><span class="empty">No logs for this operation.</span></pre></div></details>
@@ -2724,6 +2727,8 @@ function formatBytes(bytes){
   $("saveConcurrencySettings").onclick=()=>saveConcurrencySettings();
   $("operationDetailsToggle").onclick=toggleOperationDetails;
   $("operationCopyLog").onclick=()=>copyOperationLogs().catch(error=>notify(error.message,"error"));
+  $("copyBranchFetchLog").onclick=()=>copyText($("branchFetchDiagnostic").textContent).then(()=>notify("Branch fetch log copied.","success")).catch(error=>notify(error.message,"error"));
+  $("copyInstallLog").onclick=()=>copyText($("installLog").textContent).then(()=>notify("Transfer log copied.","success")).catch(error=>notify(error.message,"error"));
   $("operationDismiss").onclick=dismissOperation;
  }
  async function checkServerCompatibility(){
