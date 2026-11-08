@@ -69,4 +69,14 @@ if 'id="copyInstallLog"' not in HTML or '$("copyInstallLog").onclick' not in HTM
     raise SystemExit("APK transfer diagnostics need a direct Copy log action.")
 if 'await copyText(content);notify("Logs copied.","success");' not in HTML:
     raise SystemExit("Build log copy must use the shared clipboard fallback.")
+if "Operation completed successfully." in HTML:
+    raise SystemExit("Generic completion commentary should not repeat the Completed status.")
+if 'class="stats sync-stats hidden" id="syncStats"' not in HTML:
+    raise SystemExit("Source revisions and timestamps should stay out of the routine sync screen.")
+if 'class="notice hidden" id="modeNote"' not in HTML or 'classList.toggle("hidden",executionMode!=="online")' not in HTML:
+    raise SystemExit("Dependency guidance should be visible only for Local Online.")
+if 'id="branchCurrent"' in HTML:
+    raise SystemExit("The active branch row should be the sole Current target indicator.")
+if 'classList.toggle("hidden",status==="completed"&&purpose!=="studio-update")' not in HTML:
+    raise SystemExit("Completed operations should not render a duplicate task sentence.")
 print("PASS: operation tracking, streamed import, three purposeful disclosures and visible inline guidance.")
