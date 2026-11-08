@@ -17,7 +17,7 @@ jobs:
       - name: Check shell and Python syntax
         run: |
           bash -n bin/android-devconsole install.sh tools/setup-aapt2-compat.sh tests/smoke-test.sh tests/termux-device-setup-test.sh tests/signing-integration-test.sh tests/gradle-network-mode-test.sh tests/aapt2-compat-test.sh
-          python3 -m py_compile web/server.py web/update_support.py tests/dashboard-test.py tests/dashboard-browser-test.py tests/update-test.py tests/github-run-correlation-test.py tests/job-history-test.py
+          python3 -m py_compile web/server.py web/project_import.py web/update_support.py tests/dashboard-test.py tests/dashboard-browser-test.py tests/project-import-test.py tests/update-test.py tests/github-run-correlation-test.py tests/job-history-test.py
       - name: Check Studio dashboard JavaScript syntax
         run: |
           python3 - <<'PY'
