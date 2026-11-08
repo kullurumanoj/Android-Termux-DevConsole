@@ -55,7 +55,7 @@ def list_repositories() -> list[dict]:
     """Return personal repositories visible to the authenticated GitHub account."""
     _gh(["auth", "status", "--hostname", "github.com"], timeout=20)
     raw = _gh([
-        "repo", "list", "--limit", "500",
+        "repo", "list", "@me", "--limit", "500",
         "--json", "name,nameWithOwner,description,isPrivate,defaultBranchRef,updatedAt",
     ], timeout=45)
     try:
