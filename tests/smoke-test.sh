@@ -6,7 +6,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 bash -n "$ROOT/bin/android-devconsole"
 bash -n "$ROOT/install.sh"
-python3 -m py_compile "$ROOT/web/server.py"
+python3 -m py_compile "$ROOT/web/server.py" "$ROOT/web/project_import.py" "$ROOT/web/update_support.py"
 
 # A stale source checkout must refuse to overwrite an installed Studio runtime.
 STUDIO_HOME="$TMP/studio-home"
@@ -38,6 +38,7 @@ HOME="$TMP/termux-home" XDG_CONFIG_HOME="$TMP/termux-home/.config" PREFIX="$TMP/
 PROFILE="$TMP/termux-home/.config/android-devconsole/profiles/localvault.conf"
 [[ -x "$TMP/prefix/bin/android-devconsole" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/server.py" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/project_import.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/index.html" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/manifest.webmanifest" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/app-icon.svg" ]]
@@ -98,6 +99,8 @@ if grep -Eq '(^|_)(PASSWORD|PASSWD)=' "$ROOT/profiles/localvault.example.conf"; 
 fi
 
 python3 "$ROOT/tests/dashboard-test.py"
+python3 "$ROOT/tests/project-import-test.py"
+python3 "$ROOT/tests/update-test.py"
 bash "$ROOT/tests/termux-device-setup-test.sh"
 
 # Exercise the installed default command: start the loopback dashboard and stop it cleanly.
