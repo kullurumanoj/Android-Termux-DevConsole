@@ -834,6 +834,14 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 @media(max-width:560px){.operation-dock{left:8px;bottom:calc(8px + env(safe-area-inset-bottom));transform:none;width:calc(100vw - 16px);padding:10px}.operation-time{display:none}.operation-title{font-size:12px}.operation-task{font-size:10.5px}.operation-controls .btn{min-height:34px;padding:5px 7px;font-size:10px}}
 @media(prefers-reduced-motion:reduce){.operation-spinner,.operation-dock[data-state=queued] .operation-rail span,.operation-dock[data-state=running] .operation-rail span{animation:none!important}}
 
+
+.operation-dock[data-state=completed] .operation-spinner{animation:none;border:0;background:var(--success-soft)}
+.operation-dock[data-state=completed] .operation-spinner:before{width:9px;height:5px;border:0;border-left:2px solid var(--success);border-bottom:2px solid var(--success);border-radius:0;transform:rotate(-45deg);animation:none}
+.operation-dock[data-state=failed] .operation-spinner,.operation-dock[data-state=unknown] .operation-spinner{animation:none;border:0;background:var(--danger-soft)}
+.operation-dock[data-state=failed] .operation-spinner:before,.operation-dock[data-state=unknown] .operation-spinner:before{content:"!";width:auto;height:auto;border:0;background:none;color:var(--danger);font-size:17px;font-weight:900;transform:none;animation:none}
+.operation-dock[data-state=cancelled] .operation-spinner,.operation-dock[data-state=interrupted] .operation-spinner{animation:none;border:0;background:var(--warning-soft)}
+.operation-dock[data-state=cancelled] .operation-spinner:before,.operation-dock[data-state=interrupted] .operation-spinner:before{width:12px;height:2px;border:0;border-radius:2px;background:var(--warning);transform:none;animation:none}
+
 </style>
 </head>
 <body data-app-view="workflow">
@@ -1200,7 +1208,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 <section class="operation-dock hidden" id="operationDock" data-state="queued" aria-label="Current operation status">
  <div class="operation-dock-head"><span class="operation-spinner" aria-hidden="true"></span><div class="operation-main">
   <div class="operation-title-row"><strong class="operation-title" id="operationTitle">Starting operation…</strong><span class="operation-status" id="operationStatus" aria-live="polite">Starting</span></div>
-  <p class="operation-task" id="operationTask">Sending the request to Termux…</p></div>
+  <p class="operation-task" id="operationTask" aria-live="polite">Sending the request to Termux…</p></div>
   <div class="operation-time"><span>Elapsed</span><strong id="operationElapsed">00:00</strong></div>
   <div class="operation-controls"><button class="btn ghost small" id="operationDetailsToggle" type="button" aria-expanded="false">Details</button><button class="btn ghost small hidden" id="operationDismiss" type="button">Dismiss</button></div>
  </div><div class="operation-rail" aria-hidden="true"><span></span></div>

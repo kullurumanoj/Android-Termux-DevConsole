@@ -21,6 +21,8 @@ required_behaviours = (
     "function beginOperation(", "function updateOperation(",
     "updateOperation(job,purpose)", 'pollJob(started.job_id,"studio-update")',
     'beginOperation(purpose,purpose==="import"',
+    'beginOperation("install","Opening Android Package Installer for "+label',
+    'pollJob(started.job_id,"install")',
 )
 for behaviour in required_behaviours:
     if behaviour not in HTML:
