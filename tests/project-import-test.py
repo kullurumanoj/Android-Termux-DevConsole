@@ -61,23 +61,23 @@ class ProjectImportTests(unittest.TestCase):
                 repo, dest = args[2], pathlib.Path(args[3])
                 dest.mkdir(parents=True)
                 if repo.endswith("/BetaWatch"):
-                    (dest / "settings.gradle.kts").write_text('rootProject.name = "BetaWatch"\ninclude(":app")\n')
-                    (dest / "gradlew").write_text("#!/usr/bin/env sh\n")
+                    (dest / "settings.gradle.kts").write_text('rootProject.name = "BetaWatch"\\ninclude(":app")\\n')
+                    (dest / "gradlew").write_text("#!/usr/bin/env sh\\n")
                     app = dest / "app"
                     app.mkdir()
                     (app / "build.gradle.kts").write_text(
-                        'plugins { id("com.android.application") }\n'
-                        'android { namespace = "com.betawatch.app"\n'
-                        'defaultConfig { applicationId = "com.betawatch.app" } }\n'
+                        'plugins { id("com.android.application") }\\n'
+                        'android { namespace = "com.betawatch.app"\\n'
+                        'defaultConfig { applicationId = "com.betawatch.app" } }\\n'
                     )
                 elif repo.endswith("/PodLink"):
                     (dest / "build.sh").write_text(
-                        'ROOT="$PWD"\nSOURCE_HOME="$ROOT/.build-source"\n'
-                        'SOURCE_DIR="$SOURCE_HOME/PodLink"\n'
+                        'ROOT="$PWD"\\nSOURCE_HOME="$ROOT/.build-source"\\n'
+                        'SOURCE_DIR="$SOURCE_HOME/PodLink"\\n'
                     )
                     (dest / "PodLink-Android-Source.tar.xz").write_bytes(b"fixture archive")
                     (dest / "README.md").write_text(
-                        "Android application ID: \x60io.auralink.podlink\x60\n"
+                        "Android application ID: \x60io.auralink.podlink\x60\\n"
                     )
                 raise SystemExit(0)
             print("unexpected fake gh arguments: " + repr(args), file=sys.stderr)
