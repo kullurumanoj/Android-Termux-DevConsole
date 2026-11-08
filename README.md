@@ -27,7 +27,7 @@ The console is generic tooling; individual Android apps are profiles. One instal
 
 ### Project profile management
 
-Use **Import from GitHub** to add a repository as a DevConsole project profile. Use **Remove selected project** to unregister a selected profile when you no longer want it in the console. Removal is confirmed and blocked while that project has a queued or running operation. It deletes only the DevConsole project profile and its per-project signing-settings record; it does not delete the source checkout, build worktree, APK/AAB outputs, build history or actual keystore file. The remaining profiles stay available, and the active profile pointer moves to another project when necessary.
+Use **Import from GitHub** to add a repository as a DevConsole project profile. Use **Remove selected project** to unregister a selected profile when you no longer want it in the console. Removal is confirmed and blocked while that project has a queued or running operation. It deletes only the DevConsole project profile and its per-project signing-settings record; it does not delete the source checkout, build worktree, APK/AAB outputs, build history or actual keystore file. The remaining profiles stay available, and the active profile pointer moves to another project when necessary. The launcher checks the running server's API capabilities before reusing it; after upgrading an already-running installation, wait for active jobs to finish, then run `android-devconsole --web-stop` followed by `android-devconsole --web` to load the new server safely.
 
 ### Run multiple projects at once
 
