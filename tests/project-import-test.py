@@ -23,7 +23,7 @@ class ProjectImportTests(unittest.TestCase):
         self.bin_dir = self.home / "bin"
         self.bin_dir.mkdir()
         self.gh = self.bin_dir / "gh"
-        self.gh.write_text(textwrap.dedent(r'''\
+        self.gh.write_text(textwrap.dedent('''
             #!/usr/bin/env python3
             import json
             import pathlib
