@@ -119,8 +119,6 @@ GRADLE_CWD_FILE="$TMP/gradle-cwd.txt" \
   bash "$ROOT/bin/android-devconsole" --web-action build > "$TMP/nested.log" 2>&1
 grep -q 'Preparing project source: prepare.sh --extract-only' "$TMP/nested.log"
 grep -q 'NESTED_GRADLE_RECEIVED' "$TMP/nested.log"
-grep -q '^:app:assembleDebug[[ "$(cat "$TMP/gradle-cwd.txt")" == "$WORKTREE/.build-source/PodLink" ]]
-printf 'PASS: nested Gradle roots are prepared and built from the isolated worktree.\n'
- "$TMP/args.txt"
+grep -q '^:app:assembleDebug$' "$TMP/args.txt"
 [[ "$(cat "$TMP/gradle-cwd.txt")" == "$WORKTREE/.build-source/PodLink" ]]
 printf 'PASS: nested Gradle roots are prepared and built from the isolated worktree.\n'
