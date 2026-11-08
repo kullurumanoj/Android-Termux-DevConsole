@@ -1412,7 +1412,7 @@ function formatBytes(bytes){
   const slug=$("profileSelect").value;
   if(!slug){notify("Choose a configured project first.");return;}
   const option=$("profileSelect").selectedOptions[0];
-  const projectName=option?option.textContent.replace(/\\s+·\\s+Active$/,""):slug;
+  const projectName=option?option.textContent.replace(/\s+·\s+Active$/,""):slug;
   if(!(await confirmAction(
    "Remove "+projectName+" from DevConsole? This removes its project profile and DevConsole signing-settings record only. The original source checkout, build worktree, APK/AAB outputs, actual keystore files and saved build history will remain on disk.",
    "Remove project from DevConsole","Remove project")))return;
