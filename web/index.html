@@ -929,7 +929,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 <section class="step-panel hidden" id="step5">
  <div class="kicker">Step 5 of 6 · Build execution</div><h1 class="heading">Run the build</h1>
  <p class="lead">Choose an operation, then start the build.</p>
- <details class="learn-more" id="buildLearnMore"><summary>What happens during a build?</summary><div class="learn-content"><ul><li><strong>Debug APK:</strong> runs the profile's Debug Gradle tasks.</li><li><strong>Validation:</strong> runs the configured tests, lint and packaging tasks.</li><li><strong>Release APK:</strong> builds a production package using the selected signing mode.</li></ul><p>While a job runs, Studio shows the current Gradle task, elapsed time, last output and exit code. Gradle does not provide a reliable overall percentage, so no percentage is fabricated. You can cancel the active job or copy its live log.</p></div></details>
+ <details class="learn-more" id="buildLearnMore"><summary>What happens during a build?</summary><div class="learn-content"><ul><li><strong>Debug APK:</strong> runs the profile's Debug Gradle tasks.</li><li><strong>Validation:</strong> runs the configured tests, lint and packaging tasks.</li><li><strong>Release APK:</strong> builds a production package using the selected signing mode.</li></ul><p>While a job runs, Studio shows the current task and elapsed time. Detailed output and technical status remain available when needed. Gradle does not provide a reliable overall percentage, so no percentage is fabricated. You can cancel the active job or copy its live log.</p></div></details>
  <label class="section-label" for="buildKind">Build operation</label>
  <select id="buildKind"><option value="build">Debug APK</option><option value="validate">Validation (tests, lint and build)</option><option value="release">Release APK · signed</option></select>
  <div class="card hidden" id="releaseSigningPanel">
@@ -954,7 +954,8 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  <div class="progress hidden" id="progressPanel" aria-live="off">
   <div class="row"><div class="progress-title" id="progressTitle">Queued</div><span class="pill" id="progressStatus" role="status" aria-live="polite" aria-atomic="true">Queued</span></div>
   <div class="progress-activity" id="progressActivity" data-state="queued" aria-hidden="true"><span></span></div>
-  <div class="stats"><div class="stat"><span>Current task</span><strong id="currentTask">Queued</strong></div><div class="stat"><span>Elapsed</span><strong id="elapsed">00:00</strong></div><div class="stat"><span>Last output</span><strong id="lastOutput">—</strong></div><div class="stat"><span>Exit code</span><strong id="exitCode">—</strong></div></div>
+  <div class="stats"><div class="stat"><span>Current task</span><strong id="currentTask">Queued</strong></div><div class="stat"><span>Elapsed</span><strong id="elapsed">00:00</strong></div></div>
+   <details class="learn-more technical-details" id="progressTechnicalDetails"><summary>Technical details</summary><div class="learn-content"><div class="technical-field"><span class="technical-field-label">Last output</span><strong id="lastOutput">—</strong></div><div class="technical-field"><span class="technical-field-label">Exit code</span><strong id="exitCode">—</strong></div></div></details>
   <p class="hint" id="quietNotice"></p><details class="learn-more diagnostic-disclosure" id="liveLogDetails"><summary><span>Live build output</span><span class="diagnostic-meta" id="liveLogMeta">Open to inspect task output</span></summary><div class="learn-content"><pre class="log" id="buildLog" aria-live="off"><span class="empty">Waiting for build output…</span></pre></div></details>
   <div class="actions"><button class="btn danger small" id="cancelBuild">Cancel safely</button><button class="btn secondary small" id="copyLiveLog"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy log</button></div>
  </div>
@@ -2027,6 +2028,7 @@ function formatBytes(bytes){
     if(status){status.textContent=ready?"Ready":"Not built";status.classList.remove("status-result-success","status-result-warning");status.classList.add(ready?"status-result-success":"status-result-warning");}
     if(meta)meta.textContent=ready?filename+" · "+formatBytes(item.artifact.size||0):"Build this variant to generate an APK";
     if(pathButton)pathButton.disabled=!fullPath;
+    $(prefix+"Path").textContent=fullPath||"Not configured";
     if(!ready){hint.textContent="Not built yet. Build a "+suffix+" APK to enable these actions.";hint.className="artifact-action-hint missing";}
     else if(deviceReadiness&&!deviceReadiness.downloads_ready){hint.textContent="APK ready. Enable Downloads access in Pre-build checks to export it.";hint.className="artifact-action-hint warning";}
     else if(deviceReadiness&&deviceReadiness.downloads_ready){hint.textContent="Ready to copy into Android Downloads. Android will ask before installation.";hint.className="artifact-action-hint ready";}
@@ -2224,51 +2226,37 @@ function formatBytes(bytes){
    try{
     if(manual){
      $("updateText").textContent="Refreshing source branches from GitHub…";
-     try{
-      const refreshed=await refreshUpdateBranchList(true);
-      selectionChanged=refreshed.selectionChanged;
-     }catch(error){
-      refreshFailed=true;throw error;
-     }
+     try{const refreshed=await refreshUpdateBranchList(true);selectionChanged=refreshed.selectionChanged;}
+     catch(error){refreshFailed=true;throw error;}
     }
     const selectedBranch=selectedSourceBranch;
     if(!selectedBranch){
      updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
      $("updateText").textContent="Source branch list unavailable. Tap Check to retry loading branches.";return;
     }
-    $("updateText").textContent=manual
-     ?"Checking "+selectedBranch+" on GitHub…"
-     :"Checking source branch "+selectedBranch+"…";
+    $("updateText").textContent="Checking "+selectedBranch+" on GitHub…";
     const data=await api("/api/update-check?branch="+encodeURIComponent(selectedBranch));
-    if(!data.ok){
-     updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
-     $("updateText").textContent="Update check unavailable: "+data.error;return;
-    }
+    if(!data.ok)throw new Error(data.error||"The update service returned an unavailable response.");
     installedUpdateBranch=data.installed_branch||installedUpdateBranch||"main";
     checkedUpdateBranch=data.branch;updateCommit=data.latest_sha;
-    const switching=!!data.branch_switch;
+    const switching=!!data.branch_switch,technical=$("updateTechnicalDetails");technical.classList.remove("hidden");
+    $("updateTechnicalText").textContent="Installed branch: "+installedUpdateBranch+" · revision "+(data.installed_short||"unavailable")+" | Available branch: "+data.branch+" · revision "+(data.latest_short||"unavailable");
     if(data.update_available){
-     $("updateText").textContent=switching
-      ?"Source switch available · "+installedUpdateBranch+" → "+data.branch+" · commit "+data.latest_short
-      :"Update available · "+data.branch+" · installed "+data.installed_short+" · latest "+data.latest_short;
-     if(selectionChanged)$("updateText").textContent="Previous branch is no longer available. "+$("updateText").textContent;
+     $("updateText").textContent=switching?"A DevConsole source switch is available for "+data.branch+".":"A DevConsole update is available for "+data.branch+".";
+     if(selectionChanged)$("updateText").textContent="The previous branch is no longer available. "+$("updateText").textContent;
      $("applyUpdate").textContent=switching?"Switch & update":"Update";$("applyUpdate").classList.remove("hidden");
     }else{
-     $("updateText").textContent="Up to date · "+data.installed_short+" · "+data.branch;
-     if(selectionChanged)$("updateText").textContent="Previous branch is no longer available. "+$("updateText").textContent;
+     $("updateText").textContent="DevConsole is up to date on "+data.branch+".";
+     if(selectionChanged)$("updateText").textContent="The previous branch is no longer available. "+$("updateText").textContent;
      $("applyUpdate").classList.add("hidden");
     }
-   }catch(e){
+   }catch(error){
     updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
-    $("updateText").textContent=refreshFailed
-     ?"Could not refresh source branches: "+e.message
-     :"Could not check GitHub: "+e.message;
-   }finally{
-    $("checkUpdates").disabled=false;
-    $("updateBranch").disabled=sourceBranches.length===0;
-   }
+    $("updateTechnicalDetails").classList.remove("hidden");$("updateTechnicalText").textContent=error.message;
+    $("updateText").textContent=refreshFailed?"Could not refresh source branches. Check GitHub access and retry.":"Could not check for updates. Check GitHub access and retry.";
+   }finally{$("checkUpdates").disabled=false;$("updateBranch").disabled=sourceBranches.length===0;}
   }
-  async function loadUpdateBranches(){
+ async function loadUpdateBranches(){
    const trigger=$("updateBranch");trigger.disabled=true;$("updateBranchLabel").textContent="Loading branches…";
    $("updateBranchSubtext").textContent="Reading private repository";$("updateBranchMeta").textContent="Loading last-updated dates…";
    try{
@@ -2279,7 +2267,7 @@ function formatBytes(bytes){
     $("updateBranchSubtext").textContent="Tap Check to retry";$("updateBranchMeta").textContent="Last updated unavailable";
     $("updateBranchCount").textContent="Unavailable";$("updateBranchOptions").replaceChildren();trigger.disabled=true;
     updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
-    $("updateText").textContent="Source branch list unavailable: "+e.message;
+    $("updateTechnicalDetails").classList.remove("hidden");$("updateTechnicalText").textContent=e.message;$("updateText").textContent="DevConsole source branches are unavailable. Tap Check to retry.";
    }
   }
   async function applyUpdate(){
@@ -2552,6 +2540,8 @@ function formatBytes(bytes){
   $("installRelease").onclick=()=>runInstall("installrelease");
   $("copyDebug").onclick=()=>copyApk("debug");
   $("copyRelease").onclick=()=>copyApk("release");
+  $("copyDebugPath").onclick=()=>copyText(profile&&profile.debug_apk&&profile.debug_apk.path).then(()=>notify("Debug APK path copied.","success")).catch(error=>notify(error.message,"error"));
+  $("copyReleasePath").onclick=()=>copyText(profile&&profile.release_apk&&profile.release_apk.path).then(()=>notify("Release APK path copied.","success")).catch(error=>notify(error.message,"error"));
   $("copyResultLog").onclick=()=>copyLogs().catch(e=>notify(e.message));$("shareResultLog").onclick=shareLogs;
   $("buildAgain").onclick=()=>{synced=true;showStep(5);};
   $("newWorkflow").onclick=()=>{clearBuildResumeStateForNewWorkflow();synced=false;selectedBranch=profile?profile.branch:"";showStep(1);};
