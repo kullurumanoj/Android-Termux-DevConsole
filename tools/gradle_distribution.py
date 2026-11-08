@@ -531,7 +531,9 @@ def run(args: argparse.Namespace) -> int:
     gradle_dir = Path(args.gradle_dir).resolve()
     wrapper = Path(args.wrapper).resolve()
     props_path = gradle_dir / "gradle" / "wrapper" / "gradle-wrapper.properties"
-    cache_root = Path(args.cache_root).expanduser().resolve()
+    # Normalize dot segments without resolving the final cache directory; the
+    # latter lets us detect and reject a symlink at the configured cache root.
+    cache_root = Path(os.path.abspath(os.path.expanduser(args.cache_root)))
     gradle_user_home = Path(args.gradle_user_home).expanduser().resolve()
     offline = bool(args.offline)
     task_args = args.gradle_args
