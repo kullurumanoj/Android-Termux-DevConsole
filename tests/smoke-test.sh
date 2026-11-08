@@ -6,7 +6,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 bash -n "$ROOT/bin/android-devconsole"
 bash -n "$ROOT/install.sh"
-python3 -m py_compile "$ROOT/web/server.py" "$ROOT/web/project_import.py" "$ROOT/web/update_support.py"
+python3 -m py_compile "$ROOT/web/server.py" "$ROOT/web/project_import.py" "$ROOT/web/update_support.py" \
+  "$ROOT/tools/gradle_distribution.py" "$ROOT/tests/gradle-distribution-test.py"
 
 # A stale source checkout must refuse to overwrite an installed Studio runtime.
 STUDIO_HOME="$TMP/studio-home"
