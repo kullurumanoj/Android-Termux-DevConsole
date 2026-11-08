@@ -108,7 +108,7 @@ def _write_max_concurrent_project_jobs(state_root: Path, value: int) -> bool:
                     payload = {}
             payload["max_concurrent_project_jobs"] = value
             temporary = state_root / f".settings-{uuid.uuid4().hex}.tmp"
-            temporary.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\\n",
+            temporary.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n",
                                  encoding="utf-8")
             os.chmod(temporary, 0o600)
             os.replace(temporary, settings_path)
