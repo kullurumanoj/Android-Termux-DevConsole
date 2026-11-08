@@ -238,7 +238,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert '"--prune","--no-tags"' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert '%(upstream:track)' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert 'id="projectLearnMore"' in html and 'id="buildLearnMore"' in html
-        assert "Open DevConsole in a second browser tab" in html
+        assert "Open DevConsole in separate browser tabs" in html
         assert "devconsole.selectedProjectSlug" in html and "function buildJobStorageKey()" in html
         assert 'id="historyLearnMore"' in html and 'class="learn-more"' in html
         assert 'id="updateBranch"' in html and 'aria-label="DevConsole source branch"' in html
