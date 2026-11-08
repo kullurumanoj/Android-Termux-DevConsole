@@ -203,6 +203,21 @@ class GradleDistributionTests(unittest.TestCase):
             self.assertIn("No network request was attempted", result.stderr)
             self.assertIn("Online mode", result.stderr)
 
+    def test_symbolic_link_cache_root_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            gradle_dir, wrapper = create_project(root)
+            cache_target = root / "cache-target"
+            cache_link = root / "cache-link"
+            cache_link.symlink_to(cache_target, target_is_directory=True)
+            result = run_helper(
+                gradle_dir, wrapper, cache_link, root / "gradle-user-home",
+                ":app:assembleDebug", offline=True,
+            )
+            self.assertEqual(result.returncode, 86)
+            self.assertIn("symbolic-link Gradle distribution cache path", result.stderr)
+            self.assertFalse(cache_target.exists())
+
     def test_corrupt_cached_archive_is_rejected_offline(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
