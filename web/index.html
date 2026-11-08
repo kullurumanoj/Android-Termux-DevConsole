@@ -766,6 +766,7 @@ body{
  .stepmark{min-height:66px}
 }
 
+.github-repo-details{min-width:0;flex:1}
 </style>
 </head>
 <body>
@@ -1373,7 +1374,7 @@ function formatBytes(bytes){
   }
   visible.forEach(repo=>{
    const row=document.createElement("div");row.className="branch-item";
-   const details=document.createElement("div");details.style.minWidth="0";details.style.flex="1";
+   const details=document.createElement("div");details.className="github-repo-details";
    const name=document.createElement("div");name.className="branch-name";name.textContent=repo.name_with_owner;
    const meta=document.createElement("div");meta.className="branch-meta";
    meta.textContent=(repo.is_private?"Private":"Public")+" · "+(repo.default_branch||"main")+(repo.description?" · "+repo.description:"");
