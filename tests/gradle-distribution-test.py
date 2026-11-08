@@ -291,6 +291,24 @@ class GradleDistributionTests(unittest.TestCase):
             self.assertGreaterEqual(len(requests), 2)
             self.assertEqual(requests[1][1], "bytes=1000000-")
 
+    def test_checksum_lookup_fails_over_after_official_endpoint_504(self):
+        checksum = "0123456789abcdef" * 4
+        calls = []
+
+        def fake_urlopen(request, timeout=0):
+            calls.append(request.full_url)
+            if "services.gradle.org" in request.full_url:
+                raise urllib.error.HTTPError(request.full_url, 504, "Gateway Timeout", {}, None)
+            return FakeResponse((checksum + "  " + FILENAME + "\n").encode("ascii"))
+
+        with mock.patch.object(manager.urllib.request, "urlopen", side_effect=fake_urlopen), \
+             mock.patch.object(manager.time, "sleep", return_value=None):
+            result = manager.fetch_official_checksum(DISTRIBUTION_URL, FILENAME)
+
+        self.assertEqual(result, checksum)
+        self.assertTrue(any("services.gradle.org" in url for url in calls))
+        self.assertTrue(any("downloads.gradle.org" in url for url in calls))
+
     def test_download_fails_over_after_official_endpoint_504(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
