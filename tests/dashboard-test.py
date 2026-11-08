@@ -248,6 +248,12 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'class="notice hidden" id="modeNote"' in html
         assert 'classList.toggle("hidden",executionMode!=="online")' in html
         assert 'function enhanceAllSelects(){document.querySelectorAll("select")' in html
+        assert 'id="operationDetailsToggle"' in html and 'class="btn ghost small hidden" id="operationDetailsToggle"' in html
+        assert 'id="operationCopyLog"' in html and 'class="operation-log-head"' in html
+        assert 'id="operationDismiss" type="button" aria-label="Dismiss completed operation"' in html
+        assert '$("operationDetailsToggle").classList.toggle("hidden",!hasOutput)' in html
+        assert '$("operationCopyLog").classList.toggle("hidden",!hasOutput)' in html
+        assert '$("operationDismiss").classList.toggle("hidden",!terminal)' in html
         assert 'themeSelect.addEventListener("change",()=>applyTheme(themeSelect.value,true))' in html
         assert '.theme-control .studio-select-trigger' in html
         assert 'const themeLabel=select.closest(".theme-control")' in html

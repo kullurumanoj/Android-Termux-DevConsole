@@ -284,3 +284,8 @@ The workflow panel IDs now follow the visible five-stage order (`step1` through 
 ## 2026-11-08 follow-up — glass Appearance menu
 
 The Android-native Appearance sheet was visually inconsistent with Studio's glass UI. Appearance now uses the shared custom selector, but its open menu is mounted at the document root rather than under the glass header. It remains fixed to the trigger, accounts for visual-viewport changes, uses the theme's translucent glass tokens and closes on selection/outside tap/Escape/navigation. The native select remains the source of truth for `system`, `light` and `dark` values and local-storage persistence. Automated touch/keyboard/portal assertions are included; Android browser rendering still needs device confirmation.
+
+
+## 2026-11-08 follow-up — contextual operation actions
+
+The operation dock's three controls were visually noisy when displayed together on every operation. `View output` is now hidden until non-empty diagnostic output exists. `Copy logs` lives inside the expanded output panel, so it appears only while the user is inspecting output. `Dismiss` is a compact close affordance in the status header and is shown only after an operation reaches a terminal state. The dock remains mounted within the panel that launched the operation; browser regressions cover action visibility, expansion, dismissal and hiding the dock after navigating away from its origin step.

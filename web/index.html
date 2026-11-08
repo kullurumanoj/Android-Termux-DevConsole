@@ -805,6 +805,10 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 .operation-dock.hidden{display:none}.operation-dock-head{display:flex;align-items:center;gap:12px;min-width:0}.operation-spinner{display:none}
 .operation-main{flex:1;min-width:0}.operation-title-row{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
 .operation-title{min-width:0;overflow-wrap:anywhere;font-size:13px;font-weight:900;letter-spacing:-.1px}
+.operation-dismiss{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;padding:0;border:1px solid var(--glass-border);border-radius:13px;background:var(--glass-card);color:var(--muted);box-shadow:inset 0 1px 0 var(--glass-rim);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.operation-dismiss:hover{background:var(--glass-accent);border-color:var(--glass-accent-border);color:var(--text)}
+.operation-log-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.operation-log-head .btn{min-height:40px;padding:7px 10px;font-size:10.5px}
 .operation-status{flex:0 0 auto;padding:4px 8px;border:1px solid var(--glass-border);border-radius:99px;background:var(--glass-raised);font-size:10px;font-weight:850;color:var(--muted)}
 .operation-task{margin:4px 0 0;color:var(--muted);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
 .operation-time{display:grid;gap:2px;flex:0 0 auto;text-align:right}.operation-time span{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px}.operation-time strong{font-size:12px;font-variant-numeric:tabular-nums}
@@ -817,7 +821,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 .operation-dock[data-state=failed] .operation-status,.operation-dock[data-state=unknown] .operation-status{color:var(--danger);border-color:var(--danger)}
 .operation-dock[data-state=cancelled] .operation-status,.operation-dock[data-state=interrupted] .operation-status{color:var(--warning);border-color:var(--warning)}
 .history-log-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:7px}.history-log-actions .btn{min-height:36px;padding:7px 10px;font-size:10.5px}
-@media(max-width:560px){.operation-dock{padding:12px}.operation-dock-head{align-items:flex-start;flex-wrap:wrap;gap:8px}.operation-main{flex:1 1 100%}.operation-time{display:none}.operation-controls{width:100%;gap:6px}.operation-controls .btn{flex:1 1 auto;min-height:40px}.operation-title{font-size:12px}.operation-task{font-size:11px}.operation-rail{margin-top:10px}}
+@media(max-width:560px){.operation-dock{padding:12px}.operation-dock-head{align-items:flex-start;flex-wrap:wrap;gap:8px}.operation-main{flex:1 1 100%}.operation-time{display:none}.operation-controls{width:100%;gap:6px}.operation-controls .btn{min-height:44px;padding:8px 11px}.operation-dismiss{width:44px;height:44px;flex-basis:44px}.operation-log-head .btn{min-height:44px}.operation-title{font-size:12px}.operation-task{font-size:11px}.operation-rail{margin-top:10px}}
 @media(prefers-reduced-motion:reduce){.operation-rail span{animation:none!important;transform:translateX(0);opacity:.78}}
 /* Calm, content-first hierarchy: only optional logs and advanced settings fold away. */
 .learn-more{margin:10px 0 0;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;overflow:visible;box-shadow:none}
@@ -1214,12 +1218,12 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 
 <section class="operation-dock hidden" id="operationDock" data-state="queued" aria-label="Current operation status" aria-busy="true">
  <div class="operation-dock-head"><div class="operation-main">
-  <div class="operation-title-row"><strong class="operation-title" id="operationTitle">Starting operation…</strong><span class="operation-status" id="operationStatus" aria-live="polite">Starting</span></div>
+  <div class="operation-title-row"><strong class="operation-title" id="operationTitle">Starting operation…</strong><span class="operation-status" id="operationStatus" aria-live="polite">Starting</span><button class="operation-dismiss hidden" id="operationDismiss" type="button" aria-label="Dismiss completed operation" title="Dismiss completed operation"><svg class="icon small" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <p class="operation-task" id="operationTask" aria-live="polite">Sending the request to Termux…</p></div>
   <div class="operation-time"><span>Elapsed</span><strong id="operationElapsed">00:00</strong></div>
-  <div class="operation-controls"><button class="btn ghost small" id="operationDetailsToggle" type="button" aria-expanded="false" aria-controls="operationDetails">View output</button><button class="btn secondary small" id="operationCopyLog" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy logs</button><button class="btn ghost small hidden" id="operationDismiss" type="button">Dismiss</button></div>
+  <div class="operation-controls"><button class="btn ghost small hidden" id="operationDetailsToggle" type="button" aria-expanded="false" aria-controls="operationDetails"><svg class="icon small" aria-hidden="true"><use href="#i-terminal"></use></svg><span>View output</span></button></div>
  </div><div class="progress-activity operation-rail" id="operationActivity" data-state="queued" aria-hidden="true"><span></span></div>
- <div class="operation-details hidden" id="operationDetails"><p class="operation-last-output" id="operationLastOutput">Waiting for output…</p><div class="operation-log-label">Live output</div><pre class="log" id="operationLog">Waiting for output…</pre></div>
+ <div class="operation-details hidden" id="operationDetails"><p class="operation-last-output" id="operationLastOutput">Waiting for output…</p><div class="operation-log-head"><div class="operation-log-label">Live output</div><button class="btn secondary small hidden" id="operationCopyLog" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy logs</button></div><pre class="log" id="operationLog">Waiting for output…</pre></div>
 </section>
 <div class="toast-region" id="toastRegion" role="region" aria-label="Notifications" aria-live="polite" aria-atomic="false"></div>
 <dialog class="modal confirm-modal" id="confirmDialog" aria-labelledby="confirmTitle"><form method="dialog"><div class="confirm-eyebrow">Confirm action</div><h3 id="confirmTitle">Continue?</h3><p id="confirmMessage"></p><div class="modal-actions"><button value="cancel" class="btn secondary">Cancel</button><button id="confirmAccept" value="confirm" class="btn green">Continue</button></div></form></dialog>
@@ -1278,7 +1282,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   const d=$("operationDock");d.classList.remove("hidden");d.dataset.state="queued";d.setAttribute("aria-busy","true");$("operationActivity").dataset.state="queued";
   $("operationTitle").textContent=activeOperationTitle;$("operationStatus").textContent="Starting";$("operationTask").classList.remove("hidden");$("operationTask").textContent=detail||"Sending the request to Termux…";$("operationElapsed").textContent="00:00";
   $("operationLastOutput").textContent="Waiting for the server to accept the operation…";$("operationLog").textContent="Starting operation…";
-  $("operationDetails").classList.add("hidden");$("operationDetailsToggle").textContent="View output";$("operationDetailsToggle").setAttribute("aria-expanded","false");$("operationDismiss").classList.add("hidden");
+  $("operationDetails").classList.add("hidden");$("operationDetailsToggle").classList.add("hidden");$("operationDetailsToggle").innerHTML='<svg class="icon small" aria-hidden="true"><use href="#i-terminal"></use></svg><span>View output</span>';$("operationDetailsToggle").setAttribute("aria-expanded","false");$("operationCopyLog").classList.add("hidden");$("operationDismiss").classList.add("hidden");
  }
  function buildFailure(message,unknown=false){
   const detail=String(message||"Build status could not be confirmed.");$("progressPanel").classList.remove("hidden");$("progressActivity").dataset.state="failed";
@@ -1287,13 +1291,13 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  }
  function operationFailure(message,unknown=false){
   const d=$("operationDock");d.classList.remove("hidden");d.dataset.state=unknown?"unknown":"failed";d.setAttribute("aria-busy","false");$("operationActivity").dataset.state="failed";
-  $("operationStatus").textContent=unknown?"Status unknown":"Failed";$("operationTask").classList.remove("hidden");$("operationTask").textContent=String(message||"Operation could not be confirmed.");$("operationLastOutput").textContent=String(message||"Operation could not be confirmed.");$("operationLog").textContent+="\n"+String(message||"");$("operationDismiss").classList.remove("hidden");
+  $("operationStatus").textContent=unknown?"Status unknown":"Failed";$("operationTask").classList.remove("hidden");$("operationTask").textContent=String(message||"Operation could not be confirmed.");$("operationLastOutput").textContent=String(message||"Operation could not be confirmed.");$("operationLog").textContent+="\n"+String(message||"");$("operationDetailsToggle").classList.remove("hidden");$("operationCopyLog").classList.remove("hidden");$("operationDismiss").classList.remove("hidden");
  }
  function updateOperation(job,purpose){
   if(!job||purpose==="build")return;const d=$("operationDock"),status=String(job.status||"running").toLowerCase(),terminal=isTerminalJob(status)||status==="missing";
-  const output=String(job.output||job.tail||""),lines=output.split(/\r?\n/).filter(Boolean),last=lines.length?lines[lines.length-1]:"";
+  const output=String(job.output||job.tail||""),hasOutput=output.trim().length>0,lines=output.split(/\r?\n/).filter(Boolean),last=lines.length?lines[lines.length-1]:"";
   d.classList.remove("hidden");d.dataset.state=status==="missing"?"unknown":status;d.setAttribute("aria-busy",terminal?"false":"true");$("operationActivity").dataset.state=status==="missing"?"failed":status;
-  $("operationTitle").textContent=job.label||activeOperationTitle;$("operationStatus").textContent=status==="missing"?"Unknown":friendlyStatus(status);let phase=String(job.current_task||"").trim();
+  $("operationTitle").textContent=job.label||activeOperationTitle;$("operationStatus").textContent=status==="missing"?"Unknown":friendlyStatus(status);$("operationDetailsToggle").classList.toggle("hidden",!hasOutput);$("operationCopyLog").classList.toggle("hidden",!hasOutput);let phase=String(job.current_task||"").trim();
   if(purpose==="import"){if(/receiving objects|resolving deltas|remote:|cloning into/i.test(last))phase=last;else if(/detecting|gradle|android project/i.test(last))phase="Detecting the Android Gradle project…";else if(/profile|reus|creat|selected it in studio/i.test(last))phase="Creating or reusing the DevConsole project profile…";else phase=last||"Importing repository and preparing the project profile…";}
   else if(purpose==="studio-update"){phase=/checking/i.test(last)?"Verifying the selected GitHub commit…":/downloading/i.test(last)?"Downloading the DevConsole source archive…":/validat/i.test(last)?"Validating the update…":/installing/i.test(last)?"Installing the CLI and dashboard files…":last||"Applying the DevConsole source update…";}
   else if(!phase||["Queued","Completed","Failed"].includes(phase))phase=last||"Working in Termux…";
