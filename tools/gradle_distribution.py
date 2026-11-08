@@ -349,12 +349,14 @@ def download_distribution(
                 errors.append(f"{url}: {exc}")
             except DistributionError as exc:
                 errors.append(f"{url}: {exc}")
-                # A fully received file with a checksum/layout error must not be resumed.
-                if partial.exists() and "SHA-256 mismatch" in str(exc):
+                # Do not repeatedly download a complete but invalid archive from
+                # the same host. Discard it and move to the alternate official host.
+                if any(token in str(exc) for token in ("SHA-256 mismatch", "not a valid ZIP", "does not contain", "missing gradle-")):
                     try:
                         partial.unlink()
                     except FileNotFoundError:
                         pass
+                    break
             if attempt + 1 < DOWNLOAD_ATTEMPTS_PER_HOST:
                 time.sleep(min(2 ** attempt, 4))
     detail = "; ".join(errors[-6:])
@@ -567,7 +569,8 @@ def run(args: argparse.Namespace) -> int:
                 return subprocess.run(command, cwd=gradle_dir, check=False).returncode
             raise DistributionError(
                 f"Offline mode has no SHA-256-verified cached archive or completed Gradle Wrapper installation for {version_dir}. "
-                "Run this project once in Online mode to cache the exact configured distribution."
+                "Run this project once in Online mode to cache the exact configured distribution. "
+                "No network request was attempted."
             )
 
         actual = cached_archive(archive, checksum_file, expected)
