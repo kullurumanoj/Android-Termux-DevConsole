@@ -242,8 +242,12 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'toLocaleString(undefined,{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"})' in html
         assert '"--prune","--no-tags"' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert '%(upstream:track)' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
-        assert 'id="projectLearnMore"' in html and 'id="buildLearnMore"' in html
-        assert "Open DevConsole in separate browser tabs" in html
+        assert 'id="projectLearnMore"' not in html and 'id="buildLearnMore"' not in html
+        assert "Open DevConsole in separate browser tabs" not in html
+        assert 'class="stats sync-stats hidden" id="syncStats"' in html
+        assert 'class="notice hidden" id="modeNote"' in html
+        assert 'classList.toggle("hidden",executionMode!=="online")' in html
+        assert "Operation completed successfully." not in html
         assert "devconsole.selectedProjectSlug" in html and "function buildJobStorageKey()" in html
         assert 'id="historyLearnMore"' in html and 'class="learn-more"' in html
         assert 'id="updateBranch"' in html and 'aria-label="DevConsole source branch"' in html
