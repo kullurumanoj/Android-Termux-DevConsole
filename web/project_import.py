@@ -362,7 +362,7 @@ def _find_profile_for_checkout(
 def import_repository(
     config_root: Path, repository: str, emit: Callable[[str], None] | None = None
 ) -> dict:
-    """Clone a repo without overwriting local data, then add and activate a profile."""
+    """Safely import a repo, reusing matching local checkouts and profiles."""
     repository = validate_repository(repository)
     log = emit or (lambda _message: None)
     _gh(["auth", "status", "--hostname", "github.com"], timeout=20)
@@ -446,7 +446,7 @@ def import_repository(
 
     try:
         if not destination.is_dir() or destination.is_symlink():
-            raise GitHubImportError("GitHub clone did not create the expected local folder.")
+            raise GitHubImportError("The selected local project folder is not a safe directory.")
         log("Detecting Android Gradle project and build outputs…")
         detected = _detect_project(destination)
 
