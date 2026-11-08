@@ -1,6 +1,6 @@
 # DevConsole documentation index
 
-_Last reviewed: 2026-11-07 · Canonical branch: `main` · Current follow-up: PR #17 (workflow resume, installer, log-retention and dependency audit)_
+_Last reviewed: 2026-11-08 · Canonical branch: `main` · Current follow-up: native Appearance control and five-step workflow alignment_
 
 ## Project boundary
 
@@ -20,14 +20,14 @@ Android Termux DevConsole is a reusable Termux tool for managing Android/Gradle 
 
 The Android-facing product here is a local Termux/browser tool, not an APK. Its user help is shipped as static web content:
 
-- **In-dashboard help:** [`web/index.html`](../web/index.html), under **Workspace tools → How to use Studio**. It covers setup, the six-step flow, signing, results, workspace tools, source updates and offline recovery. Keep its content synchronized with [`docs/USAGE-GUIDE.md`](USAGE-GUIDE.md).
+- **In-dashboard help:** [`web/index.html`](../web/index.html), under **Workspace tools → How to use Studio**. It covers setup, the five-step flow, signing, results, workspace tools, source updates and offline recovery. Keep its content synchronized with [`docs/USAGE-GUIDE.md`](USAGE-GUIDE.md).
 - **Offline recovery page:** [`web/offline.html`](../web/offline.html). The service worker caches this page, manifest and icon only. It shows the red/orange **OFFLINE · DEVCONSOLE UNAVAILABLE** banner, a copyable `android-devconsole --web` launch command, and a copyable update/reinstall sequence. It does not cache project data or wake Termux.
 - **CLI help:** [`bin/android-devconsole`](../bin/android-devconsole), the `--help` / `-h` output. Keep command names and safety statements aligned with the README and usage guide.
 - **Installer output:** [`install.sh`](../install.sh), which prints the installed commands, Widget shortcut, profile directory and loopback-only reminder.
 
 ## Automated documentation and UI checks
 
-- [Chromium dashboard tests](../tests/dashboard-browser-test.py) exercise the six-step dashboard, workflow entrance motion, terminal build-activity state, in-app guide navigation, offline recovery page, touch target size, reduced-motion behavior, theme/keyboard behavior, responsive layouts and glass overlays.
+- [Chromium dashboard tests](../tests/dashboard-browser-test.py) exercise the five-step dashboard, workflow entrance motion, terminal build-activity state, in-app guide navigation, offline recovery page, touch target size, reduced-motion behavior, theme/keyboard behavior, responsive layouts and glass overlays.
 - [GitHub Actions workflow](../.github/workflows/tests.yml) runs shell/Python syntax checks, test scripts, JavaScript syntax checks and the Chromium suite.
 - [Smoke/integration tests](../tests) cover CLI setup, worktrees, signing, network modes, server state, updater behavior, job history and related security invariants.
 
@@ -48,4 +48,4 @@ The Android-facing product here is a local Termux/browser tool, not an APK. Its 
 3. Keep the offline HTML page, its two copy-button command strings, the standalone/in-dashboard instructions and browser assertions synchronized.
 4. Do not describe the sample LocalVault profile as part of DevConsole itself.
 5. Distinguish browser/CI validation from physical Android acceptance. A successful CI run does not prove TalkBack, Android Downloads or Package Installer behavior on a device.
-6. Review the rendered Markdown and the six-step mobile guide at phone and desktop widths after editing.
+6. Review the rendered Markdown and the five-step mobile guide at phone and desktop widths after editing.

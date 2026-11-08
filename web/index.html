@@ -36,7 +36,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 
 
 /* User-selectable appearance: evergreen light theme remains the default, with a complete dark palette. */
-.top-actions{display:flex;align-items:center;gap:8px}.theme-control{display:flex;align-items:center;gap:7px;min-height:46px;padding:0 10px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--muted);box-shadow:var(--shadow-soft);font-size:12px;font-weight:750}.theme-control select{width:auto;min-width:92px;min-height:44px;padding:7px 24px 7px 8px;border:0;background:transparent;color:var(--text);font-size:12px;font-weight:800;box-shadow:none}.theme-control select:focus{outline:2px solid var(--accent);outline-offset:2px}
+.top-actions{display:flex;align-items:center;gap:8px}.theme-control{display:flex;align-items:center;gap:7px;min-height:46px;padding:0 10px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--muted);box-shadow:var(--shadow-soft);font-size:12px;font-weight:750}.theme-control select{width:auto;min-width:92px;min-height:44px;padding:7px 24px 7px 8px;border:0;border-radius:9px;background:transparent;color:var(--text);font-size:12px;font-weight:800;box-shadow:none;cursor:pointer;touch-action:manipulation;-webkit-appearance:menulist;appearance:auto}.theme-control select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 :root[data-theme="dark"]{color-scheme:dark;--bg:#121519;--surface:#1b2025;--surface-soft:#22282e;--surface-raised:#2a3138;--line:#363e46;--line-strong:#4a545f;--text:#edf0f3;--muted:#aab3bd;--accent:#72bdb0;--accent-strong:#a0d8ce;--accent-soft:#243936;--warm:#e6a45e;--warm-soft:#3f3021;--success:#75d39c;--success-soft:#193d2a;--warning:#e8bd6b;--warning-soft:#40331d;--danger:#f08e98;--danger-soft:#48252a;--shadow:0 18px 48px rgba(0,0,0,.34);--shadow-soft:0 7px 22px rgba(0,0,0,.24)}
 :root[data-theme="dark"] body{background:radial-gradient(ellipse at 4% -10%,rgba(114,189,176,.045),transparent 34rem),var(--bg)}
@@ -161,15 +161,9 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 .studio-select-option-check{flex:none;color:var(--accent-strong);font-size:15px;font-weight:900;opacity:0}
 .studio-select-option[aria-selected=true] .studio-select-option-check{opacity:1}
 .studio-select-empty{padding:15px 13px;color:var(--muted);font-size:12px;line-height:1.5}
-.theme-control .studio-select{width:auto;min-width:0;max-width:160px;flex:0 1 auto}
-.theme-control .studio-select-trigger{min-width:90px;min-height:40px;padding:6px 8px;border:0;border-radius:10px;background:transparent;box-shadow:none;font-size:12px}
-.theme-control .studio-select-value{max-width:100px;font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.theme-control .studio-select-caret{font-size:16px}
-.theme-control .studio-select-menu{left:auto;right:0;width:max-content;min-width:190px;max-width:min(300px,calc(100vw - 32px))}
-.theme-control .studio-select-option{min-height:42px}
 :root[data-theme=dark] .studio-select-menu{box-shadow:0 18px 40px rgba(0,0,0,.55)}
 :root[data-theme=dark] .studio-select-search{background:var(--surface-raised)!important}
-@media(max-width:560px){.studio-select-menu{max-height:55vh}.studio-select-option{min-height:48px;padding:12px 13px}.theme-control .studio-select{max-width:130px}.theme-control .studio-select-menu{min-width:180px}}
+@media(max-width:560px){.studio-select-menu{max-height:55vh}.studio-select-option{min-height:48px;padding:12px 13px}}
 
 /* Clear state feedback and action hierarchy for build results. */
 .learn-more{margin:10px 0 0;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft);overflow:hidden}
@@ -198,7 +192,6 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  .brand{flex:1 1 100%}
  .top-actions{flex:0 0 auto;margin-left:auto}
 }
-@media(max-width:560px){.theme-control .studio-select-trigger{min-width:78px;padding:6px 7px}}
 .studio-select.open .studio-select-menu{position:fixed;left:var(--studio-select-left);top:var(--studio-select-top);right:auto;bottom:auto;width:var(--studio-select-width);min-width:0;max-width:calc(100vw - 24px);max-height:var(--studio-select-max-height);z-index:1001}
 /* Final mobile and accessibility polish. */
 :root[data-theme="dark"] .stepmark.active .num{color:#10211f}
@@ -210,7 +203,6 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
  .btn.small{min-height:44px}
  .iconbtn{min-width:44px;min-height:44px}
  .theme-control{min-height:44px}
- .theme-control .studio-select-trigger{min-height:44px}
 }
 
 
@@ -219,7 +211,6 @@ input[type=file]::file-selector-button,input[type=file]::-webkit-file-upload-but
 
 /* Keep the open source menu above the main workflow panel's isolated glass layer. */
 .updatebar.branch-menu-open{z-index:1002}
-/* Raise the header's own stacking context while its viewport-positioned theme menu is open. */
 
 /* Glassmorphism refresh: shared semantic surfaces, with a readable opaque fallback. */
 :root{
@@ -268,7 +259,6 @@ body{
  box-shadow:var(--glass-shadow-soft);
 }
 .theme-control{color:var(--muted)}
-.theme-control .studio-select-trigger{background:transparent;box-shadow:none}
 .updatebar{
  background:var(--glass-panel);border-color:var(--glass-border);
  box-shadow:var(--glass-shadow);
@@ -566,7 +556,6 @@ body{
  flex:0 0 auto;
  gap:7px;
  border-radius:18px;
- /* Keep fixed-position theme menus viewport-relative. The glass rim is on ::before. */
  -webkit-backdrop-filter:none;
  backdrop-filter:none;
 }
@@ -690,8 +679,6 @@ body{
  }
  .iconbtn{min-width:44px;min-height:44px;padding:8px;border-radius:13px}
  .theme-control{min-height:44px;padding:0 6px;border-radius:12px}
- .theme-control .studio-select-trigger{min-height:44px;min-width:78px;padding:6px 7px}
- .theme-control .studio-select-menu{min-width:180px}
  .stepper{
   grid-template-columns:repeat(5,minmax(0,1fr));
   gap:3px;
@@ -751,7 +738,6 @@ body{
  .subtitle{font-size:10.5px}
  .top-actions{gap:4px;padding:3px}
  .iconbtn{min-width:42px;min-height:42px}
- .theme-control .studio-select-trigger{min-width:72px;padding-left:5px;padding-right:5px}
  .stepper{gap:2px;padding:2px}
  .stepmark{min-height:57px;padding:5px 0;gap:3px}
  .stepmark .num{width:23px;height:23px}
@@ -973,7 +959,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  <button class="btn block" id="syncSource"><svg class="icon" aria-hidden="true"><use href="#i-sync"></use></svg>Fetch &amp; prepare build worktree</button><div id="syncFeedback" class="hint hidden" aria-live="polite"></div>
  <div class="navrow"><button class="btn secondary" data-back="2">Back</button><button class="btn" id="continue3" disabled>Continue</button></div>
 </section>
-<section class="step-panel hidden" id="step5">
+<section class="step-panel hidden" id="step4">
  <div class="kicker">Step 4 of 5 · Build &amp; execution</div><h1 class="heading">Configure and run the build</h1>
   <div class="mode-grid">
   <label class="mode-choice" id="modeOffline"><input type="radio" name="executionMode" value="offline"><span><strong>Local Offline</strong><small>On this phone · cached dependencies only</small></span></label>
@@ -1013,9 +999,9 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <p class="hint" id="quietNotice"></p><details class="learn-more diagnostic-disclosure" id="liveLogDetails"><summary><span>Live build output</span><span class="diagnostic-meta" id="liveLogMeta">Open to inspect task output</span></summary><div class="learn-content"><pre class="log" id="buildLog" aria-live="off"><span class="empty">Waiting for build output…</span></pre></div></details>
   <div class="actions"><button class="btn danger small" id="cancelBuild">Cancel safely</button><button class="btn secondary small" id="copyLiveLog"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy log</button></div>
  </div>
- <div class="navrow"><button class="btn secondary" data-back="3" id="back5">Back</button><button class="btn" id="continue5" disabled>View result</button></div>
+ <div class="navrow"><button class="btn secondary" data-back="4" id="back4">Back</button><button class="btn" id="viewResult" disabled>View result</button></div>
 </section>
-<section class="step-panel hidden" id="step6">
+<section class="step-panel hidden" id="step5">
  <div class="kicker">Step 5 of 5 · Build result</div><h1 class="heading" id="resultHeading">Build result</h1><p class="lead" id="resultSummary"></p>
  <div class="card"><div class="row"><div class="card-title">Execution summary</div><span class="pill" id="resultStatus">—</span></div>
   <div class="stats"><div class="stat"><span>Elapsed</span><strong id="resultElapsed">—</strong></div><div class="stat"><span>Branch</span><strong id="resultBranch">—</strong></div><div class="stat"><span>Commit</span><strong id="resultCommit">—</strong></div></div>
@@ -1275,7 +1261,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   else if(purpose==="action"){
    const utility=[...document.querySelectorAll(".utility-view")].find(view=>!view.classList.contains("hidden"));
    if(utility){host=utility;before=utility.querySelector(".navrow");}
-   else if(activeStep===5&&!$("releaseSigningPanel").classList.contains("hidden")){host=$("releaseSigningForm");before=$("releaseSigningFeedback");}
+   else if(activeStep===4&&!$("releaseSigningPanel").classList.contains("hidden")){host=$("releaseSigningForm");before=$("releaseSigningFeedback");}
    else{host=$("step"+activeStep);before=host.querySelector(".navrow");}
   }
   if(!host){host=document.querySelector(".step-panel:not(.hidden)")||[...document.querySelectorAll(".utility-view")].find(view=>!view.classList.contains("hidden"))||$("workspace-content");before=host.querySelector(".navrow");}
@@ -1291,7 +1277,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  function buildFailure(message,unknown=false){
   const detail=String(message||"Build status could not be confirmed.");$("progressPanel").classList.remove("hidden");$("progressActivity").dataset.state="failed";
   $("progressTitle").textContent=unknown?"Build status unavailable":"Build could not start";$("progressStatus").textContent=unknown?"Unknown":"Failed";$("progressStatus").classList.remove("status-danger","status-success","status-warning");$("progressStatus").classList.add(unknown?"status-warning":"status-danger");
-  $("currentTask").textContent=unknown?"Final build state could not be confirmed":"Build request failed";$("quietNotice").textContent=detail;$("buildLog").textContent=detail;$("startBuild").disabled=false;$("cancelBuild").disabled=true;$("continue5").disabled=true;$("continue5").textContent="View result";
+  $("currentTask").textContent=unknown?"Final build state could not be confirmed":"Build request failed";$("quietNotice").textContent=detail;$("buildLog").textContent=detail;$("startBuild").disabled=false;$("cancelBuild").disabled=true;$("viewResult").disabled=true;$("viewResult").textContent="View result";
  }
  function operationFailure(message,unknown=false){
   const d=$("operationDock");d.classList.remove("hidden");d.dataset.state=unknown?"unknown":"failed";d.setAttribute("aria-busy","false");$("operationActivity").dataset.state="failed";
@@ -1395,19 +1381,19 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
    document.querySelectorAll(".utility-view").forEach(view=>{
     view.classList.add("hidden");view.setAttribute("aria-hidden","true");
    });
-   for(const i of [1,2,3,5,6]){
+   for(let i=1;i<=5;i++){
     const visible=i===n,step=$("step"+i);
     step.classList.toggle("hidden",!visible);step.setAttribute("aria-hidden",visible?"false":"true");
    }
    playEntrance($("workspace-content"),"surface-enter");
    playEntrance($("step"+n),"step-enter");
-   const workflowPosition=({1:1,2:2,3:3,5:4,6:5})[n]||1;
+   const workflowPosition=n;
    document.querySelectorAll(".stepmark").forEach(node=>{
     const k=Number(node.dataset.step);node.classList.toggle("active",k===workflowPosition);node.classList.toggle("done",k<workflowPosition);
     if(k===workflowPosition)node.setAttribute("aria-current","step");else node.removeAttribute("aria-current");
    });
    scrollWorkspaceToTop();
-   if(n===1)renderProject();if(n===2)loadBranches(false);if(n===5){renderMode();renderExecution();}if(n===6)renderResult();
+   if(n===1)renderProject();if(n===2)loadBranches(false);if(n===4){renderMode();renderExecution();}if(n===5)renderResult();
    const heading=document.querySelector("#step"+n+" .heading");
    if(heading&&focusHeading){heading.setAttribute("tabindex","-1");heading.focus({preventScroll:true});}
   }
@@ -1849,7 +1835,7 @@ function formatBytes(bytes){
   $("buildLog").textContent="Submitting the new build…";
   $("quietNotice").textContent="";
   $("cancelBuild").disabled=true;
-  $("continue5").disabled=true;$("continue5").textContent="Build running…";
+  $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
  }
  function clearBuildResumeStateForNewWorkflow(){
   // An explicit new workflow dismisses only this tab's automatic resume pointer.
@@ -1860,7 +1846,7 @@ function formatBytes(bytes){
   $("progressPanel").classList.add("hidden");
   $("progressActivity").dataset.state="idle";
   $("startBuild").disabled=false;$("cancelBuild").disabled=true;
-  $("continue5").disabled=true;$("continue5").textContent="View result";
+  $("viewResult").disabled=true;$("viewResult").textContent="View result";
  }
  async function runJobRequest(path,payload,purpose){
   if(purpose==="build")resetBuildProgressForNewRun();
@@ -1872,7 +1858,7 @@ function formatBytes(bytes){
    rememberBuildJob(started.job_id);
    $("buildLog").textContent="Waiting for the build worker…";
    $("cancelBuild").disabled=false;
-   $("continue5").disabled=true;$("continue5").textContent="Build running…";
+   $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
   }
   return await pollJob(started.job_id,purpose);
  }
@@ -1903,7 +1889,7 @@ function formatBytes(bytes){
        activeJob=null;forgetBuildJob();lastJobId="";lastLog="";jobDone=false;lastBuildStatus="";
        $("progressTitle").textContent="Build status unavailable";$("progressStatus").textContent="Unknown";
        $("buildLog").textContent=message;$("quietNotice").textContent=message;
-       $("startBuild").disabled=false;$("continue5").disabled=true;$("continue5").textContent="View result";$("cancelBuild").disabled=true;
+       $("startBuild").disabled=false;$("viewResult").disabled=true;$("viewResult").textContent="View result";$("cancelBuild").disabled=true;
       }else if(purpose==="source"){
        $("syncState").textContent="Status unknown";$("syncFeedback").textContent=message;$("continue3").disabled=true;
       }else if(purpose==="branch-fetch")$("branchNotice").textContent=message;
@@ -1921,7 +1907,7 @@ function formatBytes(bytes){
      if(purpose==="build"){
       jobDone=true;activeJob=null;lastBuildStatus=job.status;rememberBuildJob(jobId);await loadHistory().catch(()=>{});
       await refreshState().catch(()=>{});
-      $("startBuild").disabled=false;$("continue5").disabled=false;$("continue5").textContent="View result";
+      $("startBuild").disabled=false;$("viewResult").disabled=false;$("viewResult").textContent="View result";
       $("quietNotice").textContent=job.status==="completed"?"Build finished. Review the logs, then open the result.":"Build ended with status: "+job.status+". Review the logs before proceeding.";
      }
      return job;
@@ -1959,9 +1945,9 @@ function formatBytes(bytes){
   if(["build","validate","release"].includes(operation)){$("buildKind").value=operation;syncCustomSelect($("buildKind"));}
   $("progressPanel").classList.remove("hidden");
   renderMode();renderExecution();updateJobUi(jobData,"build");
-  $("startBuild").disabled=!jobDone;$("continue5").disabled=!jobDone;
-  $("continue5").textContent=jobDone?"View result":"Build running…";
-  showStep(5);
+  $("startBuild").disabled=!jobDone;$("viewResult").disabled=!jobDone;
+  $("viewResult").textContent=jobDone?"View result":"Build running…";
+  showStep(4);
   if(!jobDone)pollJob(jobId,"build").catch(error=>{$("quietNotice").textContent=error.message;});
   return true;
  }
@@ -1982,7 +1968,7 @@ function formatBytes(bytes){
    $("liveLogMeta").textContent=logLines?logLines+" lines · updated live":"Waiting for task output";
    const age=job.last_output_at?Math.max(0,Math.floor((Date.now()-new Date(job.last_output_at).getTime())/1000)):0;
    $("quietNotice").textContent=job.status==="running"&&age>45?"No recent build output. Gradle may be resolving dependencies or waiting on a task; the build can still be active.":"";
-   $("cancelBuild").disabled=terminal;$("continue5").disabled=!terminal;$("continue5").textContent=terminal?"View result":"Build running…";$("startBuild").disabled=!terminal;
+   $("cancelBuild").disabled=terminal;$("viewResult").disabled=!terminal;$("viewResult").textContent=terminal?"View result":"Build running…";$("startBuild").disabled=!terminal;
    const tone=job.status==="failed"?"status-danger":job.status==="completed"?"status-success":"status-warning";
    $("progressStatus").classList.remove("status-danger","status-success","status-warning");$("progressStatus").classList.add(tone);
   }else if(purpose==="source"){
@@ -2107,12 +2093,12 @@ function formatBytes(bytes){
    if(profile.branch!==releaseRef)throw new Error("This project's GitHub Release ref is configured as "+releaseRef+". Select that branch or change GITHUB_RELEASE_REF in the project profile.");
   }
   if(executionMode!=="github"&&task==="release"&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))throw new Error("Release signing is not ready. Configure the existing production keystore in the Release signing section above, then enable Local Termux signing.");
-  $("startBuild").disabled=true;$("continue5").disabled=true;$("continue5").textContent="Build running…";
+  $("startBuild").disabled=true;$("viewResult").disabled=true;$("viewResult").textContent="Build running…";
   try{
    const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[]},"build");
    if(job.status==="missing")return job;
    $("progressTitle").textContent=job.status==="completed"?"Build completed":job.status==="cancelled"?"Build cancelled":job.status==="failed"?"Build failed":"Build ended · "+job.status;
-   $("continue5").disabled=false;return job;
+   $("viewResult").disabled=false;return job;
   }catch(error){
    if(!activeJob){
     forgetBuildJob();lastJobId="";lastLog="";lastBuildStatus="";jobDone=false;
@@ -2124,7 +2110,7 @@ function formatBytes(bytes){
     $("lastOutput").textContent="—";$("exitCode").textContent="—";
     $("buildLog").textContent="The new build could not be started.\n\n"+error.message;
     $("quietNotice").textContent="No current build is running. Correct the issue and try again.";
-    $("cancelBuild").disabled=true;$("continue5").disabled=true;
+    $("cancelBuild").disabled=true;$("viewResult").disabled=true;
    }
    throw error;
   }finally{if(jobDone||!activeJob)$("startBuild").disabled=false;}
@@ -2537,16 +2523,14 @@ function formatBytes(bytes){
  function enhanceCustomSelect(select){
   if(!select||select._studioPicker)return;
   const labelNode=document.querySelector('label[for="'+select.id+'"]');
-  const themeLabel=select.closest(".theme-control")?.querySelector("[data-select-label]");
   let labelText="";
   if(labelNode){labelText=labelNode.textContent.trim();if(!labelNode.id)labelNode.id=select.id+"Label";}
-  else if(themeLabel){labelText=themeLabel.textContent.trim();if(!themeLabel.id)themeLabel.id=select.id+"Label";}
   else labelText=select.getAttribute("aria-label")||"Choose an option";
   const wrapper=document.createElement("div");wrapper.className="studio-select";
     const trigger=document.createElement("button");trigger.type="button";trigger.id=select.id+"PickerTrigger";
   trigger.className="studio-select-trigger";trigger.setAttribute("aria-haspopup","listbox");trigger.setAttribute("aria-expanded","false");
   const value=document.createElement("span");value.className="studio-select-value";value.id=select.id+"PickerValue";
-  const labelledBy=labelNode?labelNode.id:themeLabel?themeLabel.id:"";
+  const labelledBy=labelNode?labelNode.id:"";
   if(labelledBy)trigger.setAttribute("aria-labelledby",labelledBy+" "+value.id);
   else trigger.setAttribute("aria-label",labelText+": "+(select.selectedOptions[0]?.textContent.trim()||"Choose an option"));
   const caret=document.createElement("span");caret.className="studio-select-caret";caret.setAttribute("aria-hidden","true");caret.textContent="⌄";
@@ -2638,9 +2622,9 @@ function formatBytes(bytes){
   $("refreshDeviceReadiness").onclick=()=>refreshDeviceReadiness().catch(e=>{$("deviceSetupFeedback").textContent=e.message;});
   $("enableTermuxFileSharing").onclick=enableTermuxFileSharing;
   $("continue2").onclick=()=>{if(!branchFetchInProgress&&!branchFetchRequired&&branches.some(b=>b.name===selectedBranch))showStep(3);};
-  $("continue3").onclick=()=>{if(synced&&!sourceSyncInProgress)showStep(5);};
+  $("continue3").onclick=()=>{if(synced&&!sourceSyncInProgress)showStep(4);};
   
-  $("continue5").onclick=()=>{if(!jobDone||!isTerminalJob(lastBuildStatus))return;showStep(6);};
+  $("viewResult").onclick=()=>{if(!jobDone||!isTerminalJob(lastBuildStatus))return;showStep(5);};
   document.querySelectorAll("[data-back]").forEach(btn=>btn.onclick=()=>showStep(Number(btn.dataset.back)));
   $("branchSelect").addEventListener("input",renderBranches);
   $("fetchBranches").onclick=()=>fetchBranches().catch(e=>notify(e.message));
@@ -2666,7 +2650,7 @@ function formatBytes(bytes){
   $("copyDebugPath").onclick=()=>copyText(profile&&profile.debug_apk&&profile.debug_apk.path).then(()=>notify("Debug APK path copied.","success")).catch(error=>notify(error.message,"error"));
   $("copyReleasePath").onclick=()=>copyText(profile&&profile.release_apk&&profile.release_apk.path).then(()=>notify("Release APK path copied.","success")).catch(error=>notify(error.message,"error"));
   $("copyResultLog").onclick=()=>copyLogs().catch(e=>notify(e.message));$("shareResultLog").onclick=shareLogs;
-  $("buildAgain").onclick=()=>{synced=true;showStep(5);};
+  $("buildAgain").onclick=()=>{synced=true;showStep(4);};
   $("newWorkflow").onclick=()=>{clearBuildResumeStateForNewWorkflow();synced=false;selectedBranch=profile?profile.branch:"";showStep(1);};
   $("refreshHistory").onclick=()=>loadHistory();
   $("clearHistory").onclick=()=>clearHistory().catch(error=>notify(error.message,"error"));
@@ -2679,19 +2663,19 @@ function formatBytes(bytes){
       const data=await api("/api/jobs/"+jobId),job=data.job;updateJobUi(job,"build");
       if(isTerminalJob(job.status)){
        jobDone=true;lastBuildStatus=job.status;lastLog=job.output||lastLog;activeJob=null;rememberBuildJob(jobId);await loadHistory().catch(()=>{});
-       $("startBuild").disabled=false;$("continue5").disabled=false;$("continue5").textContent="View result";
+       $("startBuild").disabled=false;$("viewResult").disabled=false;$("viewResult").textContent="View result";
       }else if(!polling)pollJob(jobId,"build").catch(error=>{$("quietNotice").textContent=error.message;});
      }catch(error){
       if(error.status!==404)throw error;
       forgetBuildJob();activeJob=null;lastJobId="";lastLog="";jobDone=false;lastBuildStatus="";
       const message="The previous build record is no longer available, usually because Studio restarted. Check Termux/Gradle output before starting another build.";
       $("progressTitle").textContent="Build status unavailable";$("progressStatus").textContent="Unknown";$("buildLog").textContent=message;$("quietNotice").textContent=message;
-      $("startBuild").disabled=false;$("continue5").disabled=true;$("continue5").textContent="View result";$("cancelBuild").disabled=true;
+      $("startBuild").disabled=false;$("viewResult").disabled=true;$("viewResult").textContent="View result";$("cancelBuild").disabled=true;
       await restoreBuildProgress();
      }
     }else await restoreBuildProgress();
     if(activeStep===2)await loadBranches(false);
-    if(activeStep===5)renderExecution();
+    if(activeStep===4)renderExecution();
    }catch(e){notify("Refresh failed: "+e.message);}
   };
   $("checkUpdates").onclick=()=>checkUpdates(true);$("applyUpdate").onclick=applyUpdate;

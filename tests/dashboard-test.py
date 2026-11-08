@@ -249,9 +249,14 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'classList.toggle("hidden",executionMode!=="online")' in html
         assert 'function enhanceAllSelects(){document.querySelectorAll("select:not(#themeSelect)")' in html
         assert 'themeSelect.addEventListener("change",()=>applyTheme(themeSelect.value,true))' in html
-        assert 'id="step4"' not in html and 'id="continue4"' not in html
+        assert '-webkit-appearance:menulist;appearance:auto' in html
+        assert '.theme-control .studio-select' not in html
+        assert 'themeLabel=select.closest(".theme-control")' not in html
+        assert all(f'id="step{number}"' in html for number in range(1, 6))
+        assert 'id="step6"' not in html and 'id="viewResult"' in html
+        assert 'id="continue5"' not in html
         assert 'data-step="4"' in html and 'data-step="5"' in html
-        assert 'const workflowPosition=({1:1,2:2,3:3,5:4,6:5})[n]||1' in html
+        assert 'const workflowPosition=n;' in html
         assert 'const ready=!!(item.artifact&&item.artifact.exists)' in html
         assert 'card.classList.toggle("hidden",!ready)' in html
         assert 'class="learn-more artifact-path-disclosure hidden" id="debugArtifactDetails"' in html

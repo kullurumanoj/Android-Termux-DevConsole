@@ -366,7 +366,7 @@ def main():
             # A remembered terminal run belongs to this tab and must not be replaced by another tab's newer run.
             restore_page.evaluate("sessionStorage.setItem('devconsole.lastBuildJobId.browser-qa', 'build-previous-failed')")
             restore_page.reload(wait_until="networkidle")
-            expect(restore_page.locator("#step5")).to_be_visible()
+            expect(restore_page.locator("#step4")).to_be_visible()
             expect(restore_page.locator("#progressStatus")).to_have_text("Failed")
             expect(restore_page.locator("#buildLog")).to_contain_text("PREVIOUS RUN FAILURE")
             assert restore_page.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") == "build-previous-failed"
@@ -374,7 +374,7 @@ def main():
             # A tab that remembers the running build reconnects to that exact job after reload.
             restore_page.evaluate("sessionStorage.setItem('devconsole.lastBuildJobId.browser-qa', 'build-current-running')")
             restore_page.reload(wait_until="networkidle")
-            expect(restore_page.locator("#step5")).to_be_visible()
+            expect(restore_page.locator("#step4")).to_be_visible()
             expect(restore_page.locator("#progressStatus")).to_have_text("Running")
             expect(restore_page.locator("#progressTitle")).to_have_text("Local Online: build")
             expect(restore_page.locator("#currentTask")).to_have_text("Packaging app")
@@ -391,7 +391,7 @@ def main():
             StudioHandler.history = []
             StudioHandler.job_poll_sequences = {}
 
-            mobile = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+            mobile = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
             mobile.goto(base, wait_until="networkidle")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
             header_layout = mobile.evaluate("""() => {
@@ -505,6 +505,28 @@ def main():
             expect(theme).to_have_accessible_name("Color theme")
             expect(theme.locator("option").nth(1)).to_have_text("Light")
             expect(theme.locator("option").nth(2)).to_have_text("Dark")
+            native_theme = theme.evaluate("""node => ({
+                nativeSelect: node instanceof HTMLSelectElement,
+                customPickerAttached: Boolean(node._studioPicker),
+                height: node.getBoundingClientRect().height
+            })""")
+            assert native_theme["nativeSelect"] and not native_theme["customPickerAttached"], (
+                f"Appearance must stay a native platform select, not the custom floating picker: {native_theme}"
+            )
+            assert native_theme["height"] >= 44, f"native Appearance control is too small to tap: {native_theme}"
+            theme.tap()
+            expect(theme).to_be_focused()
+            theme.press("Escape")
+            expect(theme).to_have_value("system")
+            theme.press("ArrowDown")
+            theme.press("Enter")
+            expect(theme).to_have_value("light")
+            expect(mobile.locator("html")).to_have_attribute("data-theme", "light")
+            assert mobile.evaluate("localStorage.getItem('devconsole.colorTheme')") == "light"
+            theme.press("ArrowDown")
+            theme.press("Enter")
+            expect(theme).to_have_value("dark")
+            expect(mobile.locator("html")).to_have_attribute("data-theme", "dark")
             mobile_ui_metrics = mobile.evaluate("""() => {
                 const rect = selector => {
                     const r = document.querySelector(selector).getBoundingClientRect();
@@ -926,7 +948,7 @@ def main():
             expect(mobile.locator("#syncFeedback")).to_be_hidden()
             expect(mobile.locator("#operationTask")).to_be_hidden()
             mobile.locator("#continue3").click()
-            expect(mobile.locator("#step5")).to_be_visible()
+            expect(mobile.locator("#step4")).to_be_visible()
             expect(mobile.locator("#modeNote")).to_be_visible()
             expect(mobile.locator("#modeNote")).to_contain_text("download missing Gradle dependencies")
             mobile.locator('input[name="executionMode"][value="github"]').check()
@@ -988,7 +1010,7 @@ def main():
             assert workflow_value_metrics == {
                 "whiteSpace": "nowrap", "overflow": "hidden", "textOverflow": "ellipsis"
             }, f"long selected values should truncate without stretching dropdown controls: {workflow_value_metrics}"
-            expect(mobile.locator("#step5")).to_be_visible()
+            expect(mobile.locator("#step4")).to_be_visible()
             build_trigger = mobile.locator("#buildKindPickerTrigger")
             build_trigger.click()
             build_menu = mobile.locator("#buildKindPickerMenu")
@@ -1033,7 +1055,7 @@ def main():
                 "warningBackground": "rgb(255, 245, 223)"
             }, f"release signing should return cleanly to the light palette: {light_release_palette}"
             mobile.locator('input[name="executionMode"][value="online"]').check()
-            expect(mobile.locator("#step5")).to_be_visible()
+            expect(mobile.locator("#step4")).to_be_visible()
             build_trigger.click()
             build_menu.locator('[data-value="build"]').click()
             expect(mobile.locator("#buildKind")).to_have_value("build")
@@ -1044,8 +1066,8 @@ def main():
             assert activity_finish["animation"] == "none" and activity_finish["width"] > 0, (
                 f"completed builds should settle the indeterminate activity indicator: {activity_finish}"
             )
-            expect(mobile.locator("#continue5")).to_be_enabled()
-            mobile.locator("#continue5").click()
+            expect(mobile.locator("#viewResult")).to_be_enabled()
+            mobile.locator("#viewResult").click()
             expect(mobile.locator("#resultHeading")).to_have_text("Build completed")
             expect(mobile.locator("#debugArtifactDetails")).not_to_have_attribute("open", "")
             expect(mobile.locator("#releaseArtifactDetails")).not_to_have_attribute("open", "")
@@ -1081,7 +1103,7 @@ def main():
             )
             mobile.reload(wait_until="networkidle")
             expect(mobile.locator("#step1")).to_be_visible()
-            expect(mobile.locator("#step6")).to_have_attribute("aria-hidden", "true")
+            expect(mobile.locator("#step5")).to_have_attribute("aria-hidden", "true")
             mobile.locator("#refresh").click()
             expect(mobile.locator("#step1")).to_be_visible()
             mobile.locator("#workspaceTools").click()
@@ -1398,11 +1420,11 @@ def main():
             build_retry_page.locator("#startBuild").click()
             expect(build_retry_page.locator("#progressStatus")).to_have_text("Failed", timeout=8000)
             expect(build_retry_page.locator("#progressTitle")).to_have_text("Build failed")
-            expect(build_retry_page.locator("#continue5")).to_be_enabled()
-            build_retry_page.locator("#continue5").click()
+            expect(build_retry_page.locator("#viewResult")).to_be_enabled()
+            build_retry_page.locator("#viewResult").click()
             expect(build_retry_page.locator("#resultHeading")).to_have_text("Build failed")
             build_retry_page.locator("#buildAgain").click()
-            expect(build_retry_page.locator("#step5")).to_be_visible()
+            expect(build_retry_page.locator("#step4")).to_be_visible()
             build_retry_page.locator("#startBuild").click()
             expect(build_retry_page.locator("#progressStatus")).to_have_text("Running", timeout=5000)
             expect(build_retry_page.locator("#progressTitle")).to_have_text("Local Online: build")
@@ -1410,7 +1432,7 @@ def main():
             expect(build_retry_page.locator("#buildLog")).to_contain_text("CURRENT RUN OUTPUT")
             expect(build_retry_page.locator("#buildLog")).not_to_contain_text("PREVIOUS RUN FAILURE")
             expect(build_retry_page.locator("#progressStatus")).not_to_have_class(re.compile("status-danger"))
-            expect(build_retry_page.locator("#continue5")).to_be_disabled()
+            expect(build_retry_page.locator("#viewResult")).to_be_disabled()
             expect(build_retry_page.locator("#startBuild")).to_be_disabled()
             expect(build_retry_page.locator("#progressStatus")).to_have_text("Completed", timeout=5000)
             expect(build_retry_page.locator("#progressTitle")).to_have_text("Build completed")
