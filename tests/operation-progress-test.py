@@ -11,14 +11,15 @@ SERVER = (ROOT / "web" / "server.py").read_text(encoding="utf-8")
 required_elements = (
     'id="operationDock"', 'id="operationTitle"', 'id="operationStatus"',
     'id="operationTask"', 'id="operationElapsed"', 'id="operationLastOutput"',
-    'id="operationLog"',
+    'id="operationLog"', 'id="operationCopyLog"', 'id="operationActivity"',
 )
 for element in required_elements:
     if HTML.count(element) != 1:
         raise SystemExit("Expected exactly one " + element)
 
 required_behaviours = (
-    "function beginOperation(", "function updateOperation(",
+    "function beginOperation(", "function updateOperation(", "function mountOperationDock(",
+    "async function copyOperationLogs(", '$("operationCopyLog").onclick',
     "updateOperation(job,purpose)", 'pollJob(started.job_id,"studio-update")',
     'beginOperation(purpose,purpose==="import"',
     'beginOperation("install","Opening Android Package Installer for "+label',
@@ -28,7 +29,7 @@ for behaviour in required_behaviours:
     if behaviour not in HTML:
         raise SystemExit("Missing operation progress behaviour: " + behaviour)
 
-for style in (".operation-dock{", ".operation-dock[data-state=running]", "@media(prefers-reduced-motion:reduce)"):
+for style in (".operation-dock{", ".operation-dock[data-state=running]", ".operation-rail", "@media(prefers-reduced-motion:reduce)"):
     if style not in HTML:
         raise SystemExit("Missing shared responsive status style: " + style)
 
@@ -50,4 +51,16 @@ if 'createElement("details")' in HTML:
     raise SystemExit("Generated history/project accordions should use the cleaner inline controls.")
 if 'id="operationDetailsToggle"' not in HTML or '"View output"' not in HTML:
     raise SystemExit("The operation panel must expose one clear output control.")
+if 'class="progress-activity operation-rail" id="operationActivity"' not in HTML:
+    raise SystemExit("Contextual operations must reuse the build screen progress animation.")
+if "position:fixed;z-index:950" in HTML:
+    raise SystemExit("The old fixed bottom operation dock must be removed.")
+if 'beginOperation("build"' in HTML:
+    raise SystemExit("Builds must use their native in-screen progress panel only.")
+if "function mountOperationDock(" not in HTML or "function buildFailure(" not in HTML:
+    raise SystemExit("Inline operation placement and build error routing are required.")
+if 'historyLog.append(controls,pre)' not in HTML or 'copyText(await loadHistoryLog())' not in HTML:
+    raise SystemExit("Each saved build log must have a direct Copy log action.")
+if 'id="operationCopyLog"' not in HTML or "copyOperationLogs" not in HTML:
+    raise SystemExit("Non-build operations need a direct Copy logs action.")
 print("PASS: operation tracking, streamed import, three purposeful disclosures and visible inline guidance.")
