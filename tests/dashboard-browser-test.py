@@ -737,6 +737,12 @@ def main():
                 "(node) => ({borderTopWidth:getComputedStyle(node).borderTopWidth, background:getComputedStyle(node).backgroundImage})"
             )
             assert tools_panel_style["borderTopWidth"] == "5px", f"tools mode needs its distinct panel treatment: {tools_panel_style}"
+            mobile.locator("#toolsHeaderBack").click()
+            expect(mobile.locator("#step1")).to_be_visible()
+            expect(mobile.locator("body")).to_have_attribute("data-app-view", "workflow")
+            expect(mobile.locator("#workspaceTools")).to_have_attribute("aria-label", "Open workspace tools")
+            mobile.locator("#workspaceTools").click()
+            expect(mobile.locator("#utilityHome")).to_be_visible()
             project_path_wrap = mobile.locator("#projectSummary .card-copy").evaluate(
                 "(node) => getComputedStyle(node).overflowWrap"
             )
