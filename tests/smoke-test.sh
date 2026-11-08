@@ -70,7 +70,7 @@ if [[ "${1:-}" == "-f" && "${2:-}" == "--" && "${3:-}" == *.stage.* ]]; then
   count="$(cat "$INSTALL_MV_COUNT_FILE" 2>/dev/null || printf 0)"
   count=$((count + 1))
   printf "%s" "$count" > "$INSTALL_MV_COUNT_FILE"
-  if (( count == 10 )); then
+  if (( count == 12 )); then
     printf "Injected failure on staged replacement %s.\n" "$count" >&2
     exit 73
   fi
@@ -83,7 +83,7 @@ if HOME="$TMP/termux-home" XDG_CONFIG_HOME="$TMP/termux-home/.config" PREFIX="$T
   echo 'FAIL: installer unexpectedly succeeded during the injected mid-transaction failure.' >&2
   exit 1
 fi
-[[ "$(cat "$TMP/install-mv-count")" == 10 ]]
+[[ "$(cat "$TMP/install-mv-count")" == 12 ]]
 [[ "$(sha256sum "$INSTALL_CLI" | cut -d' ' -f1)" == "$BEFORE_CLI" ]]
 [[ "$(sha256sum "$INSTALL_SERVER" | cut -d' ' -f1)" == "$BEFORE_SERVER" ]]
 [[ "$(sha256sum "$INSTALL_HTML" | cut -d' ' -f1)" == "$BEFORE_HTML" ]]
