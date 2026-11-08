@@ -1638,38 +1638,20 @@ function formatBytes(bytes){
   if(polling&&activeJob&&lastJobPurpose==="build"){
    const current=await api("/api/jobs/"+activeJob);updateJobUi(current.job,"build");return true;
   }
+  // A browser tab may resume only the build ID it stored when that tab started
+  // the job. Never discover another tab's active build from the server-wide list.
   const rememberedId=rememberedBuildJob();
-  let jobId="",jobData=null,listingError=null;
-  try{
-   const data=await api("/api/jobs");
-   const active=(data.jobs||[]).filter(job=>
-    job&&job.id&&["local-build","github-build"].includes(job.action)&&["queued","running"].includes(job.status));
-   active.sort((a,b)=>{
-    const stamp=value=>{const parsed=Date.parse(value||"");return Number.isFinite(parsed)?parsed:0;};
-    return stamp(b.started_at)-stamp(a.started_at);
-   });
-   if(active.length){
-    jobId=active[0].id;
-    try{jobData=(await api("/api/jobs/"+jobId)).job;}
-    catch(error){
-     if(error.status===404){forgetBuildJob();lastJobId="";return false;}
-     throw error;
-    }
-    rememberBuildJob(jobId);
-   }
-  }catch(error){listingError=error;}
-  // A remembered terminal result is useful only when no server-side build is active.
-  // This also prevents a stale failed run in another tab from masking the current run.
-  if(!jobData&&!jobId&&rememberedId){
-   jobId=rememberedId;
-   try{jobData=(await api("/api/jobs/"+jobId)).job;}
-   catch(error){
-    if(error.status!==404)throw error;
-    forgetBuildJob();lastJobId="";jobId="";
-   }
+  if(!rememberedId)return false;
+  let jobData;
+  try{jobData=(await api("/api/jobs/"+rememberedId)).job;}
+  catch(error){
+   if(error.status===404){forgetBuildJob();lastJobId="";return false;}
+   throw error;
   }
-  if(!jobData&&listingError)throw listingError;
-  if(!jobData||!["local-build","github-build"].includes(jobData.action))return false;
+  if(!jobData||!["local-build","github-build"].includes(jobData.action)){
+   forgetBuildJob();lastJobId="";return false;
+  }
+  const jobId=rememberedId;
   activeJob=isTerminalJob(jobData.status)?null:jobId;
   lastJobId=jobId;lastJobPurpose="build";lastLog=jobData.output||"";lastBuildStatus=jobData.status;
   jobDone=isTerminalJob(jobData.status);
