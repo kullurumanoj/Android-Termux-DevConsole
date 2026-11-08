@@ -78,14 +78,14 @@ class StudioHandler(BaseHTTPRequestHandler):
             file_path, mime = static[path]
             cache_control = "public, max-age=86400" if path == "/app-icon.svg" else "no-cache"
             return self.send_payload(200, file_path.read_bytes(), mime, cache_control)
-        if path.startswith("/api/") and not self.authorized():
-            return self.send_payload(403, {"error": "Unauthorized"})
         if path == "/api/health":
             return self.send_payload(200, {
                 "ok": True, "app": "DevConsole Studio", "api_version": 2,
                 "capabilities": ["project_profile_removal", "configurable_project_concurrency"],
                 "active_project_jobs": 0,
             })
+        if path.startswith("/api/") and not self.authorized():
+            return self.send_payload(403, {"error": "Unauthorized"})
         if path == "/api/state":
             return self.send_payload(200, {"profile": PROFILE, "port": self.server.server_port})
         if path == "/api/settings":
