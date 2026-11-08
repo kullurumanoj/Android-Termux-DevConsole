@@ -360,7 +360,7 @@ resolve_gradle_distribution_helper() {
   local script_dir candidate
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)" || return 1
   # Installed DevConsole places shared helpers beside the dashboard runtime.
-  candidate="$script_dir/../share/android-devconsole/tools/gradle_distribution.py"
+  candidate="$script_dir/../share/android-devconsole/web/tools/gradle_distribution.py"
   if [[ -f "$candidate" && ! -L "$candidate" ]]; then
     printf '%s\n' "$candidate"
     return 0
