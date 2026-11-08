@@ -2170,7 +2170,10 @@ function formatBytes(bytes){
   $("installFeedback").textContent="Opening Android Package Installer for "+label+"…";
   $("installLog").textContent="Starting Termux installer hand-off…";
   try{
-   const started=await api("/api/action",{method:"POST",body:JSON.stringify({action:action,inputs:[],confirmed:true})});
+   beginOperation("install","Opening Android Package Installer for "+label,"Requesting the installer hand-off from Termux…");
+   let started;
+   try{started=await api("/api/action",{method:"POST",body:JSON.stringify({action:action,inputs:[],confirmed:true})});}
+   catch(error){operationFailure(error.message);throw error;}
    const job=await pollJob(started.job_id,"install");
    if(job.status!=="completed"){
     setInstallFeedbackTone("warn");$("installFeedback").textContent="Android's installer could not be opened. See Transfer diagnostics.";
