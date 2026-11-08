@@ -572,6 +572,98 @@ def _restore_job_index(state_root: Path) -> None:
         _trim_job_history_locked()
     _persist_job_index(state_root)
 
+def _remove_project_profile(config_root: Path, slug: str) -> dict:
+    """Unregister a project from DevConsole without deleting its source or build files."""
+    if not isinstance(slug, str) or not PROFILE_SLUG_RE.fullmatch(slug):
+        raise ValueError("The selected project profile is invalid.")
+
+    profiles_dir = config_root / "profiles"
+    if profiles_dir.is_symlink():
+        raise ValueError("The project profiles directory is not a safe local directory.")
+    profiles_root = profiles_dir.resolve()
+    profile_path = profiles_dir / f"{slug}.conf"
+    if profile_path.is_symlink():
+        raise ValueError("The selected project profile is a symbolic link and cannot be removed safely.")
+    if not profile_path.is_file():
+        raise FileNotFoundError("That project is no longer registered in DevConsole.")
+    resolved_profile = profile_path.resolve()
+    if resolved_profile.parent != profiles_root or resolved_profile.suffix != ".conf":
+        raise ValueError("The selected project profile is outside the DevConsole profiles directory.")
+
+    values = _read_profile_file(profile_path)
+    display_name = values.get("PROFILE_NAME", slug)
+
+    # Validate the associated signing metadata before deleting anything. The
+    # keystore itself may live in a user-managed location and is never deleted.
+    signing_path = config_root / "signing" / f"{slug}.conf"
+    if (config_root / "signing").is_symlink():
+        raise ValueError("The DevConsole signing directory is not a safe local directory.")
+    if signing_path.exists() and not signing_path.is_symlink():
+        signing_root = (config_root / "signing").resolve()
+        if not signing_path.is_file() or signing_path.resolve().parent != signing_root:
+            raise ValueError("The project's signing settings are not a safe local file.")
+
+    active_pointer = config_root / "active-profile"
+    was_active = False
+    if active_pointer.is_file() and not active_pointer.is_symlink():
+        try:
+            active_value = active_pointer.read_text(encoding="utf-8").strip()
+            was_active = bool(active_value and Path(active_value).resolve() == resolved_profile)
+        except (OSError, ValueError):
+            was_active = False
+
+    profile_path.unlink()
+    if signing_path.is_symlink():
+        # Remove the link itself only; never follow it to an external target.
+        signing_path.unlink()
+    elif signing_path.is_file():
+        signing_path.unlink()
+
+    # Keep the global active-profile pointer valid when the removed project
+    # was active. If no profiles remain, remove the pointer; the dashboard can
+    # then show its empty project state and allow a fresh import.
+    if was_active:
+        remaining = []
+        try:
+            for candidate in sorted(profiles_dir.glob("*.conf")):
+                if candidate.is_symlink() or not candidate.is_file():
+                    continue
+                resolved = candidate.resolve()
+                if resolved.parent == profiles_root and resolved.suffix == ".conf":
+                    remaining.append(resolved)
+        except OSError:
+            remaining = []
+        if remaining:
+            temporary = config_root / f".active-profile-{uuid.uuid4().hex}.tmp"
+            try:
+                temporary.write_text(str(remaining[0]) + "\n", encoding="utf-8")
+                os.chmod(temporary, 0o600)
+                os.replace(temporary, active_pointer)
+                os.chmod(active_pointer, 0o600)
+            finally:
+                try:
+                    temporary.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        else:
+            if active_pointer.is_symlink():
+                active_pointer.unlink()
+            elif active_pointer.exists():
+                active_pointer.unlink()
+
+    return {
+        "slug": slug,
+        "name": display_name,
+        "remaining_profiles": sum(
+            1 for item in profiles_dir.glob("*.conf")
+            if item.is_file() and not item.is_symlink()
+        ),
+        "source_and_build_files_preserved": True,
+        "keystore_files_preserved": True,
+        "build_history_preserved": True,
+    }
+
+
 def _profile_state(config_root: Path, profile_slug: str | None = None) -> dict:
     candidate, values = _active_profile(config_root, profile_slug)
     options = []
@@ -1220,6 +1312,40 @@ class Handler(BaseHTTPRequestHandler):
             profile_slug = self._requested_profile_slug()
         except ValueError as exc:
             self._json(400, {"error": str(exc)}); return
+        if path=="/api/projects/remove":
+            try:
+                payload = self._body_json(4096)
+                slug = payload.get("slug")
+                if not isinstance(slug, str) or not PROFILE_SLUG_RE.fullmatch(slug):
+                    raise ValueError("Choose a valid configured project to remove.")
+                # Use the same admission lock as _start_job: no new job for this
+                # project can slip in between the busy check and profile removal.
+                with JOB_START_LOCK:
+                    with JOBS_LOCK:
+                        active = [
+                            job for job in JOBS.values()
+                            if job.get("status") in ("queued", "running")
+                            and _safe_job_context(job.get("context", {})).get("profile_slug") == slug
+                        ]
+                        if active:
+                            blocker = active[0]
+                            label = blocker.get("label") or blocker.get("action") or "A project operation"
+                            raise OperationBusyError(
+                                f"{label} is still {blocker['status']}. Finish or cancel this project's operation before removing it."
+                            )
+                    result = _remove_project_profile(self.server.config_root, slug)
+                self._json(200, {
+                    "removed": True,
+                    "message": result["name"] + " was removed from DevConsole. Its source checkout, build worktree, APK/AAB files, keystore files and build history were left untouched.",
+                    **result,
+                })
+            except OperationBusyError as exc:
+                self._json(409, {"error": str(exc)})
+            except FileNotFoundError as exc:
+                self._json(404, {"error": str(exc)})
+            except (ValueError, OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
         if path=="/api/settings/concurrency":
             try:
                 payload = self._body_json(4096)
