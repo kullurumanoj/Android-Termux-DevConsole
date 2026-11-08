@@ -29,6 +29,8 @@ Choose the configured project profile from the selector. The summary shows the r
 
 To add a project, choose **Import from GitHub** on this screen. DevConsole lists repositories from the authenticated personal GitHub account, including private repositories. Search or refresh the list, then choose **Import** beside a repository. Confirm the import; Studio clones it into `~/AndroidProjects/`, detects the Gradle root, application module, application ID and standard APK paths, writes a separate profile, and selects the new profile automatically. It does not replace or modify existing checkouts or profiles. If the destination folder already exists, the import stops rather than overwriting it.
 
+For the first upgrade from an older Studio installation, pull the updated source checkout and run `bash install.sh` once. This installs the new importer runtime module together with the server and dashboard. After that bootstrap, the normal Studio updater also carries the module forward.
+
 The first import requires GitHub CLI in Termux (`pkg install gh` and `gh auth login`). GitHub credentials remain in the CLI credential store; the dashboard does not receive or store a token. If repository discovery fails, check the GitHub CLI login and press **Refresh**.
 
 For archive-backed Android repositories such as PodLink, the imported profile records the build helper and nested Gradle directory. The helper is executed in the isolated build worktree before Gradle, so source preparation and builds no longer require manual terminal steps.
