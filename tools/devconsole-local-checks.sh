@@ -51,6 +51,7 @@ files = [
     "tests/dashboard-test.py", "tests/dashboard-browser-test.py",
     "tests/project-import-test.py", "tests/update-test.py",
     "tests/github-run-correlation-test.py", "tests/job-history-test.py",
+    "tools/gradle_distribution.py", "tests/gradle-distribution-test.py",
 ]
 for name in files:
     compile(Path(name).read_text(encoding="utf-8"), name, "exec")
@@ -77,6 +78,7 @@ run_check "AAPT2 compatibility wrapper" bash tests/aapt2-compat-test.sh
 run_check "Installer, dashboard startup/shutdown and signing-profile smoke tests" bash tests/smoke-test.sh
 run_check "Local signing safety integration" bash tests/signing-integration-test.sh
 run_check "Gradle network-mode and nested-project tests" bash tests/gradle-network-mode-test.sh
+run_check "Gradle distribution cache, offline, checksum, resume and failover tests" python3 tests/gradle-distribution-test.py
 run_check "Termux device setup and APK export tests" bash tests/termux-device-setup-test.sh
 run_check "Dashboard API and multi-project concurrency tests" python3 tests/dashboard-test.py
 run_check "Offline project import and profile creation tests" python3 tests/project-import-test.py

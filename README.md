@@ -58,6 +58,21 @@ For an end-to-end walkthrough of every screen, local and GitHub build modes, Rel
 
 Run `android-devconsole` or `android-devconsole --web`. DevConsole opens a touch-friendly mobile dashboard in your Android browser. The dashboard is served by Python's standard library on `127.0.0.1:8765` only; it is not reachable from other devices on your Wi-Fi or from the internet.
 
+### Resilient Gradle distribution downloads
+
+For projects whose `gradle-wrapper.properties` points to the official Gradle distribution hosts (`services.gradle.org` or `downloads.gradle.org`), DevConsole prepares and verifies the exact distribution before starting the build. This avoids making every project depend on a fresh Gradle Wrapper download.
+
+- **One shared cache:** verified ZIPs and extracted Gradle installations are reused by every configured project. By default the cache is `~/.local/state/android-devconsole/gradle-distributions`; set `ANDROID_DEVCONSOLE_STATE_ROOT` to move it. Cached versions are retained and are never automatically pruned.
+- **Resume and fail over:** incomplete downloads are kept as `.part` files and resumed with HTTP Range requests when supported. The manager retries transient failures and switches between the two official Gradle endpoints.
+- **SHA-256 required:** a project's `distributionSha256Sum` is authoritative when present. Otherwise DevConsole obtains the matching official `.sha256` checksum. It verifies the complete ZIP before caching or extracting it; an unverified archive is never executed.
+- **Offline builds:** DevConsole reuses an installed Gradle Wrapper distribution from `GRADLE_USER_HOME` or a previously verified DevConsole cache. Offline mode makes no distribution network request. When neither cache contains the exact required version, it stops before running build tasks and explains that an online build is needed once.
+- **Version and project files stay unchanged:** the exact version and edition in `distributionUrl` are used. DevConsole does not rewrite `gradle-wrapper.properties`, `gradlew`, the wrapper JAR or Android project files. Non-official/custom distribution URLs continue through the project's own wrapper.
+- **Clear failure stage:** distribution download/checksum/extraction errors are reported separately from Gradle build or compiler failures. Both retain the full build log.
+
+The cache is shared across projects, so the first online build for a Gradle version populates it and later projects can reuse it without downloading the same distribution again.
+
+**Upgrading an existing DevConsole installation to this change:** check out the `fix/gradle-distribution-cache-resilience` branch in the DevConsole source checkout and run `bash install.sh` once. This bootstrap is required because older Studio self-updaters do not yet know about the new helper file. After that first install, the updated Studio self-updater also validates and deploys the Gradle manager on future updates. Restart the dashboard after installation with `android-devconsole --web-stop` followed by `android-devconsole --web`.
+
 ## Local verification (no GitHub Actions)
 
 Run all repository checks directly in Termux:

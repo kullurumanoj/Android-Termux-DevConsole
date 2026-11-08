@@ -6,7 +6,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 bash -n "$ROOT/bin/android-devconsole"
 bash -n "$ROOT/install.sh"
-python3 -m py_compile "$ROOT/web/server.py" "$ROOT/web/project_import.py" "$ROOT/web/update_support.py"
+python3 -m py_compile "$ROOT/web/server.py" "$ROOT/web/project_import.py" "$ROOT/web/update_support.py" \
+  "$ROOT/tools/gradle_distribution.py" "$ROOT/tests/gradle-distribution-test.py"
 
 # A stale source checkout must refuse to overwrite an installed Studio runtime.
 STUDIO_HOME="$TMP/studio-home"
@@ -41,6 +42,7 @@ PROFILE="$TMP/termux-home/.config/android-devconsole/profiles/localvault.conf"
 [[ -s "$TMP/prefix/share/android-devconsole/web/project_import.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/index.html" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/manifest.webmanifest" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/tools/gradle_distribution.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/app-icon.svg" ]]
 [[ -x "$TMP/termux-home/.shortcuts/Android Dev Console" ]]
 [[ "$(stat -c '%a' "$PROFILE")" == 600 ]]
@@ -56,9 +58,11 @@ printf '\n# rollback-upgrade-sentinel\n' >> "$ROLLBACK_SOURCE/web/server.py"
 INSTALL_CLI="$TMP/prefix/bin/android-devconsole"
 INSTALL_SERVER="$TMP/prefix/share/android-devconsole/web/server.py"
 INSTALL_HTML="$TMP/prefix/share/android-devconsole/web/index.html"
+INSTALL_GRADLE_HELPER="$TMP/prefix/share/android-devconsole/web/tools/gradle_distribution.py"
 BEFORE_CLI="$(sha256sum "$INSTALL_CLI" | cut -d' ' -f1)"
 BEFORE_SERVER="$(sha256sum "$INSTALL_SERVER" | cut -d' ' -f1)"
 BEFORE_HTML="$(sha256sum "$INSTALL_HTML" | cut -d' ' -f1)"
+BEFORE_GRADLE_HELPER="$(sha256sum "$INSTALL_GRADLE_HELPER" | cut -d' ' -f1)"
 FAIL_BIN="$TMP/fail-bin"
 mkdir -p "$FAIL_BIN"
 REAL_MV="$(command -v mv)"
@@ -68,7 +72,7 @@ if [[ "${1:-}" == "-f" && "${2:-}" == "--" && "${3:-}" == *.stage.* ]]; then
   count="$(cat "$INSTALL_MV_COUNT_FILE" 2>/dev/null || printf 0)"
   count=$((count + 1))
   printf "%s" "$count" > "$INSTALL_MV_COUNT_FILE"
-  if (( count == 10 )); then
+  if (( count == 12 )); then
     printf "Injected failure on staged replacement %s.\n" "$count" >&2
     exit 73
   fi
@@ -81,10 +85,11 @@ if HOME="$TMP/termux-home" XDG_CONFIG_HOME="$TMP/termux-home/.config" PREFIX="$T
   echo 'FAIL: installer unexpectedly succeeded during the injected mid-transaction failure.' >&2
   exit 1
 fi
-[[ "$(cat "$TMP/install-mv-count")" == 10 ]]
+[[ "$(cat "$TMP/install-mv-count")" == 12 ]]
 [[ "$(sha256sum "$INSTALL_CLI" | cut -d' ' -f1)" == "$BEFORE_CLI" ]]
 [[ "$(sha256sum "$INSTALL_SERVER" | cut -d' ' -f1)" == "$BEFORE_SERVER" ]]
 [[ "$(sha256sum "$INSTALL_HTML" | cut -d' ' -f1)" == "$BEFORE_HTML" ]]
+[[ "$(sha256sum "$INSTALL_GRADLE_HELPER" | cut -d' ' -f1)" == "$BEFORE_GRADLE_HELPER" ]]
 grep -q 'restoring the previous DevConsole runtime' "$TMP/rollback-install.log"
 
 

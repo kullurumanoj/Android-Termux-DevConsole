@@ -356,6 +356,24 @@ read_gradle_words() {
   read -r -a destination <<< "$raw"
 }
 
+resolve_gradle_distribution_helper() {
+  local script_dir candidate
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)" || return 1
+  # Installed DevConsole places shared helpers beside the dashboard runtime.
+  candidate="$script_dir/../share/android-devconsole/web/tools/gradle_distribution.py"
+  if [[ -f "$candidate" && ! -L "$candidate" ]]; then
+    printf '%s\n' "$candidate"
+    return 0
+  fi
+  # Source-checkout execution (including the local test suite).
+  candidate="$script_dir/../tools/gradle_distribution.py"
+  if [[ -f "$candidate" && ! -L "$candidate" ]]; then
+    printf '%s\n' "$candidate"
+    return 0
+  fi
+  return 1
+}
+
 apply_gradle_network_mode() {
   local -n gradle_args_ref="$1"
   local mode="${ANDROID_DEVCONSOLE_GRADLE_MODE:-online}" arg found=0
@@ -427,15 +445,38 @@ run_gradle_tasks() {
   esac
 
   say "Gradle project: $gradle_real"
+  local distribution_helper gradle_user_home
+  distribution_helper="$(resolve_gradle_distribution_helper)" || {
+    message "Gradle distribution manager missing" "The installed DevConsole is missing tools/gradle_distribution.py. Update the DevConsole source checkout and run bash install.sh again. The project wrapper and build files were not changed."
+    return 1
+  }
+  command -v python3 >/dev/null 2>&1 || {
+    message "Python 3 missing" "The verified Gradle distribution manager requires Python 3. Install it with: pkg install python"
+    return 1
+  }
+  gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+  [[ "$gradle_user_home" == /* ]] || gradle_user_home="$gradle_dir/$gradle_user_home"
+  local -a distribution_command=(python3 "$distribution_helper" run
+    --gradle-dir "$gradle_dir"
+    --wrapper "$gradle_dir/gradlew"
+    --cache-root "$STATE_ROOT/gradle-distributions"
+    --gradle-user-home "$gradle_user_home")
+  local arg
+  for arg in "${args[@]}"; do
+    if [[ "$arg" == "--offline" ]]; then distribution_command+=(--offline); break; fi
+  done
+  distribution_command+=(-- "${tasks[@]}" "${args[@]}")
   set +e
-  (cd "$gradle_dir" && bash ./gradlew "${tasks[@]}" "${args[@]}") 2>&1 | tee -a "$log_file"
+  "${distribution_command[@]}" 2>&1 | tee -a "$log_file"
   local status=${PIPESTATUS[0]}
   set -e
   printf '\nGradle exit code: %s\n' "$status"
   if ((status == 0)); then
     message "Gradle succeeded" "$label completed successfully.\n\nLog: $log_file"
+  elif grep -q '^DEVCONSOLE_DISTRIBUTION_ERROR:' "$log_file"; then
+    message "Gradle distribution setup failed" "DevConsole could not prepare the exact Gradle distribution required by this project's wrapper. The Gradle build tasks were not started, and no project Gradle version was changed.\n\nReview the log:\n$log_file"
   else
-    message "Gradle failed" "Exit code: $status\n\nReview the log:\n$log_file"
+    message "Gradle build failed" "The Gradle distribution was prepared or an existing local installation was reused, but Gradle exited with code $status. Review the build/compiler output in:\n$log_file"
   fi
   return "$status"
 }
