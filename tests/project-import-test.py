@@ -80,6 +80,8 @@ class ProjectImportTests(unittest.TestCase):
                     (dest / "README.md").write_text(
                         "Android application ID: \x60io.auralink.podlink\x60\\n"
                     )
+                print("Receiving objects: 100% (1/1), done.")
+                print("Resolving deltas: 100% (1/1), done.")
                 subprocess.run(["git", "init", "--quiet", str(dest)], check=True)
                 subprocess.run([
                     "git", "-C", str(dest), "remote", "add", "origin",
@@ -115,7 +117,10 @@ class ProjectImportTests(unittest.TestCase):
         self.assertEqual(repositories[0]["default_branch"], "main")
 
     def test_beta_watch_import_creates_profile_with_detected_android_settings(self):
-        result = importer.import_repository(self.config, "kullurumanoj/BetaWatch")
+        progress = []
+        result = importer.import_repository(self.config, "kullurumanoj/BetaWatch", emit=progress.append)
+        self.assertTrue(any("Receiving objects:" in line for line in progress), progress)
+        self.assertTrue(any("Android project detected" in line for line in progress), progress)
         profile = self.config / "profiles" / "betawatch.conf"
         content = profile.read_text(encoding="utf-8")
         self.assertEqual(result["name"], "Beta Watch")
