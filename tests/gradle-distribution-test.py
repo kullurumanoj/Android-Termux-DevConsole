@@ -162,6 +162,9 @@ class GradleDistributionTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("Reusing SHA-256-verified persistent cache", result.stdout)
             self.assertIn("FAKE_GRADLE_EXECUTED", result.stdout)
+            install_dir = cache_root / "installed" / f"{VERSION_DIR}-bin-{checksum[:16]}"
+            self.assertEqual((install_dir / ".devconsole-sha256").read_text().strip(), checksum)
+            self.assertTrue(os.access(install_dir / "bin" / "gradle", os.X_OK))
             self.assertEqual(
                 capture.read_text(encoding="utf-8").splitlines(),
                 [":app:assembleDebug", "--offline"],
