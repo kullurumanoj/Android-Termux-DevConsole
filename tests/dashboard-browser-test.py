@@ -938,7 +938,7 @@ def main():
             expect(mobile.locator("#continue2")).to_be_disabled()
             expect(mobile.locator("#branchNotice")).to_contain_text("Refreshing remote branches…", timeout=5000)
             expect(mobile.locator("#continue2")).to_be_disabled()
-            expect(mobile.locator("#branchNotice")).to_contain_text("did not complete", timeout=5000)
+            expect(mobile.locator("#branchNotice")).to_contain_text("Could not refresh remote branches", timeout=5000)
             expect(mobile.locator("#continue2")).to_be_disabled()
             expect(mobile.locator("#fetchBranches")).to_be_enabled()
             mobile.locator("#fetchBranches").click()
