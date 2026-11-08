@@ -9,6 +9,7 @@ import shutil
 import subprocess
 from pathlib import Path
 from typing import Callable
+from urllib.parse import urlparse
 
 _REPOSITORY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
@@ -223,6 +224,141 @@ def _shell_assignment(key: str, value: str) -> str:
     return key + "=" + shlex.quote(value)
 
 
+
+def _git_output(repository_dir: Path, args: list[str], timeout: int = 15) -> str:
+    """Run a read-only Git query against a local checkout."""
+    executable = shutil.which("git")
+    if not executable:
+        return ""
+    try:
+        result = subprocess.run(
+            [executable, "-C", str(repository_dir), *args],
+            check=False, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=timeout,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def _repository_from_remote(remote: str) -> str:
+    """Return owner/name for a GitHub remote URL, or an empty string."""
+    remote = remote.strip()
+    if not remote:
+        return ""
+    scp_match = re.fullmatch(
+        r"(?:[^@/]+@)?github\.com:([^/]+)/([^/]+)",
+        remote, re.IGNORECASE,
+    )
+    if scp_match:
+        owner, name = scp_match.groups()
+    else:
+        try:
+            parsed = urlparse(remote if "://" in remote else "https://" + remote)
+        except ValueError:
+            return ""
+        if (parsed.hostname or "").casefold() != "github.com":
+            return ""
+        parts = parsed.path.strip("/").split("/")
+        if len(parts) != 2 or not all(parts):
+            return ""
+        owner, name = parts
+    if name.casefold().endswith(".git"):
+        name = name[:-4]
+    try:
+        return validate_repository(owner + "/" + name)
+    except GitHubImportError:
+        return ""
+
+
+def _is_matching_git_checkout(repository_dir: Path, repository: str) -> bool:
+    """Only reuse a real checkout rooted here whose origin is the requested repo."""
+    if repository_dir.is_symlink() or not repository_dir.is_dir():
+        return False
+    root = _git_output(repository_dir, ["rev-parse", "--show-toplevel"])
+    remote = _git_output(repository_dir, ["remote", "get-url", "origin"])
+    if not root or not remote:
+        return False
+    try:
+        if Path(root).resolve(strict=True) != repository_dir.resolve(strict=True):
+            return False
+    except OSError:
+        return False
+    return _repository_from_remote(remote).casefold() == repository.casefold()
+
+
+def _select_project_destination(
+    projects_root: Path, repo_name: str, repository: str
+) -> tuple[Path, bool]:
+    """Reuse a matching checkout or find a free sibling without touching collisions."""
+    for suffix in range(1, 1001):
+        folder_name = repo_name if suffix == 1 else repo_name + "-" + str(suffix)
+        candidate = projects_root / folder_name
+        if candidate.is_symlink():
+            continue
+        if not candidate.exists():
+            return candidate, False
+        if _is_matching_git_checkout(candidate, repository):
+            return candidate, True
+    raise GitHubImportError(
+        "Could not find a safe local destination for " + repository
+        + ". Existing folders were left untouched."
+    )
+
+
+def _profile_assignment(profile_path: Path, key: str) -> str:
+    """Read the last shell-style assignment for a key from a DevConsole profile."""
+    content = _read_text(profile_path)
+    value = ""
+    for line in content.splitlines():
+        try:
+            parts = shlex.split(line, comments=True, posix=True)
+        except ValueError:
+            continue
+        if len(parts) != 1:
+            continue
+        name, separator, candidate = parts[0].partition("=")
+        if separator and name == key:
+            value = candidate
+    return value
+
+
+def _find_profile_for_checkout(
+    config_root: Path, repository: str, repository_dir: Path
+) -> Path | None:
+    """Find an existing profile for this exact GitHub repo and local checkout."""
+    profile_dir = config_root / "profiles"
+    if profile_dir.is_symlink() or not profile_dir.is_dir():
+        return None
+    checkout = repository_dir.resolve()
+    matches: list[Path] = []
+    for profile_path in profile_dir.glob("*.conf"):
+        if profile_path.is_symlink() or not profile_path.is_file():
+            continue
+        if _profile_assignment(profile_path, "GITHUB_REPO").casefold() != repository.casefold():
+            continue
+        project_dir = _profile_assignment(profile_path, "PROJECT_DIR")
+        if not project_dir:
+            continue
+        try:
+            if Path(project_dir).expanduser().resolve() == checkout:
+                matches.append(profile_path)
+        except OSError:
+            continue
+    if not matches:
+        return None
+    active_value = _read_text(config_root / "active-profile", limit=4096).strip()
+    if active_value:
+        try:
+            active_path = Path(active_value).resolve()
+            for match in matches:
+                if match.resolve() == active_path:
+                    return match
+        except OSError:
+            pass
+    return sorted(matches, key=lambda item: item.name.casefold())[0]
+
+
 def import_repository(
     config_root: Path, repository: str, emit: Callable[[str], None] | None = None
 ) -> dict:
@@ -252,40 +388,61 @@ def import_repository(
     projects_root = Path.home() / "AndroidProjects"
     projects_root.mkdir(parents=True, exist_ok=True)
     os.chmod(projects_root, 0o700)
-    destination = projects_root / repo_name
-    if destination.exists() or destination.is_symlink():
-        raise GitHubImportError(
-            "The local destination already exists: " + str(destination)
-            + ". Nothing was overwritten. Rename or move it manually, then retry."
-        )
+    destination, reused_checkout = _select_project_destination(
+        projects_root, repo_name, canonical
+    )
+    created_destination = False
 
     log("Authenticated with GitHub CLI.")
-    log("Cloning " + canonical + " into " + str(destination))
-    executable = shutil.which("gh")
-    if not executable:
-        raise GitHubImportError("GitHub CLI is not installed. In Termux run: pkg install gh")
-    try:
-        result = subprocess.run(
-            [executable, "repo", "clone", canonical, str(destination)],
-            check=False, capture_output=True, text=True, encoding="utf-8",
-            errors="replace", timeout=900,
-        )
-    except subprocess.TimeoutExpired as exc:
-        if destination.is_dir() and not destination.is_symlink():
-            shutil.rmtree(destination, ignore_errors=True)
-        raise GitHubImportError("The clone timed out. Any partial checkout from this attempt was removed; retry after checking your connection.") from exc
-    except OSError as exc:
-        if destination.is_dir() and not destination.is_symlink():
-            shutil.rmtree(destination, ignore_errors=True)
-        raise GitHubImportError("Could not start the GitHub clone: " + str(exc)) from exc
-    clone_output = (result.stdout + "\n" + result.stderr).strip()
-    if clone_output:
-        for line in clone_output.splitlines()[-30:]:
-            log(line[:1000])
-    if result.returncode:
-        if destination.is_dir() and not destination.is_symlink():
-            shutil.rmtree(destination, ignore_errors=True)
-        raise GitHubImportError("GitHub clone failed. Any partial checkout from this attempt was removed. " + (clone_output[-1000:] or "Check GitHub authentication and connectivity."))
+    if reused_checkout:
+        log("Found an existing Git checkout for " + canonical + " at " + str(destination) + ".")
+        log("Reusing it without fetching, switching branches, resetting files, or cleaning local data.")
+    else:
+        preferred_destination = projects_root / repo_name
+        if destination != preferred_destination:
+            log(
+                "The default folder is already occupied by unrelated data. "
+                "It will be preserved; importing into " + str(destination) + "."
+            )
+        log("Cloning " + canonical + " into " + str(destination))
+        executable = shutil.which("gh")
+        if not executable:
+            raise GitHubImportError("GitHub CLI is not installed. In Termux run: pkg install gh")
+        if destination.exists() or destination.is_symlink():
+            raise GitHubImportError(
+                "The selected destination became occupied during import. "
+                "No existing files were modified; retry the import."
+            )
+        created_destination = True
+        try:
+            result = subprocess.run(
+                [executable, "repo", "clone", canonical, str(destination)],
+                check=False, capture_output=True, text=True, encoding="utf-8",
+                errors="replace", timeout=900,
+            )
+        except subprocess.TimeoutExpired as exc:
+            if created_destination and destination.is_dir() and not destination.is_symlink():
+                shutil.rmtree(destination, ignore_errors=True)
+            raise GitHubImportError("The clone timed out. Any partial checkout from this attempt was removed; retry after checking your connection.") from exc
+        except OSError as exc:
+            if created_destination and destination.is_dir() and not destination.is_symlink():
+                shutil.rmtree(destination, ignore_errors=True)
+            raise GitHubImportError("Could not start the GitHub clone: " + str(exc)) from exc
+        clone_output = (result.stdout + "\n" + result.stderr).strip()
+        if clone_output:
+            for line in clone_output.splitlines()[-30:]:
+                log(line[:1000])
+        if result.returncode:
+            if created_destination and destination.is_dir() and not destination.is_symlink():
+                shutil.rmtree(destination, ignore_errors=True)
+            raise GitHubImportError("GitHub clone failed. Any partial checkout from this attempt was removed. " + (clone_output[-1000:] or "Check GitHub authentication and connectivity."))
+        if not _is_matching_git_checkout(destination, canonical):
+            if created_destination and destination.is_dir() and not destination.is_symlink():
+                shutil.rmtree(destination, ignore_errors=True)
+            raise GitHubImportError(
+                "GitHub clone completed, but the local checkout could not be verified "
+                "against " + canonical + ". The import was stopped to protect local data."
+            )
 
     try:
         if not destination.is_dir() or destination.is_symlink():
@@ -297,49 +454,58 @@ def import_repository(
         profile_dir.mkdir(parents=True, exist_ok=True)
         os.chmod(config_root, 0o700)
         os.chmod(profile_dir, 0o700)
-        base_slug = _slug(repo_name)
-        slug = base_slug
-        suffix = 2
-        while (profile_dir / (slug + ".conf")).exists():
-            slug = (base_slug[:44] + "-" + str(suffix))[:64]
-            suffix += 1
-        profile_name = _display_name(repo_name)
         gradle_project_dir = detected["gradle_project_dir"]
-        prefix_path = (gradle_project_dir + "/") if gradle_project_dir else ""
-        module = detected["module_name"]
-        task_prefix = (":" + module.replace("/", ":").strip(":") + ":") if module else ""
-        profile_values = [
-            ("PROFILE_NAME", profile_name),
-            ("PROJECT_DIR", str(destination)),
-            ("TARGET_BRANCH", default_branch),
-            ("BUILD_WORKTREE_DIR", str(projects_root / (slug + "-devconsole"))),
-            ("GRADLE_BUILD_TASKS", task_prefix + "assembleDebug"),
-            ("GRADLE_VALIDATE_TASKS", task_prefix + "testDebugUnitTest " + task_prefix + "assembleDebug"),
-            ("GRADLE_RELEASE_TASKS", task_prefix + "assembleRelease"),
-            ("GRADLE_ARGS", "--no-daemon"),
-            ("GRADLE_PROJECT_DIR", gradle_project_dir),
-            ("GRADLE_PREPARE_SCRIPT", detected["prepare_script"]),
-            ("GRADLE_PREPARE_ARGS", detected["prepare_args"]),
-            ("APK_RELATIVE_PATH", prefix_path + module + "/build/outputs/apk/debug/app-debug.apk" if module else prefix_path + "build/outputs/apk/debug/app-debug.apk"),
-            ("RELEASE_APK_RELATIVE_PATH", prefix_path + module + "/build/outputs/apk/release/app-release.apk" if module else prefix_path + "build/outputs/apk/release/app-release.apk"),
-            ("RELEASE_AAB_RELATIVE_PATH", prefix_path + module + "/build/outputs/bundle/release/app-release.aab" if module else prefix_path + "build/outputs/bundle/release/app-release.aab"),
-            ("ANDROID_PACKAGE", detected["application_id"]),
-            ("GITHUB_REPO", canonical),
-            ("GITHUB_SIGNING_ENVIRONMENT", "production-release"),
-            ("GITHUB_RELEASE_WORKFLOW", "release-signed.yml"),
-            ("GITHUB_RELEASE_REF", default_branch),
-            ("SIGNING_MODE", "unsigned"),
-        ]
-        profile_path = profile_dir / (slug + ".conf")
-        profile_content = "# Description: Imported from GitHub by DevConsole Studio.\n"
-        profile_content += "\n".join(_shell_assignment(key, value) for key, value in profile_values) + "\n"
-        temporary = profile_path.with_name(profile_path.name + ".tmp")
-        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-            stream.write(profile_content)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, profile_path)
+        existing_profile = _find_profile_for_checkout(config_root, canonical, destination)
+        reused_profile = existing_profile is not None
+        if existing_profile:
+            profile_path = existing_profile
+            slug = profile_path.stem
+            log("Reusing existing DevConsole profile " + slug + ".")
+        else:
+            base_slug = _slug(repo_name)
+            slug = base_slug
+            suffix = 2
+            while (profile_dir / (slug + ".conf")).exists() or (profile_dir / (slug + ".conf")).is_symlink():
+                slug = (base_slug[:44] + "-" + str(suffix))[:64]
+                suffix += 1
+            profile_name = _display_name(repo_name)
+            prefix_path = (gradle_project_dir + "/") if gradle_project_dir else ""
+            module = detected["module_name"]
+            task_prefix = (":" + module.replace("/", ":").strip(":") + ":") if module else ""
+            profile_values = [
+                ("PROFILE_NAME", profile_name),
+                ("PROJECT_DIR", str(destination)),
+                ("TARGET_BRANCH", default_branch),
+                ("BUILD_WORKTREE_DIR", str(projects_root / (slug + "-devconsole"))),
+                ("GRADLE_BUILD_TASKS", task_prefix + "assembleDebug"),
+                ("GRADLE_VALIDATE_TASKS", task_prefix + "testDebugUnitTest " + task_prefix + "assembleDebug"),
+                ("GRADLE_RELEASE_TASKS", task_prefix + "assembleRelease"),
+                ("GRADLE_ARGS", "--no-daemon"),
+                ("GRADLE_PROJECT_DIR", gradle_project_dir),
+                ("GRADLE_PREPARE_SCRIPT", detected["prepare_script"]),
+                ("GRADLE_PREPARE_ARGS", detected["prepare_args"]),
+                ("APK_RELATIVE_PATH", prefix_path + module + "/build/outputs/apk/debug/app-debug.apk" if module else prefix_path + "build/outputs/apk/debug/app-debug.apk"),
+                ("RELEASE_APK_RELATIVE_PATH", prefix_path + module + "/build/outputs/apk/release/app-release.apk" if module else prefix_path + "build/outputs/apk/release/app-release.apk"),
+                ("RELEASE_AAB_RELATIVE_PATH", prefix_path + module + "/build/outputs/bundle/release/app-release.aab" if module else prefix_path + "build/outputs/bundle/release/app-release.aab"),
+                ("ANDROID_PACKAGE", detected["application_id"]),
+                ("GITHUB_REPO", canonical),
+                ("GITHUB_SIGNING_ENVIRONMENT", "production-release"),
+                ("GITHUB_RELEASE_WORKFLOW", "release-signed.yml"),
+                ("GITHUB_RELEASE_REF", default_branch),
+                ("SIGNING_MODE", "unsigned"),
+            ]
+            profile_path = profile_dir / (slug + ".conf")
+            profile_content = "# Description: Imported from GitHub by DevConsole Studio.\n"
+            profile_content += "\n".join(_shell_assignment(key, value) for key, value in profile_values) + "\n"
+            temporary = profile_path.with_name(profile_path.name + ".tmp")
+            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                stream.write(profile_content)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, profile_path)
+        profile_name = _profile_assignment(profile_path, "PROFILE_NAME") or _display_name(repo_name)
+        build_worktree_dir = _profile_assignment(profile_path, "BUILD_WORKTREE_DIR") or str(projects_root / (slug + "-devconsole"))
         active_file = config_root / "active-profile"
         active_tmp = active_file.with_name(active_file.name + ".tmp")
         descriptor = os.open(active_tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -349,17 +515,19 @@ def import_repository(
             os.fsync(stream.fileno())
         os.replace(active_tmp, active_file)
     except Exception:
-        if destination.is_dir() and not destination.is_symlink():
+        if created_destination and destination.is_dir() and not destination.is_symlink():
             shutil.rmtree(destination, ignore_errors=True)
         raise
 
-    log("Created profile " + profile_name + " and selected it in Studio.")
+    log(("Reused profile " if reused_profile else "Created profile ") + profile_name + " and selected it in Studio.")
     log("Source checkout: " + str(destination))
-    log("Build worktree: " + str(projects_root / (slug + "-devconsole")))
+    log("Build worktree: " + build_worktree_dir)
     return {
         "slug": slug, "name": profile_name, "repository": canonical,
         "project_dir": str(destination),
-        "build_worktree_dir": str(projects_root / (slug + "-devconsole")),
+        "build_worktree_dir": build_worktree_dir,
         "gradle_project_dir": gradle_project_dir,
         "application_id": detected["application_id"],
+        "reused_checkout": reused_checkout,
+        "reused_profile": reused_profile,
     }

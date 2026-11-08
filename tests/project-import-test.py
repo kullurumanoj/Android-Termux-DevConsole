@@ -29,6 +29,7 @@ class ProjectImportTests(unittest.TestCase):
             #!/usr/bin/env python3
             import json
             import pathlib
+            import subprocess
             import sys
 
             args = sys.argv[1:]
@@ -79,6 +80,11 @@ class ProjectImportTests(unittest.TestCase):
                     (dest / "README.md").write_text(
                         "Android application ID: \x60io.auralink.podlink\x60\\n"
                     )
+                subprocess.run(["git", "init", "--quiet", str(dest)], check=True)
+                subprocess.run([
+                    "git", "-C", str(dest), "remote", "add", "origin",
+                    "https://github.com/" + repo + ".git",
+                ], check=True)
                 raise SystemExit(0)
             print("unexpected fake gh arguments: " + repr(args), file=sys.stderr)
             raise SystemExit(2)
@@ -135,15 +141,80 @@ class ProjectImportTests(unittest.TestCase):
         self.assertIn("APK_RELATIVE_PATH=.build-source/PodLink/app/build/outputs/apk/debug/app-debug.apk", content)
         self.assertIn("GRADLE_RELEASE_TASKS=:app:assembleRelease", content)
 
-    def test_existing_local_destination_is_never_overwritten(self):
+    def test_reimport_reuses_matching_checkout_and_existing_profile(self):
+        first = importer.import_repository(self.config, "kullurumanoj/BetaWatch")
+        destination = Path(first["project_dir"])
+        profile = self.config / "profiles" / "betawatch.conf"
+        marker = destination / "local-work.txt"
+        marker.write_text("keep local work")
+        custom_worktree = self.home / "custom-worktree"
+        with profile.open("a", encoding="utf-8") as stream:
+            stream.write("CUSTOM_SETTING='keep this value'\n")
+            stream.write("BUILD_WORKTREE_DIR=" + str(custom_worktree) + "\n")
+
+        second = importer.import_repository(self.config, "kullurumanoj/BetaWatch")
+
+        self.assertEqual(second["project_dir"], str(destination))
+        self.assertTrue(second["reused_checkout"])
+        self.assertTrue(second["reused_profile"])
+        self.assertEqual(second["build_worktree_dir"], str(custom_worktree))
+        self.assertEqual(marker.read_text(), "keep local work")
+        self.assertIn("CUSTOM_SETTING='keep this value'", profile.read_text(encoding="utf-8"))
+        self.assertEqual(
+            sorted(path.name for path in (self.config / "profiles").glob("*.conf")),
+            ["betawatch.conf"],
+        )
+
+    def test_unrelated_existing_destination_is_preserved_and_sibling_is_used(self):
         destination = self.home / "AndroidProjects" / "BetaWatch"
         destination.mkdir(parents=True)
         sentinel = destination / "keep.txt"
         sentinel.write_text("keep me")
-        with self.assertRaisesRegex(importer.GitHubImportError, "already exists"):
-            importer.import_repository(self.config, "kullurumanoj/BetaWatch")
+
+        result = importer.import_repository(self.config, "kullurumanoj/BetaWatch")
+
+        imported = self.home / "AndroidProjects" / "BetaWatch-2"
+        self.assertEqual(result["project_dir"], str(imported))
+        self.assertFalse(result["reused_checkout"])
         self.assertEqual(sentinel.read_text(), "keep me")
-        self.assertFalse((self.config / "profiles" / "betawatch.conf").exists())
+        self.assertTrue((imported / "gradlew").is_file())
+
+    def test_matching_checkout_is_not_deleted_when_project_detection_fails(self):
+        destination = self.home / "AndroidProjects" / "BetaWatch"
+        destination.mkdir(parents=True)
+        subprocess.run(["git", "init", "--quiet", str(destination)], check=True)
+        subprocess.run([
+            "git", "-C", str(destination), "remote", "add", "origin",
+            "git@github.com:kullurumanoj/BetaWatch.git",
+        ], check=True)
+        sentinel = destination / "local-work.txt"
+        sentinel.write_text("keep local checkout")
+
+        with self.assertRaisesRegex(importer.GitHubImportError, "does not contain"):
+            importer.import_repository(self.config, "kullurumanoj/BetaWatch")
+
+        self.assertEqual(sentinel.read_text(), "keep local checkout")
+        self.assertEqual(list((self.config / "profiles").glob("*.conf")), [])
+
+    def test_github_remote_urls_are_normalised_and_restricted_to_github(self):
+        valid = (
+            "https://github.com/kullurumanoj/BetaWatch.git",
+            "git@github.com:kullurumanoj/BetaWatch.git",
+            "ssh://git@github.com/kullurumanoj/BetaWatch.git",
+        )
+        for remote in valid:
+            with self.subTest(remote=remote):
+                self.assertEqual(
+                    importer._repository_from_remote(remote),
+                    "kullurumanoj/BetaWatch",
+                )
+        for remote in (
+            "https://github.com.attacker.invalid/kullurumanoj/BetaWatch.git",
+            "https://gitlab.com/kullurumanoj/BetaWatch.git",
+            "https://github.com/kullurumanoj/BetaWatch/tree/main",
+        ):
+            with self.subTest(remote=remote):
+                self.assertEqual(importer._repository_from_remote(remote), "")
 
     def test_repository_identifier_is_strictly_validated(self):
         for value in ("../outside", "owner/name/extra", "-owner/repo", "owner/../repo", "owner;touch x/repo"):

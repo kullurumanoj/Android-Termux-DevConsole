@@ -858,7 +858,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  <p class="hint">Removing a project unregisters it from DevConsole only. Its source checkout, build worktree, outputs and keystore files stay on disk.</p>
  <p class="hint" id="removeProjectFeedback" role="status" aria-live="polite"></p>
  <div class="card hidden" id="githubImportPanel">
-  <div class="row"><div><div class="card-title">GitHub repositories</div><p class="card-copy">Private repositories are included. Select a repository to clone and create its Android build profile.</p></div><button class="btn secondary small" id="refreshGitHubRepos" type="button">Refresh</button></div>
+  <div class="row"><div><div class="card-title">GitHub repositories</div><p class="card-copy">Private repositories are included. Matching local Git checkouts and profiles are reused; unrelated folders are preserved.</p></div><button class="btn secondary small" id="refreshGitHubRepos" type="button">Refresh</button></div>
   <label class="section-label" for="githubImportSearch">Search repositories</label><input class="field" id="githubImportSearch" type="search" placeholder="Search by repository name or description" autocomplete="off">
   <div class="branch-list" id="githubRepoList" aria-live="polite"><p class="hint">Open this panel to load repositories from GitHub.</p></div>
   <p class="hint" id="githubImportFeedback" role="status">Connects through your authenticated GitHub CLI session in Termux.</p>
@@ -1526,7 +1526,7 @@ function formatBytes(bytes){
  async function importGitHubRepository(repository){
   const fullName=repository.name_with_owner;
   if(!(await confirmAction(
-   "DevConsole will clone "+fullName+" into ~/AndroidProjects, detect its Android Gradle project, create a separate build-worktree profile and select it. Existing project checkouts and profiles will not be overwritten.",
+   "DevConsole will reuse an existing matching Git checkout and profile when available. If the destination belongs to something else, it will preserve that folder and import into the next free sibling directory.",
    "Import GitHub project","Clone and import")))return;
   $("githubImportFeedback").textContent="Importing "+fullName+"…";
   $("githubRepoList").querySelectorAll("button").forEach(button=>button.disabled=true);
