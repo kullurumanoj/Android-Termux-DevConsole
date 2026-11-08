@@ -1609,7 +1609,7 @@ function formatBytes(bytes){
   branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;branchFetchRequired=false;branchFetchMessage="";sourceSyncInProgress=false;synced=false;
   $("removeProject").disabled=true;$("continue1").disabled=true;
   const selectedOption=$("profileSelect").selectedOptions[0];
-  $("projectSummary").textContent="Loading "+(selectedOption?selectedOption.textContent.replace(/\\s+·\\s+Active$/,""):slug)+" project details…";
+  $("projectSummary").textContent="Loading "+(selectedOption?selectedOption.textContent.replace(" · Active",""):slug)+" project details…";
   const pending=(async()=>{
    try{
     await refreshState(slug);
