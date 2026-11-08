@@ -1862,7 +1862,7 @@ function formatBytes(bytes){
    $("progressPanel").classList.remove("hidden");$("progressActivity").dataset.state=job.status||"running";
    $("progressTitle").textContent=job.label||"Build running";$("progressStatus").textContent=friendlyStatus(job.status);
    const rawTask=String(job.current_task||"");const task=rawTask.toLowerCase();
-   $("currentTask").textContent=/resolve|download|dependenc/.test(task)?"Resolving dependencies":/compile|kotlin|javac/.test(task)?"Compiling code":/test|lint|check/.test(task)?"Running checks":/assemble|package|merge|bundle/.test(task)?"Packaging app":rawTask||"Preparing build";
+   $("currentTask").textContent=/resolve|download|dependenc/.test(task)?"Resolving dependencies":/compile|kotlin|javac/.test(task)?"Compiling code":/test|lint|check/.test(task)?"Running checks":/assembl|package|merge|bundle/.test(task)?"Packaging app":/wait|queue/.test(task)?"Preparing build":rawTask||"Preparing build";
    $("currentTask").title=rawTask;$("elapsed").textContent=formatTime(job.elapsed_seconds);
    $("lastOutput").textContent=job.last_output_at?new Date(job.last_output_at).toLocaleTimeString():"—";
    $("exitCode").textContent=job.exit_code===null?"—":String(job.exit_code);
