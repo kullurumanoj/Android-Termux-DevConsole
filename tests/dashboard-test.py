@@ -250,6 +250,10 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert '"/api/update-branches"' in html and '"/api/update-check?branch="+encodeURIComponent(selectedBranch)' in html
         assert 'JSON.stringify({branch:target,commit_sha:updateCommit})' in html
         assert 'id="removeProject"' in html
+        assert '$("profileSelect").addEventListener("change"' in html
+        assert 'projectSelectionPromise&&projectSelectionSlug===slug' in html
+        assert 'if(expectedSlug!==selectedProfileSlug)return profile;' in html
+        assert 'profile.slug!==slug' in html
         assert 'async function removeSelectedProject()' in html
         assert 'This removes its project profile and DevConsole signing-settings record only.' in html
         assert 'if path=="/api/projects/remove":' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
