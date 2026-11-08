@@ -2258,8 +2258,7 @@ function formatBytes(bytes){
  }
  async function copyLogs(){
   const content=await fetchFullLogs();
-  if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(content);notify("Logs copied.");}
-  else downloadLogs();
+  await copyText(content);notify("Logs copied.","success");
  }
  async function downloadLogs(){
   const content=await fetchFullLogs();
