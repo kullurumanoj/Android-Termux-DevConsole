@@ -271,15 +271,21 @@ def import_repository(
             errors="replace", timeout=900,
         )
     except subprocess.TimeoutExpired as exc:
-        raise GitHubImportError("The clone timed out. Check the local checkout before retrying.") from exc
+        if destination.is_dir() and not destination.is_symlink():
+            shutil.rmtree(destination, ignore_errors=True)
+        raise GitHubImportError("The clone timed out. Any partial checkout from this attempt was removed; retry after checking your connection.") from exc
     except OSError as exc:
+        if destination.is_dir() and not destination.is_symlink():
+            shutil.rmtree(destination, ignore_errors=True)
         raise GitHubImportError("Could not start the GitHub clone: " + str(exc)) from exc
     clone_output = (result.stdout + "\n" + result.stderr).strip()
     if clone_output:
         for line in clone_output.splitlines()[-30:]:
             log(line[:1000])
     if result.returncode:
-        raise GitHubImportError("GitHub clone failed. " + (clone_output[-1000:] or "Check GitHub authentication and connectivity."))
+        if destination.is_dir() and not destination.is_symlink():
+            shutil.rmtree(destination, ignore_errors=True)
+        raise GitHubImportError("GitHub clone failed. Any partial checkout from this attempt was removed. " + (clone_output[-1000:] or "Check GitHub authentication and connectivity."))
 
     try:
         if not destination.is_dir() or destination.is_symlink():
