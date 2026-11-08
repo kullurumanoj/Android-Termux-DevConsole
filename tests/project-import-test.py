@@ -23,7 +23,9 @@ class ProjectImportTests(unittest.TestCase):
         self.bin_dir = self.home / "bin"
         self.bin_dir.mkdir()
         self.gh = self.bin_dir / "gh"
-        self.gh.write_text(textwrap.dedent('''\
+        self.gh.write_text("\n".join(
+            line[12:] if line.startswith("            ") else line
+            for line in ('''\
             #!/usr/bin/env python3
             import json
             import pathlib
@@ -80,7 +82,8 @@ class ProjectImportTests(unittest.TestCase):
                 raise SystemExit(0)
             print("unexpected fake gh arguments: " + repr(args), file=sys.stderr)
             raise SystemExit(2)
-        ''').lstrip(), encoding="utf-8")
+        ''').splitlines()
+        ) + "\n", encoding="utf-8")
         self.gh.chmod(0o755)
         self.old_home = os.environ.get("HOME")
         self.old_path = os.environ.get("PATH", "")
