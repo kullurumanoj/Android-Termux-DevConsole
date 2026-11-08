@@ -258,7 +258,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert parallel_state["slug"] == "parallel"
         assert parallel_state["project_dir"] == str(parallel_source)
         assert parallel_state["project_dir"] != initial_profile["project_dir"]
-        assert (config / "active-profile").read_text(encoding="utf-8") == str(profile) + "\n"
+        assert (config / "active-profile").read_text(encoding="utf-8") == str(profile)
 
         # The API requires the per-server token.
         req = urllib.request.Request(base + "/api/state", headers={"X-DevConsole-Token": "wrong"})
@@ -399,7 +399,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert any(item["id"] == parallel_job_id for item in second_project_jobs)
         assert all(item["profile_slug"] == "parallel" for item in second_project_jobs)
         assert "PROFILE_SLUG=parallel" in parallel_job["output"]
-        assert (config / "active-profile").read_text(encoding="utf-8") == str(profile) + "\n"
+        assert (config / "active-profile").read_text(encoding="utf-8") == str(profile)
 
         request(base, token, "/api/jobs/" + parallel_job_id + "/cancel", {}, "POST")
         parallel_job = wait_job(base, token, parallel_job_id, timeout=8)
