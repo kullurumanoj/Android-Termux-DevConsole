@@ -831,7 +831,7 @@ body{
 <main class="panel" id="workspace-content" tabindex="-1">
 <section class="step-panel" id="step1">
  <div class="kicker">Step 1 of 6 · Workspace</div><h1 class="heading">Choose a project</h1>
- <p class="lead">Choose the Android project for this tab. Open DevConsole in a second browser tab, select a different project there, and both projects can build at the same time (up to two active project jobs).</p>
+ <p class="lead">Choose the Android project for this tab. Open DevConsole in separate browser tabs to work on different projects at once. The default is five simultaneous project jobs; adjust the limit in Workspace tools → Advanced settings.</p>
  <label class="section-label" for="profileSelect">Configured project</label><select id="profileSelect"><option>Loading projects…</option></select>
  <div class="actions"><button class="btn secondary small" id="openGitHubImport" type="button">Import from GitHub</button></div>
  <div class="card hidden" id="githubImportPanel">
@@ -1074,7 +1074,16 @@ body{
  </section>
  <section class="utility-view hidden" id="advancedView">
   <div class="kicker">Workspace tools · Configuration</div><h1 class="heading" tabindex="-1">Advanced settings</h1>
-  <p class="lead">Optional GitHub signing and SSH tools.</p>
+  <p class="lead">Configure project concurrency and optional GitHub signing and SSH tools.</p>
+  <div class="setting-block card" id="concurrencySettings">
+   <div class="card-title">Parallel project jobs</div>
+   <p class="card-copy">Choose how many different projects DevConsole may build or process at the same time. The default is five. Each individual project is still limited to one active operation.</p>
+   <label class="section-label" for="maxConcurrentJobs">Maximum simultaneous project jobs (1–10)</label>
+   <input class="field" id="maxConcurrentJobs" type="number" min="1" max="10" step="1" inputmode="numeric" value="5">
+   <div class="actions"><button class="btn secondary" id="saveConcurrencySettings" type="button">Save concurrency limit</button></div>
+   <p class="hint" id="concurrencyFeedback" role="status" aria-live="polite">Loading saved settings…</p>
+   <p class="hint">A higher limit can use more RAM, CPU and battery. Lowering the limit does not cancel jobs already running; it affects new jobs.</p>
+  </div>
   <details class="settings" id="settings">
    <summary>GitHub secrets and SSH</summary>
    <div class="settings-body">
@@ -1233,6 +1242,7 @@ body{
    if(heading){heading.setAttribute("tabindex","-1");heading.focus({preventScroll:true});}
    if(target==="deviceChecksView")refreshDeviceReadiness().catch(error=>{$("deviceSetupFeedback").textContent=error.message;});
    if(target==="historyView")loadHistory();
+   if(target==="advancedView")loadConcurrencySettings();
   }
   function openWorkspaceTools(){showToolsView("utilityHome");}
   function formatTime(seconds){
@@ -1323,6 +1333,36 @@ function formatBytes(bytes){
    if(!(await confirmAction("Remove saved build records and their matching DevConsole logs? APK/AAB outputs in worktrees and Downloads will not be deleted. Logs for other DevConsole operations will be preserved.","Clear build history","Clear history")))return;
    const result=await api("/api/history/clear",{method:"POST"});
    notify(result.message||"Build history cleared.","success");await loadHistory();
+  }
+  async function loadConcurrencySettings(){
+   const input=$("maxConcurrentJobs"),button=$("saveConcurrencySettings"),feedback=$("concurrencyFeedback");
+   if(!input||!button||!feedback)return;
+   input.disabled=true;button.disabled=true;feedback.textContent="Loading saved concurrency settings…";
+   try{
+    const settings=await api("/api/settings");
+    input.value=String(settings.max_concurrent_project_jobs);
+    input.min=String(settings.minimum_max_concurrent_project_jobs||1);
+    input.max=String(settings.maximum_max_concurrent_project_jobs||10);
+    const active=Number(settings.active_project_jobs)||0;
+    feedback.textContent=active+" project job"+(active===1?" is":"s are")+" active. Current limit: "+settings.max_concurrent_project_jobs+".";
+   }catch(error){feedback.textContent="Could not load concurrency settings: "+error.message;}
+   finally{input.disabled=false;button.disabled=false;}
+  }
+  async function saveConcurrencySettings(){
+   const input=$("maxConcurrentJobs"),button=$("saveConcurrencySettings"),feedback=$("concurrencyFeedback");
+   const value=Number(input.value);
+   if(!Number.isInteger(value)||value<1||value>10){
+    feedback.textContent="Enter a whole number from 1 to 10.";input.focus();return;
+   }
+   button.disabled=true;feedback.textContent="Saving concurrency limit…";
+   try{
+    const settings=await api("/api/settings/concurrency",{method:"POST",body:JSON.stringify({max_concurrent_project_jobs:value})});
+    input.value=String(settings.max_concurrent_project_jobs);
+    const active=Number(settings.active_project_jobs)||0;
+    feedback.textContent="Saved. "+active+" project job"+(active===1?" is":"s are")+" currently active. New jobs will use the updated limit.";
+    notify("Concurrency limit saved: "+settings.max_concurrent_project_jobs+" project jobs.","success");
+   }catch(error){feedback.textContent="Could not save concurrency settings: "+error.message;notify(error.message,"error");}
+   finally{button.disabled=false;}
   }
   function renderSyncTimestamp(){
   const node=$("syncTimestamp");if(!node)return;
@@ -2419,6 +2459,7 @@ function formatBytes(bytes){
   $("testSsh").onclick=()=>settingsAction("sshtest",[]).catch(e=>notify(e.message));
   $("switchSsh").onclick=()=>settingsAction("remotessh",[]).catch(e=>notify(e.message));
   $("checkGithubRuns").onclick=()=>settingsAction("ghstatus",[]).catch(e=>notify(e.message));
+  $("saveConcurrencySettings").onclick=()=>saveConcurrencySettings();
  }
  async function init(){
   enhanceAllSelects();
