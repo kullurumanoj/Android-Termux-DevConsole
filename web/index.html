@@ -1586,27 +1586,21 @@ function formatBytes(bytes){
   try{
    const data=await api("/api/device-readiness");deviceReadiness=data;if(profile)renderArtifactActions();
    const set=(id,ok,good,bad)=>{const node=$(id);node.textContent=ok?good:bad;node.classList.toggle("status-success",ok);node.classList.toggle("status-warning",!ok);};
-   set("deviceTermuxOpen",data.termux_open_available,"Installed","Optional · pkg install termux-tools");
-   set("deviceFileSharing",data.allow_external_apps,"Enabled · saved","Opt-in required");
-   set("deviceJava",data.java_available,"Available","Missing · local Gradle builds need Java");
-   set("deviceKeytool",data.keytool_available,"Available","Optional · required for local key validation");
-   set("deviceGh",data.gh_available,"Available","Optional · needed for GitHub Actions");
-   set("deviceSsh",data.ssh_available,"Available","Optional · needed for SSH remotes");
-   set("deviceDownloads",data.downloads_ready,"Ready · writable","Run termux-setup-storage");
-   $("deviceSetupSummary").textContent=data.downloads_ready
-    ?"APK export to Android Downloads is ready. New local builds are copied with the app version in the filename."
-    :"APK export is not ready. Run termux-setup-storage in the Termux app, grant shared-storage access, then Recheck.";
-   $("enableTermuxFileSharing").classList.toggle("hidden",data.allow_external_apps);
-   $("enableTermuxFileSharing").disabled=!data.termux_open_available;
-   if(!data.downloads_ready)$("deviceSetupFeedback").textContent="To copy APKs, open Termux itself (not Chrome), run termux-setup-storage, grant storage access and return here to Recheck.";
-   else if(!data.termux_open_available)$("deviceSetupFeedback").textContent="APK copies are ready. Install termux-tools with pkg install termux-tools if you also want direct installer hand-off.";
-   else if(!data.allow_external_apps)$("deviceSetupFeedback").textContent="APK copies are ready. Enable Termux file sharing only if you also want direct file hand-off to other Android apps.";
-   else $("deviceSetupFeedback").textContent="APK copies and Termux file sharing are ready.";
+   set("deviceTermuxOpen",data.termux_open_available,"Installed","Optional · not installed");
+   set("deviceFileSharing",data.allow_external_apps,"Enabled","Off · optional");
+   set("deviceJava",data.java_available,"Installed","Required for local builds");
+   set("deviceKeytool",data.keytool_available,"Installed","Optional · local signing");
+   set("deviceGh",data.gh_available,"Installed","Optional · GitHub Actions");
+   set("deviceSsh",data.ssh_available,"Installed","Optional · SSH remotes");
+   set("deviceDownloads",data.downloads_ready,"Ready","Permission needed");
+   $("deviceSetupSummary").textContent=data.downloads_ready?"Android Downloads is ready for APK exports.":"Android Downloads needs permission before APKs can be exported.";
+   $("enableTermuxFileSharing").classList.toggle("hidden",data.allow_external_apps);$("enableTermuxFileSharing").disabled=!data.termux_open_available;
+   if(!data.downloads_ready)$("deviceSetupFeedback").textContent="Open Termux, run termux-setup-storage, grant access and tap Recheck.";
+   else if(!data.termux_open_available)$("deviceSetupFeedback").textContent="APK export is ready. Direct installer hand-off is optional.";
+   else if(!data.allow_external_apps)$("deviceSetupFeedback").textContent="APK export is ready. Direct app hand-off remains optional.";
+   else $("deviceSetupFeedback").textContent="APK export and direct hand-off are ready.";
    return data;
-  }catch(error){
-   $("deviceSetupSummary").textContent="Could not read device readiness: "+error.message;
-   throw error;
-  }
+  }catch(error){$("deviceSetupSummary").textContent="Device checks could not be loaded. Tap Recheck to try again.";throw error;}
  }
  async function enableTermuxFileSharing(){
   if(!(await confirmAction("Enable Termux APK file sharing? DevConsole needs allow-external-apps=true so termux-open can share APKs. Apps separately granted Termux RUN_COMMAND permission may then execute commands inside Termux. Only enable this if you trust those apps.","Enable Termux APK hand-off","Enable")))return;
@@ -1855,46 +1849,41 @@ function formatBytes(bytes){
   if(purpose==="build"){
    lastBuildStatus=job.status;lastLog=job.output||lastLog;
    const terminal=isTerminalJob(job.status);
-   $("progressPanel").classList.remove("hidden");
-   $("progressActivity").dataset.state=job.status||"running";
-   $("progressTitle").textContent=job.label||"Build running";$("progressStatus").textContent=job.status;
-   $("currentTask").textContent=job.current_task||job.status;$("elapsed").textContent=formatTime(job.elapsed_seconds);
+   $("progressPanel").classList.remove("hidden");$("progressActivity").dataset.state=job.status||"running";
+   $("progressTitle").textContent=job.label||"Build running";$("progressStatus").textContent=friendlyStatus(job.status);
+   const rawTask=String(job.current_task||"");const task=rawTask.toLowerCase();
+   $("currentTask").textContent=/resolve|download|dependenc/.test(task)?"Resolving dependencies":/compile|kotlin|javac/.test(task)?"Compiling code":/test|lint|check/.test(task)?"Running checks":/assemble|package|merge|bundle/.test(task)?"Packaging app":rawTask||"Preparing build";
+   $("currentTask").title=rawTask;$("elapsed").textContent=formatTime(job.elapsed_seconds);
    $("lastOutput").textContent=job.last_output_at?new Date(job.last_output_at).toLocaleTimeString():"—";
    $("exitCode").textContent=job.exit_code===null?"—":String(job.exit_code);
    $("buildLog").textContent=lastLog||job.tail||"Waiting for build output…";$("buildLog").scrollTop=$("buildLog").scrollHeight;
+   const logLines=String(lastLog||job.tail||"").split(/\r?\n/).filter(Boolean).length;
+   $("liveLogMeta").textContent=logLines?logLines+" lines · updated live":"Waiting for task output";
    const age=job.last_output_at?Math.max(0,Math.floor((Date.now()-new Date(job.last_output_at).getTime())/1000)):0;
-   if(job.status==="running"&&age>45)$("quietNotice").textContent="No new output for "+age+" seconds. Gradle may be resolving or waiting on a dependency; this is not proof that the job stopped.";
-   $("cancelBuild").disabled=terminal;
-   $("continue5").disabled=!terminal;$("continue5").textContent=terminal?"View result":"Build running…";
-   $("startBuild").disabled=!terminal;
-   const progressTone=job.status==="failed"?"status-danger":job.status==="completed"?"status-success":"status-warning";$("progressStatus").classList.remove("status-danger","status-success","status-warning");$("progressStatus").classList.add(progressTone);
+   $("quietNotice").textContent=job.status==="running"&&age>45?"No recent build output. Gradle may be resolving dependencies or waiting on a task; the build can still be active.":"";
+   $("cancelBuild").disabled=terminal;$("continue5").disabled=!terminal;$("continue5").textContent=terminal?"View result":"Build running…";$("startBuild").disabled=!terminal;
+   const tone=job.status==="failed"?"status-danger":job.status==="completed"?"status-success":"status-warning";
+   $("progressStatus").classList.remove("status-danger","status-success","status-warning");$("progressStatus").classList.add(tone);
   }else if(purpose==="source"){
-   $("syncState").textContent=job.status==="completed"?"Prepared":job.status;$("syncFeedback").textContent=job.output||job.label||"";
+   $("syncState").textContent=job.status==="completed"?"Ready":friendlyStatus(job.status);
+   $("syncFeedback").textContent=job.status==="completed"?"The selected branch is prepared in its isolated build worktree.":job.status==="failed"?"Could not prepare this branch. Review diagnostics and retry.":"Preparing the selected branch…";
   }else if(purpose==="branch-fetch"){
-   $("branchNotice").textContent=job.status==="completed"?"Remote branch list refreshed.":isTerminalJob(job.status)?"Remote branch fetch "+job.status+".":"Fetching remote branches: "+job.status;
+   $("branchNotice").textContent=job.status==="completed"?"Remote branches refreshed.":isTerminalJob(job.status)?"Could not refresh remote branches. Retry Fetch branches.":"Refreshing remote branches…";
   }else if(purpose==="install"){
    const label=lastInstallAction==="installrelease"?"Release APK":"Debug APK";
-   $("installFeedback").classList.remove("hidden");
-   $("installFeedback").textContent=isTerminalJob(job.status)
-    ?(job.status==="completed"?"Hand-off request sent for "+label+". Complete the confirmation in Android's Package Installer.":"Could not open the Android Package Installer for "+label+". Check the details below.")
-    :"Preparing "+label+" hand-off · "+job.status+"…";
-   $("installLog").classList.remove("hidden");
-   $("installLog").textContent=job.output||job.tail||"Waiting for Termux to request the Android installer…";
-   $("installLog").scrollTop=$("installLog").scrollHeight;
+   $("installFeedback").classList.remove("hidden");$("installDiagnostics").classList.remove("hidden");
+   $("installFeedback").textContent=isTerminalJob(job.status)?(job.status==="completed"?"Android Package Installer was requested for "+label+". Complete the confirmation in Android.":"Could not open the installer for "+label+". Open Transfer diagnostics for details."):"Preparing "+label+" installer hand-off…";
+   $("installLog").textContent=job.output||job.tail||"Waiting for Termux to request the Android installer…";$("installLog").scrollTop=$("installLog").scrollHeight;
   }else if(purpose==="import"){
-   const output=job.output||job.tail||job.label||"Importing GitHub project…";
-   $("githubImportFeedback").textContent=output.slice(-900);
+   $("githubImportFeedback").textContent=job.status==="completed"?"Repository imported. Loading the project profile…":isTerminalJob(job.status)?"Import could not be completed. Review the message and retry.":"Importing repository…";
   }else if(purpose==="action"){
-   $("releaseSigningFeedback").textContent=job.status==="completed"?"Completed.":job.status==="failed"?"Failed. Review the job output.":job.status;
+   $("releaseSigningFeedback").textContent=job.status==="completed"?"Completed.":job.status==="failed"?"Could not complete this action. Review the settings and retry.":friendlyStatus(job.status);
   }else if(purpose==="device"){
-   $("deviceSetupFeedback").textContent=job.output||"Applying the Termux device setting…";
+   $("deviceSetupFeedback").textContent=job.status==="completed"?"The Termux setting was updated. Recheck device readiness.":job.status==="failed"?"The setting could not be applied. Retry or review the Termux output.":"Applying the Termux setting…";
   }else if(purpose==="copy"){
    const label=lastCopyAction==="copyrelease"?"Release APK":"Debug APK";
-   $("installFeedback").classList.remove("hidden");
-   $("installFeedback").textContent=isTerminalJob(job.status)
-    ?(job.status==="completed"?label+" copied to Android Downloads. Open Downloads and tap the versioned APK to install it.":label+" could not be copied. Check the setup details below.")
-    :"Copying "+label+" to Android Downloads…";
-   $("installLog").classList.remove("hidden");
+   $("installFeedback").classList.remove("hidden");$("installDiagnostics").classList.remove("hidden");
+   $("installFeedback").textContent=isTerminalJob(job.status)?(job.status==="completed"?label+" copied to Android Downloads. Open Downloads to install it.":label+" could not be copied. Open Transfer diagnostics for details."):"Copying "+label+" to Android Downloads…";
    $("installLog").textContent=job.output||"Preparing the versioned APK copy…";
   }
  }
@@ -2021,30 +2010,26 @@ function formatBytes(bytes){
   catch(e){$("quietNotice").textContent=e.message;$("cancelBuild").disabled=false;}
  }
  function renderArtifactActions(){
-  const entries=[
-   {kind:"debug",artifact:profile&&profile.debug_apk,button:"copyDebug",hint:"debugCopyHint",label:"Debug APK"},
-   {kind:"release",artifact:profile&&profile.release_apk,button:"copyRelease",hint:"releaseCopyHint",label:"Release APK"}
-  ];
-  for(const item of entries){
-   const ready=!!(item.artifact&&item.artifact.exists),button=$(item.button),hint=$(item.hint);
-   button.disabled=!ready;
-   button.classList.toggle("green",ready);button.classList.toggle("secondary",!ready);button.classList.remove("ghost");
-   if(!ready){
-    hint.textContent=item.label+" not found at the configured path. Complete a successful "+(item.kind==="debug"?"Debug":"Release")+" build to enable this action.";
-    hint.className="artifact-action-hint missing";
-   }else if(deviceReadiness&&!deviceReadiness.downloads_ready){
-    hint.textContent="APK ready. To copy it, open Termux and run termux-setup-storage, then grant shared-storage access.";
-    hint.className="artifact-action-hint warning";
-   }else if(deviceReadiness&&deviceReadiness.downloads_ready){
-    hint.textContent="Ready to copy to Downloads. Android will still ask before installation.";
-    hint.className="artifact-action-hint ready";
-   }else{
-    hint.textContent="APK ready. Downloads access will be checked when you copy it.";
-    hint.className="artifact-action-hint ready";
+   const entries=[{kind:"debug",artifact:profile&&profile.debug_apk,button:"copyDebug",hint:"debugCopyHint"},{kind:"release",artifact:profile&&profile.release_apk,button:"copyRelease",hint:"releaseCopyHint"}];
+   let readyCount=0;
+   for(const item of entries){
+    const ready=!!(item.artifact&&item.artifact.exists),button=$(item.button),hint=$(item.hint),prefix=item.kind,suffix=prefix==="debug"?"Debug":"Release";
+    const status=$(prefix+"ArtifactStatus"),meta=$(prefix+"ArtifactMeta"),pathButton=$("copy"+suffix+"Path"),fullPath=item.artifact&&item.artifact.path||"";
+    const filename=fullPath.split(/[\\/]/).filter(Boolean).pop()||"";
+    button.disabled=!ready;button.classList.toggle("green",ready);button.classList.toggle("secondary",!ready);button.classList.remove("ghost");
+    if(status){status.textContent=ready?"Ready":"Not built";status.classList.remove("status-result-success","status-result-warning");status.classList.add(ready?"status-result-success":"status-result-warning");}
+    if(meta)meta.textContent=ready?filename+" · "+formatBytes(item.artifact.size||0):"Build this variant to generate an APK";
+    if(pathButton)pathButton.disabled=!fullPath;
+    if(!ready){hint.textContent="Not built yet. Build a "+suffix+" APK to enable these actions.";hint.className="artifact-action-hint missing";}
+    else if(deviceReadiness&&!deviceReadiness.downloads_ready){hint.textContent="APK ready. Enable Downloads access in Pre-build checks to export it.";hint.className="artifact-action-hint warning";}
+    else if(deviceReadiness&&deviceReadiness.downloads_ready){hint.textContent="Ready to copy into Android Downloads. Android will ask before installation.";hint.className="artifact-action-hint ready";}
+    else{hint.textContent="APK ready. Downloads access will be checked when you copy it.";hint.className="artifact-action-hint ready";}
+    if(ready)readyCount++;
    }
+   $("artifactOverviewStatus").textContent=readyCount?readyCount+" ready":"Not built";
+   $("artifactOverview").textContent=readyCount===2?"Debug and Release APKs are available.":readyCount===1?"One APK is available. The other can be generated with its matching build.":"Run a Debug or Release build to generate an APK.";
   }
- }
- function setInstallFeedbackTone(tone){
+  function setInstallFeedbackTone(tone){
   const node=$("installFeedback");node.classList.remove("ok","warn");if(tone)node.classList.add(tone);
  }
  function setArtifactCopyFeedback(kind,message,tone){
@@ -2057,17 +2042,24 @@ function formatBytes(bytes){
   $("resultHeading").textContent=success?"Build completed":status==="cancelled"?"Build cancelled":status==="failed"?"Build failed":"Build result";
   $("resultHeading").classList.remove("result-heading-success","result-heading-danger","result-heading-warning");
   $("resultHeading").classList.add(success?"result-heading-success":status==="failed"?"result-heading-danger":"result-heading-warning");
-  $("resultSummary").textContent=success?"The operation finished successfully. Check the APK paths below.":status==="cancelled"?"The process was interrupted. Review the log for the last completed task.":status==="failed"?"The build returned a non-zero exit code. Review the logs for the failing task.":"Start a build to see APK locations and saved output.";
-  $("resultStatus").textContent=status||"No build run";const resultTone=success?"status-result-success":status==="failed"?"status-result-danger":"status-result-warning";$("resultStatus").classList.remove("status-result-success","status-result-danger","status-result-warning");$("resultStatus").classList.add(resultTone);
+  $("resultSummary").textContent=success?"Build completed. Your generated APKs are listed below.":status==="cancelled"?"The build was cancelled. Open diagnostics to inspect the last completed task.":status==="failed"?"The build failed. Open diagnostics for the detailed output.":"Start a build to see its result and generated APKs.";
+  $("resultStatus").textContent=status?friendlyStatus(status):"No build run";
+  const resultTone=success?"status-result-success":status==="failed"?"status-result-danger":"status-result-warning";
+  $("resultStatus").classList.remove("status-result-success","status-result-danger","status-result-warning");$("resultStatus").classList.add(resultTone);
   $("resultExit").textContent=$("exitCode").textContent;$("resultElapsed").textContent=$("elapsed").textContent;
-  $("resultBranch").textContent=profile?profile.branch:"—";$("resultCommit").textContent=profile?profile.build_commit:"—";
+  $("resultBranch").textContent=profile?profile.branch:"—";
+  $("resultCommit").textContent=profile?shortRevision(profile.build_head||profile.build_commit):"—";
+  $("resultCommitFull").textContent=profile?(profile.build_head||profile.build_commit||"Not available"):"Not available";
   $("debugPath").textContent=profile&&profile.debug_apk?profile.debug_apk.path:"Not configured";
   $("releasePath").textContent=profile&&profile.release_apk?profile.release_apk.path:"Not configured";
   $("installDebug").disabled=!(profile&&profile.debug_apk&&profile.debug_apk.exists);
   $("installRelease").disabled=!(profile&&profile.release_apk&&profile.release_apk.exists);
+  $("installDiagnostics").classList.add("hidden");$("installFeedback").classList.add("hidden");
   renderArtifactActions();
   $("resultLog").textContent=lastLog||"No logs for this operation.";
-  $("resultLogState").textContent="Saved in Termux";
+  const lines=String(lastLog||"").split(/\r?\n/).filter(Boolean).length;
+  $("resultLogMeta").textContent=lines?lines+" lines · saved locally":"No log output";
+  $("resultLogState").textContent=lastLog?"Saved":"No log";
  }
  async function runInstall(action){
   lastInstallAction=action;
