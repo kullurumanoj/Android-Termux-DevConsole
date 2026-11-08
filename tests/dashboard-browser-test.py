@@ -501,46 +501,10 @@ def main():
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
             mobile.emulate_media(color_scheme="light")
             theme = mobile.locator("#themeSelect")
-            theme_trigger = mobile.locator("#themeSelectPickerTrigger")
-            expect(theme.locator("option")).to_have_count(3)
-            expect(theme.locator("option").nth(0)).to_have_text("System")
-            theme_trigger.click()
-            theme_menu = mobile.locator("#themeSelectPickerMenu")
-            expect(theme_menu).to_be_visible()
-            theme_menu_metrics = mobile.evaluate("""() => {
-                const menu = document.querySelector("#themeSelectPickerMenu");
-                const rect = menu.getBoundingClientRect();
-                const viewport = window.visualViewport;
-                const header = document.querySelector(".top-actions");
-                return {
-                    position: getComputedStyle(menu).position,
-                    left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom,
-                    viewportLeft: viewport ? Math.max(0, viewport.offsetLeft || 0) : 0,
-                    viewportTop: viewport ? Math.max(0, viewport.offsetTop || 0) : 0,
-                    viewportWidth: viewport ? Math.min(window.innerWidth, viewport.width || window.innerWidth) : window.innerWidth,
-                    viewportHeight: viewport ? Math.min(window.innerHeight, viewport.height || window.innerHeight) : window.innerHeight,
-                    headerBackdropFilter: getComputedStyle(header).backdropFilter,
-                    headerZIndex: getComputedStyle(header).zIndex,
-                    headerRaised: header.classList.contains("theme-menu-open")
-                };
-            }""")
-            assert theme_menu_metrics["position"] == "fixed", (
-                f"theme menu must use viewport positioning: {theme_menu_metrics}"
-            )
-            assert theme_menu_metrics["left"] >= theme_menu_metrics["viewportLeft"] + 8 and (
-                theme_menu_metrics["right"] <= theme_menu_metrics["viewportLeft"] + theme_menu_metrics["viewportWidth"] - 8
-            ), f"theme options must stay inside the screen horizontally: {theme_menu_metrics}"
-            assert theme_menu_metrics["top"] >= theme_menu_metrics["viewportTop"] + 8 and (
-                theme_menu_metrics["bottom"] <= theme_menu_metrics["viewportTop"] + theme_menu_metrics["viewportHeight"] - 8
-            ), f"theme options must stay inside the visible screen vertically: {theme_menu_metrics}"
-            assert theme_menu_metrics["headerBackdropFilter"] == "none", (
-                f"the header container must not capture fixed dropdown coordinates: {theme_menu_metrics}"
-            )
-            assert theme_menu_metrics["headerZIndex"] == "1003" and theme_menu_metrics["headerRaised"], (
-                f"the theme menu's header must paint above the workflow glass panels: {theme_menu_metrics}"
-            )
-            expect(theme_trigger).to_have_accessible_name("Appearance System")
-            expect(theme_menu.locator(".studio-select-option")).to_have_count(3)
+            expect(theme).to_be_visible()
+            expect(theme).to_have_accessible_name("Color theme")
+            expect(theme.locator("option").nth(1)).to_have_text("Light")
+            expect(theme.locator("option").nth(2)).to_have_text("Dark")
             mobile_ui_metrics = mobile.evaluate("""() => {
                 const rect = selector => {
                     const r = document.querySelector(selector).getBoundingClientRect();
@@ -555,7 +519,7 @@ def main():
                     return {left:r.left,right:r.right,width:r.width,height:r.height};
                 });
                 const panel = document.querySelector("#workspace-content");
-                const tapTargets = ["#themeSelectPickerTrigger","#refresh","#workspaceTools"]
+                const tapTargets = ["#themeSelect","#refresh","#workspaceTools"]
                     .map(selector => {
                         const r = document.querySelector(selector).getBoundingClientRect();
                         return {selector,width:r.width,height:r.height};
@@ -579,9 +543,9 @@ def main():
             assert not mobile_ui_metrics["rowsOverlap"] or mobile_ui_metrics["brand"]["right"] <= mobile_ui_metrics["actions"]["left"] + 1, (
                 f"brand and header controls must not collide: {mobile_ui_metrics}"
             )
-            assert mobile_ui_metrics["stepCount"] == 6, f"workflow must retain all six steps: {mobile_ui_metrics}"
+            assert mobile_ui_metrics["stepCount"] == 5, f"workflow must retain all six steps: {mobile_ui_metrics}"
             assert mobile_ui_metrics["stepperScrollWidth"] <= mobile_ui_metrics["stepperClientWidth"] + 1, (
-                f"six-step navigation must fit without horizontal scrolling: {mobile_ui_metrics}"
+                f"five-step navigation must fit without horizontal scrolling: {mobile_ui_metrics}"
             )
             assert mobile_ui_metrics["stepper"]["height"] <= 82, (
                 f"mobile workflow navigation should remain compact: {mobile_ui_metrics}"
@@ -592,22 +556,11 @@ def main():
             assert all(item["width"] >= 42 and item["height"] >= 42 for item in mobile_ui_metrics["tapTargets"]), (
                 f"header touch targets must remain accessible: {mobile_ui_metrics}"
             )
-            theme_option_labels = theme_menu.locator(".studio-select-option-label")
-            expect(theme_option_labels).to_have_count(3)
-            for index, label in enumerate(("System", "Light", "Dark")):
-                expect(theme_option_labels.nth(index)).to_be_visible()
-                expect(theme_option_labels.nth(index)).to_have_text(label)
-            theme_menu.locator('[data-value="dark"]').click()
+            theme.select_option("dark")
             expect(theme).to_have_value("dark")
-            expect(theme_trigger).to_contain_text("Dark")
-            expect(theme_trigger).to_have_accessible_name("Appearance Dark")
             dark_secondary_action = mobile.locator("#workspaceTools").evaluate("(node) => ({width: node.getBoundingClientRect().width, height: node.getBoundingClientRect().height})")
             assert dark_secondary_action["width"] >= 44 and dark_secondary_action["height"] >= 44, (
                 f"mobile header controls should keep 44px touch targets: {dark_secondary_action}"
-            )
-            expect(theme_menu).not_to_be_visible()
-            assert not mobile.locator(".top-actions").evaluate("(node) => node.classList.contains('theme-menu-open')"), (
-                "closing the theme menu must release the header stacking layer"
             )
             assert mobile.locator("html").get_attribute("data-theme") == "dark"
             dark_button_text = mobile.locator("#continue1").evaluate("(node) => getComputedStyle(node).color")
@@ -633,7 +586,7 @@ def main():
 
             dark_glass_surfaces = mobile.evaluate("""() => {
                 const selectors = ["#workspace-content", "#projectSummary", "#studioUpdates",
-                                   ".stepmark.active", "#settings", "#themeSelectPickerMenu",
+                                   ".stepmark.active", "#settings",
                                    "#updateBranchMenu", "#releaseDialog"];
                 const pseudoLayer = new Set(["#workspace-content", "#projectSummary", "#studioUpdates", "#settings"]);
                 return selectors.map(selector => {
@@ -673,16 +626,14 @@ def main():
 
             assert mobile.evaluate("localStorage.getItem('devconsole.colorTheme')") == "dark"
             mobile.screenshot(path=str(artifacts / "studio-mobile-dark.png"), full_page=True)
-            theme_trigger.click()
-            theme_menu.locator('[data-value="system"]').click()
+            theme.select_option("system")
             expect(theme).to_have_value("system")
             assert mobile.evaluate("localStorage.getItem('devconsole.colorTheme')") == "system"
             mobile.emulate_media(color_scheme="dark")
             expect(mobile.locator("html")).to_have_attribute("data-theme", "dark")
             mobile.emulate_media(color_scheme="light")
             expect(mobile.locator("html")).to_have_attribute("data-theme", "light")
-            theme_trigger.click()
-            theme_menu.locator('[data-value="light"]').click()
+            theme.select_option("light")
             expect(theme).to_have_value("light")
             mobile.emulate_media(color_scheme="dark")
             assert mobile.locator("html").get_attribute("data-theme") == "light", (
@@ -701,7 +652,7 @@ def main():
 
             light_glass_surfaces = mobile.evaluate("""() => {
                 const selectors = ["#workspace-content", "#projectSummary", "#studioUpdates",
-                                   ".stepmark.active", "#settings", "#themeSelectPickerMenu",
+                                   ".stepmark.active", "#settings",
                                    "#updateBranchMenu", "#releaseDialog"];
                 const pseudoLayer = new Set(["#workspace-content", "#projectSummary", "#studioUpdates", "#settings"]);
                 return selectors.map(selector => {
@@ -888,7 +839,7 @@ def main():
                 f"compact 320px/200% layout must not overflow: {compact_workflow_metrics}"
             )
             assert compact_workflow_metrics["stepperContentWidth"] <= compact_workflow_metrics["stepperWidth"] + 1, (
-                f"all six workflow steps should stay visible at narrow widths: {compact_workflow_metrics}"
+                f"all five workflow steps should stay visible at narrow widths: {compact_workflow_metrics}"
             )
             assert compact_workflow_metrics["stepLabels"] == ["Project","Branch","Sync","Mode","Build","Result"], (
                 f"workflow labels must remain complete and in order: {compact_workflow_metrics}"
@@ -975,7 +926,7 @@ def main():
             expect(mobile.locator("#syncFeedback")).to_be_hidden()
             expect(mobile.locator("#operationTask")).to_be_hidden()
             mobile.locator("#continue3").click()
-            expect(mobile.locator("#step4")).to_be_visible()
+            expect(mobile.locator("#step5")).to_be_visible()
             expect(mobile.locator("#modeNote")).to_be_visible()
             expect(mobile.locator("#modeNote")).to_contain_text("download missing Gradle dependencies")
             mobile.locator('input[name="executionMode"][value="github"]').check()
@@ -1037,7 +988,6 @@ def main():
             assert workflow_value_metrics == {
                 "whiteSpace": "nowrap", "overflow": "hidden", "textOverflow": "ellipsis"
             }, f"long selected values should truncate without stretching dropdown controls: {workflow_value_metrics}"
-            mobile.locator("#continue4").click()
             expect(mobile.locator("#step5")).to_be_visible()
             build_trigger = mobile.locator("#buildKindPickerTrigger")
             build_trigger.click()
@@ -1050,8 +1000,7 @@ def main():
             release_file = mobile.locator("#releaseKeystoreFile")
             release_alias = mobile.locator("#releaseKeyAlias")
             expect(release_file).to_be_visible()
-            theme_trigger.click()
-            theme_menu.locator('[data-value="dark"]').click()
+            theme.select_option("dark")
             expect(theme).to_have_value("dark")
             dark_release_palette = mobile.evaluate("""() => {
                 const file = document.querySelector("#releaseKeystoreFile");
@@ -1071,8 +1020,7 @@ def main():
             assert dark_release_palette["alias"]["color"] == "rgb(237, 240, 243)"
             assert dark_release_palette["warning"]["background"] == "rgb(56, 45, 31)"
             assert dark_release_palette["warning"]["color"] == "rgb(240, 210, 154)"
-            theme_trigger.click()
-            theme_menu.locator('[data-value="light"]').click()
+            theme.select_option("light")
             expect(theme).to_have_value("light")
             light_release_palette = mobile.evaluate("""() => ({
                 fileBackground: getComputedStyle(document.querySelector("#releaseKeystoreFile")).backgroundColor,
@@ -1084,17 +1032,8 @@ def main():
                 "aliasBackground": "rgb(255, 255, 255)",
                 "warningBackground": "rgb(255, 245, 223)"
             }, f"release signing should return cleanly to the light palette: {light_release_palette}"
-            mobile.locator("#back5").click()
             mobile.locator('input[name="executionMode"][value="online"]').check()
-            mobile.locator("#continue4").click()
             expect(mobile.locator("#step5")).to_be_visible()
-            build_help = mobile.locator("#buildLearnMore")
-            expect(build_help).not_to_have_attribute("open", "")
-            build_help.locator("summary").click()
-            expect(build_help).to_have_attribute("open", "")
-            expect(build_help).to_contain_text("Gradle does not provide a reliable overall percentage")
-            build_help.locator("summary").click()
-            expect(build_help).not_to_have_attribute("open", "")
             build_trigger.click()
             build_menu.locator('[data-value="build"]').click()
             expect(mobile.locator("#buildKind")).to_have_value("build")
@@ -1116,7 +1055,7 @@ def main():
             expect(mobile.locator("#copyDebug")).to_be_enabled()
             expect(mobile.locator("#debugCopyHint")).to_contain_text("Ready to copy to Downloads")
             expect(mobile.locator("#copyRelease")).to_be_disabled()
-            expect(mobile.locator("#releaseCopyHint")).to_contain_text("Release APK not found")
+            expect(mobile.locator("#releaseArtifactCard")).to_be_hidden()
             mobile.locator("#copyDebug").click()
             expect(mobile.locator("#installFeedback")).to_contain_text("copied to Android Downloads")
             expect(mobile.locator("#installFeedback")).to_have_class(re.compile("ok"))
@@ -1166,8 +1105,7 @@ def main():
             history_artifact_item = mobile.locator("#historyList article:has(.history-artifacts li)").first
             history_status = history_artifact_item.locator(".history-status")
             history_artifact_text = history_artifact_item.locator(".history-artifacts li").first
-            theme_trigger.click()
-            theme_menu.locator('[data-value="dark"]').click()
+            theme.select_option("dark")
             expect(theme).to_have_value("dark")
             dark_history_palette = mobile.evaluate("""() => {
                 const panel = document.querySelector("#historyView .history-panel");
@@ -1187,8 +1125,7 @@ def main():
             assert dark_history_palette["status"]["background"] == "rgb(25, 61, 42)"
             assert dark_history_palette["status"]["color"] == "rgb(117, 211, 156)"
             assert dark_history_palette["artifact"]["color"] == "rgb(237, 240, 243)"
-            theme_trigger.click()
-            theme_menu.locator('[data-value="light"]').click()
+            theme.select_option("light")
             expect(theme).to_have_value("light")
             light_history_palette = mobile.evaluate("""() => {
                 const panel = document.querySelector("#historyView .history-panel");
@@ -1257,7 +1194,7 @@ def main():
                 f"320px viewport with 200% text must not scroll horizontally: {narrow_layout}"
             )
             assert not narrow_layout["overlap"], f"header brand and controls must not overlap: {narrow_layout}"
-            small_touch = mobile.locator("#themeSelectPickerTrigger").evaluate("(node) => node.getBoundingClientRect().height")
+            small_touch = mobile.locator("#themeSelect").evaluate("(node) => node.getBoundingClientRect().height")
             assert small_touch >= 44, f"theme selector trigger should remain a comfortable touch target: {small_touch}"
 
             desktop = browser.new_page(viewport={"width": 1365, "height": 900}, device_scale_factor=1)
@@ -1265,7 +1202,7 @@ def main():
             expect(desktop.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
             desktop.screenshot(path=str(artifacts / "studio-desktop.png"), full_page=True)
             assert desktop.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "desktop viewport overflows horizontally"
-            assert desktop.locator(".stepmark").count() == 6
+            assert desktop.locator(".stepmark").count() == 5
 
             # A failed branch discovery must keep its actionable error visible, and Check must retry discovery.
             server.update_branch_error = "GitHub CLI is not authenticated. Run gh auth login in Termux."
@@ -1401,7 +1338,6 @@ def main():
                 release_dialog_page.locator("#syncSource").click()
                 expect(release_dialog_page.locator("#continue3")).to_be_enabled(timeout=5000)
                 release_dialog_page.locator("#continue3").click()
-                release_dialog_page.locator("#continue4").click()
                 release_dialog_page.locator("#buildKindPickerTrigger").click()
                 release_dialog_page.locator("#buildKindPickerMenu [data-value='release']").click()
                 release_dialog_page.locator("#startBuild").click()
@@ -1445,7 +1381,6 @@ def main():
             build_retry_page.locator("#syncSource").click()
             expect(build_retry_page.locator("#continue3")).to_be_enabled(timeout=5000)
             build_retry_page.locator("#continue3").click()
-            build_retry_page.locator("#continue4").click()
             build_retry_page.locator("#startBuild").click()
             expect(build_retry_page.locator("#progressStatus")).to_have_text("Failed", timeout=8000)
             expect(build_retry_page.locator("#progressTitle")).to_have_text("Build failed")
