@@ -898,6 +898,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  <input id="branchSelect" type="search" placeholder="Type a branch name…" autocomplete="off" list="branchOptions"><datalist id="branchOptions"></datalist>
  <div class="branch-list" id="branchList"><div class="card-copy">Loading local cached branches…</div></div>
  <div class="notice" id="branchNotice" aria-live="polite">Choose a branch to continue.</div>
+  <details class="learn-more technical-details diagnostic-disclosure hidden" id="branchFetchDetails"><summary>Fetch diagnostics</summary><div class="learn-content"><pre class="log" id="branchFetchDiagnostic">No fetch details.</pre></div></details>
  <details class="learn-more" id="branchLearnMore"><summary>Branch selection details</summary><div class="learn-content"><p>The list includes remote branches and local-only branches. Fetch branches refreshes Git's remote-tracking references and requires internet access, even when Gradle is set to Offline. The newest commit is selected automatically; a manual choice is kept until that branch disappears.</p></div></details>
  <div class="navrow"><button class="btn secondary" data-back="1">Back</button><button class="btn" id="continue2" disabled>Continue</button></div>
 </section>
@@ -923,7 +924,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  </div>
  <div class="notice" id="modeNote">Gradle will run on this phone and may download missing dependencies.</div>
  <details class="learn-more" id="modeLearnMore"><summary>How the build modes differ</summary><div class="learn-content"><ul><li><strong>Local Offline:</strong> Gradle uses cached dependencies only.</li><li><strong>Local Online:</strong> Gradle may download missing dependencies to this phone.</li><li><strong>GitHub Actions:</strong> the selected workflow runs on a remote runner.</li></ul><p>Git branch fetching is a separate operation and always needs internet access, even when Gradle is Offline.</p></div></details>
- <div id="workflowPanel" class="card hidden"><label class="section-label" for="workflowSelect">GitHub Actions workflow</label><select id="workflowSelect"><option value="">Loading workflows…</option></select><p class="hint" id="workflowHint">GitHub CLI must be installed and authenticated in Termux.</p><button class="btn secondary small" id="reloadWorkflows">Refresh workflows</button></div>
+ <div id="workflowPanel" class="card hidden"><label class="section-label" for="workflowSelect">GitHub Actions workflow</label><select id="workflowSelect"><option value="">Loading workflows…</option></select><details class="learn-more technical-details" id="workflowTechnicalDetails"><summary>Workflow file details</summary><div class="learn-content"><code class="technical-value" id="workflowFilePath">Select a workflow to see its file path.</code></div></details><p class="hint" id="workflowHint">GitHub CLI must be installed and authenticated in Termux.</p><button class="btn secondary small" id="reloadWorkflows">Refresh workflows</button></div>
  <div class="navrow"><button class="btn secondary" data-back="3">Back</button><button class="btn" id="continue4">Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step5">
@@ -1685,7 +1686,8 @@ function formatBytes(bytes){
   }finally{
    branchFetchInProgress=false;$("fetchBranches").disabled=false;$("fetchBranches").removeAttribute("aria-busy");
    renderBranches();
-   if(branchFetchRequired)$("branchNotice").textContent="Remote branch fetch did not complete: "+branchFetchMessage+". Retry Fetch branches before continuing.";
+   if(branchFetchRequired){$("branchNotice").textContent="Remote branch fetch did not complete. Retry Fetch branches before continuing.";$("branchFetchDiagnostic").textContent=branchFetchMessage||"No diagnostic output was returned.";$("branchFetchDetails").classList.remove("hidden");}
+   else $("branchFetchDetails").classList.add("hidden");
   }
  }
  async function loadBranches(reload){
@@ -1936,7 +1938,7 @@ function formatBytes(bytes){
   try{
    const data=await api("/api/workflows");$("workflowSelect").innerHTML="";
    if(!data.available){const opt=document.createElement("option");opt.value="";opt.textContent="Unavailable";$("workflowSelect").append(opt);syncCustomSelect($("workflowSelect"));$("workflowHint").textContent=data.error||"GitHub Actions unavailable.";return;}
-   data.workflows.forEach(w=>{const opt=document.createElement("option");opt.value=w.path;opt.textContent=w.name+" · "+w.path;$("workflowSelect").append(opt);});syncCustomSelect($("workflowSelect"));
+   data.workflows.forEach(w=>{const opt=document.createElement("option");opt.value=w.path;opt.textContent=w.name;opt.title=w.path;$("workflowSelect").append(opt);});syncCustomSelect($("workflowSelect"));$("workflowFilePath").textContent=$("workflowSelect").value||"Select a workflow to see its file path.";
    $("workflowHint").textContent=data.workflows.length?data.workflows.length+" workflow(s) available. Select the workflow that builds this project.":"No workflows were found in this repository.";
   }catch(e){$("workflowHint").textContent=e.message;}
  }
@@ -2522,7 +2524,7 @@ function formatBytes(bytes){
   $("branchSelect").addEventListener("input",renderBranches);
   $("fetchBranches").onclick=()=>fetchBranches().catch(e=>notify(e.message));
   document.querySelectorAll('input[name="executionMode"]').forEach(input=>input.onchange=()=>{executionMode=input.value;renderMode();renderExecution();});
-  $("workflowSelect").onchange=renderExecution;$("reloadWorkflows").onclick=()=>{workflowsLoaded=true;loadWorkflows();};
+  $("workflowSelect").onchange=()=>{renderExecution();$("workflowFilePath").textContent=$("workflowSelect").value||"Select a workflow to see its file path.";};$("reloadWorkflows").onclick=()=>{workflowsLoaded=true;loadWorkflows();};
   $("buildKind").onchange=renderExecution;
   $("configureReleaseKey").onclick=()=>configureKeystore().catch(e=>{$("releaseSigningFeedback").textContent=e.message;notify(e.message);});
   $("useLocalReleaseSigning").onclick=()=>enableLocalReleaseSigning().catch(e=>notify(e.message));
