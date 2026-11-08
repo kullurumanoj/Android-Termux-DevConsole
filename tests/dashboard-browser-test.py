@@ -841,7 +841,7 @@ def main():
             assert compact_workflow_metrics["stepperContentWidth"] <= compact_workflow_metrics["stepperWidth"] + 1, (
                 f"all five workflow steps should stay visible at narrow widths: {compact_workflow_metrics}"
             )
-            assert compact_workflow_metrics["stepLabels"] == ["Project","Branch","Sync","Mode","Build","Result"], (
+            assert compact_workflow_metrics["stepLabels"] == ["Project","Branch","Sync","Build","Result"], (
                 f"workflow labels must remain complete and in order: {compact_workflow_metrics}"
             )
             assert compact_workflow_metrics["smallestStep"] >= 40, (
