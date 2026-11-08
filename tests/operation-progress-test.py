@@ -29,7 +29,7 @@ for behaviour in required_behaviours:
     if behaviour not in HTML:
         raise SystemExit("Missing operation progress behaviour: " + behaviour)
 
-for style in (".operation-dock{", ".operation-dock[data-state=running]", ".operation-rail", "@media(prefers-reduced-motion:reduce)"):
+for style in (".operation-dock{", ".progress-activity span{", ".operation-rail", "@media(prefers-reduced-motion:reduce)"):
     if style not in HTML:
         raise SystemExit("Missing shared responsive status style: " + style)
 

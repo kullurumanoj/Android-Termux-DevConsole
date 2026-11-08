@@ -864,6 +864,10 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 .operation-dock{border-color:var(--glass-border);background:var(--glass-raised);box-shadow:var(--glass-shadow-soft),inset 0 1px 0 var(--glass-rim)}:root[data-theme="dark"] .operation-last-output{color:var(--text)}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.progress,.stat,.mode-choice,.branch-item,.history-item,.history-empty,.utility-option,.artifact-entry,.operation-dock{background:var(--glass-raised)}}
 @media(max-width:560px){:root{--glass-blur:blur(10px) saturate(136%)}.progress,.stat,.mode-choice,.branch-item,.history-item,.utility-option,.artifact-entry{box-shadow:var(--glass-shadow-soft)}}
+#studioUpdates>.operation-dock{grid-column:1/-1;margin-top:4px}
+.branch-picker-menu,.studio-select-menu,.modal,.toast{border-color:var(--glass-border);background:var(--glass-raised);box-shadow:var(--glass-shadow);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.branch-picker-trigger,.studio-select-trigger{border-color:var(--glass-border);background:var(--glass-raised);box-shadow:var(--glass-shadow-soft)}
+:root[data-theme="dark"] .branch-option:hover,:root[data-theme="dark"] .branch-option.selected{background:var(--glass-accent)}
 </style>
 </head>
 <body data-app-view="workflow">
