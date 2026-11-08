@@ -7,6 +7,8 @@ import re
 import shlex
 import shutil
 import subprocess
+import stat
+import tempfile
 from pathlib import Path
 from typing import Callable
 from urllib.parse import urlparse
@@ -323,6 +325,57 @@ def _profile_assignment(profile_path: Path, key: str) -> str:
     return value
 
 
+def _write_profile_assignments(profile_path: Path, updates: dict[str, str]) -> None:
+    """Atomically update effective profile assignments while preserving other settings."""
+    if profile_path.is_symlink() or not profile_path.is_file():
+        raise GitHubImportError("Refusing to update a missing or symlinked DevConsole profile.")
+    lines = profile_path.read_text(encoding="utf-8").splitlines()
+    for key, value in updates.items():
+        replacement = key + "=" + shlex.quote(value)
+        matches = [index for index, line in enumerate(lines) if line.startswith(key + "=")]
+        if matches: lines[matches[-1]] = replacement
+        else: lines.append(replacement)
+    mode = stat.S_IMODE(profile_path.stat().st_mode)
+    fd, temporary = tempfile.mkstemp(prefix=profile_path.name + ".tmp.", dir=str(profile_path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write("\n".join(lines) + "\n"); stream.flush(); os.fsync(stream.fileno())
+        os.chmod(temporary, mode); os.replace(temporary, profile_path)
+    except Exception:
+        try: os.unlink(temporary)
+        except OSError: pass
+        raise
+
+
+def _migrate_legacy_profile_layout(profile_path: Path, repository_dir: Path, detected: dict) -> bool:
+    """Remove a stale archive-extraction step when the checkout is now a Gradle project."""
+    old_helper = _profile_assignment(profile_path, "GRADLE_PREPARE_SCRIPT")
+    if not old_helper or detected.get("prepare_script"): return False
+    repository_real = repository_dir.resolve()
+    helper_path = (repository_dir / old_helper).resolve()
+    try: helper_path.relative_to(repository_real)
+    except ValueError: return False
+    if helper_path.is_file() and not (repository_dir / old_helper).is_symlink(): return False
+    old_gradle_dir = _profile_assignment(profile_path, "GRADLE_PROJECT_DIR").strip("/")
+    new_gradle_dir = detected.get("gradle_project_dir", "").strip("/")
+    module = detected.get("module_name") or ""
+    updates = {"GRADLE_PROJECT_DIR": new_gradle_dir, "GRADLE_PREPARE_SCRIPT": "", "GRADLE_PREPARE_ARGS": ""}
+    if old_gradle_dir and module:
+        new_prefix = (new_gradle_dir + "/") if new_gradle_dir else ""
+        artifacts = {
+            "APK_RELATIVE_PATH": "build/outputs/apk/debug/app-debug.apk",
+            "RELEASE_APK_RELATIVE_PATH": "build/outputs/apk/release/app-release.apk",
+            "RELEASE_AAB_RELATIVE_PATH": "build/outputs/bundle/release/app-release.aab",
+        }
+        for key, suffix in artifacts.items():
+            old_expected = old_gradle_dir + "/" + module + "/" + suffix
+            if _profile_assignment(profile_path, key) == old_expected:
+                updates[key] = new_prefix + module + "/" + suffix
+    if not _profile_assignment(profile_path, "ANDROID_PACKAGE") and detected.get("application_id"):
+        updates["ANDROID_PACKAGE"] = detected["application_id"]
+    _write_profile_assignments(profile_path, updates)
+    return True
+
 def _find_profile_for_checkout(
     config_root: Path, repository: str, repository_dir: Path
 ) -> Path | None:
@@ -457,10 +510,16 @@ def import_repository(
         gradle_project_dir = detected["gradle_project_dir"]
         existing_profile = _find_profile_for_checkout(config_root, canonical, destination)
         reused_profile = existing_profile is not None
+        profile_migrated = False
         if existing_profile:
             profile_path = existing_profile
             slug = profile_path.stem
             log("Reusing existing DevConsole profile " + slug + ".")
+            profile_migrated = _migrate_legacy_profile_layout(
+                profile_path, destination, detected
+            )
+            if profile_migrated:
+                log("Migrated the obsolete archive-based Gradle settings to the currently detected project root.")
         else:
             base_slug = _slug(repo_name)
             slug = base_slug
@@ -530,4 +589,5 @@ def import_repository(
         "application_id": detected["application_id"],
         "reused_checkout": reused_checkout,
         "reused_profile": reused_profile,
+        "profile_migrated": profile_migrated,
     }

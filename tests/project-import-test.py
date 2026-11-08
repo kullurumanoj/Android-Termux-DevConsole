@@ -165,6 +165,37 @@ class ProjectImportTests(unittest.TestCase):
             ["betawatch.conf"],
         )
 
+    def test_reimport_migrates_stale_archive_profile_to_current_gradle_layout(self):
+        first = importer.import_repository(self.config, "kullurumanoj/PodLink")
+        destination = Path(first["project_dir"])
+        profile = self.config / "profiles" / "podlink.conf"
+        custom_worktree = self.home / "podlink-custom-worktree"
+        with profile.open("a", encoding="utf-8") as stream:
+            stream.write("CUSTOM_SETTING='keep this value'\n")
+            stream.write("BUILD_WORKTREE_DIR=" + str(custom_worktree) + "\n")
+        # Simulate the repository evolving from an archive into a nested Gradle project.
+        (destination / "build.sh").unlink()
+        (destination / "PodLink-Android-Source.tar.xz").unlink()
+        gradle_root = destination / "PodLink"
+        (gradle_root / "app").mkdir(parents=True)
+        (gradle_root / "settings.gradle.kts").write_text('rootProject.name = "PodLink"\ninclude(":app")\n')
+        (gradle_root / "gradlew").write_text("#!/usr/bin/env sh\n")
+        (gradle_root / "app" / "build.gradle.kts").write_text(
+            'plugins { id("com.android.application") }\n'
+            'android { namespace = "io.auralink.podlink" }\n'
+        )
+        second = importer.import_repository(self.config, "kullurumanoj/PodLink")
+        content = profile.read_text(encoding="utf-8")
+        self.assertTrue(second["reused_profile"])
+        self.assertTrue(second["profile_migrated"])
+        self.assertEqual(second["gradle_project_dir"], "PodLink")
+        self.assertEqual(importer._profile_assignment(profile, "GRADLE_PROJECT_DIR"), "PodLink")
+        self.assertEqual(importer._profile_assignment(profile, "GRADLE_PREPARE_SCRIPT"), "")
+        self.assertEqual(importer._profile_assignment(profile, "GRADLE_PREPARE_ARGS"), "")
+        self.assertEqual(importer._profile_assignment(profile, "APK_RELATIVE_PATH"), "PodLink/app/build/outputs/apk/debug/app-debug.apk")
+        self.assertEqual(importer._profile_assignment(profile, "BUILD_WORKTREE_DIR"), str(custom_worktree))
+        self.assertIn("CUSTOM_SETTING='keep this value'", content)
+
     def test_unrelated_existing_destination_is_preserved_and_sibling_is_used(self):
         destination = self.home / "AndroidProjects" / "BetaWatch"
         destination.mkdir(parents=True)

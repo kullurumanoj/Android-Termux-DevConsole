@@ -395,12 +395,97 @@ apply_gradle_network_mode() {
   esac
 }
 
+persist_profile_updates() {
+  [[ -f "$PROFILE_FILE" && ! -L "$PROFILE_FILE" ]] || { printf 'Cannot migrate a missing or unsafe project profile: %s\n' "$PROFILE_FILE" >&2; return 1; }
+  command -v python3 >/dev/null 2>&1 || { printf 'Python 3 is required to safely migrate the project profile.\n' >&2; return 1; }
+  python3 - "$PROFILE_FILE" "$@" <<'PY'
+import os, shlex, stat, sys, tempfile
+from pathlib import Path
+profile = Path(sys.argv[1]); args = sys.argv[2:]
+if len(args) % 2: raise SystemExit("Profile migration requires key/value pairs.")
+if profile.is_symlink() or not profile.is_file(): raise SystemExit("Refusing to update a missing or symlinked profile.")
+updates = dict(zip(args[0::2], args[1::2])); lines = profile.read_text(encoding="utf-8").splitlines()
+for key, value in updates.items():
+    replacement = key + "=" + shlex.quote(value)
+    matches = [i for i, line in enumerate(lines) if line.startswith(key + "=")]
+    if matches: lines[matches[-1]] = replacement
+    else: lines.append(replacement)
+mode = stat.S_IMODE(profile.stat().st_mode)
+fd, temporary = tempfile.mkstemp(prefix=profile.name + ".tmp.", dir=str(profile.parent))
+try:
+    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+        stream.write("\n".join(lines) + "\n"); stream.flush(); os.fsync(stream.fileno())
+    os.chmod(temporary, mode); os.replace(temporary, profile)
+except Exception:
+    try: os.unlink(temporary)
+    except OSError: pass
+    raise
+PY
+}
+
+discover_android_gradle_root() {
+  local search_root="$1" wrapper candidate relative rank best_rank=99999 best_path="" rest
+  [[ -d "$search_root" && ! -L "$search_root" ]] || return 1
+  while IFS= read -r -d '' wrapper; do
+    candidate="${wrapper%/gradlew}"
+    [[ -f "$candidate/gradlew" && ! -L "$candidate/gradlew" ]] || continue
+    [[ ( -f "$candidate/settings.gradle" && ! -L "$candidate/settings.gradle" ) || ( -f "$candidate/settings.gradle.kts" && ! -L "$candidate/settings.gradle.kts" ) ]] || continue
+    [[ ( -f "$candidate/app/build.gradle" && ! -L "$candidate/app/build.gradle" ) || ( -f "$candidate/app/build.gradle.kts" && ! -L "$candidate/app/build.gradle.kts" ) ]] || continue
+    if [[ "$candidate" == "$search_root" ]]; then relative="."; rank=0
+    else
+      relative="${candidate#"$search_root"/}"; rest="$relative"; rank=0
+      while [[ "$rest" == */* ]]; do rank=$((rank + 1)); rest="${rest#*/}"; done
+      rank=$((rank + 1))
+    fi
+    case "$relative" in .build-source/*) rank=$((rank + 100));; esac
+    if ((rank < best_rank)); then best_rank="$rank"; best_path="$candidate"; fi
+  done < <(find "$search_root" -mindepth 1 -maxdepth 7 \
+    \( -type d \( -name .git -o -name .gradle -o -name build -o -name node_modules \) -prune \) -o \
+    \( -type f -name gradlew -print0 \) 2>/dev/null)
+  [[ -n "$best_path" ]] || return 1
+  printf '%s\n' "$best_path"
+}
+
+repair_stale_gradle_profile() {
+  [[ -n "$GRADLE_PREPARE_SCRIPT" ]] || return 0
+  local prepare_path="$BUILD_WORKTREE_DIR/$GRADLE_PREPARE_SCRIPT"
+  [[ -f "$prepare_path" && ! -L "$prepare_path" ]] && return 0
+  local gradle_root
+  if ! gradle_root="$(discover_android_gradle_root "$BUILD_WORKTREE_DIR")"; then return 0; fi
+  local worktree_real root_real new_gradle_dir old_gradle_dir
+  worktree_real="$(cd "$BUILD_WORKTREE_DIR" && pwd -P)" || return 0
+  root_real="$(cd "$gradle_root" && pwd -P)" || return 0
+  if [[ "$root_real" == "$worktree_real" ]]; then new_gradle_dir=""
+  elif [[ "$root_real" == "$worktree_real/"* ]]; then new_gradle_dir="${root_real#"$worktree_real"/}"
+  else return 0; fi
+  old_gradle_dir="$GRADLE_PROJECT_DIR"
+  local debug_path="$APK_RELATIVE_PATH" release_path="$RELEASE_APK_RELATIVE_PATH" bundle_path="$RELEASE_AAB_RELATIVE_PATH" suffix new_prefix
+  new_prefix="${new_gradle_dir:+$new_gradle_dir/}"
+  if [[ -n "$old_gradle_dir" ]]; then
+    suffix="app/build/outputs/apk/debug/app-debug.apk"; [[ "$debug_path" == "$old_gradle_dir/$suffix" ]] && debug_path="$new_prefix$suffix"
+    suffix="app/build/outputs/apk/release/app-release.apk"; [[ "$release_path" == "$old_gradle_dir/$suffix" ]] && release_path="$new_prefix$suffix"
+    suffix="app/build/outputs/bundle/release/app-release.aab"; [[ "$bundle_path" == "$old_gradle_dir/$suffix" ]] && bundle_path="$new_prefix$suffix"
+  fi
+  local -a updates=(GRADLE_PROJECT_DIR "$new_gradle_dir" GRADLE_PREPARE_SCRIPT "" GRADLE_PREPARE_ARGS "")
+  [[ "$debug_path" == "$APK_RELATIVE_PATH" ]] || updates+=(APK_RELATIVE_PATH "$debug_path")
+  [[ "$release_path" == "$RELEASE_APK_RELATIVE_PATH" ]] || updates+=(RELEASE_APK_RELATIVE_PATH "$release_path")
+  [[ "$bundle_path" == "$RELEASE_AAB_RELATIVE_PATH" ]] || updates+=(RELEASE_AAB_RELATIVE_PATH "$bundle_path")
+  if ! persist_profile_updates "${updates[@]}"; then
+    message "Project profile migration failed" "DevConsole found the Android Gradle project at ${new_gradle_dir:-.}, but could not safely save the corrected profile. No build was started."; return 1
+  fi
+  GRADLE_PROJECT_DIR="$new_gradle_dir"; GRADLE_PREPARE_SCRIPT=""; GRADLE_PREPARE_ARGS=""
+  APK_RELATIVE_PATH="$debug_path"; RELEASE_APK_RELATIVE_PATH="$release_path"; RELEASE_AAB_RELATIVE_PATH="$bundle_path"
+  say "Recovered the legacy project profile."
+  say "Detected Android Gradle root: ${GRADLE_PROJECT_DIR:-.}"
+  say "Removed the obsolete preparation-script dependency and saved the corrected profile."
+}
 run_gradle_tasks() {
   local label="$1" raw_tasks="$2"; shift 2
   ensure_profile || return 1
   if [[ ! -d "$BUILD_WORKTREE_DIR" ]] || ! git -C "$BUILD_WORKTREE_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     message "Build checkout not ready" "Run Sync latest code first."; return 1
   fi
+  repair_stale_gradle_profile || return $?
   local -a tasks=() args=() prepare_args=()
   read_gradle_words "$raw_tasks" tasks
   read_gradle_words "$GRADLE_ARGS" args
@@ -1463,6 +1548,12 @@ run_web_action() {
     *) printf 'Unsupported dashboard action: %s\n' "$action" >&2; return 2 ;;
   esac
 }
+
+# Tests may source this file to exercise profile/build helpers without launching
+# the dashboard or interactive terminal menu.
+if [[ "${ANDROID_DEVCONSOLE_SOURCE_ONLY:-0}" == "1" ]]; then
+  return 0 2>/dev/null || exit 0
+fi
 
 if [[ -n "${ANDROID_DEVCONSOLE_PROFILE_SLUG:-}" ]]; then
   if [[ "$ANDROID_DEVCONSOLE_PROFILE_SLUG" =~ ^[A-Za-z0-9_-]{1,64}$ ]] &&

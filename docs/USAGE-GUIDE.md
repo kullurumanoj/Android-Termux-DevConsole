@@ -47,6 +47,8 @@ The first import requires GitHub CLI in Termux (`pkg install gh` and `gh auth lo
 
 For archive-backed Android repositories such as PodLink, the imported profile records the build helper and nested Gradle directory. The helper is executed in the isolated build worktree before Gradle, so source preparation and builds no longer require manual terminal steps.
 
+When an older profile still references a missing archive preparation script but the synced worktree now contains a normal Android Gradle project, the build runner detects the real Gradle root and atomically migrates the profile before starting Gradle. It updates only generated project/output paths, clears the obsolete helper reference, preserves custom settings and leaves the original checkout untouched. Re-importing an existing repository also performs this targeted migration.
+
 The legacy terminal menu remains available for advanced/manual profile creation. Switching profiles changes which project Studio operates on; each imported project has its own source checkout and separate build-worktree path.
 
 ### Step 2 — Branch
