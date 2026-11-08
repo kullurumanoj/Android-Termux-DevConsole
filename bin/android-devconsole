@@ -384,13 +384,13 @@ run_gradle_tasks() {
   read_gradle_words "$GRADLE_ARGS" args
   if [[ -n "$GRADLE_PREPARE_ARGS" ]]; then read_gradle_words "$GRADLE_PREPARE_ARGS" prepare_args; fi
   apply_gradle_network_mode args
-  (("\${#tasks[@]}" > 0)) || { message "No Gradle tasks configured" "Edit this profile and configure GRADLE_BUILD_TASKS / GRADLE_VALIDATE_TASKS."; return 1; }
+  (("${#tasks[@]}" > 0)) || { message "No Gradle tasks configured" "Edit this profile and configure GRADLE_BUILD_TASKS / GRADLE_VALIDATE_TASKS."; return 1; }
   local gradle_dir="$BUILD_WORKTREE_DIR"
   [[ -n "$GRADLE_PROJECT_DIR" ]] && gradle_dir="$BUILD_WORKTREE_DIR/$GRADLE_PROJECT_DIR"
   local log_file="$LOG_DIR/$(date +%Y%m%d-%H%M%S)-$$-$RANDOM-gradle.log"
   say "$label"
   say "Project: $PROFILE_NAME | Commit: $(git -C "$BUILD_WORKTREE_DIR" rev-parse --short HEAD)"
-  say "Tasks: \${tasks[*]}"
+  say "Tasks: ${tasks[*]}"
   say "Log: $log_file"
 
   if [[ -n "$GRADLE_PREPARE_SCRIPT" ]]; then
@@ -399,10 +399,10 @@ run_gradle_tasks() {
       message "Project preparation helper missing" "$prepare_path was not found as a regular, non-symlink file in the isolated build worktree."
       return 1
     }
-    say "Preparing project source: $GRADLE_PREPARE_SCRIPT \${prepare_args[*]}"
+    say "Preparing project source: $GRADLE_PREPARE_SCRIPT ${prepare_args[*]}"
     set +e
-    (cd "$BUILD_WORKTREE_DIR" && sh "./$GRADLE_PREPARE_SCRIPT" "\${prepare_args[@]}") 2>&1 | tee "$log_file"
-    local prepare_status=\${PIPESTATUS[0]}
+    (cd "$BUILD_WORKTREE_DIR" && sh "./$GRADLE_PREPARE_SCRIPT" "${prepare_args[@]}") 2>&1 | tee "$log_file"
+    local prepare_status=${PIPESTATUS[0]}
     set -e
     if ((prepare_status != 0)); then
       message "Project preparation failed" "Exit code: $prepare_status\n\nReview the log:\n$log_file"
@@ -424,8 +424,8 @@ run_gradle_tasks() {
 
   say "Gradle project: $gradle_real"
   set +e
-  (cd "$gradle_dir" && bash ./gradlew "\${tasks[@]}" "\${args[@]}") 2>&1 | tee -a "$log_file"
-  local status=\${PIPESTATUS[0]}
+  (cd "$gradle_dir" && bash ./gradlew "${tasks[@]}" "${args[@]}") 2>&1 | tee -a "$log_file"
+  local status=${PIPESTATUS[0]}
   set -e
   printf '\nGradle exit code: %s\n' "$status"
   if ((status == 0)); then
