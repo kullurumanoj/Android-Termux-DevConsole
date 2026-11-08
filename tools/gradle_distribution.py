@@ -663,6 +663,8 @@ def main() -> int:
             return fail("Interrupted while preparing or running the Gradle distribution.")
         except OSError as exc:
             return fail(f"Local Gradle distribution cache error: {exc}")
+        except Exception as exc:
+            return fail(f"Unexpected Gradle distribution manager error ({type(exc).__name__}): {exc}")
     return 2
 
 
