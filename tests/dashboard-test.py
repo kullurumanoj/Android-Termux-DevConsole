@@ -224,6 +224,12 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert '"/api/update-branches"' in html and '"/api/update-check?branch="+encodeURIComponent(selectedBranch)' in html
         assert 'JSON.stringify({branch:target,commit_sha:updateCommit})' in html
         assert 'async function restoreBuildProgress()' in html
+        restore_start = html.index('async function restoreBuildProgress()')
+        restore_end = html.index('function updateJobUi(job,purpose)', restore_start)
+        restore_logic = html[restore_start:restore_end]
+        assert 'const rememberedId=rememberedBuildJob();' in restore_logic
+        assert 'if(!rememberedId)return false;' in restore_logic
+        assert 'api("/api/jobs")' not in restore_logic
         assert 'if(!jobDone||!isTerminalJob(lastBuildStatus))return' in html
         assert '$("continue5").disabled=true;$("continue5").textContent="Build running…"' in html
         invalid_update_check = request(base, token, "/api/update-check?branch=../../outside")
