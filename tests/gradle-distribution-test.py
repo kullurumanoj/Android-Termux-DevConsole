@@ -66,6 +66,7 @@ def run_helper(
     user_home: Path,
     *gradle_args: str,
     offline: bool = False,
+    env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     command = [
         sys.executable, str(HELPER), "run",
@@ -77,7 +78,10 @@ def run_helper(
     if offline:
         command.append("--offline")
     command.extend(["--", *gradle_args])
-    return subprocess.run(command, cwd=gradle_dir, text=True, capture_output=True, check=False)
+    child_env = os.environ.copy()
+    if env:
+        child_env.update(env)
+    return subprocess.run(command, cwd=gradle_dir, env=child_env, text=True, capture_output=True, check=False)
 
 
 class FakeResponse:
@@ -153,6 +157,7 @@ class GradleDistributionTests(unittest.TestCase):
             result = run_helper(
                 gradle_dir, wrapper, cache_root, user_home,
                 ":app:assembleDebug", "--offline", offline=True,
+                env={"GRADLE_ARGS_CAPTURE": str(capture)},
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("Reusing SHA-256-verified persistent cache", result.stdout)
@@ -211,6 +216,7 @@ class GradleDistributionTests(unittest.TestCase):
             result = run_helper(
                 gradle_dir, wrapper, root / "cache", root / "gradle-user-home",
                 ":app:assembleDebug", offline=True,
+                env={"GRADLE_ARGS_CAPTURE": str(root / "pinned-args.txt")},
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("SHA-256-verified persistent cache", result.stdout)
