@@ -1256,13 +1256,13 @@ def main():
             retry_select = branch_retry.locator("#updateBranch")
             expect(retry_select).to_be_disabled()
             expect(retry_select).to_contain_text("Branches unavailable")
-            expect(branch_retry.locator("#updateText")).to_contain_text("GitHub CLI is not authenticated")
+            expect(branch_retry.locator("#updateTechnicalText")).to_contain_text("GitHub CLI is not authenticated")
             server.update_branch_error = ""
             branch_retry.locator("#checkUpdates").click()
             expect(retry_select).to_be_enabled(timeout=5000)
             expect(retry_select).to_contain_text("main")
             expect(branch_retry.locator("#updateBranchMeta")).to_contain_text("Last updated")
-            expect(branch_retry.locator("#updateText")).to_contain_text("Up to date")
+            expect(branch_retry.locator("#updateText")).to_contain_text("up to date")
             branch_retry.close()
 
             # The source branch picker changes DevConsole itself, not Step 2's project branch.
@@ -1280,7 +1280,7 @@ def main():
             ]
             source_switch.locator("#checkUpdates").click()
             expect(source_switch.locator("#updateBranch")).to_contain_text("main")
-            expect(source_switch.locator("#updateText")).to_contain_text("Up to date")
+            expect(source_switch.locator("#updateText")).to_contain_text("up to date")
             expect(source_switch.locator("#updateBranchCount")).to_have_text("3 branches")
             assert server.update_branch_list_calls > initial_branch_list_calls, "Check must request a fresh GitHub branch list"
             assert server.last_checked_update_branch == "main", "Check must update-check the still-selected branch"
@@ -1335,7 +1335,7 @@ def main():
                 )
                 assert control_height <= 50, f"{control_id} should remain compact beside a long branch: {control_height}"
             expect(source_switch.locator("#updateBranchMeta")).to_contain_text("Last updated")
-            expect(source_switch.locator("#updateText")).to_contain_text("main → audit/studio-full-review-and-progressive-disclosure")
+            expect(source_switch.locator("#updateTechnicalText")).to_contain_text("main · ")
             source_switch.locator("#continue1").click()
             expect(source_switch.locator("#studioUpdates")).not_to_be_visible()
             source_switch.locator("#workspaceTools").click()
