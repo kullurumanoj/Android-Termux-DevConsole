@@ -27,7 +27,7 @@ The readiness card reports missing tools; it does not install every optional int
 
 Choose the configured project profile from the selector. The summary shows the repository, source checkout and active target/build-worktree paths.
 
-To build two applications at once, open the dashboard in a second browser tab and select a different project there. Each tab has an independent project selection and build history. Up to two project jobs can run concurrently; DevConsole keeps each project's operations serialized to protect its build worktree and signing configuration.
+To build several applications at once, open the dashboard in separate browser tabs and select a different project in each. Each tab has an independent project selection and build history. DevConsole defaults to five simultaneous project jobs and supports a configurable limit of 1–10 in **Workspace tools → Advanced settings**. Only one active operation is admitted per project to protect its build worktree and signing configuration. Lowering the limit does not cancel jobs already running.
 
 ### Run DevConsole checks locally
 
@@ -136,7 +136,9 @@ Use **Refresh** to reload records. **Clear history** removes saved build records
 
 ### Advanced settings
 
-Most builds do not require this page. It contains optional GitHub signing-secret and SSH/remote-connectivity actions:
+Most builds do not require this page. It contains the global project-job concurrency control plus optional GitHub signing-secret and SSH/remote-connectivity actions.
+
+- **Parallel project jobs** sets the maximum number of distinct project jobs DevConsole may run at once. The default is 5; choose any whole number from 1 to 10. The preference is saved locally in the private DevConsole state directory and applies across browser tabs. Each project remains limited to one active operation. Reducing the limit never cancels existing jobs; it only blocks new jobs until the active count drops below the new limit.
 
 - **Upload signing secrets** requires a locally validated keystore and authenticated GitHub CLI. Secret values are sent to GitHub through standard input; they are not written to the profile or log.
 - **Test GitHub SSH** checks the dedicated DevConsole SSH key.
