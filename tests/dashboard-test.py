@@ -500,6 +500,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         parallel_signing_dir.mkdir(parents=True, exist_ok=True)
         parallel_keystore = tmp / "parallel-release.jks"
         parallel_keystore.write_bytes(b"KEEP-PARALLEL-KEYSTORE")
+        parallel_build_root.mkdir(parents=True, exist_ok=True)
+        parallel_build_sentinel = parallel_build_root / "keep-build-output.txt"
+        parallel_build_sentinel.write_text("KEEP-BUILD-WORKTREE", encoding="utf-8")
         parallel_signing = parallel_signing_dir / "parallel.conf"
         parallel_signing.write_text(
             'SIGNING_MODE="local"\n'
@@ -516,7 +519,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert not parallel_signing.exists()
         assert parallel_source.is_dir() and (parallel_source / ".git").is_dir()
         assert parallel_keystore.read_bytes() == b"KEEP-PARALLEL-KEYSTORE"
-        assert parallel_build_root.exists() is False or parallel_build_root.is_dir()
+        assert parallel_build_sentinel.read_text(encoding="utf-8") == "KEEP-BUILD-WORKTREE"
         assert removed_parallel["source_and_build_files_preserved"] is True
         assert removed_parallel["keystore_files_preserved"] is True
         assert removed_parallel["build_history_preserved"] is True
