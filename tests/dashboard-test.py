@@ -256,7 +256,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         server_source = (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         launcher_source = (ROOT / "bin" / "android-devconsole").read_text(encoding="utf-8")
         assert '"capabilities": ["project_profile_removal", "configurable_project_concurrency"]' in server_source
-        assert 'def dashboard_api_compatible()' not in launcher_source
+        assert 'dashboard_api_compatible() {' in launcher_source
         assert 'dashboard_api_compatible "$url"' in launcher_source
         assert "older than the installed dashboard files" in launcher_source
         assert 'id="utilityModeBar"' in html and 'TOOLS MODE' in html
