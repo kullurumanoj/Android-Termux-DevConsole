@@ -71,3 +71,54 @@ if grep -qx -- '--offline' "$TMP/args.txt"; then
 fi
 
 printf 'PASS: Local Offline adds one --offline flag; Local Online removes a profile-provided --offline flag.\\n'
+
+
+# Archive-backed imports may keep Gradle in a nested directory and run a
+# preparation helper only inside the isolated build worktree.
+cat > "$WORKTREE/prepare.sh" <<'PREPARE'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ "$#" -gt 0 && "$1" == "--extract-only" ]]
+mkdir -p "$WORKTREE/.build-source/PodLink"
+cat > "$WORKTREE/.build-source/PodLink/gradlew" <<'GRADLE'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+printf '%s\n' "$@" > "$ARGS_FILE"
+printf '%s\n' "$PWD" > "$GRADLE_CWD_FILE"
+echo "NESTED_GRADLE_RECEIVED"
+GRADLE
+chmod +x "$WORKTREE/.build-source/PodLink/gradlew"
+PREPARE
+chmod +x "$WORKTREE/prepare.sh"
+cat > "$CONFIG/profiles/test.conf" <<PROFILE
+PROFILE_NAME="Nested Gradle Root Test"
+PROJECT_DIR="$PROJECT"
+REMOTE_NAME="origin"
+TARGET_BRANCH="main"
+BUILD_WORKTREE_DIR="$WORKTREE"
+GRADLE_BUILD_TASKS=":app:assembleDebug"
+GRADLE_VALIDATE_TASKS=":app:testDebugUnitTest :app:assembleDebug"
+GRADLE_RELEASE_TASKS=":app:assembleRelease"
+GRADLE_ARGS="--no-daemon"
+GRADLE_PROJECT_DIR=".build-source/PodLink"
+GRADLE_PREPARE_SCRIPT="prepare.sh"
+GRADLE_PREPARE_ARGS="--extract-only"
+APK_RELATIVE_PATH=".build-source/PodLink/app/build/outputs/apk/debug/app-debug.apk"
+RELEASE_APK_RELATIVE_PATH=".build-source/PodLink/app/build/outputs/apk/release/app-release.apk"
+SIGNING_MODE="unsigned"
+PROFILE
+printf '%s\n' "$CONFIG/profiles/test.conf" > "$CONFIG/active-profile"
+: > "$TMP/args.txt"
+ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
+ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
+ANDROID_DEVCONSOLE_NONINTERACTIVE=1 \
+ANDROID_DEVCONSOLE_GRADLE_MODE="online" \
+ARGS_FILE="$TMP/args.txt" \
+WORKTREE="$WORKTREE" \
+GRADLE_CWD_FILE="$TMP/gradle-cwd.txt" \
+  bash "$ROOT/bin/android-devconsole" --web-action build > "$TMP/nested.log" 2>&1
+grep -q 'Preparing project source: prepare.sh --extract-only' "$TMP/nested.log"
+grep -q 'NESTED_GRADLE_RECEIVED' "$TMP/nested.log"
+grep -q '^:app:assembleDebug "$TMP/args.txt"
+[[ "$(cat "$TMP/gradle-cwd.txt")" == "$WORKTREE/.build-source/PodLink" ]]
+printf 'PASS: nested Gradle roots are prepared and built from the isolated worktree.\n'
