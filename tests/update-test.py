@@ -23,6 +23,7 @@ FILES = {
     "web/update_support.py": b"VALID = True\n",
     "web/manifest.webmanifest": b'{"name":"DevConsole Studio","start_url":"/","icons":[{"src":"/app-icon.svg"}]}\n',
     "web/app-icon.svg": b'<svg xmlns="http://www.w3.org/2000/svg"></svg>\n',
+    "tools/gradle_distribution.py": b"GRADLE_DISTRIBUTION_VALID = True\n",
 }
 
 
@@ -248,6 +249,7 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual((web / "project_import.py").read_text(), "OLD_PROJECT_IMPORT")
             for name in ("offline.html", "sw.js", "manifest.webmanifest", "app-icon.svg"):
                 self.assertFalse((web / name).exists(), name)
+            self.assertFalse((web / "tools" / "gradle_distribution.py").exists())
             self.assertIn("INSTALLED_SHA=" + "b" * 40, state.read_text())
 
     def test_apply_update_validates_and_installs_files(self):
@@ -263,6 +265,7 @@ class UpdateSupportTests(unittest.TestCase):
             project_import = web / "project_import.py"
             manifest = web / "manifest.webmanifest"
             app_icon = web / "app-icon.svg"
+            gradle_distribution = web / "tools" / "gradle_distribution.py"
             state = root / "config" / "install-state"
             cli.parent.mkdir(parents=True)
             web.mkdir(parents=True)
@@ -291,6 +294,8 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(project_import.read_bytes(), FILES["web/project_import.py"])
             self.assertEqual(manifest.read_bytes(), FILES["web/manifest.webmanifest"])
             self.assertEqual(app_icon.read_bytes(), FILES["web/app-icon.svg"])
+            self.assertEqual(gradle_distribution.read_bytes(), FILES["tools/gradle_distribution.py"])
+            self.assertEqual(gradle_distribution.stat().st_mode & 0o777, 0o644)
             installed_state = state.read_text()
             self.assertIn("INSTALLED_SHA=" + SHA, installed_state)
             self.assertIn("UPDATE_BRANCH=audit/studio-full-review-and-progressive-disclosure", installed_state)
