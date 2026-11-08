@@ -250,10 +250,13 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'function enhanceAllSelects(){document.querySelectorAll("select")' in html
         assert 'id="operationDetailsToggle"' in html and 'class="btn ghost small hidden" id="operationDetailsToggle"' in html
         assert 'id="operationCopyLog"' in html and 'class="operation-log-head"' in html
-        assert 'id="operationDismiss" type="button" aria-label="Dismiss completed operation"' in html
-        assert '$("operationDetailsToggle").classList.toggle("hidden",!hasOutput)' in html
-        assert '$("operationCopyLog").classList.toggle("hidden",!hasOutput)' in html
-        assert '$("operationDismiss").classList.toggle("hidden",!terminal)' in html
+        assert 'id="operationDismiss" type="button" aria-label="Dismiss operation notice"' in html
+        assert 'function hasInlineOperationDiagnostics(purpose)' in html
+        assert '["branch-fetch","install","copy"].includes(String(purpose||""))' in html
+        assert 'function shouldHideTerminalOperation(purpose,status)' in html
+        assert 'd.classList.toggle("hidden",shouldHideTerminalOperation(purpose,status))' in html
+        assert 'const canInspectOutput=!!hasOutput&&!inlineDiagnostics' in html
+        assert '$("operationDismiss").classList.toggle("hidden",!failed||inlineDiagnostics)' in html
         assert 'themeSelect.addEventListener("change",()=>applyTheme(themeSelect.value,true))' in html
         assert '.theme-control .studio-select-trigger' in html
         assert 'const themeLabel=select.closest(".theme-control")' in html

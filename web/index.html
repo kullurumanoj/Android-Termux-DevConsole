@@ -1218,7 +1218,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 
 <section class="operation-dock hidden" id="operationDock" data-state="queued" aria-label="Current operation status" aria-busy="true">
  <div class="operation-dock-head"><div class="operation-main">
-  <div class="operation-title-row"><strong class="operation-title" id="operationTitle">Starting operation…</strong><span class="operation-status" id="operationStatus" aria-live="polite">Starting</span><button class="operation-dismiss hidden" id="operationDismiss" type="button" aria-label="Dismiss completed operation" title="Dismiss completed operation"><svg class="icon small" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div class="operation-title-row"><strong class="operation-title" id="operationTitle">Starting operation…</strong><span class="operation-status" id="operationStatus" aria-live="polite">Starting</span><button class="operation-dismiss hidden" id="operationDismiss" type="button" aria-label="Dismiss operation notice" title="Dismiss operation notice"><svg class="icon small" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <p class="operation-task" id="operationTask" aria-live="polite">Sending the request to Termux…</p></div>
   <div class="operation-time"><span>Elapsed</span><strong id="operationElapsed">00:00</strong></div>
   <div class="operation-controls"><button class="btn ghost small hidden" id="operationDetailsToggle" type="button" aria-expanded="false" aria-controls="operationDetails">View output</button></div>
@@ -1289,23 +1289,42 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   $("progressTitle").textContent=unknown?"Build status unavailable":"Build could not start";$("progressStatus").textContent=unknown?"Unknown":"Failed";$("progressStatus").classList.remove("status-danger","status-success","status-warning");$("progressStatus").classList.add(unknown?"status-warning":"status-danger");
   $("currentTask").textContent=unknown?"Final build state could not be confirmed":"Build request failed";$("quietNotice").textContent=detail;$("buildLog").textContent=detail;$("startBuild").disabled=false;$("cancelBuild").disabled=true;$("viewResult").disabled=true;$("viewResult").textContent="View result";
  }
- function operationFailure(message,unknown=false){
-  const d=$("operationDock");d.classList.remove("hidden");d.dataset.state=unknown?"unknown":"failed";d.setAttribute("aria-busy","false");$("operationActivity").dataset.state="failed";
-  $("operationStatus").textContent=unknown?"Status unknown":"Failed";$("operationTask").classList.remove("hidden");$("operationTask").textContent=String(message||"Operation could not be confirmed.");$("operationLastOutput").textContent=String(message||"Operation could not be confirmed.");$("operationLog").textContent+="\n"+String(message||"");$("operationDetailsToggle").classList.remove("hidden");$("operationCopyLog").classList.remove("hidden");$("operationDismiss").classList.remove("hidden");
+ function hasInlineOperationDiagnostics(purpose){
+  return ["branch-fetch","install","copy"].includes(String(purpose||""));
+ }
+ function shouldHideTerminalOperation(purpose,status){
+  const terminal=isTerminalJob(status)||status==="missing";
+  return terminal&&(hasInlineOperationDiagnostics(purpose)||(status==="completed"&&purpose!=="studio-update"));
+ }
+ function syncOperationControls(purpose,status,hasOutput){
+  const terminal=isTerminalJob(status)||status==="missing",failed=terminal&&status!=="completed";
+  const inlineDiagnostics=hasInlineOperationDiagnostics(purpose);
+  const detailsOpen=!$("operationDetails").classList.contains("hidden");
+  const canInspectOutput=!!hasOutput&&!inlineDiagnostics;
+  $("operationDetailsToggle").classList.toggle("hidden",!canInspectOutput);
+  $("operationCopyLog").classList.toggle("hidden",!canInspectOutput||!detailsOpen);
+  $("operationDismiss").classList.toggle("hidden",!failed||inlineDiagnostics);
+ }
+ function operationFailure(message,unknown=false,purpose=activeOperationPurpose){
+  const d=$("operationDock"),status=unknown?"missing":"failed",detail=String(message||"Operation could not be confirmed.");
+  d.dataset.state=unknown?"unknown":"failed";d.setAttribute("aria-busy","false");$("operationActivity").dataset.state="failed";
+  $("operationStatus").textContent=unknown?"Status unknown":"Failed";$("operationTask").classList.remove("hidden");$("operationTask").textContent=detail;$("operationLastOutput").textContent=detail;$("operationLog").textContent+="\\n"+detail;
+  if(hasInlineOperationDiagnostics(purpose)){d.classList.add("hidden");syncOperationControls(purpose,status,true);return;}
+  d.classList.remove("hidden");syncOperationControls(purpose,status,true);
  }
  function updateOperation(job,purpose){
   if(!job||purpose==="build")return;const d=$("operationDock"),status=String(job.status||"running").toLowerCase(),terminal=isTerminalJob(status)||status==="missing";
-  const output=String(job.output||job.tail||""),hasOutput=output.trim().length>0,lines=output.split(/\r?\n/).filter(Boolean),last=lines.length?lines[lines.length-1]:"";
-  d.classList.remove("hidden");d.dataset.state=status==="missing"?"unknown":status;d.setAttribute("aria-busy",terminal?"false":"true");$("operationActivity").dataset.state=status==="missing"?"failed":status;
-  $("operationTitle").textContent=job.label||activeOperationTitle;$("operationStatus").textContent=status==="missing"?"Unknown":friendlyStatus(status);$("operationDetailsToggle").classList.toggle("hidden",!hasOutput);$("operationCopyLog").classList.toggle("hidden",!hasOutput);let phase=String(job.current_task||"").trim();
+  const output=String(job.output||job.tail||""),hasOutput=output.trim().length>0,lines=output.split(/\\r?\\n/).filter(Boolean),last=lines.length?lines[lines.length-1]:"";
+  d.classList.toggle("hidden",shouldHideTerminalOperation(purpose,status));d.dataset.state=status==="missing"?"unknown":status;d.setAttribute("aria-busy",terminal?"false":"true");$("operationActivity").dataset.state=status==="missing"?"failed":status;
+  $("operationTitle").textContent=job.label||activeOperationTitle;$("operationStatus").textContent=status==="missing"?"Unknown":friendlyStatus(status);syncOperationControls(purpose,status,hasOutput);let phase=String(job.current_task||"").trim();
   if(purpose==="import"){if(/receiving objects|resolving deltas|remote:|cloning into/i.test(last))phase=last;else if(/detecting|gradle|android project/i.test(last))phase="Detecting the Android Gradle project…";else if(/profile|reus|creat|selected it in studio/i.test(last))phase="Creating or reusing the DevConsole project profile…";else phase=last||"Importing repository and preparing the project profile…";}
-  else if(purpose==="studio-update"){phase=/checking/i.test(last)?"Verifying the selected GitHub commit…":/downloading/i.test(last)?"Downloading the DevConsole source archive…":/validat/i.test(last)?"Validating the update…":/installing/i.test(last)?"Installing the CLI and dashboard files…":last||"Applying the DevConsole source update…";}
+  else if(purpose==="studio-update"){phase=/checking/i.test(last)?"Verifying the selected GitHub commit…":/downloading/i.test(last)?"Downloading the DevConsole source archive…":/validat/i.test(last)?"Validating the update…":/installing/i.test(last)?"Installing the CLI and dashboard files…":last||"Applying the selected DevConsole update…";}
   else if(!phase||["Queued","Completed","Failed"].includes(phase))phase=last||"Working in Termux…";
   if(status==="queued")phase="Waiting for a Termux worker to start…";if(status==="completed")phase=purpose==="studio-update"?"Update installed. Studio is restarting…":"";if(status==="failed")phase="Operation failed. Open Live output for details.";
-  $("operationTask").textContent=phase;$("operationTask").classList.toggle("hidden",status==="completed"&&purpose!=="studio-update");$("operationElapsed").textContent=formatTime(job.elapsed_seconds);$("operationLastOutput").textContent=last||"The operation is running. Waiting for output…";$("operationLog").textContent=output||"Waiting for the operation to emit output…";if(!$("operationDetails").classList.contains("hidden"))$("operationLog").scrollTop=$("operationLog").scrollHeight;$("operationDismiss").classList.toggle("hidden",!terminal);
+  $("operationTask").textContent=phase;$("operationTask").classList.toggle("hidden",status==="completed"&&purpose!=="studio-update");$("operationElapsed").textContent=formatTime(job.elapsed_seconds);$("operationLastOutput").textContent=last||"The operation is running. Waiting for output…";$("operationLog").textContent=output||"Waiting for output…";if(!$("operationDetails").classList.contains("hidden"))$("operationLog").scrollTop=$("operationLog").scrollHeight;
  }
- function toggleOperationDetails(){const el=$("operationDetails"),open=el.classList.contains("hidden");el.classList.toggle("hidden",!open);$("operationDetailsToggle").textContent=open?"Hide output":"View output";$("operationDetailsToggle").setAttribute("aria-expanded",open?"true":"false");}
- function dismissOperation(){const d=$("operationDock");if(d.getAttribute("aria-busy")!=="true")d.classList.add("hidden");}
+ function toggleOperationDetails(){const el=$("operationDetails"),open=el.classList.contains("hidden");el.classList.toggle("hidden",!open);$("operationDetailsToggle").textContent=open?"Hide output":"View output";$("operationDetailsToggle").setAttribute("aria-expanded",open?"true":"false");syncOperationControls(activeOperationPurpose,$("operationDock").dataset.state,!!$("operationLog").textContent.trim());}
+ function dismissOperation(){const d=$("operationDock");if(d.getAttribute("aria-busy")!=="true"){d.classList.add("hidden");$("operationDetails").classList.add("hidden");$("operationDetailsToggle").setAttribute("aria-expanded","false");}}
  async function copyOperationLogs(){let content=$("operationLog").textContent||"";if(activeOperationJobId){try{content=await api("/api/jobs/"+activeOperationJobId+"/log",{raw:true});}catch(error){if(!content.trim())throw error;}}if(!content.trim())throw new Error("No operation logs are available yet.");await copyText(content);notify("Operation logs copied.","success");}
  function confirmAction(message,title="Confirm action",confirmLabel="Continue"){
   return new Promise(resolve=>{
@@ -1864,7 +1883,7 @@ function formatBytes(bytes){
   if(purpose==="build")resetBuildProgressForNewRun();
   else beginOperation(purpose,purpose==="import"?"Importing "+(payload.repository||"GitHub repository"):purpose==="source"?"Preparing "+(payload.branch||"selected branch"):purpose==="branch-fetch"?"Refreshing remote branches":"Starting operation…","Submitting the request to Termux…");
   let started;try{started=await api(path,{method:"POST",body:JSON.stringify(payload||{})});}
-  catch(error){if(purpose==="build")buildFailure(error.message);else operationFailure(error.message);throw error;}
+  catch(error){if(purpose==="build")buildFailure(error.message);else operationFailure(error.message,false,purpose);throw error;}
   activeJob=purpose==="build"?started.job_id:null;lastJobId=started.job_id;lastJobPurpose=purpose;lastLog="";
   if(purpose==="build"){
    rememberBuildJob(started.job_id);
@@ -1896,7 +1915,7 @@ function formatBytes(bytes){
        :purpose==="build"
        ?"The build-job record is no longer available, usually because Studio restarted. Its final result cannot be confirmed; check Termux/Gradle output before starting another build."
        :"This operation's job record is no longer available. Refresh the workspace and retry if needed.";
-      if(purpose==="build")buildFailure(message,true);else operationFailure(message,true);
+      if(purpose==="build")buildFailure(message,true);else operationFailure(message,true,purpose);
       if(purpose==="build"){
        activeJob=null;forgetBuildJob();lastJobId="";lastLog="";jobDone=false;lastBuildStatus="";
        $("progressTitle").textContent="Build status unavailable";$("progressStatus").textContent="Unknown";
@@ -1926,7 +1945,7 @@ function formatBytes(bytes){
     }
     await new Promise(resolve=>setTimeout(resolve,900));
    }
-  }catch(error){if(purpose==="build")buildFailure(error.message,true);else operationFailure(error.message,true);throw error;}finally{polling=false;pollingJobId="";}
+  }catch(error){if(purpose==="build")buildFailure(error.message,true);else operationFailure(error.message,true,purpose);throw error;}finally{polling=false;pollingJobId="";}
  }
  async function restoreBuildProgress(){
   if(polling&&activeJob&&lastJobPurpose==="build"){
@@ -2011,7 +2030,7 @@ function formatBytes(bytes){
  async function startAction(action,inputs,label,returnJob=false,purpose="action"){
   beginOperation(purpose,label||action,"Starting "+(label||action)+"…");
   let started;try{started=await api("/api/action",{method:"POST",body:JSON.stringify({action,inputs:inputs||[],confirmed:true})});}
-  catch(error){operationFailure(error.message);throw error;}
+  catch(error){operationFailure(error.message,false,purpose);throw error;}
   const result=await pollJob(started.job_id,purpose);
   if(["profile","signmode","localkey"].includes(action))await refreshState().catch(()=>{});
   if(result.status!=="completed")throw new Error((result.output||label+" failed").slice(-1200));
@@ -2202,7 +2221,7 @@ function formatBytes(bytes){
    beginOperation("install","Opening Android Package Installer for "+label,"Requesting the installer hand-off from Termux…");
    let started;
    try{started=await api("/api/action",{method:"POST",body:JSON.stringify({action:action,inputs:[],confirmed:true})});}
-   catch(error){operationFailure(error.message);throw error;}
+   catch(error){operationFailure(error.message,false,"install");throw error;}
    const job=await pollJob(started.job_id,"install");
    if(job.status!=="completed"){
     setInstallFeedbackTone("warn");$("installFeedback").textContent="Android's installer could not be opened. See Transfer diagnostics.";
@@ -2406,7 +2425,7 @@ function formatBytes(bytes){
    try{
     beginOperation("studio-update",switching?"Switching DevConsole to "+target:"Updating DevConsole from "+target,"Submitting update to Termux…");
     let started;try{started=await api("/api/update",{method:"POST",body:JSON.stringify({branch:target,commit_sha:updateCommit})});}
-    catch(error){operationFailure(error.message);throw error;}
+    catch(error){operationFailure(error.message,false,"studio-update");throw error;}
     const job=await pollJob(started.job_id,"studio-update");
     if(job.status==="completed"){
      restartPending=true;

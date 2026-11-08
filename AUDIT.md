@@ -289,3 +289,8 @@ The Android-native Appearance sheet was visually inconsistent with Studio's glas
 ## 2026-11-08 follow-up — contextual operation actions
 
 The operation dock's three controls were visually noisy when displayed together on every operation. `View output` is now hidden until non-empty diagnostic output exists. `Copy logs` lives inside the expanded output panel, so it appears only while the user is inspecting output. `Dismiss` is a compact close affordance in the status header and is shown only after an operation reaches a terminal state. The dock remains mounted within the panel that launched the operation; browser regressions cover action visibility, expansion, dismissal and hiding the dock after navigating away from its origin step.
+
+
+## 2026-11-08 follow-up — operation feedback belongs to its screen
+
+The shared operation dock is now a transient progress indicator, not a second diagnostics toolbar. Branch fetch, APK install and APK copy already have dedicated screen-level diagnostics and copy-log controls, so the generic dock is hidden as soon as those jobs become terminal; their own branch/transfer feedback remains the source of truth. Successful operations also leave their contextual success state on the originating screen and automatically hide the generic dock (the Studio self-update keeps its short restart state until reload). For operations without a dedicated diagnostics surface, **View output** appears only when non-empty output exists, **Copy logs** is shown only inside expanded output, and **Dismiss** is shown only for a terminal failure/unknown result. This prevents completed Copy APK cards from displaying a duplicate View output / Copy logs / Dismiss row above the existing Transfer output section.
