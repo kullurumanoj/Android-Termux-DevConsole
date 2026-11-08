@@ -16,6 +16,7 @@ SHA = "a" * 40
 FILES = {
     "bin/android-devconsole": b"#!/usr/bin/env bash\nset -e\necho updated\n",
     "web/server.py": b"APP_VERSION = 'updated'\n",
+    "web/project_import.py": b"PROJECT_IMPORT_VALID = True\n",
     "web/index.html": b"<!doctype html><html><body><script>const updated = true;</script>updated</body></html>",
     "web/offline.html": b"<!doctype html><html><body>DevConsole is not running</body></html>",
     "web/sw.js": b"self.addEventListener('fetch', () => {}); // offline.html\n",
@@ -220,6 +221,7 @@ class UpdateSupportTests(unittest.TestCase):
             cli.write_text("OLD_CLI")
             server.write_text("OLD_SERVER")
             update.write_text("OLD_UPDATER")
+            (web / "project_import.py").write_text("OLD_PROJECT_IMPORT")
             old_html = "<!doctype html><title>Old dashboard</title>"
             html.write_text(old_html)
             state.write_text("UPDATE_BRANCH=main\nINSTALLED_SHA=" + "b" * 40 + "\n")
@@ -243,6 +245,7 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(server.read_text(), "OLD_SERVER")
             self.assertEqual(update.read_text(), "OLD_UPDATER")
             self.assertEqual(html.read_text(), old_html)
+            self.assertFalse((web / "project_import.py").exists())
             for name in ("offline.html", "sw.js", "manifest.webmanifest", "app-icon.svg"):
                 self.assertFalse((web / name).exists(), name)
             self.assertIn("INSTALLED_SHA=" + "b" * 40, state.read_text())
@@ -257,6 +260,7 @@ class UpdateSupportTests(unittest.TestCase):
             offline = web / "offline.html"
             service_worker = web / "sw.js"
             update_support = web / "update_support.py"
+            project_import = web / "project_import.py"
             manifest = web / "manifest.webmanifest"
             app_icon = web / "app-icon.svg"
             state = root / "config" / "install-state"
@@ -268,6 +272,7 @@ class UpdateSupportTests(unittest.TestCase):
             offline.write_text("<!doctype html><p>old offline</p>")
             service_worker.write_text("OLD_SW = True\n")
             update_support.write_text("OLD_UPDATER = True\n")
+            project_import.write_text("OLD_PROJECT_IMPORT = True\n")
             manifest.write_text("OLD_MANIFEST = True\n")
             app_icon.write_text("OLD_ICON = True\n")
             state.parent.mkdir(parents=True)
@@ -283,6 +288,7 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(offline.read_bytes(), FILES["web/offline.html"])
             self.assertEqual(service_worker.read_bytes(), FILES["web/sw.js"])
             self.assertEqual(update_support.read_bytes(), FILES["web/update_support.py"])
+            self.assertEqual(project_import.read_bytes(), FILES["web/project_import.py"])
             self.assertEqual(manifest.read_bytes(), FILES["web/manifest.webmanifest"])
             self.assertEqual(app_icon.read_bytes(), FILES["web/app-icon.svg"])
             installed_state = state.read_text()
