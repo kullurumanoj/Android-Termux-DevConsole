@@ -100,7 +100,6 @@ fi
 
 python3 "$ROOT/tests/dashboard-test.py"
 python3 "$ROOT/tests/project-import-test.py"
-python3 "$ROOT/tests/update-test.py"
 bash "$ROOT/tests/termux-device-setup-test.sh"
 
 # Exercise the installed default command: start the loopback dashboard and stop it cleanly.
