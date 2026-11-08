@@ -20,7 +20,7 @@ REPOSITORY = "kullurumanoj/Android-Termux-DevConsole"
 API_ROOT = f"https://api.github.com/repos/{REPOSITORY}"
 MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
 MAX_FILE_BYTES = 2 * 1024 * 1024
-REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/index.html", "web/offline.html", "web/sw.js", "web/update_support.py", "web/manifest.webmanifest", "web/app-icon.svg")
+REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/project_import.py", "web/index.html", "web/offline.html", "web/sw.js", "web/update_support.py", "web/manifest.webmanifest", "web/app-icon.svg")
 
 
 class UpdateError(RuntimeError):
@@ -313,6 +313,7 @@ def apply_update(
     try:
         cli_text = files["bin/android-devconsole"].decode("utf-8")
         server_text = files["web/server.py"].decode("utf-8")
+        project_import_text = files["web/project_import.py"].decode("utf-8")
         update_text = files["web/update_support.py"].decode("utf-8")
         html_text = files["web/index.html"].decode("utf-8")
         offline_text = files["web/offline.html"].decode("utf-8")
@@ -326,6 +327,7 @@ def apply_update(
             raise UpdateError("The downloaded Studio app icon did not pass validation.")
         subprocess.run(["bash", "-n"], input=cli_text, text=True, check=True, capture_output=True, timeout=10)
         compile(server_text, str(server_path), "exec")
+        compile(project_import_text, "project_import.py", "exec")
         compile(update_text, "update_support.py", "exec")
         if "<!doctype html>" not in html_text.lower():
             raise UpdateError("The downloaded dashboard HTML did not pass validation.")
@@ -353,6 +355,7 @@ def apply_update(
     targets = {
         cli_path: files["bin/android-devconsole"],
         server_path: files["web/server.py"],
+        server_path.with_name("project_import.py"): files["web/project_import.py"],
         update_support_path: files["web/update_support.py"],
         html_path: files["web/index.html"],
         server_path.with_name("offline.html"): files["web/offline.html"],
