@@ -58,9 +58,11 @@ printf '\n# rollback-upgrade-sentinel\n' >> "$ROLLBACK_SOURCE/web/server.py"
 INSTALL_CLI="$TMP/prefix/bin/android-devconsole"
 INSTALL_SERVER="$TMP/prefix/share/android-devconsole/web/server.py"
 INSTALL_HTML="$TMP/prefix/share/android-devconsole/web/index.html"
+INSTALL_GRADLE_HELPER="$TMP/prefix/share/android-devconsole/web/tools/gradle_distribution.py"
 BEFORE_CLI="$(sha256sum "$INSTALL_CLI" | cut -d' ' -f1)"
 BEFORE_SERVER="$(sha256sum "$INSTALL_SERVER" | cut -d' ' -f1)"
 BEFORE_HTML="$(sha256sum "$INSTALL_HTML" | cut -d' ' -f1)"
+BEFORE_GRADLE_HELPER="$(sha256sum "$INSTALL_GRADLE_HELPER" | cut -d' ' -f1)"
 FAIL_BIN="$TMP/fail-bin"
 mkdir -p "$FAIL_BIN"
 REAL_MV="$(command -v mv)"
@@ -87,6 +89,7 @@ fi
 [[ "$(sha256sum "$INSTALL_CLI" | cut -d' ' -f1)" == "$BEFORE_CLI" ]]
 [[ "$(sha256sum "$INSTALL_SERVER" | cut -d' ' -f1)" == "$BEFORE_SERVER" ]]
 [[ "$(sha256sum "$INSTALL_HTML" | cut -d' ' -f1)" == "$BEFORE_HTML" ]]
+[[ "$(sha256sum "$INSTALL_GRADLE_HELPER" | cut -d' ' -f1)" == "$BEFORE_GRADLE_HELPER" ]]
 grep -q 'restoring the previous DevConsole runtime' "$TMP/rollback-install.log"
 
 
