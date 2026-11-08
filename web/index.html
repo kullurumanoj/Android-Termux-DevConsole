@@ -2537,6 +2537,18 @@ function formatBytes(bytes){
   $("checkGithubRuns").onclick=()=>settingsAction("ghstatus",[]).catch(e=>notify(e.message));
   $("saveConcurrencySettings").onclick=()=>saveConcurrencySettings();
  }
+ async function checkServerCompatibility(){
+  const response=await fetch("/api/health",{cache:"no-store"});
+  if(!response.ok)return false;
+  const health=await response.json().catch(()=>({}));
+  const required=["project_profile_removal","configurable_project_concurrency"];
+  const capabilities=new Set(Array.isArray(health.capabilities)?health.capabilities:[]);
+  if(!required.every(capability=>capabilities.has(capability))){
+   notify("This dashboard screen is newer than its running server. Finish active jobs, then in Termux run android-devconsole --web-stop followed by android-devconsole --web, and reload this page.","warning");
+   return false;
+  }
+  return true;
+ }
  async function init(){
   enhanceAllSelects();
   if("serviceWorker" in navigator){
@@ -2544,6 +2556,7 @@ function formatBytes(bytes){
     .catch(error=>console.warn("Offline recovery page could not be cached",error));
   }
   bind();
+  try{await checkServerCompatibility();}catch(error){console.warn("Dashboard API compatibility check failed",error);}
   try{await refreshState();$("branchSelect").value="";selectedBranch="";branchSelectionManual=false;}
   catch(e){$("projectSummary").textContent=e.message;}
   renderMode();renderExecution();
