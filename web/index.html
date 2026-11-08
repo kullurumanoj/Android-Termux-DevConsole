@@ -25,7 +25,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 .branch-tools{display:flex;gap:8px;align-items:center}.branch-tools input{flex:1;min-width:0}.branch-list{display:grid;gap:8px;margin-top:11px;max-height:390px;overflow:auto}.branch-item{display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;padding:13px 14px;border:1px solid var(--line);background:#f8f9fb;color:var(--text);border-radius:14px;width:100%;min-height:52px;transition:border-color .15s ease,background .15s ease}.branch-item.active{border-color:#91b9b1;background:#edf4f2}.branch-item:hover{border-color:#c2cbd2;background:#f1f3f5}.branch-name{font-size:13px;font-weight:850;overflow-wrap:anywhere}.branch-meta{font-size:11px;color:var(--muted);margin-top:4px}
 .mode-grid{display:grid;gap:10px}.mode-choice{display:flex;align-items:flex-start;gap:12px;min-height:105px;padding:16px;border-radius:16px;border:1px solid var(--line);background:#f8f9fb;transition:border-color .16s ease,background .16s ease,box-shadow .16s ease}.mode-choice.selected{border-color:#91b9b1;background:#edf4f2;box-shadow:inset 0 0 0 1px rgba(20,121,104,.06)}.mode-choice input{margin-top:3px;accent-color:var(--accent)}.mode-choice strong{font-size:14px;display:block}.mode-choice small{font-size:12px;line-height:1.55;color:var(--muted);display:block;margin-top:5px}
 .progress{margin-top:15px;border:1px solid var(--line);border-radius:17px;padding:15px;background:#f8f9fb}.progress-title{font-size:14px;font-weight:850}.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}.stat{background:#eef0f3;border:1px solid #dce1e6;border-radius:12px;padding:11px}.stat span{display:block;font-size:11px;color:var(--muted)}.stat strong{display:block;font-size:13px;margin-top:4px;overflow-wrap:anywhere}.log{background:#20262d;color:#e8edf2;border:1px solid #3b444d;border-radius:14px;padding:13px;min-height:175px;max-height:310px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;margin:10px 0 0}.empty{color:#87968d}.hidden{display:none!important}
-.settings{margin-top:18px;border:1px solid var(--line);border-radius:18px;background:var(--surface);overflow:hidden;box-shadow:var(--shadow-soft)}.settings summary{padding:16px 18px;font-size:14px;font-weight:850;cursor:pointer;list-style:none}.settings summary::-webkit-details-marker{display:none}.settings summary:after{content:"＋";float:right;color:var(--accent)}.settings[open] summary:after{content:"−"}.settings-body{padding:0 17px 17px}.setting-block{padding:14px 0;border-top:1px solid var(--line)}.setting-block:first-child{border-top:0}.footer{font-size:11px;color:#76847c;text-align:center;line-height:1.7;margin:22px 8px 0}
+.settings{margin-top:18px;border:1px solid var(--line);border-radius:18px;background:var(--surface);overflow:hidden;box-shadow:var(--shadow-soft)}.settings summary{padding:16px 18px;font-size:14px;font-weight:850;cursor:pointer;list-style:none}.settings summary::-webkit-details-marker{display:none}.settings summary:after{content:"Open";float:right;color:var(--muted);font-size:10px;font-weight:750}.settings[open] summary:after{content:"Close"}.settings-body{padding:0 17px 17px}.setting-block{padding:14px 0;border-top:1px solid var(--line)}.setting-block:first-child{border-top:0}.footer{font-size:11px;color:#76847c;text-align:center;line-height:1.7;margin:22px 8px 0}
 .modal{border:1px solid var(--line-strong);border-radius:20px;background:#fff;color:var(--text);padding:22px;width:min(92vw,440px);box-shadow:0 25px 70px rgba(24,39,32,.25)}.modal::backdrop{background:rgba(18,32,25,.42);backdrop-filter:blur(3px)}.modal h3{margin:0 0 7px;font-size:19px;letter-spacing:-.3px}.modal p{font-size:13px;line-height:1.6;color:var(--muted)}.modal-actions{display:flex;gap:9px;justify-content:flex-end;margin-top:18px}.confirm-modal{width:min(92vw,460px)}.confirm-eyebrow{font-size:10px;text-transform:uppercase;letter-spacing:1.2px;font-weight:850;color:var(--accent);margin-bottom:8px}
 .skip-link{position:fixed;left:-9999px;top:12px;z-index:1000;width:auto;height:auto;padding:12px 15px;border-radius:12px;background:var(--accent-strong);color:#fff;font-weight:850}.skip-link:focus{left:12px}.toast-region{position:fixed;z-index:1000;right:max(16px,env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));display:grid;gap:9px;width:min(440px,calc(100vw - 32px));pointer-events:none}.toast{padding:13px 15px;border:1px solid var(--line-strong);border-radius:14px;background:rgba(255,255,255,.98);color:var(--text);box-shadow:0 14px 38px rgba(24,39,32,.16);font-size:13px;line-height:1.5;overflow-wrap:anywhere;max-height:35vh;overflow:auto;animation:toast-in .18s ease-out}.toast.success{border-color:#b7d9c3;background:#f1faf4}.toast.error{border-color:#e6c0c3;background:#fff4f4}.toast.warning{border-color:#ead3ae;background:#fff8eb}
 .history-panel{margin:18px 0 0;padding:16px;border:1px solid var(--line);border-radius:18px;background:#f8f9fb}.history-panel>.row{align-items:flex-start;gap:12px;min-width:0}.history-panel>.row>div:first-child{flex:1;min-width:0}.history-panel>.row>.history-controls{flex:0 0 auto;align-items:stretch}.history-heading{font-size:15px;font-weight:900;letter-spacing:-.2px;margin:0 0 3px}.history-subtitle{font-size:11px;color:var(--muted);line-height:1.5}.history-controls{display:flex;gap:7px;flex-wrap:wrap}.history-list{display:grid;gap:9px;margin-top:12px;min-width:0;max-height:none;overflow:visible;overscroll-behavior:initial}.history-item{padding:13px;border:1px solid var(--line);border-radius:14px;background:#fff;min-width:0}.history-top{display:flex;align-items:center;justify-content:space-between;gap:9px}.history-name{font-size:13px;font-weight:850;overflow-wrap:anywhere}.history-meta{font-size:11px;color:var(--muted);line-height:1.55;margin-top:5px;overflow-wrap:anywhere}.history-status{display:inline-flex;flex:0 0 auto;align-items:center;border-radius:999px;padding:5px 8px;font-size:10px;font-weight:850;text-transform:capitalize;background:#eef2ef;color:#526159}.history-status.completed{background:var(--success-soft);color:var(--success)}.history-status.failed{background:var(--danger-soft);color:var(--danger)}.history-status.cancelled,.history-status.interrupted{background:var(--warning-soft);color:var(--warning)}.history-artifacts{margin:9px 0 0;padding:0;list-style:none;display:grid;gap:5px}.history-artifacts li{display:grid;grid-template-columns:17px minmax(0,1fr) max-content;align-items:center;gap:9px;color:var(--text);font-size:11px;line-height:1.5;overflow-wrap:anywhere}.history-artifacts li>span{min-width:0;overflow-wrap:anywhere}.history-artifacts li>.btn{flex:0 0 auto;min-width:92px;white-space:nowrap;padding:9px 12px}.history-log{margin-top:9px}.history-log summary{font-size:11px;font-weight:800;color:var(--accent);cursor:pointer}.history-log pre{max-height:190px;min-height:60px;font-size:10px}.history-empty{padding:14px;border:1px dashed var(--line-strong);border-radius:13px;color:var(--muted);font-size:12px;line-height:1.55;background:#fff}
@@ -174,8 +174,8 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 /* Clear state feedback and action hierarchy for build results. */
 .learn-more{margin:10px 0 0;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft);overflow:hidden}
 .learn-more>summary{display:flex;align-items:center;gap:8px;min-height:40px;padding:9px 12px;cursor:pointer;list-style:none;color:var(--accent-strong);font-size:13px;font-weight:750}
-.learn-more>summary::-webkit-details-marker{display:none}.learn-more>summary::after{content:'+';margin-left:auto;color:var(--muted);font-size:18px;font-weight:600;line-height:1}
-.learn-more[open]>summary::after{content:'−'}.learn-more>summary:focus-visible{outline:2px solid var(--accent);outline-offset:-3px;border-radius:10px}
+.learn-more>summary::-webkit-details-marker{display:none}.learn-more>summary::after{content:"View";margin-left:auto;color:var(--muted);font-size:10px;font-weight:750;line-height:1}
+.learn-more[open]>summary::after{content:"Hide"}.learn-more>summary:focus-visible{outline:2px solid var(--accent);outline-offset:-3px;border-radius:10px}
 .learn-content{padding:0 13px 12px;color:var(--muted);font-size:13px;line-height:1.55}.learn-content p{margin:3px 0 8px}.learn-content p:last-child{margin-bottom:0}
 .learn-content ul{margin:4px 0 0;padding-left:20px}.learn-content li+li{margin-top:5px}
 :root[data-theme=dark] .learn-more{background:var(--surface-raised);border-color:var(--line)}
@@ -842,6 +842,26 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 .operation-dock[data-state=cancelled] .operation-spinner,.operation-dock[data-state=interrupted] .operation-spinner{animation:none;border:0;background:var(--warning-soft)}
 .operation-dock[data-state=cancelled] .operation-spinner:before,.operation-dock[data-state=interrupted] .operation-spinner:before{width:12px;height:2px;border:0;border-radius:2px;background:var(--warning);transform:none;animation:none}
 
+
+/* Calm, content-first hierarchy: only optional logs and advanced settings fold away. */
+.learn-more{margin:10px 0 0;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;overflow:visible;box-shadow:none}
+.learn-more>summary{min-height:38px;padding:8px 1px;color:var(--accent-strong);font-size:12px;font-weight:800}
+.learn-more>summary::after{content:"View";margin-left:auto;padding:3px 8px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:10px;font-weight:750}
+.learn-more[open]>summary::after{content:"Hide"}
+.learn-content{padding:0 1px 10px;color:var(--muted);font-size:12px;line-height:1.5}
+.inline-guidance{margin:10px 0 0;padding:1px 0 1px 10px;border-left:2px solid var(--line-strong);color:var(--muted)}
+.inline-guidance-title{margin-bottom:2px;color:var(--muted);font-size:10px;font-weight:850;letter-spacing:.05em;text-transform:uppercase}
+.inline-guidance-copy{font-size:11.5px;line-height:1.5}.inline-guidance-copy p{margin:0}.inline-guidance-copy ul{margin:4px 0 0;padding-left:18px}
+.workflow-file-inline{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 9px;margin:7px 0 0;color:var(--muted);font-size:10.5px}.workflow-file-inline code{min-width:0;overflow-wrap:anywhere;color:var(--text)}
+.diagnostic-panel{margin:10px 0 0;padding-top:9px;border-top:1px solid var(--line)}.diagnostic-label{margin-bottom:6px;color:var(--muted);font-size:10px;font-weight:850;letter-spacing:.05em;text-transform:uppercase}.diagnostic-panel .log{margin:0;min-height:70px;max-height:190px}
+.artifact-path-detail{margin-top:9px;padding-top:8px;border-top:1px solid var(--line)}.artifact-path-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.artifact-path-heading .btn{min-height:34px;padding:5px 8px;font-size:10px}
+.artifact-path{margin-top:5px;padding:0;border:0;background:transparent;color:var(--muted);font-size:10px;line-height:1.45;overflow-wrap:anywhere;word-break:break-word}
+.history-technical-meta{font-size:10px;opacity:.9}.history-log-toggle{min-height:36px;padding:6px 0;border:0;background:transparent;color:var(--accent-strong);font-size:11px;font-weight:800;text-align:left}.history-log pre{margin-top:5px}
+.settings summary:after{content:"Open";float:right;margin-left:auto;padding:3px 8px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:10px;font-weight:750}.settings[open] summary:after{content:"Close"}
+.settings summary{list-style:none}.settings summary::-webkit-details-marker{display:none}
+.settings summary:focus-visible,.learn-more>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+@media(max-width:560px){.artifact-path{font-size:10px}.inline-guidance{margin-top:8px}}
+
 </style>
 </head>
 <body data-app-view="workflow">
@@ -894,7 +914,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <button class="btn green small hidden" id="applyUpdate"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Update</button>
  </div>
  <div class="selected-branch-meta" id="updateBranchMeta">Last updated —</div>
-  <details class="learn-more technical-details update-technical hidden" id="updateTechnicalDetails"><summary>Version details</summary><div class="learn-content"><p id="updateTechnicalText">No source version details.</p></div></details>
+  <div class="inline-guidance update-technical hidden" id="updateTechnicalDetails"><div class="diagnostic-label">Update details</div><p id="updateTechnicalText">No source version details.</p></div>
 </section>
 <nav class="stepper" id="stepper" aria-label="Build workflow">
  <div class="stepmark active" data-step="1"><span class="num"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg></span><span class="stepname">Project</span></div>
@@ -924,7 +944,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  <div class="card" id="projectSummary"><div class="card-title">Project details</div><p class="card-copy">Loading your local Termux configuration.</p></div>
  
  <div class="notice"><svg class="icon small" aria-hidden="true"><use href="#i-shield"></use></svg> Builds use a separate worktree. Your original checkout stays untouched.</div>
- <details class="learn-more" id="projectLearnMore"><summary>How project isolation works</summary><div class="learn-content"><p>Studio fetches the selected source into a dedicated build worktree. It does not switch branches, reset files or clean your original checkout. Project paths and Gradle tasks are stored in the selected profile.</p></div></details>
+ 
  <div class="navrow"><span class="pill"><span class="dot"></span> Local workspace</span><button class="btn" id="continue1">Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step2">
@@ -935,8 +955,8 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  <input id="branchSelect" type="search" placeholder="Type a branch name…" autocomplete="off" list="branchOptions"><datalist id="branchOptions"></datalist>
  <div class="branch-list" id="branchList"><div class="card-copy">Loading local cached branches…</div></div>
  <div class="notice" id="branchNotice" aria-live="polite">Choose a branch to continue.</div>
-  <details class="learn-more technical-details diagnostic-disclosure hidden" id="branchFetchDetails"><summary>Fetch diagnostics</summary><div class="learn-content"><pre class="log" id="branchFetchDiagnostic">No fetch details.</pre></div></details>
- <details class="learn-more" id="branchLearnMore"><summary>Branch selection details</summary><div class="learn-content"><p>The list includes remote branches and local-only branches. Fetch branches refreshes Git's remote-tracking references and requires internet access, even when Gradle is set to Offline. The newest commit is selected automatically; a manual choice is kept until that branch disappears.</p></div></details>
+  <div class="diagnostic-panel hidden" id="branchFetchDetails"><div class="diagnostic-label">Fetch output</div><pre class="log" id="branchFetchDiagnostic">No fetch details.</pre></div>
+ <aside class="inline-guidance" id="branchLearnMore"><div class="inline-guidance-title">Branch selection details</div><div class="inline-guidance-copy"><p>The list includes remote branches and local-only branches. Fetch branches refreshes Git's remote-tracking references and requires internet access, even when Gradle is set to Offline. The newest commit is selected automatically; a manual choice is kept until that branch disappears.</p></div></aside>
  <div class="navrow"><button class="btn secondary" data-back="1">Back</button><button class="btn" id="continue2" disabled>Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step3">
@@ -944,10 +964,10 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  <p class="lead">Prepare an isolated worktree for this branch.</p>
  <div class="card"><div class="row"><div><div class="card-title" id="syncBranch">Selected branch</div><p class="card-copy" id="syncProject">Project</p></div><span class="pill" id="syncState">Not synced</span></div>
   <div class="stats sync-stats" id="syncStats"><div class="stat"><span>Source revision</span><strong id="sourceHead">—</strong></div><div class="stat"><span>Build revision</span><strong id="worktreeHead">—</strong></div><div class="stat"><span>Last successful sync</span><time id="syncTimestamp">Never synced</time></div></div>
-  <details class="learn-more technical-details" id="syncTechnicalDetails"><summary>Full revision details</summary><div class="learn-content"><div class="technical-field"><span class="technical-field-label">Source commit</span><code id="sourceHeadFull">Not available</code></div><div class="technical-field"><span class="technical-field-label">Build commit</span><code id="worktreeHeadFull">Not available</code></div></div></details>
+  <span class="hidden" id="sourceHeadFull">Not available</span><span class="hidden" id="worktreeHeadFull">Not available</span>
  </div>
  <div class="notice">Existing edits are preserved. DevConsole never resets or cleans a worktree.</div>
- <details class="learn-more" id="syncLearnMore"><summary>What synchronization changes</summary><div class="learn-content"><p>Studio fetches the selected branch and prepares a detached build worktree. It fast-forwards a clean worktree when possible. If a worktree is dirty or has diverged, Studio leaves it alone and prepares a separate branch-specific worktree.</p></div></details>
+ 
  <button class="btn block" id="syncSource"><svg class="icon" aria-hidden="true"><use href="#i-sync"></use></svg>Fetch &amp; prepare build worktree</button><div id="syncFeedback" class="hint" aria-live="polite">No source synchronization has run in this session.</div>
  <div class="navrow"><button class="btn secondary" data-back="2">Back</button><button class="btn" id="continue3" disabled>Continue</button></div>
 </section>
@@ -960,14 +980,14 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <label class="mode-choice" id="modeGithub"><input type="radio" name="executionMode" value="github"><span><strong>GitHub Actions</strong><small>On a GitHub-hosted runner</small></span></label>
  </div>
  <div class="notice" id="modeNote">Gradle will run on this phone and may download missing dependencies.</div>
- <details class="learn-more" id="modeLearnMore"><summary>How the build modes differ</summary><div class="learn-content"><ul><li><strong>Local Offline:</strong> Gradle uses cached dependencies only.</li><li><strong>Local Online:</strong> Gradle may download missing dependencies to this phone.</li><li><strong>GitHub Actions:</strong> the selected workflow runs on a remote runner.</li></ul><p>Git branch fetching is a separate operation and always needs internet access, even when Gradle is Offline.</p></div></details>
- <div id="workflowPanel" class="card hidden"><label class="section-label" for="workflowSelect">GitHub Actions workflow</label><select id="workflowSelect"><option value="">Loading workflows…</option></select><details class="learn-more technical-details" id="workflowTechnicalDetails"><summary>Workflow file details</summary><div class="learn-content"><code class="technical-value" id="workflowFilePath">Select a workflow to see its file path.</code></div></details><p class="hint" id="workflowHint">GitHub CLI must be installed and authenticated in Termux.</p><button class="btn secondary small" id="reloadWorkflows">Refresh workflows</button></div>
+ 
+ <div id="workflowPanel" class="card hidden"><label class="section-label" for="workflowSelect">GitHub Actions workflow</label><select id="workflowSelect"><option value="">Loading workflows…</option></select><div class="workflow-file-inline"><span>Workflow file</span><code class="technical-value" id="workflowFilePath">Select a workflow to see its file path.</code></div><p class="hint" id="workflowHint">GitHub CLI must be installed and authenticated in Termux.</p><button class="btn secondary small" id="reloadWorkflows">Refresh workflows</button></div>
  <div class="navrow"><button class="btn secondary" data-back="3">Back</button><button class="btn" id="continue4">Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step5">
  <div class="kicker">Step 5 of 6 · Build execution</div><h1 class="heading">Run the build</h1>
  <p class="lead">Choose an operation, then start the build.</p>
- <details class="learn-more" id="buildLearnMore"><summary>What happens during a build?</summary><div class="learn-content"><ul><li><strong>Debug APK:</strong> runs the profile's Debug Gradle tasks.</li><li><strong>Validation:</strong> runs the configured tests, lint and packaging tasks.</li><li><strong>Release APK:</strong> builds a production package using the selected signing mode.</li></ul><p>While a job runs, Studio shows the current task and elapsed time. Detailed output and technical status remain available when needed. Gradle does not provide a reliable overall percentage, so no percentage is fabricated. You can cancel the active job or copy its live log.</p></div></details>
+ 
  <label class="section-label" for="buildKind">Build operation</label>
  <select id="buildKind"><option value="build">Debug APK</option><option value="validate">Validation (tests, lint and build)</option><option value="release">Release APK · signed</option></select>
  <div class="card hidden" id="releaseSigningPanel">
@@ -980,7 +1000,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
    <label class="section-label" for="releaseKeystorePassword">Keystore password</label><input id="releaseKeystorePassword" type="password" autocomplete="new-password" placeholder="Used once to validate; never saved">
    <button class="btn block" id="configureReleaseKey">Validate &amp; save existing release key</button>
    <p class="hint" id="releaseSigningFeedback">No keystore configured yet.</p>
-   <details class="learn-more" id="releaseLearnMore"><summary>How release signing is stored</summary><div class="learn-content"><p>After validation, DevConsole copies the keystore into private Termux storage and leaves the selected original file unchanged. Only the private copy's path and alias are saved. Passwords are requested at build time and are not written to profiles or logs. For an app already installed, keep using its existing signing certificate.</p></div></details>
+   <aside class="inline-guidance" id="releaseLearnMore"><div class="inline-guidance-title">How release signing is stored</div><div class="inline-guidance-copy"><p>After validation, DevConsole copies the keystore into private Termux storage and leaves the selected original file unchanged. Only the private copy's path and alias are saved. Passwords are requested at build time and are not written to profiles or logs. For an app already installed, keep using its existing signing certificate.</p></div></aside>
   </div>
   <div id="releaseSigningReady" class="hidden">
    <div class="notice ok" id="releaseSigningReadyNote">Your production keystore is configured.</div>
@@ -993,7 +1013,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <div class="row"><div class="progress-title" id="progressTitle">Queued</div><span class="pill" id="progressStatus" role="status" aria-live="polite" aria-atomic="true">Queued</span></div>
   <div class="progress-activity" id="progressActivity" data-state="queued" aria-hidden="true"><span></span></div>
   <div class="stats"><div class="stat"><span>Current task</span><strong id="currentTask">Queued</strong></div><div class="stat"><span>Elapsed</span><strong id="elapsed">00:00</strong></div></div>
-   <details class="learn-more technical-details" id="progressTechnicalDetails"><summary>Technical details</summary><div class="learn-content"><div class="technical-field"><span class="technical-field-label">Last output</span><strong id="lastOutput">—</strong></div><div class="technical-field"><span class="technical-field-label">Exit code</span><strong id="exitCode">—</strong></div></div></details>
+   <div class="hidden"><span id="lastOutput">—</span><span id="exitCode">—</span></div>
   <p class="hint" id="quietNotice"></p><details class="learn-more diagnostic-disclosure" id="liveLogDetails"><summary><span>Live build output</span><span class="diagnostic-meta" id="liveLogMeta">Open to inspect task output</span></summary><div class="learn-content"><pre class="log" id="buildLog" aria-live="off"><span class="empty">Waiting for build output…</span></pre></div></details>
   <div class="actions"><button class="btn danger small" id="cancelBuild">Cancel safely</button><button class="btn secondary small" id="copyLiveLog"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy log</button></div>
  </div>
@@ -1003,24 +1023,24 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  <div class="kicker">Step 6 of 6 · Build result</div><h1 class="heading" id="resultHeading">Build result</h1><p class="lead" id="resultSummary">Your operation status and generated artifacts are shown here.</p>
  <div class="card"><div class="row"><div class="card-title">Execution summary</div><span class="pill" id="resultStatus">—</span></div>
   <div class="stats"><div class="stat"><span>Elapsed</span><strong id="resultElapsed">—</strong></div><div class="stat"><span>Branch</span><strong id="resultBranch">—</strong></div><div class="stat"><span>Commit</span><strong id="resultCommit">—</strong></div></div>
-  <details class="learn-more technical-details" id="resultTechnicalDetails"><summary>Technical details</summary><div class="learn-content"><div class="technical-field"><span class="technical-field-label">Exit code</span><strong id="resultExit">—</strong></div><div class="technical-field"><span class="technical-field-label">Full commit</span><code id="resultCommitFull">Not available</code></div></div></details>
+  <div class="hidden"><span id="resultExit">—</span><span id="resultCommitFull">Not available</span></div>
  </div>
  <div class="card" id="artifactResultsCard"><div class="row"><div class="card-title">APK artifacts</div><span class="pill" id="artifactOverviewStatus">Not built</span></div><p class="card-copy" id="artifactOverview">Generated APKs appear here when a build completes.</p>
-  <details class="learn-more" id="artifactLearnMore"><summary>APK and installer details</summary><div class="learn-content"><p>Copy to Downloads creates a versioned copy and leaves the original build output unchanged. Install asks Android to open the Package Installer; Android still requires your approval. An APK signed with a different certificate cannot update the installed app in place.</p></div></details>
+  <aside class="inline-guidance" id="artifactLearnMore"><div class="inline-guidance-title">APK and installer details</div><div class="inline-guidance-copy"><p>Copy to Downloads creates a versioned copy and leaves the original build output unchanged. Install asks Android to open the Package Installer; Android still requires your approval. An APK signed with a different certificate cannot update the installed app in place.</p></div></aside>
   <div class="artifact-grid">
    <section class="artifact-entry" id="debugArtifactCard"><div class="artifact-heading"><span class="artifact-icon"><svg class="icon large" aria-hidden="true"><use href="#i-package"></use></svg></span><div class="artifact-heading-copy"><div class="card-title">Debug APK</div><p class="artifact-meta" id="debugArtifactMeta">Not built yet</p></div><span class="pill status-result-warning" id="debugArtifactStatus">Not built</span></div>
     <div class="actions artifact-actions"><button class="btn secondary small" id="installDebug"><svg class="icon small" aria-hidden="true"><use href="#i-package"></use></svg>Install</button><button class="btn secondary small" id="copyDebug"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Copy to Downloads</button></div>
     <p class="artifact-action-hint missing" id="debugCopyHint" role="status" aria-live="polite">Build a Debug APK to enable these actions.</p>
-    <details class="learn-more technical-details" id="debugArtifactDetails"><summary>Technical details</summary><div class="learn-content"><span class="artifact-detail-label">Build output path</span><code class="artifact-path" id="debugPath">Not configured</code><div class="technical-copy-row"><span class="hint">The original artifact stays in the build worktree.</span><button class="btn ghost small" id="copyDebugPath" type="button">Copy path</button></div></div></details>
+    <div class="artifact-path-detail hidden" id="debugArtifactDetails"><div class="artifact-path-heading"><span class="artifact-detail-label">Build output</span><button class="btn ghost small" id="copyDebugPath" type="button">Copy path</button></div><code class="artifact-path" id="debugPath">Not configured</code></div>
    </section>
    <section class="artifact-entry" id="releaseArtifactCard"><div class="artifact-heading"><span class="artifact-icon"><svg class="icon large" aria-hidden="true"><use href="#i-package"></use></svg></span><div class="artifact-heading-copy"><div class="card-title">Release APK</div><p class="artifact-meta" id="releaseArtifactMeta">Not built yet</p></div><span class="pill status-result-warning" id="releaseArtifactStatus">Not built</span></div>
     <div class="actions artifact-actions"><button class="btn secondary small" id="installRelease"><svg class="icon small" aria-hidden="true"><use href="#i-package"></use></svg>Install</button><button class="btn secondary small" id="copyRelease"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Copy to Downloads</button></div>
     <p class="artifact-action-hint missing" id="releaseCopyHint" role="status" aria-live="polite">Build a Release APK to enable these actions.</p>
-    <details class="learn-more technical-details" id="releaseArtifactDetails"><summary>Technical details</summary><div class="learn-content"><span class="artifact-detail-label">Build output path</span><code class="artifact-path" id="releasePath">Not configured</code><div class="technical-copy-row"><span class="hint">The original artifact stays in the build worktree.</span><button class="btn ghost small" id="copyReleasePath" type="button">Copy path</button></div></div></details>
+    <div class="artifact-path-detail hidden" id="releaseArtifactDetails"><div class="artifact-path-heading"><span class="artifact-detail-label">Build output</span><button class="btn ghost small" id="copyReleasePath" type="button">Copy path</button></div><code class="artifact-path" id="releasePath">Not configured</code></div>
    </section>
   </div>
   <div class="notice hidden" id="installFeedback" role="status" aria-live="polite"></div>
-  <details class="learn-more diagnostic-disclosure hidden" id="installDiagnostics"><summary>Transfer diagnostics</summary><div class="learn-content"><pre class="log" id="installLog" aria-live="polite">No installer action yet.</pre></div></details>
+  <div class="diagnostic-panel hidden" id="installDiagnostics"><div class="diagnostic-label">Transfer output</div><pre class="log" id="installLog" aria-live="polite">No installer action yet.</pre></div>
  </div>
  <div class="card"><div class="row"><div class="card-title">Build diagnostics</div><span class="pill" id="resultLogState">Saved locally</span></div>
   <details class="learn-more diagnostic-disclosure" id="resultLogDetails"><summary><span>Full build log</span><span class="diagnostic-meta" id="resultLogMeta">Available for troubleshooting</span></summary><div class="learn-content"><pre class="log" id="resultLog"><span class="empty">No logs for this operation.</span></pre></div></details>
@@ -1156,7 +1176,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <div class="actions"><button class="btn secondary small" id="enableTermuxFileSharing">Enable APK hand-off</button></div>
   <p class="hint" id="deviceSetupFeedback">This check only reads local tool availability and the Termux setting.</p>
    <div class="notice warn">APK hand-off is optional and security-sensitive. Enable it only when you trust apps that have Termux RUN_COMMAND permission. Android may also require its separate Install unknown apps approval.</div>
-  <details class="learn-more" id="deviceLearnMore"><summary>Storage and Android permission setup</summary><div class="learn-content"><p>For APK copies, open the Termux app itself and run <code>termux-setup-storage</code> once. Grant shared-storage access, then tap Recheck. To use direct installer hand-off, allow installs from Termux under Android's Install unknown apps setting. Enabling hand-off changes <code>allow-external-apps</code> in <code>~/.termux/termux.properties</code>; Android still asks you to confirm each APK installation.</p></div></details>
+  <aside class="inline-guidance" id="deviceLearnMore"><div class="inline-guidance-title">Storage and Android permission setup</div><div class="inline-guidance-copy"><p>For APK copies, open the Termux app itself and run <code>termux-setup-storage</code> once. Grant shared-storage access, then tap Recheck. To use direct installer hand-off, allow installs from Termux under Android's Install unknown apps setting. Enabling hand-off changes <code>allow-external-apps</code> in <code>~/.termux/termux.properties</code>; Android still asks you to confirm each APK installation.</p></div></aside>
  </section>
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
  </section>
@@ -1167,7 +1187,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <div class="row"><div><h2 class="history-heading" id="historyHeading"><svg class="icon" aria-hidden="true"><use href="#i-history"></use></svg> Recent builds</h2><div class="history-subtitle">The 60 most recent build records, including saved logs and detected artifacts.</div></div>
    <div class="history-controls"><button class="btn secondary small" id="refreshHistory"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Refresh</button><button class="btn ghost small" id="clearHistory"><svg class="icon small" aria-hidden="true"><use href="#i-trash"></use></svg>Clear history</button></div>
   </div>
-  <details class="learn-more" id="historyLearnMore"><summary>What does Clear history remove?</summary><div class="learn-content"><p>It removes saved build records and their matching DevConsole logs. APK/AAB files in build worktrees and Android Downloads are not deleted. Logs for other DevConsole operations are preserved.</p></div></details>
+  <aside class="inline-guidance" id="historyLearnMore"><div class="inline-guidance-title">What does Clear history remove?</div><div class="inline-guidance-copy"><p>It removes saved build records and their matching DevConsole logs. APK/AAB files in build worktrees and Android Downloads are not deleted. Logs for other DevConsole operations are preserved.</p></div></aside>
   <div class="history-list" id="historyList" aria-live="polite" aria-relevant="additions text"><div class="history-empty">Loading build history…</div></div>
  </section>
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
@@ -1212,7 +1232,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <div class="operation-time"><span>Elapsed</span><strong id="operationElapsed">00:00</strong></div>
   <div class="operation-controls"><button class="btn ghost small" id="operationDetailsToggle" type="button" aria-expanded="false" aria-controls="operationDetails">Details</button><button class="btn ghost small hidden" id="operationDismiss" type="button">Dismiss</button></div>
  </div><div class="operation-rail" aria-hidden="true"><span></span></div>
- <div class="operation-details hidden" id="operationDetails"><p class="operation-last-output" id="operationLastOutput">Waiting for output…</p><details class="operation-log-details"><summary>Live output</summary><pre class="log" id="operationLog">Waiting for output…</pre></details></div>
+ <div class="operation-details hidden" id="operationDetails"><p class="operation-last-output" id="operationLastOutput">Waiting for output…</p><div class="operation-log-label">Live output</div><pre class="log" id="operationLog">Waiting for output…</pre></div>
 </section>
 <div class="toast-region" id="toastRegion" role="region" aria-label="Notifications" aria-live="polite" aria-atomic="false"></div>
 <dialog class="modal confirm-modal" id="confirmDialog" aria-labelledby="confirmTitle"><form method="dialog"><div class="confirm-eyebrow">Confirm action</div><h3 id="confirmTitle">Continue?</h3><p id="confirmMessage"></p><div class="modal-actions"><button value="cancel" class="btn secondary">Cancel</button><button id="confirmAccept" value="confirm" class="btn green">Continue</button></div></form></dialog>
@@ -1255,7 +1275,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   $("operationTitle").textContent=activeOperationTitle;$("operationStatus").textContent="Starting";
   $("operationTask").textContent=detail||"Sending the request to Termux…";$("operationElapsed").textContent="00:00";
   $("operationLastOutput").textContent="Waiting for the server to accept the operation…";$("operationLog").textContent="Starting operation…";
-  $("operationDetails").classList.add("hidden");$("operationDetailsToggle").textContent="Details";$("operationDetailsToggle").setAttribute("aria-expanded","false");$("operationDismiss").classList.add("hidden");
+  $("operationDetails").classList.add("hidden");$("operationDetailsToggle").textContent="View output";$("operationDetailsToggle").setAttribute("aria-expanded","false");$("operationDismiss").classList.add("hidden");
  }
  function operationFailure(message,unknown=false){
   const d=$("operationDock");d.classList.remove("hidden");d.dataset.state=unknown?"unknown":"failed";d.setAttribute("aria-busy","false");
@@ -1284,7 +1304,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   if(!$("operationDetails").classList.contains("hidden"))$("operationLog").scrollTop=$("operationLog").scrollHeight;
   $("operationDismiss").classList.toggle("hidden",!terminal);
  }
- function toggleOperationDetails(){const el=$("operationDetails"),open=el.classList.contains("hidden");el.classList.toggle("hidden",!open);$("operationDetailsToggle").textContent=open?"Hide details":"Details";$("operationDetailsToggle").setAttribute("aria-expanded",open?"true":"false");}
+ function toggleOperationDetails(){const el=$("operationDetails"),open=el.classList.contains("hidden");el.classList.toggle("hidden",!open);$("operationDetailsToggle").textContent=open?"Hide output":"View output";$("operationDetailsToggle").setAttribute("aria-expanded",open?"true":"false");}
  function dismissOperation(){const d=$("operationDock");if(d.getAttribute("aria-busy")!=="true")d.classList.add("hidden");}
 
  function confirmAction(message,title="Confirm action",confirmLabel="Continue"){
@@ -1466,13 +1486,10 @@ function formatBytes(bytes){
       const openRun=document.createElement("a");openRun.className="btn secondary small";openRun.href=runUrl;openRun.target="_blank";openRun.rel="noopener noreferrer";openRun.textContent="Open GitHub Actions run";
       openRun.setAttribute("aria-label","Open the matching GitHub Actions run in a new tab");runActions.append(openRun);item.append(runActions);
      }
-     if(job.commit||job.action){
-      const technical=document.createElement("details");technical.className="learn-more technical-details";
-      const summary=document.createElement("summary");summary.textContent="Technical details";technical.append(summary);
-      const body=document.createElement("div");body.className="learn-content";
-      if(job.commit)body.append(technicalField("Commit",job.commit));
-      if(job.action)body.append(technicalField("Operation",job.action));
-      technical.append(body);item.append(technical);
+          if(job.commit||job.action){
+      const technical=document.createElement("div");technical.className="history-meta history-technical-meta";
+      const values=[];if(job.commit)values.push("Commit "+shortRevision(job.commit));if(job.action)values.push(job.action.replace(/-/g," "));
+      technical.textContent=values.join(" · ");item.append(technical);
      }
      const artifacts=Array.isArray(job.artifacts)?job.artifacts:[];
      if(artifacts.length){
@@ -1491,15 +1508,18 @@ function formatBytes(bytes){
       note.textContent=job.mode==="github"&&job.status==="completed"?"Build completed on GitHub Actions. Open the workflow run to check uploaded artifacts.":"No APK or AAB was generated for this build.";
       item.append(note);
      }
-     const details=document.createElement("details");details.className="history-log";
-     const summary=document.createElement("summary");summary.textContent="View saved log";details.append(summary);
-     const pre=document.createElement("pre");pre.className="log";pre.textContent="Open to load this build's saved log.";details.append(pre);
-     details.addEventListener("toggle",async()=>{
-      if(!details.open||details.dataset.loaded==="true")return;
-      try{pre.textContent=await api("/api/jobs/"+job.id+"/log",{raw:true});details.dataset.loaded="true";}
-      catch(error){pre.textContent="Could not load this log: "+error.message;}
-     });
-     item.append(details);list.append(item);
+     const historyLog=document.createElement("div");historyLog.className="history-log";
+      const toggle=document.createElement("button");toggle.type="button";toggle.className="history-log-toggle";toggle.textContent="View saved log";toggle.setAttribute("aria-expanded","false");
+      const pre=document.createElement("pre");pre.className="log hidden";pre.textContent="Loading saved log…";
+      toggle.addEventListener("click",async()=>{
+       const opening=pre.classList.contains("hidden");
+       pre.classList.toggle("hidden",!opening);toggle.textContent=opening?"Hide saved log":"View saved log";toggle.setAttribute("aria-expanded",opening?"true":"false");
+       if(opening&&historyLog.dataset.loaded!=="true"){
+        try{pre.textContent=await api("/api/jobs/"+job.id+"/log",{raw:true});historyLog.dataset.loaded="true";}
+        catch(error){pre.textContent="Could not load this log: "+error.message;}
+       }
+      });
+      historyLog.append(toggle,pre);item.append(historyLog);list.append(item);
     });
    }catch(error){list.replaceChildren();const failed=document.createElement("div");failed.className="history-empty";failed.textContent="Build history is unavailable. Refresh and try again.";list.append(failed);}
   }
@@ -1727,10 +1747,7 @@ function formatBytes(bytes){
   const meta=document.createElement("div");meta.className="project-summary-meta";
   const branch=document.createElement("span");branch.className="pill";branch.textContent="Target · "+(profile.branch||"Not configured");
   const isolation=document.createElement("span");isolation.className="pill";isolation.textContent=profile.build_dir?"Isolated worktree":"Worktree not configured";meta.append(branch,isolation);
-  const technical=document.createElement("details");technical.className="learn-more technical-details";const summaryLabel=document.createElement("summary");summaryLabel.textContent="Technical details";
-  const body=document.createElement("div");body.className="learn-content";
-  body.append(technicalField("Repository",repo),technicalField("Source checkout",profile.project_dir),technicalField("Build worktree",profile.build_dir),technicalField("Profile file",profile.profile_file),technicalField("Source branch",profile.source_branch),technicalField("Target branch",profile.branch));
-  technical.append(summaryLabel,body);summary.append(title,details,meta,technical);
+  summary.append(title,details,meta);
   $("profileSelect").value=profile.slug||$("profileSelect").value;syncCustomSelect($("profileSelect"));
  }async function selectProject(){
   const slug=$("profileSelect").value;if(!slug)throw new Error("Choose a configured project.");
@@ -2120,7 +2137,8 @@ function formatBytes(bytes){
    let readyCount=0;
    for(const item of entries){
     const ready=!!(item.artifact&&item.artifact.exists),button=$(item.button),hint=$(item.hint),prefix=item.kind,suffix=prefix==="debug"?"Debug":"Release";
-    const status=$(prefix+"ArtifactStatus"),meta=$(prefix+"ArtifactMeta"),pathButton=$("copy"+suffix+"Path"),fullPath=item.artifact&&item.artifact.path||"";
+    const status=$(prefix+"ArtifactStatus"),meta=$(prefix+"ArtifactMeta"),pathButton=$("copy"+suffix+"Path"),pathRow=$(prefix+"ArtifactDetails"),fullPath=item.artifact&&item.artifact.path||"";
+     if(pathRow)pathRow.classList.toggle("hidden",!fullPath);
     const filename=fullPath.split(/[\\/]/).filter(Boolean).pop()||"";
     button.disabled=!ready;button.classList.toggle("green",ready);button.classList.toggle("secondary",!ready);button.classList.remove("ghost");
     if(status){status.textContent=ready?"Ready":"Not built";status.classList.remove("status-result-success","status-result-warning");status.classList.add(ready?"status-result-success":"status-result-warning");}
