@@ -153,9 +153,22 @@ Unsigned is the default. It runs the configured Release Gradle tasks locally aft
 
 The mode is per profile, so LocalVault can use GitHub Actions while another app uses local signing or unsigned builds. Changing a mode does not copy, rotate, delete or replace the keystore. Use the same production keystore/certificate for every release channel that must support in-place Android updates.
 
-## Add other Android projects
+## Import Android projects from GitHub
 
-Choose **Add reusable Android project profile** from the legacy terminal menu (`android-devconsole --terminal`). Supply the existing checkout, target branch, separate build-worktree path, Debug/Release Gradle tasks, APK paths, optional application ID and GitHub repository/environment. After creating profiles, switch between them in the mobile dashboard's project selector. Profiles are shell assignment files under `~/.config/android-devconsole/profiles/` and are sourced by Bash. Only use profiles you created or trust.
+On the dashboard's **Project** screen, choose **Import from GitHub**. DevConsole uses the authenticated GitHub CLI session (`gh`) to list your personal repositories, including private repositories. Choose a repository to clone it into `~/AndroidProjects/`, detect its Android Gradle project, create a separate profile and select that profile automatically. Search and refresh are available in the dashboard; there is no need to open the legacy terminal menu or manually enter Gradle tasks, APK paths, package IDs or GitHub repository names.
+
+For first-time GitHub access, install and authenticate GitHub CLI in Termux:
+
+```bash
+pkg install gh
+gh auth login
+```
+
+The importer never overwrites an existing local destination or profile. If `~/AndroidProjects/<repository-name>` already exists, it stops and tells you which path conflicts. Each imported project receives its own source checkout, build-worktree path and profile under `~/.config/android-devconsole/profiles/`. Existing LocalVault and other profiles/checkouts are preserved.
+
+The importer detects standard Gradle wrapper projects and Android application modules. It also supports archive-backed repositories with a root `build.sh` that declares its nested Gradle source directory; the preparation helper runs only in the isolated build worktree, and Gradle builds run from that nested directory. The PodLink source archive is checksum-verified by its own `build.sh` before extraction.
+
+The legacy terminal menu remains available for advanced/manual profile creation and SSH key setup. Profiles are shell assignment files sourced by Bash, so only use profile files you created or trust.
 
 Example:
 
