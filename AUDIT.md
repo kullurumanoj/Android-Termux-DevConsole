@@ -259,6 +259,7 @@ The mobile dashboard exposed operational diagnostics at the same hierarchy as pr
 - Collapsed live Gradle output, transfer output and saved build logs. Copy/share-log actions remain available; no diagnostic output was discarded.
 - Humanized build/sync/branch-fetch statuses and common Gradle task labels. Short commit identifiers remain visible where useful; full revisions and exit code are available in technical disclosures.
 - Simplified pre-build readiness states and APK export guidance while preserving the necessary storage permission command and Termux hand-off explanation.
+- Simplified branch-fetch failure messaging; the full fetch error is preserved in a collapsed Fetch diagnostics panel. GitHub workflow selectors now show workflow names rather than `.github/workflows/...` paths, with the selected path under Workflow file details.
 - Simplified build-history summaries and source-update messages. Commit identifiers and update errors are separated from the normal update headline.
 - Kept advanced settings and the detailed help guide available as deliberate troubleshooting/configuration surfaces.
 
