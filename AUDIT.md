@@ -244,3 +244,30 @@ The Chromium browser suite now asserts that workflow step navigation starts the 
 - The incoming workflow/view and component entrance paths are covered. A dedicated animated page-exit choreography is not yet implemented; navigation currently prioritizes immediate focus/ARIA state changes and does not delay hiding the outgoing screen. Add exit motion only with a regression-safe focus/visibility design.
 - Browser CI validates Chromium behavior with a mocked local API. It does not validate the target phone's Android System WebView version, TalkBack announcements, frame pacing, OLED rendering, thermal behavior or long-running GPU cost.
 - Run the device acceptance checklist after installing this branch on the target Android/Termux environment. Do not call the UI/device acceptance complete based on CI screenshots alone.
+
+
+## Content-first dashboard UX pass — 2026-11-08
+
+### Audit findings
+
+The mobile dashboard exposed operational diagnostics at the same hierarchy as primary workflow actions. The main examples were absolute checkout/worktree paths in the project summary, raw commit identifiers in branch/sync/update metadata, Gradle task and job state strings, visible build logs, verbose device setup copy, and absolute APK paths plus transfer output in the result screen. These details are useful during troubleshooting but add noise to routine build/install flows.
+
+### Changes applied to main
+
+- Reworked the result screen into separate Debug and Release APK cards. The default view now shows readiness, APK filename and file size, with direct Install and Copy to Downloads actions. Full build paths are preserved in per-artifact Technical details and can be copied directly.
+- Moved project checkout, isolated worktree, repository/profile path and branch configuration into a collapsed Technical details section. The project summary now leads with the configured project, target branch and worktree-isolation state.
+- Collapsed live Gradle output, transfer output and saved build logs. Copy/share-log actions remain available; no diagnostic output was discarded.
+- Humanized build/sync/branch-fetch statuses and common Gradle task labels. Short commit identifiers remain visible where useful; full revisions and exit code are available in technical disclosures.
+- Simplified pre-build readiness states and APK export guidance while preserving the necessary storage permission command and Termux hand-off explanation.
+- Simplified build-history summaries and source-update messages. Commit identifiers and update errors are separated from the normal update headline.
+- Kept advanced settings and the detailed help guide available as deliberate troubleshooting/configuration surfaces.
+
+### Regression coverage updated
+
+- Updated Playwright assertions for project paths now residing in technical details, human-readable progress statuses/task labels, and the simplified branch-fetch notice.
+- Added assertions that project paths, APK technical details and result logs are collapsed by default.
+- Existing build cancellation/resume, history artifact-download, branch selection, storage readiness, release-signing and responsive-layout tests were preserved.
+
+### Verification boundary
+
+The HTML/JavaScript source and test selectors were reviewed for unique element IDs and matching new controls. The Playwright suite was updated but **not executed in this editing session** because no repository checkout/browser runner was available through the connected GitHub interface. The latest commit did not report any GitHub combined status checks. Run `python tests/dashboard-browser-test.py` in the DevConsole development environment, then complete the physical Android acceptance checks for the target browser and Termux installation before calling this UI pass device-verified.
