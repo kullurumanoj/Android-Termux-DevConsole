@@ -93,6 +93,9 @@ GITHUB_REPO=""
 REMOTE_NAME="origin"
 TARGET_BRANCH="main"
 BUILD_WORKTREE_DIR=""
+GRADLE_PROJECT_DIR=""
+GRADLE_PREPARE_SCRIPT=""
+GRADLE_PREPARE_ARGS=""
 GRADLE_BUILD_TASKS=":app:assembleDebug"
 GRADLE_VALIDATE_TASKS=":app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease"
 GRADLE_ARGS="--no-daemon"
@@ -150,6 +153,9 @@ load_profile() {
   REMOTE_NAME="origin"
   TARGET_BRANCH="main"
   BUILD_WORKTREE_DIR=""
+  GRADLE_PROJECT_DIR=""
+  GRADLE_PREPARE_SCRIPT=""
+  GRADLE_PREPARE_ARGS=""
   GRADLE_BUILD_TASKS="assembleDebug"
   GRADLE_VALIDATE_TASKS=""
   GRADLE_ARGS="--no-daemon"
@@ -184,6 +190,9 @@ load_profile() {
   TARGET_BRANCH="${TARGET_BRANCH:-main}"
   GRADLE_BUILD_TASKS="${GRADLE_BUILD_TASKS:-assembleDebug}"
   GRADLE_VALIDATE_TASKS="${GRADLE_VALIDATE_TASKS:-}"
+  GRADLE_PROJECT_DIR="${GRADLE_PROJECT_DIR:-}"
+  GRADLE_PREPARE_SCRIPT="${GRADLE_PREPARE_SCRIPT:-}"
+  GRADLE_PREPARE_ARGS="${GRADLE_PREPARE_ARGS:-}"
   GRADLE_ARGS="${GRADLE_ARGS:---no-daemon}"
   APK_RELATIVE_PATH="${APK_RELATIVE_PATH:-app/build/outputs/apk/debug/app-debug.apk}"
   ANDROID_PACKAGE="${ANDROID_PACKAGE:-}"
@@ -223,6 +232,18 @@ load_profile() {
       return 1
     }
   done
+  if [[ -n "$GRADLE_PROJECT_DIR" ]]; then
+    valid_relative_artifact_path "$GRADLE_PROJECT_DIR" || {
+      message "Invalid profile" "GRADLE_PROJECT_DIR must be a relative path inside the build worktree. Check $file."
+      return 1
+    }
+  fi
+  if [[ -n "$GRADLE_PREPARE_SCRIPT" ]]; then
+    valid_relative_artifact_path "$GRADLE_PREPARE_SCRIPT" && [[ "$GRADLE_PREPARE_SCRIPT" == *.sh ]] || {
+      message "Invalid profile" "GRADLE_PREPARE_SCRIPT must be a relative .sh path inside the build worktree. Check $file."
+      return 1
+    }
+  fi
   valid_gradle_task_list "$GRADLE_BUILD_TASKS" || {
     message "Invalid profile" "GRADLE_BUILD_TASKS must contain valid Gradle task names. Check $file."
     return 1
@@ -358,20 +379,53 @@ run_gradle_tasks() {
   if [[ ! -d "$BUILD_WORKTREE_DIR" ]] || ! git -C "$BUILD_WORKTREE_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     message "Build checkout not ready" "Run Sync latest code first."; return 1
   fi
-  [[ -f "$BUILD_WORKTREE_DIR/gradlew" ]] || { message "Gradle wrapper missing" "$BUILD_WORKTREE_DIR/gradlew was not found."; return 1; }
-  local -a tasks=() args=()
+  local -a tasks=() args=() prepare_args=()
   read_gradle_words "$raw_tasks" tasks
   read_gradle_words "$GRADLE_ARGS" args
+  if [[ -n "$GRADLE_PREPARE_ARGS" ]]; then read_gradle_words "$GRADLE_PREPARE_ARGS" prepare_args; fi
   apply_gradle_network_mode args
-  ((${#tasks[@]} > 0)) || { message "No Gradle tasks configured" "Edit this profile and configure GRADLE_BUILD_TASKS / GRADLE_VALIDATE_TASKS."; return 1; }
+  (("\${#tasks[@]}" > 0)) || { message "No Gradle tasks configured" "Edit this profile and configure GRADLE_BUILD_TASKS / GRADLE_VALIDATE_TASKS."; return 1; }
+  local gradle_dir="$BUILD_WORKTREE_DIR"
+  [[ -n "$GRADLE_PROJECT_DIR" ]] && gradle_dir="$BUILD_WORKTREE_DIR/$GRADLE_PROJECT_DIR"
   local log_file="$LOG_DIR/$(date +%Y%m%d-%H%M%S)-$$-$RANDOM-gradle.log"
   say "$label"
   say "Project: $PROFILE_NAME | Commit: $(git -C "$BUILD_WORKTREE_DIR" rev-parse --short HEAD)"
-  say "Tasks: ${tasks[*]}"
+  say "Tasks: \${tasks[*]}"
   say "Log: $log_file"
+
+  if [[ -n "$GRADLE_PREPARE_SCRIPT" ]]; then
+    local prepare_path="$BUILD_WORKTREE_DIR/$GRADLE_PREPARE_SCRIPT"
+    [[ -f "$prepare_path" && ! -L "$prepare_path" ]] || {
+      message "Project preparation helper missing" "$prepare_path was not found as a regular, non-symlink file in the isolated build worktree."
+      return 1
+    }
+    say "Preparing project source: $GRADLE_PREPARE_SCRIPT \${prepare_args[*]}"
+    set +e
+    (cd "$BUILD_WORKTREE_DIR" && sh "./$GRADLE_PREPARE_SCRIPT" "\${prepare_args[@]}") 2>&1 | tee "$log_file"
+    local prepare_status=\${PIPESTATUS[0]}
+    set -e
+    if ((prepare_status != 0)); then
+      message "Project preparation failed" "Exit code: $prepare_status\n\nReview the log:\n$log_file"
+      return "$prepare_status"
+    fi
+  fi
+
+  [[ -f "$gradle_dir/gradlew" && ! -L "$gradle_dir/gradlew" ]] || {
+    message "Gradle wrapper missing" "$gradle_dir/gradlew was not found after project preparation."
+    return 1
+  }
+  local worktree_real gradle_real
+  worktree_real="$(cd "$BUILD_WORKTREE_DIR" && pwd -P)"
+  gradle_real="$(cd "$gradle_dir" && pwd -P)"
+  case "$gradle_real/" in "$worktree_real/"*) ;; *)
+    message "Unsafe Gradle project path" "The configured Gradle project resolves outside the isolated build worktree. Nothing was executed."
+    return 1 ;;
+  esac
+
+  say "Gradle project: $gradle_real"
   set +e
-  (cd "$BUILD_WORKTREE_DIR" && bash ./gradlew "${tasks[@]}" "${args[@]}") 2>&1 | tee "$log_file"
-  local status=${PIPESTATUS[0]}
+  (cd "$gradle_dir" && bash ./gradlew "\${tasks[@]}" "\${args[@]}") 2>&1 | tee -a "$log_file"
+  local status=\${PIPESTATUS[0]}
   set -e
   printf '\nGradle exit code: %s\n' "$status"
   if ((status == 0)); then
