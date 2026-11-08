@@ -448,18 +448,36 @@ def cached_archive(archive: Path, checksum_file: Path, expected: Optional[str]) 
     return actual
 
 
-def _safe_extract(archive: Path, target_root: Path, version_dir: str) -> Path:
+def _safe_extract(
+    archive: Path,
+    target_root: Path,
+    version_dir: str,
+    edition: str,
+    checksum: str,
+) -> Path:
     if target_root.is_symlink():
         raise DistributionError("Refusing to extract Gradle into a symbolic-link cache directory.")
     target_root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    installed = target_root / version_dir
+    # Keep editions and checksum revisions isolated. A -bin build must not
+    # reuse files left by a -all archive (or by an older checksum for this
+    # version).
+    install_key = f"{version_dir}-{edition}-{checksum[:16]}"
+    installed = target_root / install_key
     launcher = installed / "bin" / "gradle"
+    marker = installed / ".devconsole-sha256"
     if installed.is_symlink():
         raise DistributionError("Refusing to use a symbolic-link Gradle installation directory.")
-    if launcher.is_file() and not launcher.is_symlink() and os.access(launcher, os.X_OK):
+    if (
+        launcher.is_file()
+        and not launcher.is_symlink()
+        and os.access(launcher, os.X_OK)
+        and marker.is_file()
+        and not marker.is_symlink()
+        and marker.read_text(encoding="ascii", errors="ignore").strip() == checksum
+    ):
         return installed
 
-    staging = target_root / f".{version_dir}.extract-{os.getpid()}"
+    staging = target_root / f".{install_key}.extract-{os.getpid()}"
     if staging.exists():
         if staging.is_symlink() or staging.resolve().parent != target_root.resolve():
             raise DistributionError("Refusing to replace an unsafe Gradle extraction staging path.")
@@ -493,7 +511,11 @@ def _safe_extract(archive: Path, target_root: Path, version_dir: str) -> Path:
         extracted = staging / version_dir
         if not (extracted / "bin" / "gradle").is_file():
             raise DistributionError("Gradle ZIP extraction completed without a bin/gradle launcher.")
-        os.chmod(extracted / "bin" / "gradle", 0o700 | (os.stat(extracted / "bin" / "gradle").st_mode & 0o111))
+        launcher_mode = os.stat(extracted / "bin" / "gradle").st_mode & 0o777
+        os.chmod(extracted / "bin" / "gradle", launcher_mode | 0o700)
+        marker = extracted / ".devconsole-sha256"
+        marker.write_text(checksum + "\n", encoding="ascii")
+        os.chmod(marker, 0o600)
         if installed.exists():
             if installed.is_symlink() or installed.resolve().parent != target_root.resolve():
                 raise DistributionError("Refusing to replace an unsafe existing Gradle distribution directory.")
@@ -603,7 +625,7 @@ def run(args: argparse.Namespace) -> int:
                 atomic_write(checksum_file, expected + "\n")
             log(f"Reusing SHA-256-verified persistent cache: {archive}.")
 
-        gradle_home = _safe_extract(archive, installed_root, version_dir)
+        gradle_home = _safe_extract(archive, installed_root, version_dir, edition, expected)
         launcher = gradle_home / "bin" / "gradle"
         if not launcher.is_file():
             raise DistributionError(f"Gradle launcher was not created at {launcher}.")
