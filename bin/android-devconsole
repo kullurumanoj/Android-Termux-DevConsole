@@ -1309,34 +1309,62 @@ HELP
     ;;
 esac
 
+dashboard_api_compatible() {
+  local url="$1"
+  python3 - "$url" <<'PY' >/dev/null 2>&1
+import json
+import sys
+import urllib.request
+
+try:
+    with urllib.request.urlopen(sys.argv[1] + "/api/health", timeout=2) as response:
+        health = json.loads(response.read().decode("utf-8"))
+    required = {"project_profile_removal", "configurable_project_concurrency"}
+    raise SystemExit(0 if required.issubset(set(health.get("capabilities", []))) else 1)
+except Exception:
+    raise SystemExit(1)
+PY
+}
+
 start_web_dashboard() {
   local web_dir="${PREFIX:-/data/data/com.termux/files/usr}/share/android-devconsole/web"
   local server="$web_dir/server.py" pid_file="$STATE_ROOT/dashboard.pid" server_log="$LOG_DIR/dashboard-server.log"
-  local url="http://127.0.0.1:8765" pid="" attempt
+  local url="http://127.0.0.1:8765" pid="" attempt cmd
   command -v python3 >/dev/null 2>&1 || { printf 'Python 3 is required. Install it with: pkg install python\n'; return 1; }
   [[ -f "$server" ]] || { printf 'Dashboard files not found at %s. Run the updated install.sh first.\n' "$web_dir"; return 1; }
   if [[ -f "$pid_file" ]]; then
     pid="$(cat "$pid_file" 2>/dev/null || true)"
     if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
-      if python3 -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8765/api/health", timeout=1).read()' >/dev/null 2>&1; then
+      if dashboard_api_compatible "$url"; then
         :
       else
-        pid=""
+        cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+        if [[ "$cmd" == *"$server"* ]]; then
+          printf 'The running DevConsole server is older than the installed dashboard files.\n'
+          printf 'For safety, it was not stopped automatically because a build may be active.\n'
+          printf 'After current jobs finish, run:\n  android-devconsole --web-stop\n  android-devconsole --web\n'
+          return 1
+        fi
+        printf 'Port 8765 is responding with an incompatible API, but its process could not be matched safely to DevConsole.\n'
+        printf 'No process was stopped. Check the process using port 8765 before restarting DevConsole.\n'
+        return 1
       fi
-    else pid=""; fi
+    else
+      pid=""
+    fi
   fi
   if [[ -z "$pid" ]]; then
     nohup python3 "$server" --cli "$BIN_DIR/android-devconsole" --config-root "$CONFIG_ROOT" --state-root "$STATE_ROOT" --host 127.0.0.1 --port 8765 >> "$server_log" 2>&1 &
     pid=$!
     printf '%s\n' "$pid" > "$pid_file"
     chmod 600 "$pid_file" "$server_log" 2>/dev/null || true
-    for attempt in 1 2 3 4 5 6 7 8 9 10; do
-      if python3 -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8765/api/health", timeout=1).read()' >/dev/null 2>&1; then break; fi
+    for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+      if dashboard_api_compatible "$url"; then break; fi
       sleep 0.25
     done
   fi
-  if ! python3 -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8765/api/health", timeout=2).read()' >/dev/null 2>&1; then
-    printf 'Could not start the local dashboard. Check: %s\n' "$server_log"
+  if ! dashboard_api_compatible "$url"; then
+    printf 'Could not start a compatible DevConsole dashboard server. Check: %s\n' "$server_log"
     return 1
   fi
   printf 'Opening DevConsole dashboard: %s\n' "$url"
@@ -1344,7 +1372,6 @@ start_web_dashboard() {
   elif command -v am >/dev/null 2>&1; then am start -a android.intent.action.VIEW -d "$url" >/dev/null 2>&1 || true
   else printf 'Open this address in your Android browser: %s\n' "$url"; fi
 }
-
 stop_web_dashboard() {
   local pid_file="$STATE_ROOT/dashboard.pid" pid cmd
   [[ -f "$pid_file" ]] || { printf 'Dashboard is not running.\n'; return 0; }
