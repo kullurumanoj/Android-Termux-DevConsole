@@ -25,9 +25,9 @@ The `profiles/localvault.example.conf` file is an example **consumer profile** f
 
 The console is generic tooling; individual Android apps are profiles. One install can manage LocalVault and other Android repositories without copying scripts into each app repository.
 
-### Run two projects at once
+### Run multiple projects at once
 
-Open the DevConsole dashboard in two browser tabs. Choose a different project profile in each tab; each tab remembers its own selection and build history. You can run up to **two project jobs at the same time**, one per project. DevConsole serializes operations for the same project so that two builds cannot race over one build worktree. The CLI workers are pinned to the selected profile and do not change the terminal's global active project.
+Open the DevConsole dashboard in two browser tabs. Choose a different project profile in each tab; each tab remembers its own selection and build history. DevConsole starts with **five simultaneous project jobs** enabled by default. Configure the limit from 1 to 10 in **Workspace tools → Advanced settings**; one active operation per project is always enforced. DevConsole serializes operations for the same project so that two builds cannot race over one build worktree. The CLI workers are pinned to the selected profile and do not change the terminal's global active project.
 
 ## Requirements
 
@@ -301,7 +301,7 @@ Before a production release, complete the [Android device acceptance checklist](
 
 Studio uses a theme-aware evergreen-and-warm-neutral glass palette, layered surfaces and visible inner highlights, inline SVG icons, responsive touch-sized controls, in-app notifications and explicit confirmation dialogs. Workflow navigation and utility views use restrained entrance transitions, cards and popovers use short arrival motion, and primary controls provide tactile pressed/focus feedback. Build activity remains indeterminate while Gradle runs, then settles into explicit success, failure or cancellation states. Reduced-motion settings suppress non-essential motion; Android acceptance must still check actual GPU rendering and sustained scroll/build performance. The separate offline recovery page switches to a high-contrast red/orange outage banner and provides one-tap copying for its launch and update commands. The header Appearance selector offers **System**, **Light** and **Dark** modes; the preference is saved on the device, and System follows Android/browser appearance changes. A local web-app manifest and icon are provided for browsers that support adding the dashboard to the home screen. This is a launch shortcut only: Android/browser security does not allow the offline page or installed shortcut to wake the Termux server automatically.
 
-The server admits up to two queued/running project jobs at a time, one per distinct project; operations for the same project are serialized. A third project job, or a global operation that would overlap active jobs, receives HTTP 409 with the active operation's status. Each browser tab resumes only the build ID it saved when that tab started the build, so a newly opened tab stays at Project selection instead of attaching to another tab's build.
+The server admits the configured number of queued/running project jobs (default 5, configurable from 1 to 10), one per distinct project; operations for the same project are serialized. Jobs already running are not cancelled when the limit is lowered. A job that exceeds the current limit, or a global operation that would overlap active jobs, receives HTTP 409 with the active operation's status. The setting is saved privately in the DevConsole state directory. Each browser tab resumes only the build ID it saved when that tab started the build, so a newly opened tab stays at Project selection instead of attaching to another tab's build.
 
 ## Verify
 
