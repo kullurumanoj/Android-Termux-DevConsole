@@ -21,7 +21,7 @@ The tracked `profiles/localvault.example.conf` is only an example profile for th
 
 The readiness card reports missing tools; it does not install every optional integration automatically. OpenSSH is only needed for SSH remotes/key setup. `termux-tools` provides `termux-open` for direct APK hand-off to Android; it is optional and its absence does not block local/GitHub builds or APK export to Downloads. Fix the relevant item, then recheck.
 
-## 3. The six-step build workflow
+## 3. The five-step build workflow
 
 ### Add and remove project profiles
 
@@ -63,7 +63,7 @@ Tap **Fetch & prepare build worktree**. Studio fetches the selected branch and p
 
 A dirty worktree is not wiped. If it cannot be fast-forwarded safely, Studio leaves it alone and creates or selects another branch-specific worktree. Review the displayed commit before building. Continue only when the state shows the worktree is prepared.
 
-### Step 4 — Mode
+### Step 4 — Build & execution
 
 Choose how the selected task will run:
 
@@ -77,7 +77,7 @@ Git branch fetching/synchronization is a separate Git operation. **Local Offline
 
 When **GitHub Actions** is selected, choose the workflow that builds the project. Use **Refresh workflows** if the list is stale. The workflow must exist in the selected repository and be dispatchable by the authenticated GitHub CLI account.
 
-### Step 5 — Build
+#### Choose the build operation
 
 Choose the configured operation:
 
@@ -91,7 +91,7 @@ Task names and APK/AAB output paths are profile settings. Studio does not guess 
 
 For a local Release build, the dashboard requires a configured local keystore and **Local Termux** signing:
 
-1. Select **Release APK**. The Release signing panel appears in this step.
+1. Select **Release APK**. The Release signing panel appears on the Build screen.
 2. Choose the existing production keystore file, enter its key alias and keystore password, then tap **Validate & save existing release key**.
 3. DevConsole copies the selected key into private Termux storage and validates it with `keytool`. The original file is not changed.
 4. Tap **Use this key for Release builds** when the key is saved but local signing is not enabled.
@@ -109,18 +109,18 @@ Use **Cancel safely** to request cancellation. Local jobs are stopped through th
 
 Refreshing the page reconnects to the exact build ID saved by that browser tab; it does not start a second build or cancel the first one. A newly opened tab has no saved build ID, so it opens at Project selection and never adopts another tab's running build. This also means a newer build in another tab cannot replace the result or progress remembered by the current tab. Starting another attempt clears the previous attempt's progress, exit code, notice, elapsed time, log and status styling before submitting the new request. Choosing **Start new workflow** clears that tab's automatic result-resume selection and returns to Project; the previous run remains in Build history. Up to five different project jobs can run concurrently by default, with a user-configurable limit of 1–10 in Advanced settings. Each project's operations remain serialized. A new project job is rejected only when the configured capacity is full, and global operations wait until active project jobs finish.
 
-### Step 6 — Result
+### Step 5 — Result
 
 After the job reaches a terminal state, tap **View result**. Review its status, exit code, elapsed time, branch, commit and saved log.
 
-For local builds, successful APK output is copied to Android Downloads when shared-storage access is ready. The exported filename includes the app version. The original build output stays in the worktree. On the Result screen, **Copy Debug to Downloads** and **Copy Release to Downloads** are highlighted when the corresponding APK exists. If an APK is missing, the control stays disabled and explains which build is needed. If the APK exists but Downloads access is not ready, Studio shows the Termux storage setup steps beside the action. Successful copies are confirmed with a green status message; failures and setup warnings use clear warning/error feedback.
+For local builds, successful APK output is copied to Android Downloads when shared-storage access is ready. The exported filename includes the app version. The original build output stays in the worktree. On the Result screen, only APK variants that exist in the project worktree are shown. Missing variants are omitted rather than displayed as disabled cards. Full output paths are hidden under **Advanced file details**. If the APK exists but Downloads access is not ready, Studio shows the Termux storage setup steps beside the action. Successful copies are confirmed with a green status message; failures and setup warnings use clear warning/error feedback.
 
-- **Copy Debug to Downloads** or **Copy Release to Downloads** retries an export.
-- **Try Open Debug Installer** or **Try Open Release Installer** asks Termux to hand the APK to Android. This optional action needs `termux-tools` (`termux-open`). Without it, open the versioned APK from Android Downloads instead. A successful hand-off is not proof that the app was installed.
+- **Copy Debug to Downloads** or **Copy Release to Downloads** retries an export for a variant that is available.
+- **Try Open Installer** asks Termux to hand an available APK to Android. This optional action needs `termux-tools` (`termux-open`). Without it, open the versioned APK from Android Downloads instead. A successful hand-off is not proof that the app was installed.
 - If the installer does not appear, open Android Downloads and tap the versioned APK.
 - Android still requires user confirmation. A different signing key may cause Android to reject an update; DevConsole does not uninstall the existing app or bypass the installer.
 
-Use **Copy logs** or **Share / download logs** to retain diagnostic output. The original local build artifact remains in the build worktree.
+Use **Copy logs** or **Share / download logs** to retain diagnostic output. Saved logs remain inside the collapsed diagnostics disclosure until opened. The original local build artifact remains in the build worktree.
 
 ## 4. Workspace tools
 
