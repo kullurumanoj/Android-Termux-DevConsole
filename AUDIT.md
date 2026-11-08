@@ -276,6 +276,11 @@ The HTML/JavaScript source and test selectors were reviewed for unique element I
 
 ## 2026-11-08 follow-up — theme selector and workflow consistency
 
-The canonical `main` dashboard keeps Appearance as a native HTML select and excludes it from the searchable floating-select enhancer. The previous theme-specific custom-picker CSS and fixed-menu workarounds have been removed. The Chromium suite now taps the native control and exercises keyboard selection, while retaining checks for System preference changes and persisted explicit Light/Dark choices. Native Android picker rendering and TalkBack behavior still require the physical-device checklist.
+The canonical `main` dashboard uses the shared searchable-select component for Appearance, styled with the same translucent glass surface as the rest of Studio. While open, the menu is portalled to `document.body` and positioned against the trigger using the visual viewport, so header/card stacking contexts cannot trap it. It closes on selection, outside pointer input, Escape, page visibility changes, and workflow navigation. Browser coverage exercises touch, keyboard, outside-click dismissal, viewport bounds and glass rendering; physical-device/TalkBack confirmation remains a manual gate.
 
 The workflow panel IDs now follow the visible five-stage order (`step1` through `step5`). Navigation, build resume, result navigation, operation placement and browser selectors use the same numbering; the former offset mapping and legacy `step6`/`continue5` identifiers are removed. README, audit, documentation index and device acceptance checklist describe the combined **Build & execution** stage consistently.
+
+
+## 2026-11-08 follow-up — glass Appearance menu
+
+The Android-native Appearance sheet was visually inconsistent with Studio's glass UI. Appearance now uses the shared custom selector, but its open menu is mounted at the document root rather than under the glass header. It remains fixed to the trigger, accounts for visual-viewport changes, uses the theme's translucent glass tokens and closes on selection/outside tap/Escape/navigation. The native select remains the source of truth for `system`, `light` and `dark` values and local-storage persistence. Automated touch/keyboard/portal assertions are included; Android browser rendering still needs device confirmation.

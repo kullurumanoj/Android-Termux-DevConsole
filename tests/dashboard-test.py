@@ -247,11 +247,13 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'class="stats sync-stats hidden" id="syncStats"' in html
         assert 'class="notice hidden" id="modeNote"' in html
         assert 'classList.toggle("hidden",executionMode!=="online")' in html
-        assert 'function enhanceAllSelects(){document.querySelectorAll("select:not(#themeSelect)")' in html
+        assert 'function enhanceAllSelects(){document.querySelectorAll("select")' in html
         assert 'themeSelect.addEventListener("change",()=>applyTheme(themeSelect.value,true))' in html
-        assert '-webkit-appearance:menulist;appearance:auto' in html
-        assert '.theme-control .studio-select' not in html
-        assert 'themeLabel=select.closest(".theme-control")' not in html
+        assert '.theme-control .studio-select-trigger' in html
+        assert 'const themeLabel=select.closest(".theme-control")' in html
+        assert 'document.body.append(picker.menu)' in html
+        assert '!active.menu.contains(event.target)' in html
+        assert 'picker.menu.parentNode!==picker.wrapper' in html
         assert all(f'id="step{number}"' in html for number in range(1, 6))
         assert 'id="step6"' not in html and 'id="viewResult"' in html
         assert 'data-back="3" id="back4"' in html

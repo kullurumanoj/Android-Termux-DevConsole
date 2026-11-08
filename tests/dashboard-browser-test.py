@@ -501,32 +501,66 @@ def main():
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
             mobile.emulate_media(color_scheme="light")
             theme = mobile.locator("#themeSelect")
-            expect(theme).to_be_visible()
-            expect(theme).to_have_accessible_name("Color theme")
+            theme_trigger = mobile.locator("#themeSelectPickerTrigger")
+            theme_menu = mobile.locator("#themeSelectPickerMenu")
+            expect(theme_trigger).to_be_visible()
+            expect(theme_trigger).to_have_accessible_name("Appearance: System")
             expect(theme.locator("option").nth(1)).to_have_text("Light")
             expect(theme.locator("option").nth(2)).to_have_text("Dark")
-            native_theme = theme.evaluate("""node => ({
-                nativeSelect: node instanceof HTMLSelectElement,
-                customPickerAttached: Boolean(node._studioPicker),
-                height: node.getBoundingClientRect().height
+            trigger_metrics = theme_trigger.evaluate("""node => ({
+                minHeight: node.getBoundingClientRect().height,
+                pickerAttached: Boolean(document.querySelector("#themeSelect")._studioPicker),
+                expanded: node.getAttribute("aria-expanded")
             })""")
-            assert native_theme["nativeSelect"] and not native_theme["customPickerAttached"], (
-                f"Appearance must stay a native platform select, not the custom floating picker: {native_theme}"
+            assert trigger_metrics["minHeight"] >= 44 and trigger_metrics["pickerAttached"], (
+                f"Appearance must use a visible, touch-sized Studio picker trigger: {trigger_metrics}"
             )
-            assert native_theme["height"] >= 44, f"native Appearance control is too small to tap: {native_theme}"
-            theme.tap()
-            expect(theme).to_be_focused()
-            theme.press("Escape")
-            expect(theme).to_have_value("system")
-            theme.press("ArrowDown")
-            theme.press("Enter")
+            theme_trigger.tap()
+            expect(theme_menu).to_be_visible()
+            glass_menu = theme_menu.evaluate("""node => {
+                const style = getComputedStyle(node), rect = node.getBoundingClientRect();
+                const rgba = style.backgroundColor.match(/[0-9.]+/g) || [];
+                return {
+                    portal: node.parentElement === document.body,
+                    position: style.position, zIndex: Number(style.zIndex),
+                    backdropFilter: style.backdropFilter,
+                    alpha: rgba.length >= 4 ? Number(rgba[3]) : 1,
+                    rect: {left:rect.left, top:rect.top, right:rect.right, bottom:rect.bottom}
+                };
+            }""")
+            assert glass_menu["portal"] and glass_menu["position"] == "fixed" and glass_menu["zIndex"] >= 1100, (
+                f"Appearance menu must be portalled above header/card stacking contexts: {glass_menu}"
+            )
+            assert glass_menu["backdropFilter"] != "none" and glass_menu["alpha"] < 1, (
+                f"Appearance menu should use the translucent glass surface: {glass_menu}"
+            )
+            assert glass_menu["rect"]["left"] >= 0 and glass_menu["rect"]["right"] <= mobile.evaluate("window.innerWidth"), (
+                f"Appearance menu must remain inside the visible viewport: {glass_menu}"
+            )
+            mobile.keyboard.press("Escape")
+            expect(theme_menu).to_be_hidden()
+            expect(theme_trigger).to_have_attribute("aria-expanded", "false")
+            expect(theme_trigger).to_be_focused()
+            theme_trigger.press("ArrowDown")
+            expect(theme_menu).to_be_visible()
+            mobile.keyboard.press("ArrowDown")
+            mobile.keyboard.press("Enter")
             expect(theme).to_have_value("light")
+            expect(theme_trigger).to_contain_text("Light")
             expect(mobile.locator("html")).to_have_attribute("data-theme", "light")
             assert mobile.evaluate("localStorage.getItem('devconsole.colorTheme')") == "light"
-            theme.press("ArrowDown")
-            theme.press("Enter")
+            theme_trigger.tap()
+            expect(theme_menu).to_be_visible()
+            theme_menu.get_by_role("option", name="Dark").tap()
             expect(theme).to_have_value("dark")
+            expect(theme_trigger).to_contain_text("Dark")
             expect(mobile.locator("html")).to_have_attribute("data-theme", "dark")
+            assert mobile.evaluate("localStorage.getItem('devconsole.colorTheme')") == "dark"
+            theme_trigger.tap()
+            expect(theme_menu).to_be_visible()
+            mobile.locator(".brand").tap()
+            expect(theme_menu).to_be_hidden()
+            expect(theme_trigger).to_have_attribute("aria-expanded", "false")
             mobile_ui_metrics = mobile.evaluate("""() => {
                 const rect = selector => {
                     const r = document.querySelector(selector).getBoundingClientRect();
@@ -541,7 +575,7 @@ def main():
                     return {left:r.left,right:r.right,width:r.width,height:r.height};
                 });
                 const panel = document.querySelector("#workspace-content");
-                const tapTargets = ["#themeSelect","#refresh","#workspaceTools"]
+                const tapTargets = ["#themeSelectPickerTrigger","#refresh","#workspaceTools"]
                     .map(selector => {
                         const r = document.querySelector(selector).getBoundingClientRect();
                         return {selector,width:r.width,height:r.height};
@@ -1230,7 +1264,7 @@ def main():
                 f"320px viewport with 200% text must not scroll horizontally: {narrow_layout}"
             )
             assert not narrow_layout["overlap"], f"header brand and controls must not overlap: {narrow_layout}"
-            small_touch = mobile.locator("#themeSelect").evaluate("(node) => node.getBoundingClientRect().height")
+            small_touch = mobile.locator("#themeSelectPickerTrigger").evaluate("(node) => node.getBoundingClientRect().height")
             assert small_touch >= 44, f"theme selector trigger should remain a comfortable touch target: {small_touch}"
 
             desktop = browser.new_page(viewport={"width": 1365, "height": 900}, device_scale_factor=1)
