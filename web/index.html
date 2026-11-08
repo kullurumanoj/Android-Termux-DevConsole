@@ -2240,7 +2240,7 @@ function formatBytes(bytes){
     installedUpdateBranch=data.installed_branch||installedUpdateBranch||"main";
     checkedUpdateBranch=data.branch;updateCommit=data.latest_sha;
     const switching=!!data.branch_switch,technical=$("updateTechnicalDetails");technical.classList.remove("hidden");
-    $("updateTechnicalText").textContent="Installed branch: "+installedUpdateBranch+" · revision "+(data.installed_short||"unavailable")+" | Available branch: "+data.branch+" · revision "+(data.latest_short||"unavailable");
+    $("updateTechnicalText").textContent=switching?"Installed: "+installedUpdateBranch+" · "+(data.installed_short||"unavailable")+" → "+data.branch+" · "+(data.latest_short||"unavailable"):"Installed and latest: "+data.branch+" · revision "+(data.latest_short||"unavailable");
     if(data.update_available){
      $("updateText").textContent=switching?"A DevConsole source switch is available for "+data.branch+".":"A DevConsole update is available for "+data.branch+".";
      if(selectionChanged)$("updateText").textContent="The previous branch is no longer available. "+$("updateText").textContent;
