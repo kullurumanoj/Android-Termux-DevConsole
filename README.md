@@ -71,6 +71,8 @@ For projects whose `gradle-wrapper.properties` points to the official Gradle dis
 
 The cache is shared across projects, so the first online build for a Gradle version populates it and later projects can reuse it without downloading the same distribution again.
 
+**Upgrading an existing DevConsole installation to this change:** check out the `fix/gradle-distribution-cache-resilience` branch in the DevConsole source checkout and run `bash install.sh` once. This bootstrap is required because older Studio self-updaters do not yet know about the new helper file. After that first install, the updated Studio self-updater also validates and deploys the Gradle manager on future updates. Restart the dashboard after installation with `android-devconsole --web-stop` followed by `android-devconsole --web`.
+
 ## Local verification (no GitHub Actions)
 
 Run all repository checks directly in Termux:
