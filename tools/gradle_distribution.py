@@ -8,7 +8,6 @@ the project's own Gradle wrapper unchanged.
 from __future__ import annotations
 
 import argparse
-import errno
 import fcntl
 import hashlib
 import os
@@ -418,7 +417,7 @@ def native_wrapper_distribution(
     version_dir = filename.removesuffix("-bin.zip").removesuffix("-all.zip")
     gradle_home = distribution_dir / version_dir
     launcher = gradle_home / "bin" / "gradle"
-    if marker.is_file() and launcher.is_file() and not launcher.is_symlink():
+    if marker.is_file() and not marker.is_symlink() and launcher.is_file() and not launcher.is_symlink() and os.access(launcher, os.X_OK):
         return gradle_home, zip_file, marker
     return None
 
@@ -489,66 +488,6 @@ def _safe_extract(archive: Path, target_root: Path, version_dir: str) -> Path:
     finally:
         if staging.exists():
             shutil.rmtree(staging, ignore_errors=True)
-
-
-def rewrite_properties_for_checksum(raw: str, checksum: str) -> str:
-    props, _ = read_properties_from_text(raw)
-    if "distributionSha256Sum" in props:
-        return raw if raw.endswith("\n") else raw + "\n"
-    suffix = "" if raw.endswith("\n") or not raw else "\n"
-    return raw + suffix + f"distributionSha256Sum={checksum}\n"
-
-
-def read_properties_from_text(raw: str) -> tuple[dict[str, str], str]:
-    # Parse via a temporary in-memory equivalent without touching project files.
-    physical = raw.splitlines()
-    logical: list[str] = []
-    pending = ""
-    for line in physical:
-        if pending:
-            line = line.lstrip(" \t\f")
-        pending += line
-        trailing = len(pending) - len(pending.rstrip("\\"))
-        if trailing % 2:
-            pending = pending[:-1]
-            continue
-        logical.append(pending)
-        pending = ""
-    if pending:
-        logical.append(pending)
-    properties: dict[str, str] = {}
-    for line in logical:
-        stripped = line.lstrip(" \t\f")
-        if not stripped or stripped[0] in "#!":
-            continue
-        escaped = False
-        separator = len(stripped)
-        space_separator = False
-        for index, char in enumerate(stripped):
-            if escaped:
-                escaped = False
-                continue
-            if char == "\\":
-                escaped = True
-                continue
-            if char in "=:":
-                separator = index
-                break
-            if char in " \t\f":
-                separator = index
-                space_separator = True
-                break
-        key = _unescape_property(stripped[:separator])
-        value_start = separator
-        if value_start < len(stripped) and space_separator:
-            while value_start < len(stripped) and stripped[value_start] in " \t\f":
-                value_start += 1
-        if value_start < len(stripped) and stripped[value_start] in "=:":
-            value_start += 1
-        while value_start < len(stripped) and stripped[value_start] in " \t\f":
-            value_start += 1
-        properties[key] = _unescape_property(stripped[value_start:])
-    return properties, raw
 
 
 def run(args: argparse.Namespace) -> int:
@@ -644,7 +583,6 @@ def run(args: argparse.Namespace) -> int:
                 atomic_write(checksum_file, expected + "\n")
             log(f"Reusing SHA-256-verified persistent cache: {archive}.")
 
-        installed_dir = installed_root / version_dir
         gradle_home = _safe_extract(archive, installed_root, version_dir)
         launcher = gradle_home / "bin" / "gradle"
         if not launcher.is_file():
