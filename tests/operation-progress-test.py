@@ -63,4 +63,10 @@ if 'historyLog.append(controls,pre)' not in HTML or 'copyText(await loadHistoryL
     raise SystemExit("Each saved build log must have a direct Copy log action.")
 if 'id="operationCopyLog"' not in HTML or "copyOperationLogs" not in HTML:
     raise SystemExit("Non-build operations need a direct Copy logs action.")
+if 'id="copyBranchFetchLog"' not in HTML or '$("copyBranchFetchLog").onclick' not in HTML:
+    raise SystemExit("Branch fetch diagnostics need a direct Copy log action.")
+if 'id="copyInstallLog"' not in HTML or '$("copyInstallLog").onclick' not in HTML:
+    raise SystemExit("APK transfer diagnostics need a direct Copy log action.")
+if 'await copyText(content);notify("Logs copied.","success");' not in HTML:
+    raise SystemExit("Build log copy must use the shared clipboard fallback.")
 print("PASS: operation tracking, streamed import, three purposeful disclosures and visible inline guidance.")
