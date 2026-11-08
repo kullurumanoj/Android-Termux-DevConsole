@@ -84,6 +84,14 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self.send_payload(200, {"ok": True, "app": "DevConsole Studio"})
         if path == "/api/state":
             return self.send_payload(200, {"profile": PROFILE, "port": self.server.server_port})
+        if path == "/api/settings":
+            return self.send_payload(200, {
+                "max_concurrent_project_jobs": self.server.concurrency_limit,
+                "default_max_concurrent_project_jobs": 5,
+                "minimum_max_concurrent_project_jobs": 1,
+                "maximum_max_concurrent_project_jobs": 10,
+                "active_project_jobs": 0,
+            })
         if path == "/api/device-readiness":
             return self.send_payload(200, {
                 "termux_open_available": True, "termux_reload_available": True,
@@ -183,6 +191,18 @@ class StudioHandler(BaseHTTPRequestHandler):
         size = int(self.headers.get("Content-Length", "0"))
         body = json.loads(self.rfile.read(size).decode("utf-8")) if size else {}
         stamp = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+        if path == "/api/settings/concurrency":
+            value = body.get("max_concurrent_project_jobs")
+            if type(value) is not int or not 1 <= value <= 10:
+                return self.send_payload(400, {"error": "Choose a concurrency limit from 1 to 10."})
+            self.server.concurrency_limit = value
+            return self.send_payload(200, {
+                "max_concurrent_project_jobs": value,
+                "default_max_concurrent_project_jobs": 5,
+                "minimum_max_concurrent_project_jobs": 1,
+                "maximum_max_concurrent_project_jobs": 10,
+                "active_project_jobs": 0,
+            })
         if path == "/api/update":
             self.server.last_update_request = body
             job = {"id": "source-update-browser-1", "action": "self-update",
@@ -271,6 +291,7 @@ def main():
     StudioHandler.job_poll_sequences = {}
     server = ThreadingHTTPServer(("127.0.0.1", 0), StudioHandler)
     server.last_update_request = {}
+    server.concurrency_limit = 5
     server.update_branch_error = ""
     server.update_source_branches = [
         {"name": "main", "sha": "a" * 40, "installed": True, "last_commit_at": "2026-11-04T08:15:00Z", "message": "Update Studio source picker"},
@@ -771,6 +792,14 @@ def main():
             expect(mobile.locator("#advancedView")).to_be_visible()
             expect(mobile.locator("#advancedView h1")).to_be_focused()
             expect(mobile.locator("#settings")).to_be_attached()
+            expect(mobile.locator("#maxConcurrentJobs")).to_have_value("5")
+            mobile.locator("#maxConcurrentJobs").fill("7")
+            mobile.locator("#saveConcurrencySettings").click()
+            expect(mobile.locator("#concurrencyFeedback")).to_contain_text("Saved")
+            assert server.concurrency_limit == 7, "the settings UI must persist the selected concurrency limit"
+            mobile.locator("#advancedView [data-tool-home]").click()
+            mobile.locator("#openAdvancedTools").click()
+            expect(mobile.locator("#maxConcurrentJobs")).to_have_value("7")
             mobile.locator("#settings summary").click()
             expect(mobile.locator("#settings")).to_have_attribute("open", "")
             expect(mobile.locator("#ghStorePassword")).to_be_visible()
