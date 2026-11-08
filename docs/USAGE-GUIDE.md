@@ -29,6 +29,10 @@ Choose the configured project profile from the selector. The summary shows the r
 
 To build two applications at once, open the dashboard in a second browser tab and select a different project there. Each tab has an independent project selection and build history. Up to two project jobs can run concurrently; DevConsole keeps each project's operations serialized to protect its build worktree and signing configuration.
 
+### Run DevConsole checks locally
+
+For DevConsole source-code verification, run `bash tools/devconsole-local-checks.sh` from the repository checkout in Termux. The script executes the test suite locally without starting GitHub Actions or uploading build artifacts. It uses tools already installed on the device; it does not download Node.js, Playwright or Chromium. Missing optional JavaScript/browser tooling is reported as a skip.
+
 To add a project, choose **Import from GitHub** on this screen. DevConsole lists repositories from the authenticated personal GitHub account, including private repositories. Search or refresh the list, then choose **Import** beside a repository. Confirm the import; Studio clones it into `~/AndroidProjects/`, detects the Gradle root, application module, application ID and standard APK paths, writes a separate profile, and selects the new profile automatically. It does not replace or modify existing checkouts or profiles. If the destination folder already exists, the import stops rather than overwriting it.
 
 For the first upgrade from an older Studio installation, pull the updated source checkout and run `bash install.sh` once. This installs the new importer runtime module together with the server and dashboard. After that bootstrap, the normal Studio updater also carries the module forward.

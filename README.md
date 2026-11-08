@@ -54,6 +54,17 @@ For an end-to-end walkthrough of every screen, local and GitHub build modes, Rel
 
 Run `android-devconsole` or `android-devconsole --web`. DevConsole opens a touch-friendly mobile dashboard in your Android browser. The dashboard is served by Python's standard library on `127.0.0.1:8765` only; it is not reachable from other devices on your Wi-Fi or from the internet.
 
+## Local verification (no GitHub Actions)
+
+Run all repository checks directly in Termux:
+
+```bash
+cd ~/Android-Termux-DevConsole
+bash tools/devconsole-local-checks.sh
+```
+
+The script runs the shell, Python, dashboard, multi-project concurrency, signing-safety, Gradle-mode, updater and job-history tests locally. It does not dispatch workflows or upload artifacts. Node.js enables JavaScript syntax checks; Playwright plus a working Chromium install enables the optional mobile/desktop browser suite. Missing optional tools are reported as skips rather than downloaded automatically. No GitHub Actions workflow is needed for normal development or validation.
+
 To stop its background server:
 
 ```bash

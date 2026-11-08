@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Run DevConsole's verification suite locally in Termux or a desktop shell.
+# This script never dispatches GitHub Actions, uploads artifacts or calls GitHub APIs.
+set -Eeuo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+for tool in bash python3 git; do
+  command -v "$tool" >/dev/null 2>&1 || {
+    printf 'Missing required local tool: %s\n' "$tool" >&2
+    exit 2
+  }
+done
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+export PYTHONPYCACHEPREFIX="$TMP/pycache"
+PASS_COUNT=0
+SKIP_COUNT=0
+
+run_check() {
+  local label="$1"
+  shift
+  printf '\n==> %s\n' "$label"
+  "$@"
+  PASS_COUNT=$((PASS_COUNT + 1))
+  printf 'PASS: %s\n' "$label"
+}
+
+skip_check() {
+  SKIP_COUNT=$((SKIP_COUNT + 1))
+  printf 'SKIP: %s\n' "$1"
+}
+
+printf 'DevConsole local verification\n'
+printf 'Repository: %s\n' "$ROOT"
+printf 'Network use: none required; GitHub Actions are not invoked.\n'
+
+run_check "Shell syntax" bash -c '
+  bash -n bin/android-devconsole install.sh tools/setup-aapt2-compat.sh \
+    tools/devconsole-local-checks.sh tests/smoke-test.sh \
+    tests/signing-integration-test.sh tests/gradle-network-mode-test.sh \
+    tests/termux-device-setup-test.sh tests/aapt2-compat-test.sh
+'
+
+run_check "Python syntax" python3 -c '
+from pathlib import Path
+files = [
+    "web/server.py", "web/project_import.py", "web/update_support.py",
+    "tests/dashboard-test.py", "tests/dashboard-browser-test.py",
+    "tests/project-import-test.py", "tests/update-test.py",
+    "tests/github-run-correlation-test.py", "tests/job-history-test.py",
+]
+for name in files:
+    compile(Path(name).read_text(encoding="utf-8"), name, "exec")
+'
+
+if command -v node >/dev/null 2>&1; then
+  python3 - "$TMP/dashboard.js" <<'PY'
+import re
+import sys
+from pathlib import Path
+html = Path("web/index.html").read_text(encoding="utf-8")
+scripts = re.findall(r"<script>(.*?)</script>", html, flags=re.DOTALL)
+if len(scripts) != 1:
+    raise SystemExit(f"Expected one inline dashboard script, found {len(scripts)}")
+Path(sys.argv[1]).write_text(scripts[0], encoding="utf-8")
+PY
+  run_check "Dashboard JavaScript syntax" node --check "$TMP/dashboard.js"
+  run_check "Service-worker JavaScript syntax" node --check web/sw.js
+else
+  skip_check "JavaScript syntax check (install Node.js locally with pkg install nodejs-lts)"
+fi
+
+run_check "AAPT2 compatibility wrapper" bash tests/aapt2-compat-test.sh
+run_check "Installer, dashboard startup/shutdown and signing-profile smoke tests" bash tests/smoke-test.sh
+run_check "Local signing safety integration" bash tests/signing-integration-test.sh
+run_check "Gradle network-mode and nested-project tests" bash tests/gradle-network-mode-test.sh
+run_check "Termux device setup and APK export tests" bash tests/termux-device-setup-test.sh
+run_check "Dashboard API and multi-project concurrency tests" python3 tests/dashboard-test.py
+run_check "Updater safety tests" python3 tests/update-test.py
+run_check "Offline GitHub-run correlation unit tests" python3 tests/github-run-correlation-test.py
+run_check "Bounded job-history and log-retention tests" python3 tests/job-history-test.py
+
+# The Chromium UI suite is optional on Android/Termux. Run it only when both
+# Playwright and a working local Chromium binary are already installed.
+if python3 - <<'PY' >/dev/null 2>&1
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    browser = p.chromium.launch(headless=True)
+    browser.close()
+PY
+then
+  run_check "Mobile and desktop Chromium dashboard tests" python3 tests/dashboard-browser-test.py
+else
+  skip_check "Chromium browser tests (optional; Playwright and Chromium are not both installed)"
+fi
+
+printf '\nLocal verification complete: %s passed, %s skipped.\n' "$PASS_COUNT" "$SKIP_COUNT"
+printf 'No GitHub Actions workflow was started and no artifacts were uploaded.\n'
