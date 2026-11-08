@@ -211,4 +211,7 @@ and the tool only shares the public key (.pub), never the private key.
 
 The installer does not switch branches, delete files, modify signing keys,
 or uninstall apps.
+If this is an upgrade and the dashboard was already running, finish active jobs,
+then run android-devconsole --web-stop followed by android-devconsole --web
+so the new Python API is loaded by a fresh server process.
 DONE
