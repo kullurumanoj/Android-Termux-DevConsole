@@ -805,14 +805,14 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 .operation-dock.hidden{display:none}.operation-dock-head{display:flex;align-items:center;gap:12px;min-width:0}.operation-spinner{display:none}
 .operation-main{flex:1;min-width:0}.operation-title-row{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
 .operation-title{min-width:0;overflow-wrap:anywhere;font-size:13px;font-weight:900;letter-spacing:-.1px}
-.operation-dismiss{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;padding:0;border:1px solid var(--glass-border);border-radius:13px;background:var(--glass-card);color:var(--muted);box-shadow:inset 0 1px 0 var(--glass-rim);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.operation-dismiss{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;padding:0;border:1px solid var(--glass-border);border-radius:13px;background:var(--glass-card);color:var(--muted);box-shadow:inset 0 1px 0 var(--glass-rim);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
 .operation-dismiss:hover{background:var(--glass-accent);border-color:var(--glass-accent-border);color:var(--text)}
 .operation-log-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .operation-log-head .btn{min-height:40px;padding:7px 10px;font-size:10.5px}
 .operation-status{flex:0 0 auto;padding:4px 8px;border:1px solid var(--glass-border);border-radius:99px;background:var(--glass-raised);font-size:10px;font-weight:850;color:var(--muted)}
 .operation-task{margin:4px 0 0;color:var(--muted);font-size:12px;line-height:1.45;overflow-wrap:anywhere}
 .operation-time{display:grid;gap:2px;flex:0 0 auto;text-align:right}.operation-time span{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px}.operation-time strong{font-size:12px;font-variant-numeric:tabular-nums}
-.operation-controls{display:flex;gap:6px;align-items:center;flex:0 0 auto;flex-wrap:wrap}.operation-controls .btn{min-height:38px;padding:6px 9px;font-size:10.5px}
+.operation-controls{display:flex;gap:6px;align-items:center;flex:0 0 auto;flex-wrap:wrap}.operation-controls .btn{min-height:44px;padding:8px 11px;font-size:11.5px}
 .operation-rail{height:6px;margin:12px 1px 0}.operation-rail[data-state=unknown] span{width:100%;transform:translateX(0);animation:none;background:var(--danger)}
 .operation-details{display:grid;gap:8px;margin-top:11px;padding-top:11px;border-top:1px solid var(--glass-border)}
 .operation-last-output{margin:0;padding:8px 10px;border:1px solid var(--glass-border);border-radius:10px;background:var(--glass-card);font-size:11px;line-height:1.45;overflow-wrap:anywhere}
@@ -821,7 +821,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 .operation-dock[data-state=failed] .operation-status,.operation-dock[data-state=unknown] .operation-status{color:var(--danger);border-color:var(--danger)}
 .operation-dock[data-state=cancelled] .operation-status,.operation-dock[data-state=interrupted] .operation-status{color:var(--warning);border-color:var(--warning)}
 .history-log-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:7px}.history-log-actions .btn{min-height:36px;padding:7px 10px;font-size:10.5px}
-@media(max-width:560px){.operation-dock{padding:12px}.operation-dock-head{align-items:flex-start;flex-wrap:wrap;gap:8px}.operation-main{flex:1 1 100%}.operation-time{display:none}.operation-controls{width:100%;gap:6px}.operation-controls .btn{min-height:44px;padding:8px 11px}.operation-dismiss{width:44px;height:44px;flex-basis:44px}.operation-log-head .btn{min-height:44px}.operation-title{font-size:12px}.operation-task{font-size:11px}.operation-rail{margin-top:10px}}
+@media(max-width:560px){.operation-dock{padding:12px}.operation-dock-head{align-items:flex-start;flex-wrap:wrap;gap:8px}.operation-main{flex:1 1 100%}.operation-time{display:none}.operation-controls{width:auto;gap:6px}.operation-controls .btn{flex:0 0 auto;min-height:44px;padding:8px 11px}.operation-dismiss{width:44px;height:44px;flex-basis:44px}.operation-log-head .btn{min-height:44px}.operation-title{font-size:12px}.operation-task{font-size:11px}.operation-rail{margin-top:10px}}
 @media(prefers-reduced-motion:reduce){.operation-rail span{animation:none!important;transform:translateX(0);opacity:.78}}
 /* Calm, content-first hierarchy: only optional logs and advanced settings fold away. */
 .learn-more{margin:10px 0 0;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;overflow:visible;box-shadow:none}
@@ -1221,7 +1221,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <div class="operation-title-row"><strong class="operation-title" id="operationTitle">Starting operation…</strong><span class="operation-status" id="operationStatus" aria-live="polite">Starting</span><button class="operation-dismiss hidden" id="operationDismiss" type="button" aria-label="Dismiss completed operation" title="Dismiss completed operation"><svg class="icon small" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <p class="operation-task" id="operationTask" aria-live="polite">Sending the request to Termux…</p></div>
   <div class="operation-time"><span>Elapsed</span><strong id="operationElapsed">00:00</strong></div>
-  <div class="operation-controls"><button class="btn ghost small hidden" id="operationDetailsToggle" type="button" aria-expanded="false" aria-controls="operationDetails"><svg class="icon small" aria-hidden="true"><use href="#i-terminal"></use></svg><span>View output</span></button></div>
+  <div class="operation-controls"><button class="btn ghost small hidden" id="operationDetailsToggle" type="button" aria-expanded="false" aria-controls="operationDetails">View output</button></div>
  </div><div class="progress-activity operation-rail" id="operationActivity" data-state="queued" aria-hidden="true"><span></span></div>
  <div class="operation-details hidden" id="operationDetails"><p class="operation-last-output" id="operationLastOutput">Waiting for output…</p><div class="operation-log-head"><div class="operation-log-label">Live output</div><button class="btn secondary small hidden" id="operationCopyLog" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy logs</button></div><pre class="log" id="operationLog">Waiting for output…</pre></div>
 </section>
@@ -1282,7 +1282,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   const d=$("operationDock");d.classList.remove("hidden");d.dataset.state="queued";d.setAttribute("aria-busy","true");$("operationActivity").dataset.state="queued";
   $("operationTitle").textContent=activeOperationTitle;$("operationStatus").textContent="Starting";$("operationTask").classList.remove("hidden");$("operationTask").textContent=detail||"Sending the request to Termux…";$("operationElapsed").textContent="00:00";
   $("operationLastOutput").textContent="Waiting for the server to accept the operation…";$("operationLog").textContent="Starting operation…";
-  $("operationDetails").classList.add("hidden");$("operationDetailsToggle").classList.add("hidden");$("operationDetailsToggle").innerHTML='<svg class="icon small" aria-hidden="true"><use href="#i-terminal"></use></svg><span>View output</span>';$("operationDetailsToggle").setAttribute("aria-expanded","false");$("operationCopyLog").classList.add("hidden");$("operationDismiss").classList.add("hidden");
+  $("operationDetails").classList.add("hidden");$("operationDetailsToggle").classList.add("hidden");$("operationDetailsToggle").textContent="View output";$("operationDetailsToggle").setAttribute("aria-expanded","false");$("operationCopyLog").classList.add("hidden");$("operationDismiss").classList.add("hidden");
  }
  function buildFailure(message,unknown=false){
   const detail=String(message||"Build status could not be confirmed.");$("progressPanel").classList.remove("hidden");$("progressActivity").dataset.state="failed";
