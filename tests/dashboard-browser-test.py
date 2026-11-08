@@ -729,6 +729,18 @@ def main():
             expect(mobile.locator("#utilities-content")).to_have_attribute("aria-hidden", "false")
             expect(mobile.locator("#workspace-content")).to_have_attribute("aria-hidden", "true")
             expect(mobile.locator("#stepper")).not_to_be_visible()
+            expect(mobile.locator("#utilityModeBar")).to_be_visible()
+            expect(mobile.locator("#utilityModeBar")).to_contain_text("TOOLS MODE")
+            expect(mobile.locator("#workspaceTools")).to_have_attribute("aria-label", "Back to build workflow")
+            expect(mobile.locator("body")).to_have_attribute("data-app-view", "tools")
+            tools_panel_style = mobile.locator("#utilities-content").evaluate(
+                "(node) => ({borderTopWidth:getComputedStyle(node).borderTopWidth, background:getComputedStyle(node).backgroundImage})"
+            )
+            assert tools_panel_style["borderTopWidth"] == "5px", f"tools mode needs its distinct panel treatment: {tools_panel_style}"
+            project_path_wrap = mobile.locator("#projectSummary .card-copy").evaluate(
+                "(node) => getComputedStyle(node).overflowWrap"
+            )
+            assert project_path_wrap == "anywhere", f"long project paths must wrap inside the card: {project_path_wrap}"
             mobile.wait_for_function("window.scrollY < 2", timeout=3000)
             mobile.locator("#openDeviceTools").click()
             expect(mobile.locator("#deviceChecksView")).to_be_visible()
@@ -775,6 +787,8 @@ def main():
             expect(file_sharing_button).to_be_focused()
             mobile.locator("#deviceChecksView [data-workflow-return]").click()
             expect(mobile.locator("#step1")).to_be_visible()
+            expect(mobile.locator("body")).to_have_attribute("data-app-view", "workflow")
+            expect(mobile.locator("#workspaceTools")).to_have_attribute("aria-label", "Open workspace tools")
             mobile.locator("#workspaceTools").click()
             expect(mobile.locator("#utilities-content")).to_be_visible()
             mobile.locator("#openGuideTools").click()
@@ -809,6 +823,8 @@ def main():
             mobile.locator("#openAdvancedTools").click()
             expect(mobile.locator("#advancedView")).to_be_visible()
             expect(mobile.locator("#advancedView h1")).to_be_focused()
+            expect(mobile.locator("#utilityModeBar")).to_be_visible()
+            expect(mobile.locator("#workspaceTools")).to_have_attribute("aria-label", "Back to build workflow")
             expect(mobile.locator("#settings")).to_be_attached()
             expect(mobile.locator("#maxConcurrentJobs")).to_have_value("5")
             mobile.locator("#maxConcurrentJobs").fill("7")
