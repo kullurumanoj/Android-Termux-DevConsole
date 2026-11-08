@@ -245,7 +245,7 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(server.read_text(), "OLD_SERVER")
             self.assertEqual(update.read_text(), "OLD_UPDATER")
             self.assertEqual(html.read_text(), old_html)
-            self.assertFalse((web / "project_import.py").exists())
+            self.assertEqual((web / "project_import.py").read_text(), "OLD_PROJECT_IMPORT")
             for name in ("offline.html", "sw.js", "manifest.webmanifest", "app-icon.svg"):
                 self.assertFalse((web / name).exists(), name)
             self.assertIn("INSTALLED_SHA=" + "b" * 40, state.read_text())
