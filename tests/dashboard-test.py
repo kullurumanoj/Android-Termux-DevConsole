@@ -164,6 +164,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
             try:
                 health = urllib.request.urlopen(base + "/api/health", timeout=1)
                 assert health.status == 200
+                health_payload = json.loads(health.read().decode("utf-8"))
+                assert health_payload["api_version"] == 2
+                assert {"project_profile_removal", "configurable_project_concurrency"}.issubset(
+                    set(health_payload["capabilities"])
+                )
                 break
             except Exception:
                 time.sleep(0.1)
@@ -248,6 +253,17 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'async function removeSelectedProject()' in html
         assert 'This removes its project profile and DevConsole signing-settings record only.' in html
         assert 'if path=="/api/projects/remove":' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
+        server_source = (ROOT / "web" / "server.py").read_text(encoding="utf-8")
+        launcher_source = (ROOT / "bin" / "android-devconsole").read_text(encoding="utf-8")
+        assert '"capabilities": ["project_profile_removal", "configurable_project_concurrency"]' in server_source
+        assert 'def dashboard_api_compatible()' not in launcher_source
+        assert 'dashboard_api_compatible "$url"' in launcher_source
+        assert "older than the installed dashboard files" in launcher_source
+        assert 'id="utilityModeBar"' in html and 'TOOLS MODE' in html
+        assert 'id="toolsHeaderBack"' in html and 'function setAppView(view)' in html
+        assert 'data-app-view="tools"' in html and 'Back to build workflow' in html
+        assert '#projectSummary .card-copy' in html and 'overflow-wrap:anywhere' in html
+
         assert 'async function restoreBuildProgress()' in html
         assert 'id="maxConcurrentJobs"' in html and 'id="saveConcurrencySettings"' in html
         assert 'async function loadConcurrencySettings()' in html
