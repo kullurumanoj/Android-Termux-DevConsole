@@ -291,7 +291,7 @@ def main():
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True)
 
-            # A stale failed job remembered by this tab must never mask a newer server-side active build.
+            # A fresh tab must not adopt another tab's active build. It restores only its own remembered job ID.
             StudioHandler.jobs = {
                 "build-previous-failed": {
                     "id": "build-previous-failed", "action": "local-build", "label": "Local Online: build",
@@ -310,15 +310,33 @@ def main():
             }
             restore_page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
             restore_page.goto(base, wait_until="networkidle")
-            expect(restore_page.locator("#progressStatus")).to_have_text("running")
+            expect(restore_page.locator("#step1")).to_be_visible()
+            expect(restore_page.locator("#progressPanel")).to_be_hidden()
+            assert restore_page.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") is None
+
+            # A remembered terminal run belongs to this tab and must not be replaced by another tab's newer run.
             restore_page.evaluate("sessionStorage.setItem('devconsole.lastBuildJobId.browser-qa', 'build-previous-failed')")
+            restore_page.reload(wait_until="networkidle")
+            expect(restore_page.locator("#step5")).to_be_visible()
+            expect(restore_page.locator("#progressStatus")).to_have_text("failed")
+            expect(restore_page.locator("#buildLog")).to_contain_text("PREVIOUS RUN FAILURE")
+            assert restore_page.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") == "build-previous-failed"
+
+            # A tab that remembers the running build reconnects to that exact job after reload.
+            restore_page.evaluate("sessionStorage.setItem('devconsole.lastBuildJobId.browser-qa', 'build-current-running')")
             restore_page.reload(wait_until="networkidle")
             expect(restore_page.locator("#step5")).to_be_visible()
             expect(restore_page.locator("#progressStatus")).to_have_text("running")
             expect(restore_page.locator("#progressTitle")).to_have_text("Local Online: build")
             expect(restore_page.locator("#currentTask")).to_have_text("Assembling current APK")
             expect(restore_page.locator("#buildLog")).to_contain_text("CURRENT ACTIVE BUILD OUTPUT")
-            assert restore_page.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") == "build-current-running"
+
+            second_tab = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+            second_tab.goto(base, wait_until="networkidle")
+            expect(second_tab.locator("#step1")).to_be_visible()
+            expect(second_tab.locator("#progressPanel")).to_be_hidden()
+            assert second_tab.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") is None
+            second_tab.close()
             restore_page.close()
             StudioHandler.jobs = {}
             StudioHandler.history = []
