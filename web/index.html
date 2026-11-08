@@ -1179,7 +1179,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  let githubRepositories=[],githubImportLoading=false;
  const PROJECT_STORAGE_KEY="devconsole.selectedProjectSlug";
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
- let selectedProfileSlug="";
+ let selectedProfileSlug="",projectSelectionPromise=null,projectSelectionSlug="";
  try{selectedProfileSlug=sessionStorage.getItem(PROJECT_STORAGE_KEY)||"";}catch(_){}
  function setSelectedProject(slug){
   selectedProfileSlug=slug||"";
@@ -1428,13 +1428,16 @@ function formatBytes(bytes){
   node.dateTime=date.toISOString();
   node.title="Last successful sync: "+date.toLocaleString()+" ("+date.toISOString()+")";
  }
- async function refreshState(){
+ async function refreshState(expectedSlug=selectedProfileSlug){
   let data;
   try{data=await api("/api/state");}
   catch(error){
-   if(selectedProfileSlug&&error.status===404){setSelectedProject("");data=await api("/api/state");}
+   if(expectedSlug!==selectedProfileSlug)return profile;
+   if(expectedSlug&&error.status===404){setSelectedProject("");expectedSlug="";data=await api("/api/state");}
    else throw error;
   }
+  // Ignore an earlier response when a different project was selected while it was loading.
+  if(expectedSlug!==selectedProfileSlug)return profile;
   profile=data.profile;
   if(profile.slug)setSelectedProject(profile.slug);
   renderSyncTimestamp();
@@ -1447,6 +1450,10 @@ function formatBytes(bytes){
  async function removeSelectedProject(){
   const slug=$("profileSelect").value;
   if(!slug){notify("Choose a configured project first.");return;}
+  if(projectSelectionPromise&&projectSelectionSlug===slug)await projectSelectionPromise;
+  if(selectedProfileSlug!==slug||!profile||profile.slug!==slug){
+   throw new Error("The selected project's details are not loaded yet. Wait for the project card to update, then retry.");
+  }
   const option=$("profileSelect").selectedOptions[0];
   const projectName=option?option.textContent.replace(/\s+·\s+Active$/,""):slug;
   if(!(await confirmAction(
@@ -1592,13 +1599,30 @@ function formatBytes(bytes){
  }
  async function selectProject(){
   const slug=$("profileSelect").value;if(!slug)throw new Error("Choose a configured project.");
-  if(slug===profile.slug)return;
+  if(projectSelectionPromise&&projectSelectionSlug===slug)return projectSelectionPromise;
+  if(slug===profile.slug&&slug===selectedProfileSlug)return profile;
   // Project selection belongs to this browser tab; it must not mutate the
   // terminal's global default profile or another tab's selected project.
   setSelectedProject(slug);
+  projectSelectionSlug=slug;
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";jobDone=false;lastBuildStatus="";
-  await refreshState();
   branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;branchFetchRequired=false;branchFetchMessage="";sourceSyncInProgress=false;synced=false;
+  $("removeProject").disabled=true;$("continue1").disabled=true;
+  const selectedOption=$("profileSelect").selectedOptions[0];
+  $("projectSummary").textContent="Loading "+(selectedOption?selectedOption.textContent.replace(/\\s+·\\s+Active$/,""):slug)+" project details…";
+  const pending=(async()=>{
+   try{
+    await refreshState(slug);
+    if(selectedProfileSlug!==slug)return profile;
+    if(!profile||profile.slug!==slug)throw new Error("The selected project details could not be loaded. Choose the project again or refresh the dashboard.");
+    return profile;
+   }finally{
+    if(selectedProfileSlug===slug){$("removeProject").disabled=false;$("continue1").disabled=false;}
+   }
+  })();
+  projectSelectionPromise=pending;
+  try{return await pending;}
+  finally{if(projectSelectionPromise===pending){projectSelectionPromise=null;projectSelectionSlug="";}}
  }
  async function fetchBranches(){
   branchFetchInProgress=true;branchFetchRequired=true;branchFetchMessage="";
@@ -2456,6 +2480,11 @@ function formatBytes(bytes){
    if(colorPreference.addEventListener)colorPreference.addEventListener("change",syncSystemTheme);
    else if(colorPreference.addListener)colorPreference.addListener(syncSystemTheme);
   }
+  $("profileSelect").addEventListener("change",()=>{
+   const slug=$("profileSelect").value;
+   if(!slug||(profile&&profile.slug===slug&&selectedProfileSlug===slug))return;
+   selectProject().catch(error=>notify("Could not load selected project: "+error.message,"error"));
+  });
   $("continue1").onclick=async()=>{try{await selectProject();await loadBranches(false);showStep(2);}catch(e){notify(e.message);}};
   $("openGitHubImport").onclick=()=>{$("githubImportPanel").classList.remove("hidden");loadGitHubRepositories();};
   $("removeProject").onclick=()=>removeSelectedProject().catch(error=>{
