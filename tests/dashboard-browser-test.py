@@ -311,14 +311,14 @@ def main():
             restore_page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
             restore_page.goto(base, wait_until="networkidle")
             expect(restore_page.locator("#progressStatus")).to_have_text("running")
-            restore_page.evaluate("sessionStorage.setItem('devconsole.lastBuildJobId', 'build-previous-failed')")
+            restore_page.evaluate("sessionStorage.setItem('devconsole.lastBuildJobId.browser-qa', 'build-previous-failed')")
             restore_page.reload(wait_until="networkidle")
             expect(restore_page.locator("#step5")).to_be_visible()
             expect(restore_page.locator("#progressStatus")).to_have_text("running")
             expect(restore_page.locator("#progressTitle")).to_have_text("Local Online: build")
             expect(restore_page.locator("#currentTask")).to_have_text("Assembling current APK")
             expect(restore_page.locator("#buildLog")).to_contain_text("CURRENT ACTIVE BUILD OUTPUT")
-            assert restore_page.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId')") == "build-current-running"
+            assert restore_page.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") == "build-current-running"
             restore_page.close()
             StudioHandler.jobs = {}
             StudioHandler.history = []
@@ -988,7 +988,7 @@ def main():
             expect(mobile.locator("#debugCopyHint")).to_contain_text("Copied to Android Downloads")
             mobile.locator("#newWorkflow").click()
             expect(mobile.locator("#step1")).to_be_visible()
-            assert mobile.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId')") is None, (
+            assert mobile.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") is None, (
                 "starting a new workflow must clear the previous build's automatic resume pointer"
             )
             mobile.reload(wait_until="networkidle")
