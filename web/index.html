@@ -956,7 +956,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  <div class="branch-list" id="branchList"><div class="card-copy">Loading local cached branches…</div></div>
  <div class="notice" id="branchNotice" aria-live="polite">Choose a branch to continue.</div>
   <div class="diagnostic-panel hidden" id="branchFetchDetails"><div class="diagnostic-label">Fetch output</div><pre class="log" id="branchFetchDiagnostic">No fetch details.</pre></div>
- <aside class="inline-guidance" id="branchLearnMore"><div class="inline-guidance-title">Branch selection details</div><div class="inline-guidance-copy"><p>The list includes remote branches and local-only branches. Fetch branches refreshes Git's remote-tracking references and requires internet access, even when Gradle is set to Offline. The newest commit is selected automatically; a manual choice is kept until that branch disappears.</p></div></aside>
+ <aside class="inline-guidance" id="branchLearnMore"><div class="inline-guidance-copy"><p>Remote and local branches are listed together. Fetching them needs internet, even in Offline build mode.</p></div></aside>
  <div class="navrow"><button class="btn secondary" data-back="1">Back</button><button class="btn" id="continue2" disabled>Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step3">
@@ -1000,7 +1000,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
    <label class="section-label" for="releaseKeystorePassword">Keystore password</label><input id="releaseKeystorePassword" type="password" autocomplete="new-password" placeholder="Used once to validate; never saved">
    <button class="btn block" id="configureReleaseKey">Validate &amp; save existing release key</button>
    <p class="hint" id="releaseSigningFeedback">No keystore configured yet.</p>
-   <aside class="inline-guidance" id="releaseLearnMore"><div class="inline-guidance-title">How release signing is stored</div><div class="inline-guidance-copy"><p>After validation, DevConsole copies the keystore into private Termux storage and leaves the selected original file unchanged. Only the private copy's path and alias are saved. Passwords are requested at build time and are not written to profiles or logs. For an app already installed, keep using its existing signing certificate.</p></div></aside>
+   <aside class="inline-guidance" id="releaseLearnMore"><div class="inline-guidance-copy"><p>The keystore is copied to private Termux storage; the original stays untouched. Passwords are requested only when building and are never saved.</p></div></aside>
   </div>
   <div id="releaseSigningReady" class="hidden">
    <div class="notice ok" id="releaseSigningReadyNote">Your production keystore is configured.</div>
@@ -1026,7 +1026,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <div class="hidden"><span id="resultExit">—</span><span id="resultCommitFull">Not available</span></div>
  </div>
  <div class="card" id="artifactResultsCard"><div class="row"><div class="card-title">APK artifacts</div><span class="pill" id="artifactOverviewStatus">Not built</span></div><p class="card-copy" id="artifactOverview">Generated APKs appear here when a build completes.</p>
-  <aside class="inline-guidance" id="artifactLearnMore"><div class="inline-guidance-title">APK and installer details</div><div class="inline-guidance-copy"><p>Copy to Downloads creates a versioned copy and leaves the original build output unchanged. Install asks Android to open the Package Installer; Android still requires your approval. An APK signed with a different certificate cannot update the installed app in place.</p></div></aside>
+  <aside class="inline-guidance" id="artifactLearnMore"><div class="inline-guidance-copy"><p>Copy keeps the build output unchanged. Android asks you to confirm installation; a different signing certificate cannot update an installed app.</p></div></aside>
   <div class="artifact-grid">
    <section class="artifact-entry" id="debugArtifactCard"><div class="artifact-heading"><span class="artifact-icon"><svg class="icon large" aria-hidden="true"><use href="#i-package"></use></svg></span><div class="artifact-heading-copy"><div class="card-title">Debug APK</div><p class="artifact-meta" id="debugArtifactMeta">Not built yet</p></div><span class="pill status-result-warning" id="debugArtifactStatus">Not built</span></div>
     <div class="actions artifact-actions"><button class="btn secondary small" id="installDebug"><svg class="icon small" aria-hidden="true"><use href="#i-package"></use></svg>Install</button><button class="btn secondary small" id="copyDebug"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Copy to Downloads</button></div>
@@ -1176,7 +1176,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <div class="actions"><button class="btn secondary small" id="enableTermuxFileSharing">Enable APK hand-off</button></div>
   <p class="hint" id="deviceSetupFeedback">This check only reads local tool availability and the Termux setting.</p>
    <div class="notice warn">APK hand-off is optional and security-sensitive. Enable it only when you trust apps that have Termux RUN_COMMAND permission. Android may also require its separate Install unknown apps approval.</div>
-  <aside class="inline-guidance" id="deviceLearnMore"><div class="inline-guidance-title">Storage and Android permission setup</div><div class="inline-guidance-copy"><p>For APK copies, open the Termux app itself and run <code>termux-setup-storage</code> once. Grant shared-storage access, then tap Recheck. To use direct installer hand-off, allow installs from Termux under Android's Install unknown apps setting. Enabling hand-off changes <code>allow-external-apps</code> in <code>~/.termux/termux.properties</code>; Android still asks you to confirm each APK installation.</p></div></aside>
+  <aside class="inline-guidance" id="deviceLearnMore"><div class="inline-guidance-copy"><p>To enable Downloads, run <code>termux-setup-storage</code> in Termux and grant permission. Direct installer hand-off also needs Android's <strong>Install unknown apps</strong> permission.</p></div></aside>
  </section>
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
  </section>
@@ -1187,7 +1187,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <div class="row"><div><h2 class="history-heading" id="historyHeading"><svg class="icon" aria-hidden="true"><use href="#i-history"></use></svg> Recent builds</h2><div class="history-subtitle">The 60 most recent build records, including saved logs and detected artifacts.</div></div>
    <div class="history-controls"><button class="btn secondary small" id="refreshHistory"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Refresh</button><button class="btn ghost small" id="clearHistory"><svg class="icon small" aria-hidden="true"><use href="#i-trash"></use></svg>Clear history</button></div>
   </div>
-  <aside class="inline-guidance" id="historyLearnMore"><div class="inline-guidance-title">What does Clear history remove?</div><div class="inline-guidance-copy"><p>It removes saved build records and their matching DevConsole logs. APK/AAB files in build worktrees and Android Downloads are not deleted. Logs for other DevConsole operations are preserved.</p></div></aside>
+  <aside class="inline-guidance" id="historyLearnMore"><div class="inline-guidance-copy"><p>Clear history removes build records and their matching logs only; APK/AAB files and other operation logs are kept.</p></div></aside>
   <div class="history-list" id="historyList" aria-live="polite" aria-relevant="additions text"><div class="history-empty">Loading build history…</div></div>
  </section>
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
