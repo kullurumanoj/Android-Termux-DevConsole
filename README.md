@@ -25,6 +25,10 @@ The `profiles/localvault.example.conf` file is an example **consumer profile** f
 
 The console is generic tooling; individual Android apps are profiles. One install can manage LocalVault and other Android repositories without copying scripts into each app repository.
 
+### Project profile management
+
+Use **Import from GitHub** to add a repository as a DevConsole project profile. Use **Remove selected project** to unregister a selected profile when you no longer want it in the console. Removal is confirmed and blocked while that project has a queued or running operation. It deletes only the DevConsole project profile and its per-project signing-settings record; it does not delete the source checkout, build worktree, APK/AAB outputs, build history or actual keystore file. The remaining profiles stay available, and the active profile pointer moves to another project when necessary.
+
 ### Run multiple projects at once
 
 Open the DevConsole dashboard in separate browser tabs. Choose a different project profile in each tab; each tab remembers its own selection and build history. DevConsole starts with **five simultaneous project jobs** enabled by default. Configure the limit from 1 to 10 in **Workspace tools → Advanced settings**; one active operation per project is always enforced. DevConsole serializes operations for the same project so that two builds cannot race over one build worktree. The CLI workers are pinned to the selected profile and do not change the terminal's global active project.
