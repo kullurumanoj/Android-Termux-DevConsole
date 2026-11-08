@@ -43,6 +43,7 @@ JOBS: dict[str, dict] = {}
 JOBS_LOCK = threading.Lock()
 JOB_START_LOCK = threading.Lock()
 JOB_INDEX_LOCK = threading.Lock()
+SETTINGS_LOCK = threading.Lock()
 ALLOWED_ACTIONS = {"status","sync","build","validate","release","signmode","localkey","ghsecrets","ghstatus","install","installrelease","fileshare","copydebug","copyrelease","sshtest","remotessh","profile"}
 MAX_BODY = 32 * 1024
 MAX_KEYSTORE_BYTES = 20 * 1024 * 1024
@@ -64,7 +65,79 @@ MAX_HISTORY_BUILDS = 60
 MAX_HISTORY_OPERATIONS = 40
 MAX_HISTORY_JOBS = MAX_HISTORY_BUILDS + MAX_HISTORY_OPERATIONS
 MAX_HISTORY_INDEX_BYTES = 1024 * 1024
-MAX_CONCURRENT_PROJECT_JOBS = 2
+DEFAULT_MAX_CONCURRENT_PROJECT_JOBS = 5
+MIN_MAX_CONCURRENT_PROJECT_JOBS = 1
+MAX_MAX_CONCURRENT_PROJECT_JOBS = 10
+
+
+def _read_max_concurrent_project_jobs(state_root: Path) -> int:
+    """Read the user's persistent project-job concurrency preference."""
+    settings_path = state_root / "settings.json"
+    try:
+        with SETTINGS_LOCK:
+            if settings_path.is_symlink():
+                return DEFAULT_MAX_CONCURRENT_PROJECT_JOBS
+            payload = json.loads(settings_path.read_text(encoding="utf-8"))
+        value = payload.get("max_concurrent_project_jobs") if isinstance(payload, dict) else None
+        if type(value) is int and MIN_MAX_CONCURRENT_PROJECT_JOBS <= value <= MAX_MAX_CONCURRENT_PROJECT_JOBS:
+            return value
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        pass
+    return DEFAULT_MAX_CONCURRENT_PROJECT_JOBS
+
+
+def _write_max_concurrent_project_jobs(state_root: Path, value: int) -> bool:
+    """Atomically persist the concurrency preference with private file permissions."""
+    if type(value) is not int or not MIN_MAX_CONCURRENT_PROJECT_JOBS <= value <= MAX_MAX_CONCURRENT_PROJECT_JOBS:
+        return False
+    temporary = None
+    settings_path = state_root / "settings.json"
+    try:
+        with SETTINGS_LOCK:
+            state_root.mkdir(parents=True, exist_ok=True)
+            os.chmod(state_root, 0o700)
+            if settings_path.is_symlink():
+                return False
+            payload = {}
+            if settings_path.is_file():
+                try:
+                    existing = json.loads(settings_path.read_text(encoding="utf-8"))
+                    if isinstance(existing, dict):
+                        payload.update(existing)
+                except (OSError, ValueError, TypeError, json.JSONDecodeError):
+                    payload = {}
+            payload["max_concurrent_project_jobs"] = value
+            temporary = state_root / f".settings-{uuid.uuid4().hex}.tmp"
+            temporary.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\\n",
+                                 encoding="utf-8")
+            os.chmod(temporary, 0o600)
+            os.replace(temporary, settings_path)
+            os.chmod(settings_path, 0o600)
+        return True
+    except OSError:
+        if temporary is not None:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+        return False
+
+
+def _concurrency_settings_payload(state_root: Path) -> dict:
+    with JOBS_LOCK:
+        active_project_jobs = sum(
+            1 for job in JOBS.values()
+            if job.get("status") in ("queued", "running")
+            and _safe_job_context(job.get("context", {})).get("profile_slug")
+        )
+    return {
+        "max_concurrent_project_jobs": _read_max_concurrent_project_jobs(state_root),
+        "default_max_concurrent_project_jobs": DEFAULT_MAX_CONCURRENT_PROJECT_JOBS,
+        "minimum_max_concurrent_project_jobs": MIN_MAX_CONCURRENT_PROJECT_JOBS,
+        "maximum_max_concurrent_project_jobs": MAX_MAX_CONCURRENT_PROJECT_JOBS,
+        "active_project_jobs": active_project_jobs,
+    }
+
 
 
 def _trim_job_history_locked() -> None:
@@ -694,7 +767,7 @@ class Handler(BaseHTTPRequestHandler):
         return job
 
     def _start_job(self, action: str, label: str, target, args: tuple = (), context: dict | None = None) -> str:
-        # Admit two distinct project-scoped jobs; serialize operations per project.
+        # Admit the configured number of distinct project-scoped jobs; serialize per project.
         safe_context = _safe_job_context(context or {})
         requested_slug = safe_context.get("profile_slug", "")
         with JOB_START_LOCK:
@@ -714,10 +787,11 @@ class Handler(BaseHTTPRequestHandler):
                             f"{active_label} is still {blocker['status']} for this project. "
                             "Finish or cancel it before starting another operation for the same project."
                         )
-                    if len(active) >= MAX_CONCURRENT_PROJECT_JOBS:
+                    project_job_limit = _read_max_concurrent_project_jobs(self.server.state_root)
+                    if len(active) >= project_job_limit:
                         raise OperationBusyError(
-                            f"DevConsole already has {MAX_CONCURRENT_PROJECT_JOBS} project jobs running. "
-                            "Wait for one to finish before starting another."
+                            f"DevConsole already has {project_job_limit} project jobs running "
+                            f"(configured limit). Wait for one to finish before starting another."
                         )
                 elif active:
                     blocker = active[0]
@@ -1005,6 +1079,8 @@ class Handler(BaseHTTPRequestHandler):
             profile_slug = self._requested_profile_slug()
         except ValueError as exc:
             self._json(400, {"error": str(exc)}); return
+        if path=="/api/settings":
+            self._json(200, _concurrency_settings_payload(self.server.state_root)); return
         if path=="/api/state":
             state = _profile_state(self.server.config_root, profile_slug)
             if profile_slug and not state["slug"]:
@@ -1144,6 +1220,23 @@ class Handler(BaseHTTPRequestHandler):
             profile_slug = self._requested_profile_slug()
         except ValueError as exc:
             self._json(400, {"error": str(exc)}); return
+        if path=="/api/settings/concurrency":
+            try:
+                payload = self._body_json(4096)
+                value = payload.get("max_concurrent_project_jobs")
+                if type(value) is not int:
+                    raise ValueError("Concurrency limit must be a whole number.")
+                if not MIN_MAX_CONCURRENT_PROJECT_JOBS <= value <= MAX_MAX_CONCURRENT_PROJECT_JOBS:
+                    raise ValueError(
+                        f"Choose a concurrency limit from {MIN_MAX_CONCURRENT_PROJECT_JOBS} "
+                        f"to {MAX_MAX_CONCURRENT_PROJECT_JOBS}."
+                    )
+                if not _write_max_concurrent_project_jobs(self.server.state_root, value):
+                    raise OSError("Could not save the concurrency setting in Termux storage.")
+                self._json(200, _concurrency_settings_payload(self.server.state_root))
+            except (ValueError, OSError, UnicodeDecodeError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
         if path=="/api/github/import":
             try:
                 payload=self._body_json(4096)
