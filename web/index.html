@@ -1021,7 +1021,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <div class="stats"><div class="stat"><span>Elapsed</span><strong id="resultElapsed">—</strong></div><div class="stat"><span>Branch</span><strong id="resultBranch">—</strong></div><div class="stat"><span>Commit</span><strong id="resultCommit">—</strong></div></div>
   <div class="hidden"><span id="resultExit">—</span><span id="resultCommitFull">Not available</span></div>
  </div>
- <div class="card" id="artifactResultsCard"><div class="row"><div class="card-title">APK artifacts</div><span class="pill" id="artifactOverviewStatus">Not built</span></div><p class="card-copy" id="artifactOverview">Generated APKs appear here when a build completes.</p>
+ <div class="card" id="artifactResultsCard"><div class="row"><div class="card-title">Available APKs</div><span class="pill" id="artifactOverviewStatus">Not built</span></div><p class="card-copy" id="artifactOverview">Only APK files currently found in this project worktree are shown here.</p>
   <details class="learn-more" id="artifactLearnMore"><summary>Installation notes</summary><div class="learn-content"><p>Copy keeps the build output unchanged. Android asks you to confirm installation; a different signing certificate cannot update an installed app.</p></div></details>
   <div class="artifact-grid">
    <section class="artifact-entry" id="debugArtifactCard"><div class="artifact-heading"><span class="artifact-icon"><svg class="icon large" aria-hidden="true"><use href="#i-package"></use></svg></span><div class="artifact-heading-copy"><div class="card-title">Debug APK</div><p class="artifact-meta" id="debugArtifactMeta">Not built yet</p></div><span class="pill status-result-warning" id="debugArtifactStatus">Not built</span></div>
@@ -1067,7 +1067,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <p class="lead">A practical guide to the complete Android build workflow. Keep it open while you work, or return here whenever you need help.</p>
   <div class="notice"><strong>Core idea:</strong> Studio builds in a separate Git worktree. Your original project checkout is kept as the source anchor; Studio does not switch, reset or clean it.</div>
   <nav class="guide-toc" aria-label="Guide contents">
-   <a href="#guide-setup">First launch</a><a href="#guide-workflow">Six steps</a><a href="#guide-signing">Release signing</a><a href="#guide-results">Results &amp; APKs</a><a href="#guide-tools">Workspace tools</a><a href="#guide-updates">Updates &amp; offline</a><a href="#guide-troubleshoot">Troubleshooting</a>
+   <a href="#guide-setup">First launch</a><a href="#guide-workflow">Five steps</a><a href="#guide-signing">Release signing</a><a href="#guide-results">Results &amp; APKs</a><a href="#guide-tools">Workspace tools</a><a href="#guide-updates">Updates &amp; offline</a><a href="#guide-troubleshoot">Troubleshooting</a>
   </nav>
   <section class="card guide-section" id="guide-setup">
    <h2>1. First launch and preparation</h2>
@@ -1082,14 +1082,13 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
    <p>The tracked LocalVault profile is only a sample profile for a separate app. DevConsole itself is reusable; each project has its own profile and paths.</p>
   </section>
   <section class="card guide-section" id="guide-workflow">
-   <h2>2. Follow the six workflow steps</h2>
+   <h2>2. Follow the five workflow steps</h2>
    <div class="guide-step-grid">
     <article class="guide-step"><span class="guide-number">1</span><h3>Project</h3><p>Choose a configured Android project profile. Its summary shows the repository, original checkout and separate build-worktree path. A profile must point to an existing Git checkout with a Gradle wrapper.</p></article>
     <article class="guide-step"><span class="guide-number">2</span><h3>Branch</h3><p>Search cached local and remote-tracking branches. The list shows branch type, last commit date and short SHA. Use <strong>Fetch branches</strong> to refresh remote branches; this needs internet even when Gradle will run offline.</p></article>
     <article class="guide-step"><span class="guide-number">3</span><h3>Sync</h3><p>Tap <strong>Fetch &amp; prepare build worktree</strong>. Studio fetches the selected branch and creates or safely fast-forwards its isolated worktree. Dirty worktrees are preserved; Studio does not run <code>git reset --hard</code> or <code>git clean</code>.</p></article>
-    <article class="guide-step"><span class="guide-number">4</span><h3>Mode</h3><p><strong>Local Offline</strong> runs Gradle with <code>--offline</code>; <strong>Local Online</strong> allows Gradle to download dependencies; <strong>GitHub Actions</strong> dispatches a selected workflow to a remote runner. Git fetch remains a separate network operation.</p></article>
-    <article class="guide-step"><span class="guide-number">5</span><h3>Build</h3><p>Choose Debug APK, Validation (configured tests/lint/package tasks), or Release APK. Release signing appears inline when Release is selected. Live output shows tasks, elapsed time, last output and exit code—not an invented percentage.</p></article>
-    <article class="guide-step"><span class="guide-number">6</span><h3>Result</h3><p>Review status, commit, logs and APK paths. Local APKs are copied to Downloads when storage access is ready. Use the Copy actions to retry, or ask Android to open the APK installer.</p></article>
+    <article class="guide-step"><span class="guide-number">4</span><h3>Build &amp; execution</h3><p>Choose <strong>Local Offline</strong>, <strong>Local Online</strong> or <strong>GitHub Actions</strong>, then choose Debug APK, Validation (configured tests/lint/package tasks), or Release APK. Release signing appears inline when Release is selected. Live output shows tasks and elapsed time, not an invented percentage.</p></article>
+     <article class="guide-step"><span class="guide-number">5</span><h3>Result</h3><p>Review status, commit and available APKs. Detailed file paths and saved logs stay tucked under their advanced disclosures. Local APKs can be copied to Downloads or handed to Android’s installer.</p></article>
    </div>
    <div class="guide-endnote"><strong>Branch safety:</strong> The source checkout does not move when you select another branch. If the configured worktree has edits or cannot be fast-forwarded safely, Studio preserves it and prepares a separate branch-specific worktree. Review the displayed commit before you build.</div>
   </section>
@@ -1097,7 +1096,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
    <h2>3. Release signing</h2>
    <h3>Local Release build</h3>
    <ol>
-    <li>Select <strong>Release APK</strong> in Step 5. The Release signing panel appears.</li>
+    <li>Select <strong>Release APK</strong> in Step 4. The Release signing panel appears.</li>
     <li>Choose your existing production keystore, enter its alias and keystore password, then select <strong>Validate &amp; save existing release key</strong>.</li>
     <li>DevConsole copies it into private Termux storage and validates it with <code>keytool</code>. The original file is not changed.</li>
     <li>If the key is saved but not active, tap <strong>Use this key for Release builds</strong>.</li>
@@ -2172,7 +2171,7 @@ function formatBytes(bytes){
   $("resultHeading").textContent=success?"Build completed":status==="cancelled"?"Build cancelled":status==="failed"?"Build failed":"Build result";
   $("resultHeading").classList.remove("result-heading-success","result-heading-danger","result-heading-warning");
   $("resultHeading").classList.add(success?"result-heading-success":status==="failed"?"result-heading-danger":"result-heading-warning");
-  $("resultSummary").textContent=success?"Build completed. Checking available APKs…":status==="cancelled"?"The build was cancelled. Open diagnostics to inspect the last completed task.":status==="failed"?"The build failed. Open diagnostics for the detailed output.":"Start a build to see its result and available APKs.";;
+  $("resultSummary").textContent=success?"Build completed. Checking available APKs…":status==="cancelled"?"The build was cancelled. Open diagnostics to inspect the last completed task.":status==="failed"?"The build failed. Open diagnostics for the detailed output.":"Start a build to see its result and available APKs.";
   $("resultStatus").textContent=status?friendlyStatus(status):"No build run";
   const resultTone=success?"status-result-success":status==="failed"?"status-result-danger":"status-result-warning";
   $("resultStatus").classList.remove("status-result-success","status-result-danger","status-result-warning");$("resultStatus").classList.add(resultTone);
@@ -2484,8 +2483,7 @@ function formatBytes(bytes){
   if(!picker||!picker.wrapper.classList.contains("open"))return;
   const rect=picker.trigger.getBoundingClientRect(),viewport=customSelectViewportBounds();
   const edge=12,gap=7,availableWidth=Math.max(120,viewport.width-edge*2);
-  const themePicker=picker.wrapper.classList.contains("theme-select-picker");
-  const desiredWidth=themePicker?190:Math.min(420,Math.max(260,rect.width));
+  const desiredWidth=Math.min(420,Math.max(260,rect.width));
   const width=Math.min(availableWidth,desiredWidth);
   const left=Math.max(viewport.left+edge,Math.min(rect.left,viewport.left+viewport.width-edge-width));
   const visibleBottom=viewport.top+viewport.height-edge;
