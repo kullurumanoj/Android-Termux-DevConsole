@@ -1231,8 +1231,11 @@ class Handler(BaseHTTPRequestHandler):
                         f"Choose a concurrency limit from {MIN_MAX_CONCURRENT_PROJECT_JOBS} "
                         f"to {MAX_MAX_CONCURRENT_PROJECT_JOBS}."
                     )
-                if not _write_max_concurrent_project_jobs(self.server.state_root, value):
-                    raise OSError("Could not save the concurrency setting in Termux storage.")
+                # Serialize preference changes with job admission so new starts
+                # always observe the saved limit.
+                with JOB_START_LOCK:
+                    if not _write_max_concurrent_project_jobs(self.server.state_root, value):
+                        raise OSError("Could not save the concurrency setting in Termux storage.")
                 self._json(200, _concurrency_settings_payload(self.server.state_root))
             except (ValueError, OSError, UnicodeDecodeError) as exc:
                 self._json(400, {"error": str(exc)})
