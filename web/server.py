@@ -8,7 +8,29 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 from update_support import UpdateError, apply_update, check_for_updates, list_source_branches, read_install_state
-from project_import import GitHubImportError, import_repository, list_repositories, validate_repository
+try:
+    from project_import import GitHubImportError, import_repository, list_repositories, validate_repository
+except ImportError:
+    # Older self-updater versions do not know about project_import.py yet.
+    # Keep the existing Studio dashboard usable until the full installer
+    # installs the companion module; never fail server startup during upgrade.
+    class GitHubImportError(ValueError):
+        """The GitHub import runtime has not been installed yet."""
+
+    def _project_import_not_installed():
+        raise GitHubImportError(
+            "The GitHub import component is not installed. Update the DevConsole source checkout "
+            "and run bash install.sh once to install all dashboard files."
+        )
+
+    def list_repositories():
+        return _project_import_not_installed()
+
+    def validate_repository(value):
+        return _project_import_not_installed()
+
+    def import_repository(config_root, repository, emit=None):
+        return _project_import_not_installed()
 
 ROOT = Path(__file__).resolve().parent
 HTML_PATH = ROOT / "index.html"
