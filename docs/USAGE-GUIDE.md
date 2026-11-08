@@ -23,6 +23,12 @@ The readiness card reports missing tools; it does not install every optional int
 
 ## 3. The six-step build workflow
 
+### Add and remove project profiles
+
+Use **Import from GitHub** to clone and register a repository as a DevConsole project. To unload a project, select it in **Configured project** and tap **Remove selected project**. DevConsole asks for confirmation and refuses removal while that project's operation is queued or running.
+
+Removal unregisters the project and deletes its DevConsole per-project signing-settings record only. It deliberately preserves the original source checkout, build worktree, generated APK/AAB outputs, saved build history and actual keystore file. Removing the active project selects another remaining profile; removing the last profile leaves the dashboard ready for a new import. This is not a GitHub repository deletion and does not erase local project files.
+
 ### Step 1 — Project
 
 Choose the configured project profile from the selector. The summary shows the repository, source checkout and active target/build-worktree paths.
