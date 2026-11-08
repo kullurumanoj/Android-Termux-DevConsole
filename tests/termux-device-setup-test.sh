@@ -111,6 +111,29 @@ write_test_apk "$COPY_BUILD/outputs/app-debug.apk" "debug-apk-v2"
 run_copy copydebug > "$TMP/debug-recopy.log"
 cmp -s "$COPY_BUILD/outputs/app-debug.apk" "$COPY_HOME/storage/downloads/app-debug-3.5.105.apk"
 
+# A nested Gradle project must resolve its version from GRADLE_PROJECT_DIR,
+# not only from the isolated worktree root.
+NESTED_COPY_BUILD="$TMP/nested-copy-build"
+NESTED_COPY_PROJECT="$TMP/nested-copy-project"
+NESTED_COPY_APK="PodLink/app/build/outputs/apk/debug/app-debug.apk"
+mkdir -p "$NESTED_COPY_PROJECT" "$NESTED_COPY_BUILD/PodLink/app/build/outputs/apk/debug"
+printf 'VERSION_NAME=0.2.1\n' > "$NESTED_COPY_BUILD/PodLink/version.properties"
+write_test_apk "$NESTED_COPY_BUILD/$NESTED_COPY_APK" "nested-debug-apk"
+NESTED_COPY_PROFILE="$COPY_CONFIG/profiles/nestedcopy.conf"
+cat > "$NESTED_COPY_PROFILE" <<PROFILE
+PROFILE_NAME="Nested APK Copy Test"
+PROJECT_DIR="$NESTED_COPY_PROJECT"
+BUILD_WORKTREE_DIR="$NESTED_COPY_BUILD"
+GRADLE_PROJECT_DIR="PodLink"
+APK_RELATIVE_PATH="$NESTED_COPY_APK"
+RELEASE_APK_RELATIVE_PATH="PodLink/app/build/outputs/apk/release/app-release.apk"
+PROFILE
+printf '%s\n' "$NESTED_COPY_PROFILE" > "$COPY_CONFIG/active-profile"
+run_copy copydebug > "$TMP/nested-debug-copy.log"
+cmp -s "$NESTED_COPY_BUILD/$NESTED_COPY_APK" "$COPY_HOME/storage/downloads/app-debug-0.2.1.apk"
+grep -q 'APK_COPY_PATH=' "$TMP/nested-debug-copy.log"
+printf '%s\n' "$COPY_PROFILE" > "$COPY_CONFIG/active-profile"
+
 # Missing shared-storage setup is reported clearly without failing the build workflow itself.
 mv "$COPY_HOME/storage" "$COPY_HOME/storage-disabled"
 set +e

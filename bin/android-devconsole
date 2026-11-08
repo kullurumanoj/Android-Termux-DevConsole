@@ -710,6 +710,74 @@ artifact_is_within_build_worktree() {
   esac
 }
 
+read_project_version_name() {
+  python3 - "$BUILD_WORKTREE_DIR" "$GRADLE_PROJECT_DIR" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+worktree = Path(sys.argv[1]).resolve()
+project_relative = sys.argv[2].strip()
+roots = []
+
+# A Gradle project may be nested inside the isolated build worktree. Prefer
+# the configured Gradle root, but reject paths that escape the worktree.
+if project_relative:
+    candidate = (worktree / project_relative).resolve()
+    try:
+        candidate.relative_to(worktree)
+    except ValueError:
+        candidate = None
+    if candidate is not None and candidate.is_dir():
+        roots.append(candidate)
+
+roots.append(worktree)
+unique_roots = []
+for root in roots:
+    if root not in unique_roots:
+        unique_roots.append(root)
+roots = unique_roots
+
+version = ""
+for root in roots:
+    for relative in ("version.properties", "gradle.properties"):
+        try:
+            lines = (root / relative).read_text(encoding="utf-8").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            if line.lstrip().startswith("#"):
+                continue
+            match = re.match(r"^\s*VERSION_NAME\s*=\s*(.*?)\s*$", line)
+            if match:
+                version = match.group(1).strip().strip("\"'")
+                if version:
+                    break
+        if version:
+            break
+    if version:
+        break
+
+if not version:
+    for root in roots:
+        for relative in ("app/build.gradle.kts", "app/build.gradle", "build.gradle.kts", "build.gradle"):
+            try:
+                source = (root / relative).read_text(encoding="utf-8")
+            except OSError:
+                continue
+            match = re.search(r"\bversionName\s*(?:=\s*)?[\"']([^\"']+)[\"']", source)
+            if match:
+                version = match.group(1).strip()
+                break
+        if version:
+            break
+
+version = re.sub(r"[^A-Za-z0-9._+-]+", "-", version).strip(".-+")
+if version:
+    print(version)
+PY
+}
+
 apk_zip_is_installable() {
   python3 - "$1" <<'PY'
 import sys
@@ -756,7 +824,7 @@ validate_apk_artifact() {
   if [[ -n "$ANDROID_PACKAGE" && "$kind" == release && "$RELEASE_APK_REQUIRE_METADATA" == true ]]; then
     local metadata_file expected_version
     metadata_file="${apk%/*}/output-metadata.json"
-    expected_version="$(sed -n 's/^VERSION_NAME=//p' "$BUILD_WORKTREE_DIR/version.properties" 2>/dev/null | head -n 1)"
+    expected_version="$(read_project_version_name)"
     if ! python3 - "$metadata_file" "$apk" "$ANDROID_PACKAGE" "$expected_version" <<'PY'
 import json
 import sys
@@ -1155,44 +1223,7 @@ copy_apk_to_downloads() {
     return 1
   }
   local version
-  version="$(python3 - "$BUILD_WORKTREE_DIR" <<'PY'
-import re
-import sys
-from pathlib import Path
-
-root = Path(sys.argv[1])
-version = ""
-for relative in ("version.properties", "gradle.properties"):
-    file = root / relative
-    try:
-        lines = file.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        continue
-    for line in lines:
-        if line.lstrip().startswith("#"):
-            continue
-        match = re.match(r"^\s*VERSION_NAME\s*=\s*(.*?)\s*$", line)
-        if match:
-            version = match.group(1).strip().strip("\"'")
-            if version:
-                break
-    if version:
-        break
-if not version:
-    for relative in ("app/build.gradle.kts", "app/build.gradle", "build.gradle.kts", "build.gradle"):
-        try:
-            source = (root / relative).read_text(encoding="utf-8")
-        except OSError:
-            continue
-        match = re.search(r"\bversionName\s*(?:=\s*)?[\"']([^\"']+)[\"']", source)
-        if match:
-            version = match.group(1).strip()
-            break
-version = re.sub(r"[^A-Za-z0-9._+-]+", "-", version).strip(".-+")
-if version:
-    print(version)
-PY
-)" || return 1
+  version="$(read_project_version_name)" || return 1
   [[ -n "$version" ]] || {
     printf 'Could not determine VERSION_NAME for this APK. Add VERSION_NAME to version.properties or a literal versionName to the app Gradle file.\n' >&2
     return 1
