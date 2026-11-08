@@ -157,6 +157,7 @@ stage_install_copy "$ROOT/web/update_support.py" "$SHARE_DIR/update_support.py" 
 stage_install_copy "$ROOT/web/project_import.py" "$SHARE_DIR/project_import.py" 644
 stage_install_copy "$ROOT/tools/aapt2-compat" "$SHARE_DIR/tools/aapt2-compat" 755
 stage_install_copy "$ROOT/tools/setup-aapt2-compat.sh" "$SHARE_DIR/tools/setup-aapt2-compat.sh" 755
+stage_install_copy "$ROOT/tools/gradle_distribution.py" "$SHARE_DIR/tools/gradle_distribution.py" 644
 stage_install_text "$BIN_DIR/android-devconsole-aapt2-compat" 755 "$compat_wrapper"
 stage_install_text "$SHORTCUT_DIR/Android Dev Console" 700 "$shortcut_content"
 stage_install_text "$CONFIG_ROOT/install-state" 600 "$state_content"
