@@ -18,7 +18,7 @@ TOKEN = "studio-browser-test-token"
 PROFILE = {
     "name": "Browser QA Project",
     "slug": "browser-qa",
-    "profiles": [{"name": "Browser QA Project", "slug": "browser-qa", "active": True}],
+    "profiles": [{"name": "Browser QA Project", "slug": "browser-qa", "active": True}, {"name": "Second Project", "slug": "second-project", "active": False}],
     "repo": "example/android-app",
     "project_dir": "/tmp/android-app",
     "build_dir": "/tmp/android-app/.devconsole-worktree",
@@ -87,7 +87,20 @@ class StudioHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/") and not self.authorized():
             return self.send_payload(403, {"error": "Unauthorized"})
         if path == "/api/state":
-            return self.send_payload(200, {"profile": PROFILE, "port": self.server.server_port})
+            requested = parse_qs(urlparse(self.path).query).get("profile", [""])[0]
+            if requested == "second-project":
+                selected_profile = {
+                    **PROFILE,
+                    "name": "Second Project",
+                    "slug": "second-project",
+                    "repo": "example/second-app",
+                    "project_dir": "/tmp/second-app",
+                    "build_dir": "/tmp/second-app/.devconsole-worktree",
+                    "profiles": PROFILE["profiles"],
+                }
+            else:
+                selected_profile = PROFILE
+            return self.send_payload(200, {"profile": selected_profile, "port": self.server.server_port})
         if path == "/api/settings":
             return self.send_payload(200, {
                 "max_concurrent_project_jobs": self.server.concurrency_limit,
@@ -405,8 +418,17 @@ def main():
             expect(profile_trigger).to_be_focused()
             profile_trigger.click()
             expect(profile_menu.locator('[data-value="browser-qa"]')).to_have_attribute("aria-selected", "true")
+            expect(profile_menu.locator('[data-value="second-project"]')).to_be_visible()
+            profile_menu.locator('[data-value="second-project"]').click()
+            expect(profile_select).to_have_value("second-project")
+            expect(mobile.locator("#projectSummary .card-title")).to_have_text("Second Project")
+            expect(mobile.locator("#projectSummary .card-copy")).to_contain_text("/tmp/second-app")
+
+            profile_trigger.click()
             profile_menu.locator('[data-value="browser-qa"]').click()
             expect(profile_select).to_have_value("browser-qa")
+            expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
+            expect(mobile.locator("#projectSummary .card-copy")).to_contain_text("/tmp/android-app")
             expect(mobile.locator("#removeProject")).to_be_visible()
             mobile.locator("#removeProject").click()
             expect(mobile.locator("#confirmDialog")).to_be_visible()
