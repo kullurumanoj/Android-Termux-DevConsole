@@ -79,6 +79,7 @@ run_check "Local signing safety integration" bash tests/signing-integration-test
 run_check "Gradle network-mode and nested-project tests" bash tests/gradle-network-mode-test.sh
 run_check "Termux device setup and APK export tests" bash tests/termux-device-setup-test.sh
 run_check "Dashboard API and multi-project concurrency tests" python3 tests/dashboard-test.py
+run_check "Offline project import and profile creation tests" python3 tests/project-import-test.py
 run_check "Updater safety tests" python3 tests/update-test.py
 run_check "Offline GitHub-run correlation unit tests" python3 tests/github-run-correlation-test.py
 run_check "Bounded job-history and log-retention tests" python3 tests/job-history-test.py
