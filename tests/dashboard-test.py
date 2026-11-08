@@ -484,6 +484,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
             cancelled_job = wait_job(base, token, active_id, timeout=8)
             assert cancelled_job["status"] == "cancelled", f"{slug} job did not cancel safely"
 
+        # The selected limit is kept in the state directory and survives a server restart.
+        request(base, token, "/api/settings/concurrency", {
+            "max_concurrent_project_jobs": 6
+        }, "POST")
+
         # The native-picker upload endpoint stores only a private Termux file, never a user-entered path.
         uploaded = request(base, token, "/api/keystore-upload", b"test-keystore-bytes", "POST",
                            {"Content-Type": "application/octet-stream", "X-File-Name": "release.jks"})
@@ -564,6 +569,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         with urllib.request.urlopen(base + "/", timeout=2) as response:
             restarted_html = response.read().decode("utf-8")
         token = restarted_html.split(marker, 1)[1].split('"', 1)[0]
+        assert request(base, token, "/api/settings")["max_concurrent_project_jobs"] == 6
         restored = request(base, token, "/api/history")["jobs"]
         assert any(item["id"] == build_job_id and item["status"] == "completed" for item in restored)
         recovered = request(base, token, "/api/jobs/" + recovery_id)["job"]
