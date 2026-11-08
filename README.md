@@ -157,6 +157,15 @@ The mode is per profile, so LocalVault can use GitHub Actions while another app 
 
 On the dashboard's **Project** screen, choose **Import from GitHub**. DevConsole uses the authenticated GitHub CLI session (`gh`) to list your personal repositories, including private repositories. Choose a repository to clone it into `~/AndroidProjects/`, detect its Android Gradle project, create a separate profile and select that profile automatically. Search and refresh are available in the dashboard; there is no need to open the legacy terminal menu or manually enter Gradle tasks, APK paths, package IDs or GitHub repository names.
 
+For the first upgrade from an older Studio installation, update the source checkout and run the full installer once so the new importer module is installed alongside the server and dashboard. From the existing source checkout (normally `~/Android-Termux-DevConsole`):
+
+```bash
+git pull --ff-only origin main
+bash install.sh
+```
+
+After this bootstrap, normal DevConsole updates include the importer module.
+
 For first-time GitHub access, install and authenticate GitHub CLI in Termux:
 
 ```bash
