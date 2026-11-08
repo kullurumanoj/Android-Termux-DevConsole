@@ -767,9 +767,27 @@ body{
 }
 
 .github-repo-details{min-width:0;flex:1}
+
+/* Clear visual separation between the six-step build workflow and workspace tools. */
+#utilities-content{position:relative;border-color:var(--line-strong);border-top:5px solid var(--accent);background:linear-gradient(155deg,var(--surface-soft) 0%,var(--surface) 48%);box-shadow:var(--shadow)}
+.utility-mode-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 22px;padding:13px 15px;border:1px solid var(--line);border-radius:15px;background:var(--accent-soft)}
+.utility-mode-copy{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
+.utility-mode-tag{display:inline-flex;align-items:center;min-height:27px;padding:4px 9px;border:1px solid var(--accent);border-radius:999px;color:var(--accent-strong);font-size:10px;font-weight:900;letter-spacing:1px;white-space:nowrap}
+.utility-mode-note{font-size:12px;line-height:1.45;color:var(--muted)}
+body[data-app-view="tools"] .brand .subtitle{color:var(--accent-strong);font-weight:800}
+body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-strong)}
+#utilities-content .utility-view>.kicker{color:var(--accent-strong)}
+#utilities-content .setting-block.card{background:var(--surface);border-color:var(--line-strong)}
+#projectSummary .card-copy,#projectSummary .hint{overflow-wrap:anywhere;word-break:break-word}
+.card-copy{overflow-wrap:anywhere}
+@media(max-width:560px){
+ .utility-mode-bar{align-items:stretch;flex-direction:column;gap:10px;padding:12px}
+ .utility-mode-bar>.btn{width:100%;min-height:42px}
+ .utility-mode-copy{align-items:flex-start;flex-direction:column;gap:7px}
+}
 </style>
 </head>
-<body>
+<body data-app-view="workflow">
 <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/></symbol>
 <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 9a7 7 0 0 1 11.6-2L20 12M4 12l2.4 5A7 7 0 0 0 18 15"/></symbol>
@@ -785,14 +803,14 @@ body{
 <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16m-10 4v7m4-7v7M6 7l1 14h10l1-14M9 7V4h6v3"/></symbol>
 <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></symbol>
 <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 20 6v5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z"/><path d="m9 12 2 2 4-4"/></symbol>
-<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol><symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5m7 7-7-7 7-7"/></symbol>
 <symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 7v14m0-14C10.5 5.5 8.5 5 5 5H3v14h3c2.5 0 4.5.5 6 2m0-14c1.5-1.5 3.5-2 7-2h2v14h-3c-2.5 0-4.5.5-6 2"/></symbol>
 <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></symbol>
 </svg>
 <a class="skip-link" href="#workspace-content">Skip to workflow</a>
 <div class="wrap">
 <header class="top">
- <div class="brand"><div class="logo"><svg class="logo-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-terminal"></use></svg></div><div><div class="title">DevConsole Studio</div><div class="subtitle">Android build workspace · Termux local</div></div></div>
+ <div class="brand"><div class="logo"><svg class="logo-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-terminal"></use></svg></div><div><div class="title">DevConsole Studio</div><div class="subtitle" id="appContextSubtitle">Android build workspace · Termux local</div></div></div>
  <div class="top-actions">
   <div class="theme-control"><svg class="icon" aria-hidden="true"><use href="#i-sun"></use></svg><span id="themeSelectLabel" data-select-label>Appearance</span>
    <select id="themeSelect" aria-label="Color theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
@@ -940,6 +958,10 @@ body{
 </main>
 
 <main class="panel hidden" id="utilities-content" tabindex="-1" aria-label="Workspace tools">
+ <div class="utility-mode-bar" id="utilityModeBar">
+  <div class="utility-mode-copy"><span class="utility-mode-tag">TOOLS MODE</span><span class="utility-mode-note">Build workflow paused · workspace settings and maintenance</span></div>
+  <button class="btn secondary small" id="toolsHeaderBack" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-arrow-left"></use></svg>Back to workflow</button>
+ </div>
  <section class="utility-view" id="utilityHome">
   <div class="kicker">Workspace tools</div><h1 class="heading" tabindex="-1">Manage your workspace</h1>
   <p class="lead">Setup checks, previous builds and optional integrations live here, separate from your build workflow.</p>
@@ -1198,7 +1220,20 @@ body{
   node.addEventListener("animationend",finish);
   node.addEventListener("animationcancel",finish);
  }
- function showStep(n,focusHeading=true){
+ function setAppView(view){
+   const tools=view==="tools";
+   document.body.dataset.appView=tools?"tools":"workflow";
+   const subtitle=$("appContextSubtitle");
+   if(subtitle)subtitle.textContent=tools?"Workspace tools · Settings and maintenance":"Android build workspace · Termux local";
+   const button=$("workspaceTools");
+   if(button){
+    const label=tools?"Back to build workflow":"Open workspace tools";
+    button.setAttribute("aria-label",label);button.title=label;
+    const symbol=button.querySelector("use");if(symbol)symbol.setAttribute("href",tools?"#i-arrow-left":"#i-sliders");
+   }
+  }
+  function showStep(n,focusHeading=true){
+   setAppView("workflow");
    activeStep=n;
    const studioVisible=n===1;
    $("studioUpdates").classList.toggle("hidden",!studioVisible);
@@ -1229,6 +1264,7 @@ body{
    if(heading&&focusHeading){heading.setAttribute("tabindex","-1");heading.focus({preventScroll:true});}
   }
   function showToolsView(viewId="utilityHome"){
+   setAppView("tools");
    const allowedViews=new Set(["utilityHome","guideView","deviceChecksView","historyView","advancedView"]);
    const target=allowedViews.has(viewId)?viewId:"utilityHome";
    $("studioUpdates").classList.add("hidden");$("studioUpdates").setAttribute("aria-hidden","true");
@@ -1431,6 +1467,10 @@ function formatBytes(bytes){
    feedback.textContent=result.message||("Removed "+projectName+" from DevConsole.");
    notify(result.message||("Removed "+projectName+" from DevConsole."),"success");
   }catch(error){
+   if(error.status===404&&String(error.message).trim()==="Not found"){
+    const restartError=new Error("The running DevConsole server is older than this screen. In Termux, run android-devconsole --web-stop, then android-devconsole --web, and reload this page.");
+    restartError.status=error.status;feedback.textContent=restartError.message;throw restartError;
+   }
    feedback.textContent=error.message;
    throw error;
   }finally{button.disabled=false;}
@@ -2396,7 +2436,8 @@ function formatBytes(bytes){
  function enhanceAllSelects(){document.querySelectorAll("select").forEach(enhanceCustomSelect);}
 
  function bind(){
-  $("workspaceTools").onclick=openWorkspaceTools;
+  $("workspaceTools").onclick=()=>{if(document.body.dataset.appView==="tools")showStep(activeStep);else openWorkspaceTools();};
+  $("toolsHeaderBack").onclick=()=>showStep(activeStep);
   $("openGuideTools").onclick=()=>showToolsView("guideView");
   $("openDeviceTools").onclick=()=>showToolsView("deviceChecksView");
   $("openHistoryTools").onclick=()=>showToolsView("historyView");
