@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 from update_support import UpdateError, apply_update, check_for_updates, list_source_branches, read_install_state
+from project_import import GitHubImportError, import_repository, list_repositories, validate_repository
 
 ROOT = Path(__file__).resolve().parent
 HTML_PATH = ROOT / "index.html"
@@ -509,6 +510,8 @@ def _profile_state(config_root: Path) -> dict:
         "last_sync_at": values.get("LAST_SYNC_AT", ""),
         "last_sync_branch": values.get("LAST_SYNC_BRANCH", ""),
         "package": values.get("ANDROID_PACKAGE", ""),
+        "gradle_project_dir": values.get("GRADLE_PROJECT_DIR", ""),
+        "gradle_prepare_script": values.get("GRADLE_PREPARE_SCRIPT", ""),
         "debug_apk": artifact(debug_relative), "release_apk": artifact(release_relative),
         "release_aab": artifact(aab_relative), "network_mode": "online",
         "gradle_tasks": {"build": values.get("GRADLE_BUILD_TASKS", "assembleDebug"),
@@ -932,6 +935,10 @@ class Handler(BaseHTTPRequestHandler):
             self._json(403,{"error":"Local dashboard authorization failed. Reopen it from Termux."}); return
         if path=="/api/state":
             self._json(200,{"profile":_profile_state(self.server.config_root),"port":self.server.server_port}); return
+        if path=="/api/github/repositories":
+            try: self._json(200,{"repositories":list_repositories()})
+            except GitHubImportError as exc: self._json(400,{"error":str(exc)})
+            return
         if path=="/api/device-readiness":
             self._json(200,_device_readiness()); return
         if path=="/api/update-branches":
@@ -1050,6 +1057,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path=urlparse(self.path).path
         if not self._authorized(): self._json(403,{"error":"Local dashboard authorization failed. Reload the page."}); return
+        if path=="/api/github/import":
+            try:
+                payload=self._body_json(4096)
+                repository=validate_repository(payload.get("repository"))
+                job_id=self._start_job("github-import","Import GitHub repository: "+repository,
+                                       self._guard_worker,(self._github_import_worker,repository))
+                self._json(202,{"job_id":job_id})
+            except OperationBusyError as exc: self._json(409,{"error":str(exc)})
+            except (GitHubImportError,ValueError,UnicodeDecodeError,json.JSONDecodeError) as exc:
+                self._json(400,{"error":str(exc)})
+            return
         if path=="/api/keystore-upload":
             try:
                 length=int(self.headers.get("Content-Length","0"))
@@ -1273,6 +1291,15 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             if action=="localkey": self._cleanup_uploaded_keystore(input_blob)
             input_blob=""
+
+    def _github_import_worker(self,job_id:str,repository:str):
+        def emit(message:str): self._append_job_message(job_id,message)
+        try:
+            import_repository(self.server.config_root,repository,emit=emit)
+            return 0
+        except Exception as exc:
+            emit("Import failed: "+str(exc))
+            raise
 
     def _update_worker(self,job_id:str,selected_branch:str,commit_sha:str):
         with JOBS_LOCK: JOBS[job_id]["status"]="running"
