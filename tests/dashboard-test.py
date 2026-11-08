@@ -614,7 +614,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert local_profile["branch"] == "devconsole/local-only"
         assert local_profile["build_head"] == local_branch_sha
 
-        print("PASS: Studio routes, PWA assets, per-tab multi-project selection, two-project concurrent jobs, same-project serialization, CLI profile pinning, Termux readiness/APK export, private bounded history, restart recovery, artifacts, branch sync and worktree safety, cancellation, private keystore upload and signing readiness.")
+        print("PASS: Studio routes, PWA assets, per-tab multi-project selection, five-project concurrent jobs, configurable concurrency persistence, same-project serialization, CLI profile pinning, Termux readiness/APK export, private bounded history, restart recovery, artifacts, branch sync and worktree safety, cancellation, private keystore upload and signing readiness.")
     finally:
         server.terminate()
         try:
