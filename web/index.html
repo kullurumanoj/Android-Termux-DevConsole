@@ -36,7 +36,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 
 
 /* User-selectable appearance: evergreen light theme remains the default, with a complete dark palette. */
-.top-actions{display:flex;align-items:center;gap:8px}.theme-control{display:flex;align-items:center;gap:7px;min-height:46px;padding:0 10px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--muted);box-shadow:var(--shadow-soft);font-size:12px;font-weight:750}.theme-control select{width:auto;min-width:92px;min-height:40px;padding:7px 24px 7px 8px;border:0;background:transparent;color:var(--text);font-size:12px;font-weight:800;box-shadow:none}.theme-control select:focus{outline:2px solid var(--accent);outline-offset:2px}
+.top-actions{display:flex;align-items:center;gap:8px}.theme-control{display:flex;align-items:center;gap:7px;min-height:46px;padding:0 10px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--muted);box-shadow:var(--shadow-soft);font-size:12px;font-weight:750}.theme-control select{width:auto;min-width:92px;min-height:44px;padding:7px 24px 7px 8px;border:0;background:transparent;color:var(--text);font-size:12px;font-weight:800;box-shadow:none}.theme-control select:focus{outline:2px solid var(--accent);outline-offset:2px}
 
 :root[data-theme="dark"]{color-scheme:dark;--bg:#121519;--surface:#1b2025;--surface-soft:#22282e;--surface-raised:#2a3138;--line:#363e46;--line-strong:#4a545f;--text:#edf0f3;--muted:#aab3bd;--accent:#72bdb0;--accent-strong:#a0d8ce;--accent-soft:#243936;--warm:#e6a45e;--warm-soft:#3f3021;--success:#75d39c;--success-soft:#193d2a;--warning:#e8bd6b;--warning-soft:#40331d;--danger:#f08e98;--danger-soft:#48252a;--shadow:0 18px 48px rgba(0,0,0,.34);--shadow-soft:0 7px 22px rgba(0,0,0,.24)}
 :root[data-theme="dark"] body{background:radial-gradient(ellipse at 4% -10%,rgba(114,189,176,.045),transparent 34rem),var(--bg)}
@@ -75,7 +75,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 :root[data-theme="dark"] .toast.warning{background:#3c301d;border-color:#68502e}
 :root[data-theme="dark"] .history-log pre{background:#15191e}
 :root[data-theme="dark"] .empty{color:#97a2ad}
-@media(max-width:560px){.top-actions{gap:6px}.theme-control{gap:4px;padding:0 7px;min-height:42px}.theme-control .icon{display:none}.theme-control>[data-select-label]{display:none}.theme-control select{min-width:68px;padding:6px 18px 6px 4px}.iconbtn{min-width:42px;min-height:42px;padding:8px}}
+@media(max-width:560px){.top-actions{gap:6px}.theme-control{gap:4px;padding:0 7px;min-height:46px}.theme-control .icon{display:none}.theme-control>[data-select-label]{display:none}.theme-control select{min-width:68px;min-height:44px;padding:6px 18px 6px 4px}.iconbtn{min-width:42px;min-height:42px;padding:8px}}
 
 
 .utility-options{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:18px}
