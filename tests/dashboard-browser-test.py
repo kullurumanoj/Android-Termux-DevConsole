@@ -191,6 +191,16 @@ class StudioHandler(BaseHTTPRequestHandler):
         size = int(self.headers.get("Content-Length", "0"))
         body = json.loads(self.rfile.read(size).decode("utf-8")) if size else {}
         stamp = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+        if path == "/api/projects/remove":
+            self.server.project_remove_requests = getattr(self.server, "project_remove_requests", 0) + 1
+            return self.send_payload(200, {
+                "removed": True, "slug": body.get("slug", ""),
+                "name": "Browser QA Project",
+                "message": "Browser QA Project was removed from DevConsole.",
+                "source_and_build_files_preserved": True,
+                "keystore_files_preserved": True,
+                "build_history_preserved": True,
+            })
         if path == "/api/settings/concurrency":
             value = body.get("max_concurrent_project_jobs")
             if type(value) is not int or not 1 <= value <= 10:
@@ -292,6 +302,7 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", 0), StudioHandler)
     server.last_update_request = {}
     server.concurrency_limit = 5
+    server.project_remove_requests = 0
     server.update_branch_error = ""
     server.update_source_branches = [
         {"name": "main", "sha": "a" * 40, "installed": True, "last_commit_at": "2026-11-04T08:15:00Z", "message": "Update Studio source picker"},
@@ -392,6 +403,13 @@ def main():
             expect(profile_menu.locator('[data-value="browser-qa"]')).to_have_attribute("aria-selected", "true")
             profile_menu.locator('[data-value="browser-qa"]').click()
             expect(profile_select).to_have_value("browser-qa")
+            expect(mobile.locator("#removeProject")).to_be_visible()
+            mobile.locator("#removeProject").click()
+            expect(mobile.locator("#confirmDialog")).to_be_visible()
+            expect(mobile.locator("#confirmMessage")).to_contain_text("source checkout")
+            mobile.locator('#confirmDialog button[value="cancel"]').click()
+            expect(mobile.locator("#confirmDialog")).not_to_be_visible()
+            assert server.project_remove_requests == 0, "cancelling project removal must not call the remove API"
             project_help = mobile.locator("#projectLearnMore")
             expect(project_help).to_be_attached()
             expect(project_help).not_to_have_attribute("open", "")
