@@ -38,7 +38,7 @@ for importer_feature in ("def _stream_clone_output(", 'emit=log,', '"--progress"
 
 if 'JOBS[job_id]["status"] = "running"' not in SERVER:
     raise SystemExit("GitHub imports must change from queued to running.")
-if len(re.findall(r"<details\\b", HTML)) != 3:
+if HTML.count("<details") != 3:
     raise SystemExit("Only the live build log, saved build log and advanced settings should remain expandable.")
 for removed in ("projectLearnMore", "syncLearnMore", "modeLearnMore", "buildLearnMore"):
     if 'id="' + removed + '"' in HTML:
@@ -46,7 +46,7 @@ for removed in ("projectLearnMore", "syncLearnMore", "modeLearnMore", "buildLear
 for visible in ("branchLearnMore", "releaseLearnMore", "artifactLearnMore", "deviceLearnMore", "historyLearnMore"):
     if '<aside class="inline-guidance" id="' + visible + '"' not in HTML:
         raise SystemExit("Expected visible inline guidance: " + visible)
-if "createElement(\\\"details\\\")" in HTML:
+if 'createElement("details")' in HTML:
     raise SystemExit("Generated history/project accordions should use the cleaner inline controls.")
 if 'id="operationDetailsToggle"' not in HTML or '"View output"' not in HTML:
     raise SystemExit("The operation panel must expose one clear output control.")
