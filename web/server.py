@@ -1627,6 +1627,10 @@ class Handler(BaseHTTPRequestHandler):
             input_blob=""
 
     def _github_import_worker(self,job_id:str,repository:str):
+        with JOBS_LOCK:
+            JOBS[job_id]["status"] = "running"
+            JOBS[job_id]["current_task"] = "Authenticating with GitHub"
+        _persist_job_index(self.server.state_root)
         def emit(message:str): self._append_job_message(job_id,message)
         try:
             import_repository(self.server.config_root,repository,emit=emit)

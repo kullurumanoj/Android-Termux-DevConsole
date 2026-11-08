@@ -7,6 +7,9 @@ import re
 import shlex
 import shutil
 import subprocess
+import select
+import signal
+import time
 import stat
 import tempfile
 from pathlib import Path
@@ -412,13 +415,80 @@ def _find_profile_for_checkout(
     return sorted(matches, key=lambda item: item.name.casefold())[0]
 
 
+def _stream_clone_output(command: list[str], emit: Callable[[str], None], timeout: int = 900) -> tuple[int, list[str]]:
+    """Stream Git clone output as it arrives instead of buffering it until completion."""
+    if os.name != "posix":
+        result = subprocess.run(command, check=False, capture_output=True, text=True,
+                                encoding="utf-8", errors="replace", timeout=timeout)
+        lines = (result.stdout + "\n" + result.stderr).splitlines()[-40:]
+        for line in lines:
+            if line.strip():
+                emit(line[:1000])
+        return result.returncode, lines
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               bufsize=0, start_new_session=True)
+    if process.stdout is None:
+        raise OSError("Could not read GitHub clone output.")
+    tail: list[str] = []
+    pending = bytearray()
+    deadline = time.monotonic() + timeout
+    def record(raw: bytes) -> None:
+        message = raw.decode("utf-8", errors="replace").strip()
+        if message:
+            tail.append(message)
+            del tail[:-40]
+            emit(message[:1000])
+    def stop_process() -> None:
+        if process.poll() is not None:
+            return
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError, OSError):
+            try: process.terminate()
+            except OSError: pass
+        try: process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            try: os.killpg(process.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError, OSError):
+                try: process.kill()
+                except OSError: pass
+            process.wait()
+    try:
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(command, timeout, output="\n".join(tail))
+            readable, _, _ = select.select([process.stdout], [], [], min(1.0, remaining))
+            if not readable: continue
+            chunk = os.read(process.stdout.fileno(), 4096)
+            if not chunk:
+                if pending: record(bytes(pending)); pending.clear()
+                break
+            pending.extend(chunk)
+            while True:
+                positions = [p for p in (pending.find(b"\n"), pending.find(b"\r")) if p >= 0]
+                if not positions: break
+                p = min(positions); record(bytes(pending[:p])); del pending[:p + 1]
+        return process.wait(), tail
+    except subprocess.TimeoutExpired as exc:
+        stop_process()
+        raise subprocess.TimeoutExpired(command, timeout, output="\n".join(tail)) from exc
+    except BaseException:
+        stop_process()
+        raise
+    finally:
+        process.stdout.close()
+
+
 def import_repository(
     config_root: Path, repository: str, emit: Callable[[str], None] | None = None
 ) -> dict:
     """Safely import a repo, reusing matching local checkouts and profiles."""
     repository = validate_repository(repository)
     log = emit or (lambda _message: None)
+    log("Checking GitHub CLI authentication…")
     _gh(["auth", "status", "--hostname", "github.com"], timeout=20)
+    log("Reading repository metadata from GitHub…")
     metadata_raw = _gh([
         "repo", "view", repository, "--json",
         "name,nameWithOwner,isPrivate,defaultBranchRef",
@@ -434,6 +504,7 @@ def import_repository(
         raise GitHubImportError("GitHub returned metadata for a different repository.")
     branch_data = metadata.get("defaultBranchRef")
     default_branch = str(branch_data.get("name") or "main") if isinstance(branch_data, dict) else "main"
+    log("Repository access verified. Default branch: " + default_branch + ".")
     if not re.fullmatch(r"[A-Za-z0-9._/-]{1,240}", default_branch) or ".." in Path(default_branch).parts:
         raise GitHubImportError("The repository default branch name is invalid.")
 
@@ -441,6 +512,7 @@ def import_repository(
     projects_root = Path.home() / "AndroidProjects"
     projects_root.mkdir(parents=True, exist_ok=True)
     os.chmod(projects_root, 0o700)
+    log("Checking for a safe local project destination…")
     destination, reused_checkout = _select_project_destination(
         projects_root, repo_name, canonical
     )
@@ -458,6 +530,7 @@ def import_repository(
                 "It will be preserved; importing into " + str(destination) + "."
             )
         log("Cloning " + canonical + " into " + str(destination))
+        log("Git clone progress will stream here while repository objects are downloaded…")
         executable = shutil.which("gh")
         if not executable:
             raise GitHubImportError("GitHub CLI is not installed. In Termux run: pkg install gh")
@@ -468,10 +541,9 @@ def import_repository(
             )
         created_destination = True
         try:
-            result = subprocess.run(
-                [executable, "repo", "clone", canonical, str(destination)],
-                check=False, capture_output=True, text=True, encoding="utf-8",
-                errors="replace", timeout=900,
+            result_code, clone_lines = _stream_clone_output(
+                [executable, "repo", "clone", canonical, str(destination), "--", "--progress"],
+                emit=log, timeout=900,
             )
         except subprocess.TimeoutExpired as exc:
             if created_destination and destination.is_dir() and not destination.is_symlink():
@@ -481,11 +553,9 @@ def import_repository(
             if created_destination and destination.is_dir() and not destination.is_symlink():
                 shutil.rmtree(destination, ignore_errors=True)
             raise GitHubImportError("Could not start the GitHub clone: " + str(exc)) from exc
-        clone_output = (result.stdout + "\n" + result.stderr).strip()
-        if clone_output:
-            for line in clone_output.splitlines()[-30:]:
-                log(line[:1000])
-        if result.returncode:
+        clone_output = "\n".join(clone_lines)
+        log("Clone command finished. Verifying the local Git checkout…")
+        if result_code:
             if created_destination and destination.is_dir() and not destination.is_symlink():
                 shutil.rmtree(destination, ignore_errors=True)
             raise GitHubImportError("GitHub clone failed. Any partial checkout from this attempt was removed. " + (clone_output[-1000:] or "Check GitHub authentication and connectivity."))
@@ -502,6 +572,8 @@ def import_repository(
             raise GitHubImportError("The selected local project folder is not a safe directory.")
         log("Detecting Android Gradle project and build outputs…")
         detected = _detect_project(destination)
+        log("Android project detected. Application ID: " + (detected.get("application_id") or "not detected") + ".")
+        log("Preparing the DevConsole project profile…")
 
         profile_dir = config_root / "profiles"
         profile_dir.mkdir(parents=True, exist_ok=True)

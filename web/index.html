@@ -805,6 +805,35 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 #studioUpdates .update-technical{margin-top:7px}
 @media(max-width:560px){.artifact-grid{grid-template-columns:minmax(0,1fr);gap:9px}.artifact-entry{padding:12px}.artifact-entry .artifact-actions .btn{font-size:11.5px}.technical-field code,.artifact-path{font-size:10.5px}}
 
+
+/* Shared control rhythm and persistent cross-screen job feedback. */
+.btn{min-height:46px;border-radius:12px;font-weight:800}.btn.small{min-height:40px}
+.field,select,input[type=text],input[type=password],input[type=search],input[type=number]{min-height:48px;border-radius:12px}
+.card,.progress,.history-panel,.settings,.notice,.setting-block,.history-item{border-radius:16px}
+.operation-dock{position:fixed;z-index:950;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(760px,calc(100vw - 24px));max-height:min(42vh,360px);overflow:auto;padding:12px 14px;border:1px solid var(--line-strong);border-radius:17px;background:var(--surface-raised);color:var(--text);box-shadow:0 16px 48px rgba(17,29,24,.22);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.operation-dock.hidden{display:none}.operation-dock-head{display:flex;align-items:center;gap:11px;min-width:0}
+.operation-spinner{width:27px;height:27px;flex:0 0 27px;border:3px solid var(--accent);border-right-color:transparent;border-radius:50%;animation:dcspin .8s linear infinite}
+.operation-main{flex:1;min-width:0}.operation-title-row{display:flex;align-items:center;gap:8px;min-width:0}
+.operation-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:900}
+.operation-status{flex:0 0 auto;padding:4px 8px;border:1px solid var(--line);border-radius:99px;background:var(--surface-soft);font-size:10px;font-weight:850;color:var(--muted)}
+.operation-task{margin:4px 0 0;color:var(--muted);font-size:11.5px;line-height:1.4;overflow-wrap:anywhere}
+.operation-time{display:grid;gap:2px;flex:0 0 auto;text-align:right}.operation-time span{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px}.operation-time strong{font-size:12px;font-variant-numeric:tabular-nums}
+.operation-controls{display:flex;gap:5px;flex:0 0 auto}.operation-controls .btn{min-height:35px;padding:6px 9px;font-size:10.5px}
+.operation-rail{height:4px;margin-top:10px;overflow:hidden;border-radius:99px;background:var(--surface-soft)}.operation-rail span{display:block;width:38%;height:100%;background:var(--accent);transform:translateX(-110%)}
+.operation-dock[data-state=queued] .operation-rail span,.operation-dock[data-state=running] .operation-rail span{animation:dcslide 1.3s ease-in-out infinite}
+.operation-dock[data-state=completed] .operation-rail span{width:100%;transform:none;background:var(--success)}
+.operation-dock[data-state=failed] .operation-rail span,.operation-dock[data-state=unknown] .operation-rail span{width:100%;transform:none;background:var(--danger)}
+.operation-dock[data-state=cancelled] .operation-rail span,.operation-dock[data-state=interrupted] .operation-rail span{width:100%;transform:none;background:var(--warning)}
+.operation-dock[data-state=completed] .operation-status{color:var(--success);border-color:var(--success)}
+.operation-dock[data-state=failed] .operation-status,.operation-dock[data-state=unknown] .operation-status{color:var(--danger);border-color:var(--danger)}
+.operation-dock[data-state=cancelled] .operation-status,.operation-dock[data-state=interrupted] .operation-status{color:var(--warning);border-color:var(--warning)}
+.operation-details{display:grid;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.operation-last-output{margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft);font-size:11px;line-height:1.45;overflow-wrap:anywhere}
+.operation-log-details>summary{color:var(--accent);font-size:11px;font-weight:850}.operation-log-details .log{min-height:48px;max-height:150px;margin-top:7px}
+@keyframes dcspin{to{transform:rotate(360deg)}}@keyframes dcslide{to{transform:translateX(290%)}}
+@media(max-width:560px){.operation-dock{left:8px;bottom:calc(8px + env(safe-area-inset-bottom));transform:none;width:calc(100vw - 16px);padding:10px}.operation-time{display:none}.operation-title{font-size:12px}.operation-task{font-size:10.5px}.operation-controls .btn{min-height:34px;padding:5px 7px;font-size:10px}}
+@media(prefers-reduced-motion:reduce){.operation-spinner,.operation-dock[data-state=queued] .operation-rail span,.operation-dock[data-state=running] .operation-rail span{animation:none!important}}
+
 </style>
 </head>
 <body data-app-view="workflow">
@@ -1076,7 +1105,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <section class="card guide-section" id="guide-updates">
    <h2>6. Appearance, updates and offline recovery</h2>
    <p>The top-bar Appearance selector supports <strong>System</strong>, <strong>Light</strong> and <strong>Dark</strong>. The preference is stored in this browser on this device.</p>
-   <p>Workflow and workspace-tool views use restrained entrance motion; cards, selectors and dialogs use short, consistent feedback. The glass surfaces combine translucent fills, inner rims and layered elevation, with lighter blur on small screens. Build activity is shown as an indeterminate rail while Gradle runs and settles into a terminal state afterward; no overall percentage is invented. The dashboard respects Android/browser reduced-motion preferences.</p>
+   <p>Workflow and workspace-tool views share one interaction language and consistent control sizing. Active operations remain visible in a persistent status panel across every view, showing the current phase, elapsed time and live output. Operations without a measurable total use an indeterminate activity rail rather than a fabricated percentage. The dashboard respects Android/browser reduced-motion preferences.</p>
    <p><strong>Studio updates</strong> has its own DevConsole source-branch selector. It defaults to the installed source branch. Choose another branch, tap <strong>Check</strong>, review the target commit, then tap <strong>Switch &amp; update</strong> and confirm. This is separate from Step 2, which chooses a branch of the Android project being built. Switching updates only DevConsole's CLI/dashboard runtime—not your Android project checkout, project branches, build worktrees, profiles, signing material or build outputs. The updater rechecks the selected commit before downloading and rolls back installed files if replacement fails.</p>
    <p>The DevConsole source repository is private, so automatic update checks need GitHub CLI (<code>gh</code>) installed and authenticated in Termux. Run <code>gh auth login</code> once; the active account must have read access to the DevConsole repository. The updater uses the existing CLI credential only for its request, keeps it in process memory and does not expose it to this browser dashboard. If the check reports 401/403/404, run <code>gh auth status</code> in Termux and sign in again if needed.</p>
    <p>The service worker caches a small offline recovery page, manifest and icon; it does not cache build status, job logs, profile data or API responses. If the dashboard server is stopped, open Termux and run:</p>
@@ -1167,6 +1196,16 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 </main>
 <p class="footer">Local only · 127.0.0.1 · No Wi-Fi exposure<br>Keep private keys and keystore passwords secret.</p>
 </div>
+
+<section class="operation-dock hidden" id="operationDock" data-state="queued" aria-label="Current operation status">
+ <div class="operation-dock-head"><span class="operation-spinner" aria-hidden="true"></span><div class="operation-main">
+  <div class="operation-title-row"><strong class="operation-title" id="operationTitle">Starting operation…</strong><span class="operation-status" id="operationStatus" aria-live="polite">Starting</span></div>
+  <p class="operation-task" id="operationTask">Sending the request to Termux…</p></div>
+  <div class="operation-time"><span>Elapsed</span><strong id="operationElapsed">00:00</strong></div>
+  <div class="operation-controls"><button class="btn ghost small" id="operationDetailsToggle" type="button" aria-expanded="false">Details</button><button class="btn ghost small hidden" id="operationDismiss" type="button">Dismiss</button></div>
+ </div><div class="operation-rail" aria-hidden="true"><span></span></div>
+ <div class="operation-details hidden" id="operationDetails"><p class="operation-last-output" id="operationLastOutput">Waiting for output…</p><details class="operation-log-details"><summary>Live output</summary><pre class="log" id="operationLog">Waiting for output…</pre></details></div>
+</section>
 <div class="toast-region" id="toastRegion" role="region" aria-label="Notifications" aria-live="polite" aria-atomic="false"></div>
 <dialog class="modal confirm-modal" id="confirmDialog" aria-labelledby="confirmTitle"><form method="dialog"><div class="confirm-eyebrow">Confirm action</div><h3 id="confirmTitle">Continue?</h3><p id="confirmMessage"></p><div class="modal-actions"><button value="cancel" class="btn secondary">Cancel</button><button id="confirmAccept" value="confirm" class="btn green">Continue</button></div></form></dialog>
 <dialog class="modal" id="releaseDialog" aria-labelledby="releaseDialogTitle" aria-describedby="releaseDialogDescription"><form id="releaseForm">
@@ -1200,6 +1239,46 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   region.append(node);while(region.children.length>3)region.firstElementChild.remove();
   setTimeout(()=>node.remove(),6500);
  }
+
+ let activeOperationTitle="",activeOperationPurpose="";
+ function beginOperation(purpose,title,detail){
+  activeOperationPurpose=purpose||"action";activeOperationTitle=title||"Working…";
+  const d=$("operationDock");d.classList.remove("hidden");d.dataset.state="queued";d.setAttribute("aria-busy","true");
+  $("operationTitle").textContent=activeOperationTitle;$("operationStatus").textContent="Starting";
+  $("operationTask").textContent=detail||"Sending the request to Termux…";$("operationElapsed").textContent="00:00";
+  $("operationLastOutput").textContent="Waiting for the server to accept the operation…";$("operationLog").textContent="Starting operation…";
+  $("operationDetails").classList.add("hidden");$("operationDetailsToggle").textContent="Details";$("operationDetailsToggle").setAttribute("aria-expanded","false");$("operationDismiss").classList.add("hidden");
+ }
+ function operationFailure(message,unknown=false){
+  const d=$("operationDock");d.classList.remove("hidden");d.dataset.state=unknown?"unknown":"failed";d.setAttribute("aria-busy","false");
+  $("operationStatus").textContent=unknown?"Status unknown":"Failed";$("operationTask").textContent=String(message||"Operation could not be confirmed.");$("operationLastOutput").textContent=String(message||"Operation could not be confirmed.");
+  $("operationLog").textContent+="\n"+String(message||"");$("operationDismiss").classList.remove("hidden");
+ }
+ function updateOperation(job,purpose){
+  if(!job)return;const d=$("operationDock"),status=String(job.status||"running").toLowerCase(),terminal=isTerminalJob(status)||status==="missing";
+  const output=String(job.output||job.tail||""),lines=output.split(/\r?\n/).filter(Boolean),last=lines.length?lines[lines.length-1]:"";
+  d.classList.remove("hidden");d.dataset.state=status==="missing"?"unknown":status;d.setAttribute("aria-busy",terminal?"false":"true");
+  $("operationTitle").textContent=job.label||activeOperationTitle;$("operationStatus").textContent=status==="missing"?"Unknown":friendlyStatus(status);
+  let phase=String(job.current_task||"").trim();
+  if(purpose==="import"){
+   if(/receiving objects|resolving deltas|remote:|cloning into/i.test(last))phase=last;
+   else if(/detecting|gradle|android project/i.test(last))phase="Detecting the Android Gradle project…";
+   else if(/profile|reus|creat|selected it in studio/i.test(last))phase="Creating or reusing the DevConsole project profile…";
+   else phase=last||"Importing repository and preparing the project profile…";
+  }else if(purpose==="studio-update"){
+   phase=/checking/i.test(last)?"Verifying the selected GitHub commit…":/downloading/i.test(last)?"Downloading the DevConsole source archive…":/validat/i.test(last)?"Validating the update…":/installing/i.test(last)?"Installing the CLI and dashboard files…":last||"Applying the DevConsole source update…";
+  }else if(!phase||["Queued","Completed","Failed"].includes(phase))phase=last||"Working in Termux…";
+  if(status==="queued")phase="Waiting for a Termux worker to start…";
+  if(status==="completed")phase=purpose==="studio-update"?"Update installed. Studio is restarting…":"Operation completed successfully.";
+  if(status==="failed")phase="Operation failed. Open Live output for details.";
+  $("operationTask").textContent=phase;$("operationElapsed").textContent=formatTime(job.elapsed_seconds);
+  $("operationLastOutput").textContent=last||"The operation is running. Waiting for output…";$("operationLog").textContent=output||"Waiting for the operation to emit output…";
+  if(!$("operationDetails").classList.contains("hidden"))$("operationLog").scrollTop=$("operationLog").scrollHeight;
+  $("operationDismiss").classList.toggle("hidden",!terminal);
+ }
+ function toggleOperationDetails(){const el=$("operationDetails"),open=el.classList.contains("hidden");el.classList.toggle("hidden",!open);$("operationDetailsToggle").textContent=open?"Hide details":"Details";$("operationDetailsToggle").setAttribute("aria-expanded",open?"true":"false");}
+ function dismissOperation(){const d=$("operationDock");if(d.getAttribute("aria-busy")!=="true")d.classList.add("hidden");}
+
  function confirmAction(message,title="Confirm action",confirmLabel="Continue"){
   return new Promise(resolve=>{
    const dialog=$("confirmDialog");
@@ -1615,6 +1694,7 @@ function formatBytes(bytes){
   const button=$("enableTermuxFileSharing");button.disabled=true;
   $("deviceSetupFeedback").textContent="Saving the Termux setting and reloading Termux preferences…";
   try{
+   beginOperation("device","Enabling Termux APK hand-off","Saving the Termux setting…");
    const started=await api("/api/action",{method:"POST",body:JSON.stringify({action:"fileshare",inputs:[],confirmed:true})});
    const job=await pollJob(started.job_id,"device");
    if(job.status!=="completed")throw new Error((job.output||"Termux setup failed.").slice(-1200));
@@ -1728,6 +1808,7 @@ function formatBytes(bytes){
   $("branchNotice").textContent=selectedBranch?"Selected "+selectedBranch+". The original checkout stays on "+profile.source_branch+".":"Choose a branch to continue.";
  }
  function resetBuildProgressForNewRun(){
+  beginOperation("build","Submitting build…","Sending build request to Termux…");
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="build";
   lastBuildStatus="queued";jobDone=false;forgetBuildJob();
   $("progressPanel").classList.remove("hidden");
@@ -1757,7 +1838,9 @@ function formatBytes(bytes){
  }
  async function runJobRequest(path,payload,purpose){
   if(purpose==="build")resetBuildProgressForNewRun();
-  const started=await api(path,{method:"POST",body:JSON.stringify(payload||{})});
+  else beginOperation(purpose,purpose==="import"?"Importing "+(payload.repository||"GitHub repository"):purpose==="source"?"Preparing "+(payload.branch||"selected branch"):purpose==="branch-fetch"?"Refreshing remote branches":"Starting operation…","Submitting the request to Termux…");
+  let started;try{started=await api(path,{method:"POST",body:JSON.stringify(payload||{})});}
+  catch(error){operationFailure(error.message);throw error;}
   activeJob=purpose==="build"?started.job_id:null;lastJobId=started.job_id;lastJobPurpose=purpose;lastLog="";
   if(purpose==="build"){
    rememberBuildJob(started.job_id);
@@ -1788,6 +1871,7 @@ function formatBytes(bytes){
        :purpose==="build"
        ?"The build-job record is no longer available, usually because Studio restarted. Its final result cannot be confirmed; check Termux/Gradle output before starting another build."
        :"This operation's job record is no longer available. Refresh the workspace and retry if needed.";
+      operationFailure(message,true);
       if(purpose==="build"){
        activeJob=null;forgetBuildJob();lastJobId="";lastLog="";jobDone=false;lastBuildStatus="";
        $("progressTitle").textContent="Build status unavailable";$("progressStatus").textContent="Unknown";
@@ -1804,7 +1888,7 @@ function formatBytes(bytes){
      if(consecutiveErrors>=20)throw new Error("Could not reconnect to this job after repeated attempts. The job may still be running; use Refresh to reconnect. "+error.message);
      await new Promise(resolve=>setTimeout(resolve,1200));continue;
     }
-    const job=data.job;if(purpose==="build")activeJob=jobId;updateJobUi(job,purpose);
+    const job=data.job;if(purpose==="build")activeJob=jobId;updateOperation(job,purpose);updateJobUi(job,purpose);
     if(isTerminalJob(job.status)){
      if(purpose!=="install"&&purpose!=="device"&&purpose!=="copy")lastLog=job.output||lastLog;
      if(purpose==="build"){
@@ -1817,7 +1901,7 @@ function formatBytes(bytes){
     }
     await new Promise(resolve=>setTimeout(resolve,900));
    }
-  }finally{polling=false;pollingJobId="";}
+  }catch(error){operationFailure(error.message,true);throw error;}finally{polling=false;pollingJobId="";}
  }
  async function restoreBuildProgress(){
   if(polling&&activeJob&&lastJobPurpose==="build"){
@@ -1847,7 +1931,7 @@ function formatBytes(bytes){
   const operation=label.split(":").pop().trim();
   if(["build","validate","release"].includes(operation)){$("buildKind").value=operation;syncCustomSelect($("buildKind"));}
   $("progressPanel").classList.remove("hidden");
-  renderMode();renderExecution();updateJobUi(jobData,"build");
+  renderMode();renderExecution();updateOperation(jobData,"build");updateJobUi(jobData,"build");
   $("startBuild").disabled=!jobDone;$("continue5").disabled=!jobDone;
   $("continue5").textContent=jobDone?"View result":"Build running…";
   showStep(5);
@@ -1886,6 +1970,8 @@ function formatBytes(bytes){
    $("installLog").textContent=job.output||job.tail||"Waiting for Termux to request the Android installer…";$("installLog").scrollTop=$("installLog").scrollHeight;
   }else if(purpose==="import"){
    $("githubImportFeedback").textContent=job.status==="completed"?"Repository imported. Loading the project profile…":isTerminalJob(job.status)?"Import could not be completed. Review the message and retry.":"Importing repository…";
+  }else if(purpose==="studio-update"){
+   $("updateText").textContent=job.status==="completed"?"DevConsole update installed. Studio is restarting…":isTerminalJob(job.status)?"DevConsole update failed. Review the operation details and retry.":"Applying the selected DevConsole update…";
   }else if(purpose==="action"){
    $("releaseSigningFeedback").textContent=job.status==="completed"?"Completed.":job.status==="failed"?"Could not complete this action. Review the settings and retry.":friendlyStatus(job.status);
   }else if(purpose==="device"){
@@ -1898,7 +1984,9 @@ function formatBytes(bytes){
   }
  }
  async function startAction(action,inputs,label,returnJob=false,purpose="action"){
-  const started=await api("/api/action",{method:"POST",body:JSON.stringify({action,inputs:inputs||[],confirmed:true})});
+  beginOperation(purpose,label||action,"Starting "+(label||action)+"…");
+  let started;try{started=await api("/api/action",{method:"POST",body:JSON.stringify({action,inputs:inputs||[],confirmed:true})});}
+  catch(error){operationFailure(error.message);throw error;}
   const result=await pollJob(started.job_id,purpose);
   if(["profile","signmode","localkey"].includes(action))await refreshState().catch(()=>{});
   if(result.status!=="completed")throw new Error((result.output||label+" failed").slice(-1200));
@@ -2283,8 +2371,10 @@ function formatBytes(bytes){
    let restartPending=false;
    $("applyUpdate").disabled=true;$("checkUpdates").disabled=true;$("updateBranch").disabled=true;closeSourceBranchMenu(false);
    try{
-    const started=await api("/api/update",{method:"POST",body:JSON.stringify({branch:target,commit_sha:updateCommit})});
-    const job=await pollJob(started.job_id,"action");
+    beginOperation("studio-update",switching?"Switching DevConsole to "+target:"Updating DevConsole from "+target,"Submitting update to Termux…");
+    let started;try{started=await api("/api/update",{method:"POST",body:JSON.stringify({branch:target,commit_sha:updateCommit})});}
+    catch(error){operationFailure(error.message);throw error;}
+    const job=await pollJob(started.job_id,"studio-update");
     if(job.status==="completed"){
      restartPending=true;
      $("updateText").textContent="DevConsole source switched to "+target+". Restarting Studio…";
@@ -2589,6 +2679,8 @@ function formatBytes(bytes){
   $("switchSsh").onclick=()=>settingsAction("remotessh",[]).catch(e=>notify(e.message));
   $("checkGithubRuns").onclick=()=>settingsAction("ghstatus",[]).catch(e=>notify(e.message));
   $("saveConcurrencySettings").onclick=()=>saveConcurrencySettings();
+  $("operationDetailsToggle").onclick=toggleOperationDetails;
+  $("operationDismiss").onclick=dismissOperation;
  }
  async function checkServerCompatibility(){
   const response=await fetch("/api/health",{cache:"no-store"});
