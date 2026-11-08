@@ -1141,7 +1141,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path=urlparse(self.path).path
-        if path=="/api/health": self._json(200,{"ok":True,"app":"DevConsole Studio"}); return
+        if path=="/api/health":
+            with JOBS_LOCK:
+                active_jobs = sum(1 for job in JOBS.values() if job.get("status") in ("queued", "running"))
+            self._json(200, {
+                "ok": True,
+                "app": "DevConsole Studio",
+                "api_version": 2,
+                "capabilities": ["project_profile_removal", "configurable_project_concurrency"],
+                "active_project_jobs": active_jobs,
+            }); return
         if path=="/":
             try: html=HTML_PATH.read_text(encoding="utf-8").replace("__DEVCONSOLE_TOKEN__",TOKEN)
             except OSError: self._json(500,{"error":"Dashboard assets are missing. Run install.sh again."}); return
