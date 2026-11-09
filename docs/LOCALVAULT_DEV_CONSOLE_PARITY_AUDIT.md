@@ -5,7 +5,8 @@
 - **Target repository:** `kullurumanoj/Android-Termux-DevConsole` (private)
 - **Working branch:** `audit/localvault-devconsole-parity-20261109`
 - **Target main head at discovery:** `25dd927333a4245d0dbd12e9bee054ecbd31de08`
-- **Working branch head at this report:** `03db5ddd0b842960bf6281e00b95a7950a17682f`
+- **Implementation/test source head before audit-document commits:** `03db5ddd0b842960bf6281e00b95a7950a17682f`
+- **Audit-document commits:** `68838cca46e689a01dae6398eaa48f519b99bedc` (audit report), `45f1cd79ba9b077107a1f09cc64b962a227f9356` (documentation index at first report update)
 - **LocalVault reference:** `kullurumanoj/LocalVault`, branch `audit/ui-consistency-20261108`, head `e0ee31bfcb3cb618be8d803996a7711a6f8bfa3c`
 - **LocalVault main comparison point:** `7931c5325fe15bb082fe9487a4a6023eb4246ad5`
 - **LocalVault glass-refresh branch:** `ui/glassmorphism-refresh-2026-11-07`, head `b15e25102209f2dc36c8d5f9c62fcd6b2b247cd4`
@@ -306,6 +307,7 @@ Required next visual pass:
 | Playwright/Chromium suite | NOT RUN | Test assertions were added but not executed |
 | Screenshot capture/review | NOT RUN | Existing screenshot calls were inspected only |
 | Android Gradle debug/release build | NOT APPLICABLE to this repository | DevConsole is not an Android Gradle application; the separate LocalVault APK was not built in this audit |
+| GitHub Actions CI workflow | NOT AVAILABLE in inspected main snapshot | `.github/workflows/tests.yml` lookup returned 404 and `.github` was absent from the inspected recursive tree; the docs index had a stale link |
 | Android emulator | NOT RUN | No emulator session was available through the repository source interface |
 | Physical Android/Samsung device | NOT RUN | Must be performed on-device |
 | TalkBack / Android keyboard / font scale | NOT RUN | Device acceptance outstanding |
@@ -324,6 +326,7 @@ Status labels mean exactly what was observed. They do not imply a later verifica
 - [x] Theme/dropdown implementation and existing interaction tests inspected.
 - [x] First focus-leave defect implemented on isolated branch.
 - [x] Regression test source added for custom and source-branch pickers.
+- [x] Stale GitHub Actions workflow reference checked; no `.github/workflows/tests.yml` was present on target `main` at discovery.
 - [ ] Updated regression tests executed successfully.
 - [ ] Complete before/after screenshot audit reviewed.
 - [ ] CSS/design-token consolidation implemented and visually verified.
@@ -335,7 +338,7 @@ Status labels mean exactly what was observed. They do not imply a later verifica
 
 ## 19. Remaining work before completion
 
-1. Run `bash tools/devconsole-local-checks.sh` in a real checkout with its required tools installed; make sure the newly expanded browser test runs with Playwright and Chromium rather than being skipped.
+1. Run `bash tools/devconsole-local-checks.sh` in a real checkout with its required tools installed; make sure the newly expanded browser test runs with Playwright and Chromium rather than being skipped. No runnable GitHub Actions workflow was found in the inspected target `main` snapshot.
 2. Inspect the generated screenshots and correct any real layout, menu, dialog, output or responsive defects.
 3. Complete a token/cascade consolidation plan; only implement it after before/after screenshots and browser tests are available.
 4. Review long output, active log scrolling, no-results states, large history and all contextual action states under actual browser execution.
