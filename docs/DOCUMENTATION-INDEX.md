@@ -10,6 +10,7 @@ Android Termux DevConsole is a reusable Termux tool for managing Android/Gradle 
 
 - [README](../README.md) — installation, requirements, command entry points, project profiles, workflow, signing, safety and feature overview.
 - [Engineering audit](../AUDIT.md) — product/UX/engineering findings, current branch review, validation boundary and follow-up risks.
+- [LocalVault / DevConsole parity audit](LOCALVAULT_DEV_CONSOLE_PARITY_AUDIT.md) — source inventory, design-system comparison, contextual-action review, implementation log and verification gaps.
 - [Contributing guide](../CONTRIBUTING.md) — source checks, browser tests, project-genericity and security rules.
 - [Publishing guide](../PUBLISH.md) — Termux maintainer setup, authenticated GitHub workflow, branch/PR flow and secret-handling rules.
 - [Branch protection guide](BRANCH-PROTECTION.md) — recommended GitHub rules for the canonical `main` branch; the document does not itself enable protection.
