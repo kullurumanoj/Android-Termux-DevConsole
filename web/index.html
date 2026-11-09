@@ -2285,7 +2285,7 @@ function formatBytes(bytes){
   function branchCommitDate(value){
    if(value===null||value===undefined||value==="")return null;
    const numeric=typeof value==="number"?value:
-    (typeof value==="string"&&/^\\d+(?:\\.\\d+)?$/.test(value.trim())?Number(value):NaN);
+    (typeof value==="string"&&/^\d+(?:\.\d+)?$/.test(value.trim())?Number(value):NaN);
    const date=new Date(Number.isFinite(numeric)?(numeric<1e12?numeric*1000:numeric):value);
    return Number.isNaN(date.getTime())?null:date;
   }
