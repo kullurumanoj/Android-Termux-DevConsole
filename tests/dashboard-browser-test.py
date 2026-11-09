@@ -1245,8 +1245,8 @@ def main():
                 };
                 return {panel: style(panel, true), item: style(item), status: style(status), artifact: style(artifact)};
             }""")
-            assert light_history_palette["panel"]["background"] == "rgba(255, 255, 255, 0.7)"
-            assert light_history_palette["item"]["background"] == "rgb(255, 255, 255)"
+            assert light_history_palette["panel"]["background"] == "rgba(255, 255, 255, 0.76)"
+            assert light_history_palette["item"]["background"] == "rgba(255, 255, 255, 0.68)"
             assert light_history_palette["status"]["background"] == "rgb(232, 245, 237)"
             assert light_history_palette["status"]["color"] == "rgb(24, 115, 79)"
             assert light_history_palette["artifact"]["color"] == "rgb(32, 38, 45)"
