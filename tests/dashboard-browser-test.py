@@ -1224,10 +1224,11 @@ def main():
                 };
                 return {panel: style(panel, true), item: style(item), status: style(status), artifact: style(artifact)};
             }""")
-            assert dark_history_palette["panel"]["background"] == "rgba(27, 34, 40, 0.74)", (
-                f"build history panel should use the dark surface token: {dark_history_palette}"
+            assert dark_history_palette["panel"]["background"] == "rgba(24, 32, 38, 0.82)", (
+                f"build history panel should use the dark glass panel token: {dark_history_palette}"
             )
-            assert dark_history_palette["item"]["background"] == "rgb(34, 40, 46)"
+            assert dark_history_palette["item"]["background"] == "rgba(32, 41, 48, 0.77)"
+            assert dark_history_palette["item"]["border"] == "rgba(190, 213, 209, 0.22)"
             assert dark_history_palette["status"]["background"] == "rgb(25, 61, 42)"
             assert dark_history_palette["status"]["color"] == "rgb(117, 211, 156)"
             assert dark_history_palette["artifact"]["color"] == "rgb(237, 240, 243)"
