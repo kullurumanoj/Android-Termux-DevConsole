@@ -29,7 +29,7 @@ The Android-facing product here is a local Termux/browser tool, not an APK. Its 
 ## Automated documentation and UI checks
 
 - [Chromium dashboard tests](../tests/dashboard-browser-test.py) exercise the five-step dashboard, workflow entrance motion, terminal build-activity state, in-app guide navigation, offline recovery page, touch target size, reduced-motion behavior, theme/keyboard behavior, responsive layouts and glass overlays.
-- [Local verification script](../tools/devconsole-local-checks.sh) runs shell/Python syntax checks, API/integration/security tests, JavaScript syntax checks and the Chromium dashboard suite when Playwright and Chromium are installed. The [DevConsole tests workflow](../.github/workflows/tests.yml) now provisions those tools and runs the same script on every branch push, pull request and manual dispatch. It uploads the mobile/desktop PNG screenshots as a short-lived workflow artifact.
+- [Local verification script](../tools/devconsole-local-checks.sh) runs shell/Python syntax checks, API/integration/security tests, JavaScript syntax checks and the Chromium dashboard suite when Playwright and Chromium are installed. The [DevConsole tests workflow](../.github/workflows/tests.yml) now provisions those tools and runs the same script on pushes to `main`, pull requests targeting `main` and manual dispatch. It uploads the mobile/desktop PNG screenshots as a short-lived workflow artifact.
 - [Smoke/integration tests](../tests) cover CLI setup, worktrees, signing, network modes, server state, updater behavior, job history and related security invariants.
 
 ## What must be updated together
