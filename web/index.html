@@ -66,7 +66,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 :root[data-theme="dark"] .progress{background:var(--surface-soft)}
 :root[data-theme="dark"] .stat{background:var(--surface-raised);border-color:var(--line)}
 :root[data-theme="dark"] .settings,:root[data-theme="dark"] .history-panel{background:var(--surface)}
-:root[data-theme="dark"] .history-item{background:var(--surface-soft);border-color:var(--line)}
+:root[data-theme="dark"] .history-item{background:var(--glass-card);border-color:var(--glass-border)}
 :root[data-theme="dark"] .history-status{background:var(--surface-raised);color:var(--muted)}
 :root[data-theme="dark"] .history-status.completed{background:var(--success-soft);color:var(--success)}
 :root[data-theme="dark"] .history-status.failed{background:var(--danger-soft);color:var(--danger)}
@@ -218,27 +218,27 @@ input[type=file]::file-selector-button,input[type=file]::-webkit-file-upload-but
 /* Keep the open source menu above the main workflow panel's isolated glass layer. */
 .updatebar.branch-menu-open{z-index:1002}
 
-/* Glassmorphism refresh: shared semantic surfaces, with a readable opaque fallback. */
+/* One source of truth for the shared glass materials and semantic accents. */
 :root{
- --glass-panel:rgba(255,255,255,.70);
- --glass-card:rgba(255,255,255,.62);
- --glass-raised:rgba(255,255,255,.80);
- --glass-border:rgba(177,194,201,.62);
- --glass-rim:rgba(255,255,255,.88);
- --glass-shadow:0 18px 42px rgba(34,53,64,.105),inset 0 1px 0 rgba(255,255,255,.88);
- --glass-shadow-soft:0 9px 24px rgba(34,53,64,.075),inset 0 1px 0 rgba(255,255,255,.76);
+ --glass-panel:rgba(255,255,255,.76);
+ --glass-card:rgba(255,255,255,.68);
+ --glass-raised:rgba(255,255,255,.86);
+ --glass-border:rgba(139,160,164,.40);
+ --glass-rim:rgba(255,255,255,.92);
+ --glass-shadow:0 20px 48px rgba(30,48,54,.105),inset 0 1px 0 rgba(255,255,255,.92);
+ --glass-shadow-soft:0 8px 22px rgba(30,48,54,.075),inset 0 1px 0 rgba(255,255,255,.78);
  --glass-accent:rgba(20,121,104,.12);
  --glass-accent-border:rgba(20,121,104,.34);
- --glass-blur:blur(18px) saturate(150%);
+ --glass-blur:blur(16px) saturate(148%);
 }
 :root[data-theme="dark"]{
- --glass-panel:rgba(27,34,40,.74);
- --glass-card:rgba(34,42,49,.67);
- --glass-raised:rgba(43,52,60,.78);
- --glass-border:rgba(190,213,209,.20);
- --glass-rim:rgba(235,249,246,.14);
- --glass-shadow:0 20px 48px rgba(0,0,0,.30),inset 0 1px 0 rgba(244,255,252,.085);
- --glass-shadow-soft:0 10px 28px rgba(0,0,0,.24),inset 0 1px 0 rgba(244,255,252,.065);
+ --glass-panel:rgba(24,32,38,.82);
+ --glass-card:rgba(32,41,48,.77);
+ --glass-raised:rgba(42,52,60,.88);
+ --glass-border:rgba(190,213,209,.22);
+ --glass-rim:rgba(239,250,247,.15);
+ --glass-shadow:0 20px 48px rgba(0,0,0,.30),inset 0 1px 0 rgba(244,255,252,.08);
+ --glass-shadow-soft:0 9px 24px rgba(0,0,0,.23),inset 0 1px 0 rgba(244,255,252,.06);
  --glass-accent:rgba(114,189,176,.15);
  --glass-accent-border:rgba(144,213,202,.36);
 }
@@ -843,8 +843,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 @media(max-width:560px){.artifact-path{font-size:10px}.inline-guidance{margin-top:8px}}
 
 /* Consistent glass materials across the dashboard: one hierarchy for panels, cards and controls. */
-:root{--glass-panel:rgba(255,255,255,.76);--glass-card:rgba(255,255,255,.68);--glass-raised:rgba(255,255,255,.86);--glass-border:rgba(139,160,164,.40);--glass-rim:rgba(255,255,255,.92);--glass-shadow:0 20px 48px rgba(30,48,54,.105),inset 0 1px 0 rgba(255,255,255,.92);--glass-shadow-soft:0 8px 22px rgba(30,48,54,.075),inset 0 1px 0 rgba(255,255,255,.78);--glass-blur:blur(16px) saturate(148%)}
-:root[data-theme="dark"]{--glass-panel:rgba(24,32,38,.82);--glass-card:rgba(32,41,48,.77);--glass-raised:rgba(42,52,60,.88);--glass-border:rgba(190,213,209,.22);--glass-rim:rgba(239,250,247,.15);--glass-shadow:0 20px 48px rgba(0,0,0,.30),inset 0 1px 0 rgba(244,255,252,.08);--glass-shadow-soft:0 9px 24px rgba(0,0,0,.23),inset 0 1px 0 rgba(244,255,252,.06)}
+/* Shared glass tokens are defined once in the theme section above. */
 .progress,.stat,.mode-choice,.branch-item,.history-item,.history-empty,.utility-option,.artifact-entry{border-color:var(--glass-border);background:var(--glass-card);box-shadow:var(--glass-shadow-soft),inset 0 1px 0 var(--glass-rim);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
 .stat{background:var(--glass-raised);box-shadow:inset 0 1px 0 var(--glass-rim),0 3px 10px rgba(30,48,54,.035)}
 .notice:not(.warn):not(.ok){border-color:var(--glass-border);background:var(--glass-raised);color:var(--muted);box-shadow:inset 0 1px 0 var(--glass-rim)}
@@ -855,7 +854,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 .mode-choice.selected{background:var(--glass-accent);border-color:var(--glass-accent-border)}
 :root[data-theme="dark"] .notice.warn{background:rgba(146,96,29,.20);border-color:rgba(224,171,91,.34);color:#e8c890}
 :root[data-theme="dark"] .notice.ok{background:rgba(24,115,79,.20);border-color:rgba(102,190,143,.32);color:#a5dabc}
-:root[data-theme="dark"] .btn.secondary{color:var(--text)}:root[data-theme="dark"] .history-empty{color:var(--muted)}:root[data-theme="dark"] .history-item{background:var(--glass-card);border-color:var(--glass-border)}
+:root[data-theme="dark"] .btn.secondary{color:var(--text)}:root[data-theme="dark"] .history-empty{color:var(--muted)}
 .operation-dock{border-color:var(--glass-border);background:var(--glass-raised);box-shadow:var(--glass-shadow-soft),inset 0 1px 0 var(--glass-rim)}:root[data-theme="dark"] .operation-last-output{color:var(--text)}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.progress,.stat,.mode-choice,.branch-item,.history-item,.history-empty,.utility-option,.artifact-entry,.operation-dock{background:var(--glass-raised)}}
 @media(max-width:560px){:root{--glass-blur:blur(10px) saturate(136%)}.progress,.stat,.mode-choice,.branch-item,.history-item,.utility-option,.artifact-entry{box-shadow:var(--glass-shadow-soft)}}
