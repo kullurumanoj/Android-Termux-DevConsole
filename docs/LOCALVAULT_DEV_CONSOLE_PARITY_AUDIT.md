@@ -346,3 +346,37 @@ Status labels mean exactly what was observed. They do not imply a later verifica
 6. Update this report with actual test output, screenshot evidence, implementation commit SHAs and final branch head. Do not mark complete until each acceptance item has its evidence.
 
 **Current conclusion:** DevConsole already has a coherent technical visual direction, a responsive dashboard and meaningful glass/surface variants. The clearest defect confirmed and fixed in this pass was keyboard focus leaving portalled pickers without dismissing them. The next largest source-level debt is the accumulated CSS cascade; the biggest verification gap is the absence of executed browser screenshots and real Android device acceptance. LocalVault intentionally remains more atmospheric and consumer-oriented, while DevConsole should keep a denser, more opaque technical log surface and workflow-first navigation.
+
+## 20. Continued implementation pass — 2026-11-09
+
+This section supersedes the earlier statement in section 17 that no CI workflow was available. The repository did not have an active workflow at the audit baseline; a workflow has now been added on this branch.
+
+### Implemented
+
+| Change | Files | Evidence / behavior | Status |
+|---|---|---|---|
+| Add automated verification on branch pushes, pull requests and manual dispatch | `.github/workflows/tests.yml` | Uses read-only repository permissions, provisions Python 3.12, Node 22 and Java 17/keytool, installs Playwright plus Chromium, then runs the repository's single local verification script | IMPLEMENTED; workflow execution pending |
+| Preserve visual evidence from CI | `.github/workflows/tests.yml` | Uploads `artifacts/*.png` as `devconsole-dashboard-screenshots` for seven days, including after a failed test run | IMPLEMENTED; artifact generation pending |
+| Remove contributor-test drift | `CONTRIBUTING.md` | One documented command now runs the exact full suite used by CI | IMPLEMENTED |
+| Correct CI and screenshot documentation | `README.md`, `docs/DOCUMENTATION-INDEX.md` | Docs now describe actual workflow triggers, tool provisioning and screenshot artifact retention | IMPLEMENTED |
+| Keep picker focus-leave remediation | `web/index.html`, `tests/dashboard-browser-test.py` | Portalled Appearance and source-branch menus close when keyboard focus leaves; existing selection/focus behavior is retained | IMPLEMENTED; execution pending |
+
+### Contextual controls — decision
+
+A further trace of `mountOperationDock` and `syncOperationControls` confirmed that the operation dock is reparented into the active operation's host (branch fetch, source sync, Studio update, project import, device readiness, artifact transfer or relevant workspace context). The output, log-copy and dismiss controls are also conditional on operation state and existing inline diagnostics. They are not a permanent toolbar across all screens. No relocation was made; changing this would reduce context and regress a sound existing pattern.
+
+### Verification state after this pass
+
+| Gate | State |
+|---|---|
+| Source review and branch comparison | COMPLETE — audit branch remains based on current `main` without behind commits at the last compare |
+| Picker behavior fix and regression source | IMPLEMENTED |
+| CI workflow and screenshot-artifact step | IMPLEMENTED; no passing run is claimed yet |
+| Contributor/README/index synchronization | IMPLEMENTED |
+| Python/shell/JavaScript/integration execution | PENDING first CI run |
+| Playwright/Chromium execution and screenshot review | PENDING first CI run and artifact inspection |
+| Android emulator / Samsung browser / TalkBack / Downloads hand-off | NOT RUN; must be tested on a device |
+| CSS cascade consolidation | DEFERRED until screenshots provide a visual baseline; a blind rewrite is not an acceptable substitute for comparison |
+
+The GitHub connector can inspect and commit repository content but does not provide a checked-out shell, browser session or Android emulator. Consequently, local `git status`, direct shell execution and device acceptance cannot be truthfully reported from this environment. The new workflow is intended to provide the missing repeatable browser and source-level evidence once GitHub Actions processes this branch.
+
