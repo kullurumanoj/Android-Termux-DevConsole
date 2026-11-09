@@ -792,7 +792,7 @@ def main():
             expect(mobile.locator("#workspace-content")).to_have_attribute("aria-hidden", "true")
             expect(mobile.locator("#stepper")).to_have_attribute("aria-hidden", "true")
             mobile.wait_for_function("window.scrollY < 2", timeout=3000)
-            expect(mobile.locator("#deviceSetupCard")).to_contain_text("APK export to Android Downloads is ready")
+            expect(mobile.locator("#deviceSetupCard")).to_contain_text("Android Downloads is ready for APK exports")
             file_sharing_button = mobile.locator("#enableTermuxFileSharing")
             file_sharing_button.click()
             dialog = mobile.locator("#confirmDialog")
