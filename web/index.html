@@ -2602,6 +2602,11 @@ function formatBytes(bytes){
    if(event.key==="Escape"){event.preventDefault();event.stopPropagation();closeCustomSelect(picker,true);}
   });
   menu.addEventListener("keydown",event=>{
+   if(event.key==="Tab"){
+    const searchVisible=!picker.search.classList.contains("hidden"),isOption=picker.items.includes(event.target);
+    if(searchVisible&&((event.target===picker.search&&!event.shiftKey)||(isOption&&event.shiftKey)))return;
+    closeCustomSelect(picker,false);return;
+   }
    if(event.key==="Escape"){event.preventDefault();closeCustomSelect(picker,true);return;}
    if(event.key==="ArrowDown"){event.preventDefault();focusCustomSelectItem(picker,"next");}
    if(event.key==="ArrowUp"){event.preventDefault();focusCustomSelectItem(picker,"previous");}
