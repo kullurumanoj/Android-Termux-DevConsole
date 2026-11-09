@@ -10,7 +10,7 @@ The `main` branch is the canonical release line. Configure the rule in GitHub un
 4. Enable **Block force pushes** and **Restrict deletions**.
 5. Save the ruleset and verify its enforcement in GitHub's Rulesets view.
 
-The workflow runs on every branch push and on pull requests targeting `main`. Keep the required status-check name stable, or update this ruleset if the workflow job is renamed.
+The workflow runs on pushes to `main`, pull requests targeting `main` and manual dispatch. Keep the required status-check name stable, or update this ruleset if the workflow job is renamed.
 
 ## Release discipline
 

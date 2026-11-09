@@ -71,9 +71,19 @@ For projects whose `gradle-wrapper.properties` points to the official Gradle dis
 
 The cache is shared across projects, so the first online build for a Gradle version populates it and later projects can reuse it without downloading the same distribution again.
 
-**Upgrading an existing DevConsole installation to this change:** check out the `fix/gradle-distribution-cache-resilience` branch in the DevConsole source checkout and run `bash install.sh` once. This bootstrap is required because older Studio self-updaters do not yet know about the new helper file. After that first install, the updated Studio self-updater also validates and deploys the Gradle manager on future updates. Restart the dashboard after installation with `android-devconsole --web-stop` followed by `android-devconsole --web`.
+**Upgrading an existing DevConsole installation to this change:** older Studio self-updaters do not yet know about the Gradle distribution helper. From the existing DevConsole source checkout, update the canonical `main` branch and run the installer once:
 
-## Local verification (no GitHub Actions)
+```bash
+git switch main
+git pull --ff-only origin main
+bash install.sh
+android-devconsole --web-stop
+android-devconsole --web
+``
+
+The installer deploys the helper alongside the CLI and web runtime. Future Studio self-updates validate and deploy the helper automatically.
+
+## Local verification and GitHub Actions
 
 Run all repository checks directly in Termux:
 
@@ -82,7 +92,9 @@ cd ~/Android-Termux-DevConsole
 bash tools/devconsole-local-checks.sh
 ```
 
-The script runs the shell, Python, dashboard, multi-project concurrency, signing-safety, Gradle-mode, updater and job-history tests locally. It does not dispatch workflows or upload artifacts. Node.js enables JavaScript syntax checks; Playwright plus a working Chromium install enables the optional mobile/desktop browser suite. Missing optional tools are reported as skips rather than downloaded automatically. No GitHub Actions workflow is needed for normal development or validation.
+The script runs shell/Python and JavaScript syntax checks, installer and signing safety, Gradle distribution/network handling, Termux device setup, dashboard API/concurrency, project import, updater, GitHub run correlation, job history and the mobile/desktop Chromium browser suite when Playwright and Chromium are installed. Missing optional tools are reported as skips rather than downloaded automatically.
+
+The [DevConsole tests workflow](.github/workflows/tests.yml) provisions Python, Node.js, Java/keytool, Playwright and Chromium, then runs this same script on pushes to `main`, pull requests targeting `main` and manual dispatch. It uploads the browser screenshots as a seven-day artifact named `devconsole-dashboard-screenshots`. Inspect those screenshots and the full CI result before accepting UI changes.
 
 To stop its background server:
 
@@ -248,7 +260,7 @@ The in-app **Workspace tools → How to use Studio** page explains the complete 
 The mobile dashboard is a five-step workspace. Each screen shows only the controls needed for that step. Release signing is deliberately shown inline in Step 4 whenever **Release APK** is selected; users do not need to remember a separate Settings drawer for this critical setup. The UI uses a responsive, theme-aware glass treatment over evergreen and warm-neutral Light/Dark surfaces, with layered translucent panels, inner rims, more pronounced elevation, inline SVG icons and touch-sized controls. Workflow and utility-view entrances, cards, menus and dialogs use a shared restrained motion curve; hover, pressed and keyboard-focus feedback share the same interaction timing. The build screen uses an indeterminate activity rail while Gradle runs and a settled terminal state afterward, because Gradle does not expose a reliable overall percentage. Reduced-motion preferences remove non-essential transitions and animated activity; mobile blur is reduced and landscape spacing is tightened to limit unnecessary rendering work. A local web-app manifest and bundled icon support Add to Home screen where the Android browser allows it. A small service worker caches the offline recovery page, web-app manifest and app icon; it does not cache the dashboard API, job status or project data. When the server is unavailable, the recovery page uses a prominent red/orange **OFFLINE · DEVCONSOLE UNAVAILABLE** banner so it cannot be mistaken for the live dashboard. Its **Copy command** button copies `android-devconsole --web`; **Copy all commands** copies the update/reinstall sequence for an existing checkout. Both controls report copy success or failure, with a manual-selection fallback when browser clipboard access is blocked. The offline page cannot start Termux or the server automatically. Advanced settings contains GitHub signing secrets, SSH and optional remote-connectivity controls.
 
 1. **Project** — select a configured Android project profile.
-2. **Branch** — search local cached and remote-tracking branches. **Fetch branches** updates the remote-tracking refs over Git; this always needs network access, regardless of the Gradle mode.
+2. **Branch** — search local cached and remote-tracking branches. Each entry shows whether it is remote or local-only and the full last-commit date/time (including seconds) in the device's local timezone. **Fetch branches** updates the remote-tracking refs over Git; this always needs network access, regardless of the Gradle mode.
 3. **Sync** — fetch the chosen branch and prepare a detached build worktree. Studio never switches the source checkout. When the configured worktree is dirty or cannot be fast-forwarded, its changes are left in place and Studio uses a separate branch-specific worktree. It does not run \`git reset --hard\` or \`git clean\`.
 4. **Build & execution** — choose **Local Offline**, **Local Online**, or **GitHub Actions**, then choose Debug APK, Validation, or Release APK. Offline runs Gradle on the phone with `--offline`; Online allows Gradle to download missing dependencies; GitHub Actions dispatches the selected repository workflow to a remote runner. Git fetching is a separate network operation. Selecting Release automatically reveals the keystore/signing panel on this screen. Configure the existing production keystore, validate its alias/password, and enable Local Termux signing here; passwords are requested only when the build starts and are never saved. Locally signed Release builds are blocked until a real keystore file is present and Local Termux signing is selected. Unsigned Release builds remain available for packaging tests when the app's Gradle configuration permits them. Live logs include Gradle task lines when Gradle emits them, current task, elapsed time, last-output time and exit code. The interface never invents percentage progress. A quiet-output hint is only a warning, not a claim that the job is stuck. Local jobs can be cancelled by interrupting their process group. Refreshing or reloading the dashboard reconnects to the existing server-side job; it does not start over or cancel Gradle. **View result** stays disabled until the current build reaches a terminal state, including when starting a second build after a previous result.
 5. **Result** — review the result, commit, APK paths and saved logs. Successful local APK builds are exported to Downloads with the app version in the filename. Use the copy controls to retry, then tap the APK in Downloads to open Android's installer. Logs can be copied, shared or downloaded. The Project screen also shows **Recent builds**: the last 60 local/GitHub build records with branch, commit, mode, outcome, duration, saved logs and detected local APK/AAB files. Available local artifacts can be downloaded from their history entry; the server checks that each download remains inside the selected build worktree.

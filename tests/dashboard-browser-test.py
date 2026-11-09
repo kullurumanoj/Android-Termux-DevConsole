@@ -408,7 +408,9 @@ def main():
             profile_select = mobile.locator("#profileSelect")
             profile_trigger = mobile.locator("#profileSelectPickerTrigger")
             expect(profile_trigger).to_contain_text("Browser QA Project")
-            expect(mobile.locator("#projectSummary details.technical-details")).not_to_have_attribute("open", "")
+            expect(mobile.locator("#projectSummary details")).to_have_count(0)
+            expect(mobile.locator("#projectSummary .project-repository")).to_be_visible()
+            expect(mobile.locator("#projectSummary .project-summary-meta")).to_be_visible()
             expect(profile_trigger).to_have_accessible_name("Configured project Browser QA Project · Active")
             profile_trigger.focus()
             profile_trigger.press("ArrowDown")
@@ -423,13 +425,13 @@ def main():
             profile_menu.locator('[data-value="second-project"]').click()
             expect(profile_select).to_have_value("second-project")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Second Project")
-            expect(mobile.locator("#projectSummary .technical-value")).to_contain_text("/tmp/second-app")
+            expect(mobile.locator("#projectSummary .project-repository")).to_contain_text("example/second-app")
 
             profile_trigger.click()
             profile_menu.locator('[data-value="browser-qa"]').click()
             expect(profile_select).to_have_value("browser-qa")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
-            expect(mobile.locator("#projectSummary .technical-value")).to_contain_text("/tmp/android-app")
+            expect(mobile.locator("#projectSummary .project-repository")).to_contain_text("example/android-app")
             expect(mobile.locator("#removeProject")).to_be_visible()
             mobile.locator("#removeProject").click()
             expect(mobile.locator("#confirmDialog")).to_be_visible()
@@ -437,14 +439,10 @@ def main():
             mobile.locator('#confirmDialog button[value="cancel"]').click()
             expect(mobile.locator("#confirmDialog")).not_to_be_visible()
             assert server.project_remove_requests == 0, "cancelling project removal must not call the remove API"
-            project_help = mobile.locator("#projectLearnMore")
-            expect(project_help).to_be_attached()
-            expect(project_help).not_to_have_attribute("open", "")
-            project_help.locator("summary").click()
-            expect(project_help).to_have_attribute("open", "")
-            expect(project_help).to_contain_text("dedicated build worktree")
-            project_help.locator("summary").click()
-            expect(project_help).not_to_have_attribute("open", "")
+            project_safety_notice = mobile.locator("#step1 .notice")
+            expect(project_safety_notice).to_be_visible()
+            expect(project_safety_notice).to_contain_text("Builds use a separate worktree")
+            expect(project_safety_notice).to_contain_text("original checkout stays untouched")
             mobile.evaluate("navigator.serviceWorker.ready.then(() => true)")
             mobile.reload(wait_until="networkidle")
             mobile.wait_for_function("!!navigator.serviceWorker.controller", timeout=10000)
@@ -556,6 +554,11 @@ def main():
             expect(theme_trigger).to_contain_text("Dark")
             expect(mobile.locator("html")).to_have_attribute("data-theme", "dark")
             assert mobile.evaluate("localStorage.getItem('devconsole.colorTheme')") == "dark"
+            theme_trigger.press("ArrowDown")
+            expect(theme_menu).to_be_visible()
+            mobile.keyboard.press("Tab")
+            expect(theme_menu).to_be_hidden()
+            expect(theme_trigger).to_have_attribute("aria-expanded", "false")
             theme_trigger.tap()
             expect(theme_menu).to_be_visible()
             mobile.locator(".brand").tap()
@@ -777,7 +780,7 @@ def main():
             expect(mobile.locator("#workspaceTools")).to_have_attribute("aria-label", "Open workspace tools")
             mobile.locator("#workspaceTools").click()
             expect(mobile.locator("#utilityHome")).to_be_visible()
-            project_path_wrap = mobile.locator("#projectSummary .technical-value").evaluate(
+            project_path_wrap = mobile.locator("#projectSummary .project-repository").evaluate(
                 "(node) => getComputedStyle(node).overflowWrap"
             )
             assert project_path_wrap == "anywhere", f"long project paths must wrap inside the card: {project_path_wrap}"
@@ -789,7 +792,7 @@ def main():
             expect(mobile.locator("#workspace-content")).to_have_attribute("aria-hidden", "true")
             expect(mobile.locator("#stepper")).to_have_attribute("aria-hidden", "true")
             mobile.wait_for_function("window.scrollY < 2", timeout=3000)
-            expect(mobile.locator("#deviceSetupCard")).to_contain_text("APK export to Android Downloads is ready")
+            expect(mobile.locator("#deviceSetupCard")).to_contain_text("Android Downloads is ready for APK exports")
             file_sharing_button = mobile.locator("#enableTermuxFileSharing")
             file_sharing_button.click()
             dialog = mobile.locator("#confirmDialog")
@@ -881,6 +884,14 @@ def main():
             expect(mobile.locator("#settings")).not_to_have_attribute("open", "")
             mobile.locator("#advancedView [data-workflow-return]").click()
             expect(mobile.locator("#step1")).to_be_visible()
+            mobile.wait_for_function("""() => {
+                const content = document.querySelector("#workspace-content");
+                const step = document.querySelector("#step1");
+                return content && step &&
+                    !content.classList.contains("surface-enter") &&
+                    !step.classList.contains("step-enter");
+            }""")
+            mobile.wait_for_function("document.querySelectorAll('#toastRegion .toast').length === 0")
             mobile.screenshot(path=str(artifacts / "studio-mobile.png"), full_page=True)
             assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "mobile viewport overflows horizontally"
             compact_workflow_metrics = mobile.evaluate("""() => ({
@@ -936,8 +947,20 @@ def main():
             expect(mobile.locator("#branchList .branch-item.active .branch-name")).to_have_text("feature/latest")
             expect(mobile.locator("#branchList .branch-item.active")).to_have_attribute("aria-pressed", "true")
             expect(mobile.locator("#branchSelect")).to_have_value("feature/latest")
-            branch_meta = mobile.locator("#branchList .branch-item").first.locator(".branch-meta").inner_text()
-            assert branch_meta == "Remote branch", "branch rows should show source type without raw commit timestamps"
+            branch_meta = mobile.locator("#branchList .branch-item").first.locator(".branch-meta").evaluate("""node => {
+                const timestamp = node.querySelector("time");
+                const date = new Date(1793600000 * 1000);
+                return {
+                    text: node.textContent.trim(),
+                    datetime: timestamp?.dateTime || "",
+                    expectedDatetime: date.toISOString(),
+                    expectedLabel: new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeStyle: "medium"}).format(date)
+                };
+            }""")
+            assert branch_meta["datetime"] == branch_meta["expectedDatetime"], branch_meta
+            assert branch_meta["text"].startswith(
+                "Remote branch · Last updated " + branch_meta["expectedLabel"]
+            ), f"Step 2 branch rows should show the full local commit timestamp: {branch_meta}"
             mobile.locator("#branchList .branch-item").first.click()
             expect(mobile.locator("#continue2")).to_be_enabled()
             server.branch_fetch_scenarios = [["queued", "running", "failed"], ["queued", "running", "completed"]]
@@ -1050,7 +1073,8 @@ def main():
             release_qa_option.click()
             expect(mobile.locator("#workflowSelect")).to_have_value(".github/workflows/release-qa.yml")
             expect(mobile.locator("#workflowSelect option:checked")).to_have_text("Release QA")
-            expect(mobile.locator("#workflowTechnicalDetails")).not_to_have_attribute("open", "")
+            expect(mobile.locator(".workflow-file-inline")).to_be_visible()
+            expect(mobile.locator("#workflowFilePath")).to_be_visible()
             expect(mobile.locator("#workflowFilePath")).to_have_text(".github/workflows/release-qa.yml")
             expect(workflow_trigger).to_contain_text("Release QA")
             expect(workflow_trigger.locator(".studio-select-value")).to_have_attribute("title", "Release QA · .github/workflows/release-qa.yml")
@@ -1092,8 +1116,10 @@ def main():
             )
             assert dark_release_palette["alias"]["background"] == "rgb(27, 32, 37)"
             assert dark_release_palette["alias"]["color"] == "rgb(237, 240, 243)"
-            assert dark_release_palette["warning"]["background"] == "rgb(56, 45, 31)"
-            assert dark_release_palette["warning"]["color"] == "rgb(240, 210, 154)"
+            assert dark_release_palette["warning"]["background"] == "rgba(146, 96, 29, 0.2)", (
+                f"dark warning surfaces should retain the translucent semantic glass treatment: {dark_release_palette}"
+            )
+            assert dark_release_palette["warning"]["color"] == "rgb(232, 200, 144)"
             theme.select_option("light")
             expect(theme).to_have_value("light")
             light_release_palette = mobile.evaluate("""() => ({
@@ -1102,10 +1128,10 @@ def main():
                 warningBackground: getComputedStyle(document.querySelector("#releaseSigningNotice")).backgroundColor
             })""")
             assert light_release_palette == {
-                "fileBackground": "rgb(255, 255, 255)",
-                "aliasBackground": "rgb(255, 255, 255)",
+                "fileBackground": "rgba(255, 255, 255, 0.86)",
+                "aliasBackground": "rgba(255, 255, 255, 0.86)",
                 "warningBackground": "rgb(255, 245, 223)"
-            }, f"release signing should return cleanly to the light palette: {light_release_palette}"
+            }, f"release signing should return cleanly to the light glass palette: {light_release_palette}"
             mobile.locator('input[name="executionMode"][value="online"]').check()
             expect(mobile.locator("#step4")).to_be_visible()
             build_trigger.click()
@@ -1121,27 +1147,24 @@ def main():
             expect(mobile.locator("#viewResult")).to_be_enabled()
             mobile.locator("#viewResult").click()
             expect(mobile.locator("#resultHeading")).to_have_text("Build completed")
-            expect(mobile.locator("#debugArtifactDetails")).not_to_have_attribute("open", "")
-            expect(mobile.locator("#releaseArtifactDetails")).not_to_have_attribute("open", "")
             expect(mobile.locator("#resultLogDetails")).not_to_have_attribute("open", "")
             expect(mobile.locator("#artifactOverviewStatus")).to_have_text("1 available")
             expect(mobile.locator("#artifactOverview")).to_contain_text("One APK")
             expect(mobile.locator("#resultSummary")).to_contain_text("One APK is available")
             expect(mobile.locator("#artifactResultsCard .artifact-entry:visible")).to_have_count(1)
-            expect(mobile.locator("#artifactLearnMore")).not_to_have_attribute("open", "")
+            expect(mobile.locator("#artifactLearnMore")).to_be_visible()
+            expect(mobile.locator("#artifactLearnMore")).to_contain_text("Copy keeps the build output unchanged")
             debug_path_details = mobile.locator("#debugArtifactDetails")
             expect(debug_path_details).to_be_visible()
-            expect(debug_path_details).not_to_have_attribute("open", "")
-            expect(debug_path_details.locator("#debugPath")).to_be_hidden()
-            debug_path_details.locator("summary").click()
+            expect(debug_path_details).to_have_class(re.compile("artifact-path-detail"))
             expect(debug_path_details.locator("#debugPath")).to_be_visible()
             expect(debug_path_details.locator("#debugPath")).to_contain_text("app-debug.apk")
-            debug_path_details.locator("summary").click()
-            expect(debug_path_details.locator("#debugPath")).to_be_hidden()
+            expect(debug_path_details.locator("#copyDebugPath")).to_be_enabled()
+            expect(mobile.locator("#releaseArtifactDetails")).to_be_hidden()
             expect(mobile.locator("#resultStatus")).to_have_class(re.compile("status-result-success"))
             assert mobile.locator("#copyDebug").evaluate("(node) => node.classList.contains('green')")
             expect(mobile.locator("#copyDebug")).to_be_enabled()
-            expect(mobile.locator("#debugCopyHint")).to_contain_text("Ready to copy to Downloads")
+            expect(mobile.locator("#debugCopyHint")).to_contain_text("Ready to copy into Android Downloads")
             expect(mobile.locator("#copyRelease")).to_be_disabled()
             expect(mobile.locator("#releaseArtifactCard")).to_be_hidden()
             mobile.locator("#copyDebug").click()
@@ -1202,6 +1225,7 @@ def main():
             history_artifact_text = history_artifact_item.locator(".history-artifacts li").first
             theme.select_option("dark")
             expect(theme).to_have_value("dark")
+            expect(history_artifact_item).to_have_css("border-color", "rgba(190, 213, 209, 0.22)")
             dark_history_palette = mobile.evaluate("""() => {
                 const panel = document.querySelector("#historyView .history-panel");
                 const item = document.querySelector("#historyList article:has(.history-artifacts li)");
@@ -1213,15 +1237,17 @@ def main():
                 };
                 return {panel: style(panel, true), item: style(item), status: style(status), artifact: style(artifact)};
             }""")
-            assert dark_history_palette["panel"]["background"] == "rgba(27, 34, 40, 0.74)", (
-                f"build history panel should use the dark surface token: {dark_history_palette}"
+            assert dark_history_palette["panel"]["background"] == "rgba(24, 32, 38, 0.82)", (
+                f"build history panel should use the dark glass panel token: {dark_history_palette}"
             )
-            assert dark_history_palette["item"]["background"] == "rgb(34, 40, 46)"
+            assert dark_history_palette["item"]["background"] == "rgba(32, 41, 48, 0.77)"
+            assert dark_history_palette["item"]["border"] == "rgba(190, 213, 209, 0.22)", f"dark history item border should use the glass token: {dark_history_palette}"
             assert dark_history_palette["status"]["background"] == "rgb(25, 61, 42)"
             assert dark_history_palette["status"]["color"] == "rgb(117, 211, 156)"
             assert dark_history_palette["artifact"]["color"] == "rgb(237, 240, 243)"
             theme.select_option("light")
             expect(theme).to_have_value("light")
+            expect(history_artifact_item).to_have_css("border-color", "rgba(139, 160, 164, 0.4)")
             light_history_palette = mobile.evaluate("""() => {
                 const panel = document.querySelector("#historyView .history-panel");
                 const item = document.querySelector("#historyList article:has(.history-artifacts li)");
@@ -1233,8 +1259,8 @@ def main():
                 };
                 return {panel: style(panel, true), item: style(item), status: style(status), artifact: style(artifact)};
             }""")
-            assert light_history_palette["panel"]["background"] == "rgba(255, 255, 255, 0.7)"
-            assert light_history_palette["item"]["background"] == "rgb(255, 255, 255)"
+            assert light_history_palette["panel"]["background"] == "rgba(255, 255, 255, 0.76)"
+            assert light_history_palette["item"]["background"] == "rgba(255, 255, 255, 0.68)"
             assert light_history_palette["status"]["background"] == "rgb(232, 245, 237)"
             assert light_history_palette["status"]["color"] == "rgb(24, 115, 79)"
             assert light_history_palette["artifact"]["color"] == "rgb(32, 38, 45)"
@@ -1356,9 +1382,27 @@ def main():
                 f"mobile source menu must stay within viewport bounds: {branch_menu_metrics}"
             )
             audit_option = source_switch.locator('[data-branch="audit/studio-full-review-and-progressive-disclosure"]')
-            expect(audit_option).to_contain_text("Nov 5, 2026")
+            audit_timestamp = audit_option.locator(".branch-option-date").evaluate("""node => {
+                const date = new Date("2026-11-05T12:30:00Z");
+                return {
+                    text: node.textContent,
+                    datetime: node.dateTime,
+                    expectedDatetime: date.toISOString(),
+                    expectedLabel: new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeStyle: "medium"}).format(date)
+                };
+            }""")
+            assert audit_timestamp["datetime"] == audit_timestamp["expectedDatetime"], audit_timestamp
+            assert audit_timestamp["text"].startswith(
+                "Last updated " + audit_timestamp["expectedLabel"]
+            ), f"Studio Updates branch options should show the full local commit timestamp: {audit_timestamp}"
             expect(audit_option).to_contain_text("Audit metadata refreshed after a new push")
             expect(source_switch.locator('[data-branch="feature/live-refresh"]')).to_contain_text("New branch created after Studio loaded")
+            branch_menu.locator("[data-branch]").last.focus()
+            source_switch.keyboard.press("Tab")
+            expect(branch_menu).not_to_be_visible()
+            expect(source_branch).to_have_attribute("aria-expanded", "false")
+            source_branch.click()
+            expect(branch_menu).to_be_visible()
             audit_option.click()
             expect(branch_menu).not_to_be_visible()
             expect(source_switch.locator("#studioUpdates")).not_to_have_class(re.compile("branch-menu-open"))

@@ -1,6 +1,6 @@
 # DevConsole documentation index
 
-_Last reviewed: 2026-11-08 · Canonical branch: `main` · Current follow-up: native Appearance control and five-step workflow alignment_
+_Last reviewed: 2026-11-09 · Canonical branch: `main` · Active follow-up: LocalVault design parity and browser regression hardening_
 
 ## Project boundary
 
@@ -10,6 +10,7 @@ Android Termux DevConsole is a reusable Termux tool for managing Android/Gradle 
 
 - [README](../README.md) — installation, requirements, command entry points, project profiles, workflow, signing, safety and feature overview.
 - [Engineering audit](../AUDIT.md) — product/UX/engineering findings, current branch review, validation boundary and follow-up risks.
+- [LocalVault / DevConsole parity audit](LOCALVAULT_DEV_CONSOLE_PARITY_AUDIT.md) — source inventory, design-system comparison, contextual-action review, implementation log and verification gaps.
 - [Contributing guide](../CONTRIBUTING.md) — source checks, browser tests, project-genericity and security rules.
 - [Publishing guide](../PUBLISH.md) — Termux maintainer setup, authenticated GitHub workflow, branch/PR flow and secret-handling rules.
 - [Branch protection guide](BRANCH-PROTECTION.md) — recommended GitHub rules for the canonical `main` branch; the document does not itself enable protection.
@@ -28,7 +29,7 @@ The Android-facing product here is a local Termux/browser tool, not an APK. Its 
 ## Automated documentation and UI checks
 
 - [Chromium dashboard tests](../tests/dashboard-browser-test.py) exercise the five-step dashboard, workflow entrance motion, terminal build-activity state, in-app guide navigation, offline recovery page, touch target size, reduced-motion behavior, theme/keyboard behavior, responsive layouts and glass overlays.
-- [GitHub Actions workflow](../.github/workflows/tests.yml) runs shell/Python syntax checks, test scripts, JavaScript syntax checks and the Chromium suite.
+- [Local verification script](../tools/devconsole-local-checks.sh) runs shell/Python syntax checks, API/integration/security tests, JavaScript syntax checks and the Chromium dashboard suite when Playwright and Chromium are installed. The [DevConsole tests workflow](../.github/workflows/tests.yml) now provisions those tools and runs the same script on pushes to `main`, pull requests targeting `main` and manual dispatch. It uploads the mobile/desktop PNG screenshots as a short-lived workflow artifact.
 - [Smoke/integration tests](../tests) cover CLI setup, worktrees, signing, network modes, server state, updater behavior, job history and related security invariants.
 
 ## What must be updated together

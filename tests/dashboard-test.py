@@ -239,7 +239,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'if(error.status===404)' in html
         assert 'last_commit_at' in html and 'Number(b.last_commit_at||0)-Number(a.last_commit_at||0)' in html
         assert 'branchSelectionManual' in html and 'branches[0]?.name||""' in html
-        assert 'toLocaleString(undefined,{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"})' in html
+        assert 'new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"medium"}).format(date)' in html
+        assert 'node.dateTime=date.toISOString()' in html
+        assert 'node.title="Last successful sync: "+date.toLocaleString()+" ("+date.toISOString()+")"' in html
         assert '"--prune","--no-tags"' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert '%(upstream:track)' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert 'id="projectLearnMore"' not in html and 'id="buildLearnMore"' not in html
@@ -271,13 +273,13 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'const workflowPosition=n;' in html
         assert 'const ready=!!(item.artifact&&item.artifact.exists)' in html
         assert 'card.classList.toggle("hidden",!ready)' in html
-        assert 'class="learn-more artifact-path-disclosure hidden" id="debugArtifactDetails"' in html
-        assert 'class="learn-more artifact-path-disclosure hidden" id="releaseArtifactDetails"' in html
+        assert 'class="artifact-path-detail hidden" id="debugArtifactDetails"' in html
+        assert 'class="artifact-path-detail hidden" id="releaseArtifactDetails"' in html
         assert 'return readyCount;' in html
         assert 'theme-select-picker' not in html and 'theme-menu-open' not in html
         assert "Operation completed successfully." not in html
         assert "devconsole.selectedProjectSlug" in html and "function buildJobStorageKey()" in html
-        assert 'id="historyLearnMore"' in html and 'class="learn-more"' in html
+        assert '<aside class="inline-guidance" id="historyLearnMore">' in html
         assert 'id="updateBranch"' in html and 'aria-label="DevConsole source branch"' in html
         assert '"/api/update-branches"' in html and '"/api/update-check?branch="+encodeURIComponent(selectedBranch)' in html
         assert 'JSON.stringify({branch:target,commit_sha:updateCommit})' in html

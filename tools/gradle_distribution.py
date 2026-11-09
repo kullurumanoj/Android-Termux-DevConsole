@@ -594,8 +594,11 @@ def run(args: argparse.Namespace) -> int:
         os.chmod(lock_path, 0o600)
         fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
 
-        expected = explicit_checksum
-        if expected is None or expected == "":
+        # Treat an absent profile checksum as None so the sidecar or official
+        # checksum can be discovered. An empty string must not bypass offline
+        # guidance or suppress checksum retrieval for online builds.
+        expected = explicit_checksum or None
+        if expected is None:
             if checksum_file.is_file():
                 expected = parse_sha256(checksum_file.read_text(encoding="ascii", errors="ignore"))
             if expected is None and not offline:
