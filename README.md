@@ -94,7 +94,7 @@ bash tools/devconsole-local-checks.sh
 
 The script runs shell/Python and JavaScript syntax checks, installer and signing safety, Gradle distribution/network handling, Termux device setup, dashboard API/concurrency, project import, updater, GitHub run correlation, job history and the mobile/desktop Chromium browser suite when Playwright and Chromium are installed. Missing optional tools are reported as skips rather than downloaded automatically.
 
-The [DevConsole tests workflow](.github/workflows/tests.yml) provisions Python, Node.js, Java/keytool, Playwright and Chromium, then runs this same script on branch pushes, pull requests and manual dispatch. It uploads the browser screenshots as a seven-day artifact named `devconsole-dashboard-screenshots`. Inspect those screenshots and the full CI result before accepting UI changes.
+The [DevConsole tests workflow](.github/workflows/tests.yml) provisions Python, Node.js, Java/keytool, Playwright and Chromium, then runs this same script on pushes to `main`, pull requests targeting `main` and manual dispatch. It uploads the browser screenshots as a seven-day artifact named `devconsole-dashboard-screenshots`. Inspect those screenshots and the full CI result before accepting UI changes.
 
 To stop its background server:
 
