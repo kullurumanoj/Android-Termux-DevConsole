@@ -600,7 +600,7 @@ def run(args: argparse.Namespace) -> int:
                 expected = parse_sha256(checksum_file.read_text(encoding="ascii", errors="ignore"))
             if expected is None and not offline:
                 expected = fetch_official_checksum(original_url, filename)
-        if expected is None:
+        if not expected:
             if native:
                 gradle_home, _zip_file, _marker = native
                 log("Offline mode: no DevConsole archive is cached, but Gradle's own completed wrapper installation is available.")
