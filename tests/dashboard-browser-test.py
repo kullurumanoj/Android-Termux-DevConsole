@@ -1096,8 +1096,10 @@ def main():
             )
             assert dark_release_palette["alias"]["background"] == "rgb(27, 32, 37)"
             assert dark_release_palette["alias"]["color"] == "rgb(237, 240, 243)"
-            assert dark_release_palette["warning"]["background"] == "rgb(56, 45, 31)"
-            assert dark_release_palette["warning"]["color"] == "rgb(240, 210, 154)"
+            assert dark_release_palette["warning"]["background"] == "rgba(146, 96, 29, 0.2)", (
+                f"dark warning surfaces should retain the translucent semantic glass treatment: {dark_release_palette}"
+            )
+            assert dark_release_palette["warning"]["color"] == "rgb(232, 200, 144)"
             theme.select_option("light")
             expect(theme).to_have_value("light")
             light_release_palette = mobile.evaluate("""() => ({
