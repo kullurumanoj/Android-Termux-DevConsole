@@ -605,7 +605,6 @@ def run(args: argparse.Namespace) -> int:
                 expected = fetch_official_checksum(original_url, filename)
         if expected is None:
             if native:
-            if native:
                 gradle_home, _zip_file, _marker = native
                 log("Offline mode: no DevConsole archive is cached, but Gradle's own completed wrapper installation is available.")
                 log(f"Using existing local installation at {gradle_home}.")
