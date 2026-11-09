@@ -1213,6 +1213,7 @@ def main():
             history_artifact_text = history_artifact_item.locator(".history-artifacts li").first
             theme.select_option("dark")
             expect(theme).to_have_value("dark")
+            expect(history_artifact_item).to_have_css("border-color", "rgba(190, 213, 209, 0.22)")
             dark_history_palette = mobile.evaluate("""() => {
                 const panel = document.querySelector("#historyView .history-panel");
                 const item = document.querySelector("#historyList article:has(.history-artifacts li)");
@@ -1234,6 +1235,7 @@ def main():
             assert dark_history_palette["artifact"]["color"] == "rgb(237, 240, 243)"
             theme.select_option("light")
             expect(theme).to_have_value("light")
+            expect(history_artifact_item).to_have_css("border-color", "rgba(139, 160, 164, 0.4)")
             light_history_palette = mobile.evaluate("""() => {
                 const panel = document.querySelector("#historyView .history-panel");
                 const item = document.querySelector("#historyList article:has(.history-artifacts li)");
