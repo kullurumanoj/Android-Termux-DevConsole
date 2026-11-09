@@ -259,14 +259,14 @@ class GradleDistributionTests(unittest.TestCase):
             gradle_dir, wrapper = create_project(root)
             props, _ = manager.read_java_properties(gradle_dir / "gradle/wrapper/gradle-wrapper.properties")
             user_home = root / "gradle-user-home"
-            # Provision the on-disk layout used by Gradle's PathAssembler before
-            # asking the manager to discover an already-completed installation.
+            # Populate the documented Gradle Wrapper default cache layout first;
+            # native_wrapper_distribution only returns a hit for existing files.
             url_hash = manager._base36(
                 int.from_bytes(hashlib.md5(DISTRIBUTION_URL.encode("utf-8")).digest(), "big")
             )
-            native_root = user_home / "wrapper" / "dists" / FILENAME[:-4] / url_hash
-            gradle_home = native_root / VERSION_DIR
-            zip_file = native_root / FILENAME
+            wrapper_cache = user_home / "wrapper" / "dists" / FILENAME[:-4] / url_hash
+            gradle_home = wrapper_cache / VERSION_DIR
+            zip_file = wrapper_cache / FILENAME
             marker = zip_file.with_name(zip_file.name + ".ok")
             launcher = gradle_home / "bin" / "gradle"
             launcher.parent.mkdir(parents=True)
@@ -277,6 +277,8 @@ class GradleDistributionTests(unittest.TestCase):
             launcher.chmod(0o755)
             marker.parent.mkdir(parents=True, exist_ok=True)
             marker.touch()
+            native = manager.native_wrapper_distribution(props, DISTRIBUTION_URL, user_home, gradle_dir, FILENAME)
+            self.assertEqual(native, (gradle_home, zip_file, marker))
             os.environ["GRADLE_ARGS_CAPTURE"] = str(root / "native-args.txt")
             try:
                 result = run_helper(
