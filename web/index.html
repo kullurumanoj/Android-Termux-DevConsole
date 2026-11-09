@@ -2616,6 +2616,17 @@ function formatBytes(bytes){
    document.addEventListener("pointerdown",event=>{
     document.querySelectorAll(".studio-select.open").forEach(node=>{const active=node.querySelector("select")?._studioPicker;if(active&&!node.contains(event.target)&&!active.menu.contains(event.target))closeCustomSelect(active,false);});
    });
+   // Portalled selectors are outside their trigger in the DOM. Keep them open while
+   // focus is inside either surface, then dismiss when keyboard focus leaves.
+   document.addEventListener("focusin",event=>{
+    const target=event.target;
+    document.querySelectorAll(".studio-select.open").forEach(node=>{
+     const active=node.querySelector("select")?._studioPicker;
+     if(active&&!node.contains(target)&&!active.menu.contains(target))closeCustomSelect(active,false);
+    });
+    const branchPicker=$("updateBranchPicker");
+    if(branchPicker&&!branchPicker.contains(target))closeSourceBranchMenu(false);
+   });
    document.addEventListener("keydown",event=>{
     if(event.key==="Escape")closeAllCustomSelects(true);
    });
