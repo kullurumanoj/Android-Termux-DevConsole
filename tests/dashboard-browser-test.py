@@ -884,6 +884,13 @@ def main():
             expect(mobile.locator("#settings")).not_to_have_attribute("open", "")
             mobile.locator("#advancedView [data-workflow-return]").click()
             expect(mobile.locator("#step1")).to_be_visible()
+            mobile.wait_for_function("""() => {
+                const content = document.querySelector("#workspace-content");
+                const step = document.querySelector("#step1");
+                return content && step &&
+                    !content.classList.contains("surface-enter") &&
+                    !step.classList.contains("step-enter");
+            }""")
             mobile.screenshot(path=str(artifacts / "studio-mobile.png"), full_page=True)
             assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "mobile viewport overflows horizontally"
             compact_workflow_metrics = mobile.evaluate("""() => ({
