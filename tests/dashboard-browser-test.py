@@ -425,13 +425,13 @@ def main():
             profile_menu.locator('[data-value="second-project"]').click()
             expect(profile_select).to_have_value("second-project")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Second Project")
-            expect(mobile.locator("#projectSummary .technical-value")).to_contain_text("/tmp/second-app")
+            expect(mobile.locator("#projectSummary .project-repository")).to_contain_text("example/second-app")
 
             profile_trigger.click()
             profile_menu.locator('[data-value="browser-qa"]').click()
             expect(profile_select).to_have_value("browser-qa")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
-            expect(mobile.locator("#projectSummary .technical-value")).to_contain_text("/tmp/android-app")
+            expect(mobile.locator("#projectSummary .project-repository")).to_contain_text("example/android-app")
             expect(mobile.locator("#removeProject")).to_be_visible()
             mobile.locator("#removeProject").click()
             expect(mobile.locator("#confirmDialog")).to_be_visible()
@@ -439,14 +439,10 @@ def main():
             mobile.locator('#confirmDialog button[value="cancel"]').click()
             expect(mobile.locator("#confirmDialog")).not_to_be_visible()
             assert server.project_remove_requests == 0, "cancelling project removal must not call the remove API"
-            project_help = mobile.locator("#projectLearnMore")
-            expect(project_help).to_be_attached()
-            expect(project_help).not_to_have_attribute("open", "")
-            project_help.locator("summary").click()
-            expect(project_help).to_have_attribute("open", "")
-            expect(project_help).to_contain_text("dedicated build worktree")
-            project_help.locator("summary").click()
-            expect(project_help).not_to_have_attribute("open", "")
+            project_safety_notice = mobile.locator("#step1 .notice")
+            expect(project_safety_notice).to_be_visible()
+            expect(project_safety_notice).to_contain_text("Builds use a separate worktree")
+            expect(project_safety_notice).to_contain_text("original checkout stays untouched")
             mobile.evaluate("navigator.serviceWorker.ready.then(() => true)")
             mobile.reload(wait_until="networkidle")
             mobile.wait_for_function("!!navigator.serviceWorker.controller", timeout=10000)
@@ -784,7 +780,7 @@ def main():
             expect(mobile.locator("#workspaceTools")).to_have_attribute("aria-label", "Open workspace tools")
             mobile.locator("#workspaceTools").click()
             expect(mobile.locator("#utilityHome")).to_be_visible()
-            project_path_wrap = mobile.locator("#projectSummary .technical-value").evaluate(
+            project_path_wrap = mobile.locator("#projectSummary .project-repository").evaluate(
                 "(node) => getComputedStyle(node).overflowWrap"
             )
             assert project_path_wrap == "anywhere", f"long project paths must wrap inside the card: {project_path_wrap}"
@@ -1057,7 +1053,8 @@ def main():
             release_qa_option.click()
             expect(mobile.locator("#workflowSelect")).to_have_value(".github/workflows/release-qa.yml")
             expect(mobile.locator("#workflowSelect option:checked")).to_have_text("Release QA")
-            expect(mobile.locator("#workflowTechnicalDetails")).not_to_have_attribute("open", "")
+            expect(mobile.locator(".workflow-file-inline")).to_be_visible()
+            expect(mobile.locator("#workflowFilePath")).to_be_visible()
             expect(mobile.locator("#workflowFilePath")).to_have_text(".github/workflows/release-qa.yml")
             expect(workflow_trigger).to_contain_text("Release QA")
             expect(workflow_trigger.locator(".studio-select-value")).to_have_attribute("title", "Release QA · .github/workflows/release-qa.yml")
