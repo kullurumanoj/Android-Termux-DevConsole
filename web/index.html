@@ -2463,7 +2463,7 @@ function formatBytes(bytes){
   const picker=select&&select._studioPicker;if(!picker)return;
   const options=[...select.options],selected=select.selectedOptions[0];
   picker.value.textContent=selected?selected.textContent.trim():"Choose an option";
-  picker.value.title=selected?selected.textContent.trim():"";
+  picker.value.title=selected?(selected.title?selected.textContent.trim()+" · "+selected.title:selected.textContent.trim()):"";
   if(!picker.labelledBy)picker.trigger.setAttribute("aria-label",picker.label+": "+picker.value.textContent);
   picker.trigger.disabled=select.disabled||!options.some(option=>!option.disabled);
   picker.trigger.setAttribute("aria-disabled",picker.trigger.disabled?"true":"false");
