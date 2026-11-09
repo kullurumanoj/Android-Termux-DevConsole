@@ -273,8 +273,8 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'const workflowPosition=n;' in html
         assert 'const ready=!!(item.artifact&&item.artifact.exists)' in html
         assert 'card.classList.toggle("hidden",!ready)' in html
-        assert 'class="learn-more artifact-path-disclosure hidden" id="debugArtifactDetails"' in html
-        assert 'class="learn-more artifact-path-disclosure hidden" id="releaseArtifactDetails"' in html
+        assert 'class="artifact-path-detail hidden" id="debugArtifactDetails"' in html
+        assert 'class="artifact-path-detail hidden" id="releaseArtifactDetails"' in html
         assert 'return readyCount;' in html
         assert 'theme-select-picker' not in html and 'theme-menu-open' not in html
         assert "Operation completed successfully." not in html
