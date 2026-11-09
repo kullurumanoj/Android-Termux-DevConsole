@@ -865,6 +865,9 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 .diagnostic-log-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:5px}
 .diagnostic-log-head .diagnostic-label{margin:0}
 .diagnostic-log-head .btn{flex:0 0 auto}
+
+/* Recent-build cards keep a readable dark glass rim within the history surface. */
+:root[data-theme="dark"] #historyView .history-item{border-color:rgba(190,213,209,.22)!important}
 </style>
 </head>
 <body data-app-view="workflow">
