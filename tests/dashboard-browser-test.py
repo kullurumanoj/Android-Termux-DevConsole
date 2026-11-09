@@ -1115,10 +1115,10 @@ def main():
                 warningBackground: getComputedStyle(document.querySelector("#releaseSigningNotice")).backgroundColor
             })""")
             assert light_release_palette == {
-                "fileBackground": "rgb(255, 255, 255)",
-                "aliasBackground": "rgb(255, 255, 255)",
+                "fileBackground": "rgba(255, 255, 255, 0.86)",
+                "aliasBackground": "rgba(255, 255, 255, 0.86)",
                 "warningBackground": "rgb(255, 245, 223)"
-            }, f"release signing should return cleanly to the light palette: {light_release_palette}"
+            }, f"release signing should return cleanly to the light glass palette: {light_release_palette}"
             mobile.locator('input[name="executionMode"][value="online"]').check()
             expect(mobile.locator("#step4")).to_be_visible()
             build_trigger.click()
