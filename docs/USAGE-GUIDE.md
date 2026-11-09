@@ -53,7 +53,7 @@ The legacy terminal menu remains available for advanced/manual profile creation.
 
 ### Step 2 — Branch
 
-Search the cached branch list and select a branch. Studio sorts by latest commit, automatically selects the newest branch, and shows whether an entry is remote or local-only, its commit date and time in your device's local timezone, and a short commit SHA. A manual selection remains selected while that branch exists.
+Search the cached branch list and select a branch. Studio sorts by latest commit, automatically selects the newest branch, and shows whether an entry is remote or local-only, its full last-commit date and time (including seconds) in your device's local timezone, and a short commit SHA. The timestamp's UTC value is available in the time label's details. A manual selection remains selected while that branch exists.
 
 Use **Fetch branches** to refresh remote-tracking branches from Git. This requires internet access even when you intend to use **Local Offline** for Gradle. If a branch is not listed, fetch first and search again. Local-only branches do not require a matching remote branch. The selected branch is stored in the active profile; choose the project's canonical integration branch for normal builds and a feature branch only when intentionally testing it.
 
