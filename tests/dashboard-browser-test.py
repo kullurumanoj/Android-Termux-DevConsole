@@ -891,6 +891,7 @@ def main():
                     !content.classList.contains("surface-enter") &&
                     !step.classList.contains("step-enter");
             }""")
+            mobile.wait_for_function("document.querySelectorAll('#toastRegion .toast').length === 0")
             mobile.screenshot(path=str(artifacts / "studio-mobile.png"), full_page=True)
             assert mobile.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "mobile viewport overflows horizontally"
             compact_workflow_metrics = mobile.evaluate("""() => ({
