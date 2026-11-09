@@ -71,7 +71,17 @@ For projects whose `gradle-wrapper.properties` points to the official Gradle dis
 
 The cache is shared across projects, so the first online build for a Gradle version populates it and later projects can reuse it without downloading the same distribution again.
 
-**Upgrading an existing DevConsole installation to this change:** check out the `fix/gradle-distribution-cache-resilience` branch in the DevConsole source checkout and run `bash install.sh` once. This bootstrap is required because older Studio self-updaters do not yet know about the new helper file. After that first install, the updated Studio self-updater also validates and deploys the Gradle manager on future updates. Restart the dashboard after installation with `android-devconsole --web-stop` followed by `android-devconsole --web`.
+**Upgrading an existing DevConsole installation to this change:** older Studio self-updaters do not yet know about the Gradle distribution helper. From the existing DevConsole source checkout, update the canonical `main` branch and run the installer once:
+
+```bash
+git switch main
+git pull --ff-only origin main
+bash install.sh
+android-devconsole --web-stop
+android-devconsole --web
+``
+
+The installer deploys the helper alongside the CLI and web runtime. Future Studio self-updates validate and deploy the helper automatically.
 
 ## Local verification and GitHub Actions
 
@@ -82,7 +92,9 @@ cd ~/Android-Termux-DevConsole
 bash tools/devconsole-local-checks.sh
 ```
 
-The script runs the shell, Python, dashboard, multi-project concurrency, signing-safety, Gradle-mode, updater and job-history tests locally. It does not dispatch workflows or upload artifacts. Node.js enables JavaScript syntax checks; Playwright plus a working Chromium install enables the optional mobile/desktop browser suite. Missing optional tools are reported as skips rather than downloaded automatically. No GitHub Actions workflow is needed for normal development or validation.
+The script runs shell/Python and JavaScript syntax checks, installer and signing safety, Gradle distribution/network handling, Termux device setup, dashboard API/concurrency, project import, updater, GitHub run correlation, job history and the mobile/desktop Chromium browser suite when Playwright and Chromium are installed. Missing optional tools are reported as skips rather than downloaded automatically.
+
+The [DevConsole tests workflow](.github/workflows/tests.yml) provisions Python, Node.js, Java/keytool, Playwright and Chromium, then runs this same script on branch pushes, pull requests and manual dispatch. It uploads the browser screenshots as a seven-day artifact named `devconsole-dashboard-screenshots`. Inspect those screenshots and the full CI result before accepting UI changes.
 
 To stop its background server:
 
