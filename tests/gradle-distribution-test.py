@@ -259,9 +259,15 @@ class GradleDistributionTests(unittest.TestCase):
             gradle_dir, wrapper = create_project(root)
             props, _ = manager.read_java_properties(gradle_dir / "gradle/wrapper/gradle-wrapper.properties")
             user_home = root / "gradle-user-home"
-            native = manager.native_wrapper_distribution(props, DISTRIBUTION_URL, user_home, gradle_dir, FILENAME)
-            self.assertIsNotNone(native)
-            gradle_home, zip_file, marker = native
+            # Provision the on-disk layout used by Gradle's PathAssembler before
+            # asking the manager to discover an already-completed installation.
+            url_hash = manager._base36(
+                int.from_bytes(hashlib.md5(DISTRIBUTION_URL.encode("utf-8")).digest(), "big")
+            )
+            native_root = user_home / "wrapper" / "dists" / FILENAME[:-4] / url_hash
+            gradle_home = native_root / VERSION_DIR
+            zip_file = native_root / FILENAME
+            marker = zip_file.with_name(zip_file.name + ".ok")
             launcher = gradle_home / "bin" / "gradle"
             launcher.parent.mkdir(parents=True)
             launcher.write_text(
