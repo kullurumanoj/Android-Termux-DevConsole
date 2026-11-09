@@ -947,8 +947,20 @@ def main():
             expect(mobile.locator("#branchList .branch-item.active .branch-name")).to_have_text("feature/latest")
             expect(mobile.locator("#branchList .branch-item.active")).to_have_attribute("aria-pressed", "true")
             expect(mobile.locator("#branchSelect")).to_have_value("feature/latest")
-            branch_meta = mobile.locator("#branchList .branch-item").first.locator(".branch-meta").inner_text()
-            assert branch_meta == "Remote branch", "branch rows should show source type without raw commit timestamps"
+            branch_meta = mobile.locator("#branchList .branch-item").first.locator(".branch-meta").evaluate("""node => {
+                const timestamp = node.querySelector("time");
+                const date = new Date(1793600000 * 1000);
+                return {
+                    text: node.textContent.trim(),
+                    datetime: timestamp?.dateTime || "",
+                    expectedDatetime: date.toISOString(),
+                    expectedLabel: new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeStyle: "medium"}).format(date)
+                };
+            }""")
+            assert branch_meta["datetime"] == branch_meta["expectedDatetime"], branch_meta
+            assert branch_meta["text"].startswith(
+                "Remote branch · Last updated " + branch_meta["expectedLabel"]
+            ), f"Step 2 branch rows should show the full local commit timestamp: {branch_meta}"
             mobile.locator("#branchList .branch-item").first.click()
             expect(mobile.locator("#continue2")).to_be_enabled()
             server.branch_fetch_scenarios = [["queued", "running", "failed"], ["queued", "running", "completed"]]
@@ -1370,7 +1382,19 @@ def main():
                 f"mobile source menu must stay within viewport bounds: {branch_menu_metrics}"
             )
             audit_option = source_switch.locator('[data-branch="audit/studio-full-review-and-progressive-disclosure"]')
-            expect(audit_option).to_contain_text("Nov 5, 2026")
+            audit_timestamp = audit_option.locator(".branch-option-date").evaluate("""node => {
+                const date = new Date("2026-11-05T12:30:00Z");
+                return {
+                    text: node.textContent,
+                    datetime: node.dateTime,
+                    expectedDatetime: date.toISOString(),
+                    expectedLabel: new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeStyle: "medium"}).format(date)
+                };
+            }""")
+            assert audit_timestamp["datetime"] == audit_timestamp["expectedDatetime"], audit_timestamp
+            assert audit_timestamp["text"].startswith(
+                "Last updated " + audit_timestamp["expectedLabel"]
+            ), f"Studio Updates branch options should show the full local commit timestamp: {audit_timestamp}"
             expect(audit_option).to_contain_text("Audit metadata refreshed after a new push")
             expect(source_switch.locator('[data-branch="feature/live-refresh"]')).to_contain_text("New branch created after Studio loaded")
             branch_menu.locator("[data-branch]").last.focus()
