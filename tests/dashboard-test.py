@@ -239,7 +239,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'if(error.status===404)' in html
         assert 'last_commit_at' in html and 'Number(b.last_commit_at||0)-Number(a.last_commit_at||0)' in html
         assert 'branchSelectionManual' in html and 'branches[0]?.name||""' in html
-        assert 'toLocaleString(undefined,{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"})' in html
+        assert 'new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"medium"}).format(date)' in html
+        assert 'node.dateTime=date.toISOString()' in html
+        assert 'node.title="Last successful sync: "+date.toLocaleString()+" ("+date.toISOString()+")"' in html
         assert '"--prune","--no-tags"' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert '%(upstream:track)' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert 'id="projectLearnMore"' not in html and 'id="buildLearnMore"' not in html
