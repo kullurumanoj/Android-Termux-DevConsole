@@ -40,6 +40,7 @@ Use this checklist before calling a DevConsole Studio release production-verifie
 - [ ] Confirm the offline recovery page's Copy command and Copy all commands buttons are at least 44px high and do not animate under reduced-motion preference.
 - [ ] Open and dismiss both confirmation and release-password dialogs. Confirm focus enters the dialog, stays usable, and returns to the invoking control.
 - [ ] Test a Bluetooth keyboard: skip link, logical Tab order, visible focus, Enter/Space activation, and Escape dismissal of the glass Appearance menu.
+- [ ] Open the Appearance and source-branch menus, then use Tab to move focus outside each menu. Confirm each closes, its trigger reports `aria-expanded=false`, and keyboard focus remains on the next logical control.
 - [ ] Set Android display/font scaling to 200% and confirm labels, dialogs, buttons, and build results remain usable without horizontal scrolling.
 - [ ] Test portrait and landscape on a narrow phone and a tablet/foldable width.
 - [ ] Review text, controls, status chips, and focus indicators for contrast in System, Light, and Dark themes.
