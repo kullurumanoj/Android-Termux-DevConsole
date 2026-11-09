@@ -4,47 +4,15 @@ Keep Android Termux DevConsole generic. App-specific configuration belongs in us
 
 ## Before opening a change
 
-Run the same source-level checks as CI:
+Run the same full verification command used by the **DevConsole tests** GitHub Actions workflow:
 
 ```bash
-bash -n bin/android-devconsole install.sh tools/setup-aapt2-compat.sh tests/smoke-test.sh tests/termux-device-setup-test.sh tests/signing-integration-test.sh tests/gradle-network-mode-test.sh tests/aapt2-compat-test.sh
-python3 -m py_compile web/server.py web/update_support.py tests/dashboard-test.py tests/dashboard-browser-test.py tests/update-test.py tests/github-run-correlation-test.py tests/job-history-test.py
-python3 - <<'PY'
-import re
-import subprocess
-import tempfile
-from pathlib import Path
-
-html = Path("web/index.html").read_text(encoding="utf-8")
-scripts = re.findall(r"<script>(.*?)</script>", html, flags=re.DOTALL)
-if len(scripts) != 1:
-    raise SystemExit(f"Expected one inline Studio script, found {len(scripts)}")
-for source in (scripts[0], Path("web/sw.js").read_text(encoding="utf-8")):
-    with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as script:
-        script.write(source)
-        script.flush()
-        subprocess.run(["node", "--check", script.name], check=True)
-PY
-bash tests/aapt2-compat-test.sh
-bash tests/smoke-test.sh
-bash tests/signing-integration-test.sh
-bash tests/gradle-network-mode-test.sh
-bash tests/termux-device-setup-test.sh
-python3 tests/dashboard-test.py
-python3 tests/update-test.py
-python3 tests/github-run-correlation-test.py
-python3 tests/job-history-test.py
+bash tools/devconsole-local-checks.sh
 ```
 
-The Chromium dashboard regression suite is also required by GitHub Actions:
+The script checks shell and Python syntax, dashboard/service-worker JavaScript, installer and signing safety, Gradle network/distribution handling, Termux device setup, dashboard API/concurrency, project import, updater behavior, GitHub run correlation and bounded job history. It also runs the mobile/desktop Chromium suite when Playwright and Chromium are installed.
 
-```bash
-python3 -m pip install playwright
-python3 -m playwright install chromium
-python3 tests/dashboard-browser-test.py
-```
-
-Run it locally where Playwright and Chromium are available. A green source-level CI run does not replace the Android device checklist in [docs/DEVICE-ACCEPTANCE.md](docs/DEVICE-ACCEPTANCE.md).
+GitHub Actions provisions Python, Node.js, Java/keytool, Playwright and Chromium before running this script. It retains the generated dashboard screenshots as a downloadable workflow artifact. A green CI run does not replace the Android device checklist in [docs/DEVICE-ACCEPTANCE.md](docs/DEVICE-ACCEPTANCE.md).
 
 ## Project and security rules
 
