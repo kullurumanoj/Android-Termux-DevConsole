@@ -1228,7 +1228,7 @@ def main():
                 f"build history panel should use the dark glass panel token: {dark_history_palette}"
             )
             assert dark_history_palette["item"]["background"] == "rgba(32, 41, 48, 0.77)"
-            assert dark_history_palette["item"]["border"] == "rgba(190, 213, 209, 0.22)"
+            assert dark_history_palette["item"]["border"] == "rgba(190, 213, 209, 0.22)", f"dark history item border should use the glass token: {dark_history_palette}"
             assert dark_history_palette["status"]["background"] == "rgb(25, 61, 42)"
             assert dark_history_palette["status"]["color"] == "rgb(117, 211, 156)"
             assert dark_history_palette["artifact"]["color"] == "rgb(237, 240, 243)"
