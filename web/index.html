@@ -889,6 +889,25 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  .jdk-actions .btn{width:100%;min-height:44px}
 }
 
+
+/* Shared-storage backup folder selection. */
+.backup-location-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
+.backup-location-row .field{min-width:0}
+.backup-folder-dialog{width:min(94vw,560px)}
+.backup-folder-location{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft)}
+.backup-folder-location span{min-width:0;overflow-wrap:anywhere;color:var(--muted);font-size:11px;line-height:1.45}
+.backup-folder-list{display:grid;gap:7px;max-height:min(48vh,380px);overflow:auto;overscroll-behavior:contain;margin:10px 0}
+.backup-folder-item{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:46px;padding:11px 13px;border:1px solid var(--line);border-radius:11px;background:var(--surface-soft);color:var(--text);text-align:left;font-size:13px;font-weight:750;overflow-wrap:anywhere}
+.backup-folder-item::after{content:"›";flex:none;color:var(--muted);font-size:19px}
+.backup-folder-item:hover,.backup-folder-item:focus-visible{border-color:var(--accent);background:var(--accent-soft)}
+@media(max-width:560px){
+ .backup-location-row{grid-template-columns:minmax(0,1fr) auto}
+ .backup-location-row .field{grid-column:1/-1}
+ .backup-location-row .btn{width:100%}
+ .backup-folder-location{align-items:flex-start;flex-direction:column}
+ .backup-folder-location .btn{width:100%}
+}
+
 </style>
 </head>
 <body data-app-view="workflow">
@@ -1114,7 +1133,14 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <div class="notice warn"><strong>Included by default:</strong> projects and Git history, Termux configuration and package inventory, Android SDK platforms/Build Tools/command-line tools, custom ARM64 AAPT2 and zipalign alternatives, original Google binaries, verified Gradle distribution ZIPs and extracted distributions, Java/Javac selection, GitHub CLI credentials, SSH keys and signing keystores. Dependency caches, daemon state and generated build outputs remain excluded. The archive is encrypted locally with GPG AES-256. Keep the passphrase somewhere safe; it cannot be recovered.</div>
   <section class="card" aria-labelledby="backupCreateHeading">
    <div class="card-title" id="backupCreateHeading">Create a snapshot</div>
-   <p class="card-copy">Local snapshots are stored in Android shared storage at <code>TermuxPortable</code>, outside Termux private app data. A GitHub backup also keeps a local encrypted copy and uploads the same encrypted file as a Release asset in a private repository.</p>
+   <p class="card-copy">Choose where the encrypted local copy is saved. GitHub backup uses the same folder for its local copy before uploading the encrypted archive to a private repository.</p>
+   <label class="section-label" for="backupDestinationPath">Local backup folder</label>
+   <div class="backup-location-row">
+    <input class="field" id="backupDestinationPath" type="text" placeholder="Blank = ~/storage/shared/TermuxPortable" autocomplete="off" spellcheck="false">
+    <button class="btn secondary" id="chooseBackupFolder" type="button">Browse</button>
+    <button class="btn ghost" id="backupDefaultFolder" type="button">Default</button>
+   </div>
+   <p class="hint">Choose an existing folder or enter a new folder path. It must be inside Android shared storage so the backup survives a Termux reinstall.</p>
    <label class="section-label" for="backupRepo">Private GitHub backup repository (owner/name)</label>
    <input class="field" id="backupRepo" type="text" placeholder="Default: your-account/termux-devconsole-backups" autocomplete="off" spellcheck="false">
    <label class="section-label" for="backupPassphrase">Encryption passphrase</label>
@@ -1320,6 +1346,19 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  <div class="operation-details hidden" id="operationDetails"><p class="operation-last-output" id="operationLastOutput">Waiting for output…</p><div class="operation-log-head"><div class="operation-log-label">Live output</div><button class="btn secondary small hidden" id="operationCopyLog" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy logs</button></div><pre class="log" id="operationLog">Waiting for output…</pre></div>
 </section>
 <div class="toast-region" id="toastRegion" role="region" aria-label="Notifications" aria-live="polite" aria-atomic="false"></div>
+<dialog class="modal backup-folder-dialog" id="backupFolderDialog" aria-labelledby="backupFolderTitle">
+ <h3 id="backupFolderTitle">Choose a backup folder</h3>
+ <p class="card-copy">Browse folders in Android shared storage. Hidden folders and symbolic links are not shown.</p>
+ <div class="backup-folder-location">
+  <span id="backupFolderCurrentPath">Loading shared storage…</span>
+  <button class="btn ghost small" id="backupFolderUp" type="button" disabled>Up one level</button>
+ </div>
+ <div class="backup-folder-list" id="backupFolderList" aria-live="polite"><p class="hint">Loading folders…</p></div>
+ <div class="modal-actions">
+  <button class="btn secondary" id="backupFolderCancel" type="button">Cancel</button>
+  <button class="btn" id="backupFolderChoose" type="button" disabled>Use this folder</button>
+ </div>
+</dialog>
 <dialog class="modal confirm-modal" id="confirmDialog" aria-labelledby="confirmTitle"><form method="dialog"><div class="confirm-eyebrow">Confirm action</div><h3 id="confirmTitle">Continue?</h3><p id="confirmMessage"></p><div class="modal-actions"><button value="cancel" class="btn secondary">Cancel</button><button id="confirmAccept" value="confirm" class="btn green">Continue</button></div></form></dialog>
 <dialog class="modal" id="releaseDialog" aria-labelledby="releaseDialogTitle" aria-describedby="releaseDialogDescription"><form id="releaseForm">
  <h3 id="releaseDialogTitle">Release signing passwords</h3><p id="releaseDialogDescription">These are passed to the local Termux process through standard input and are not saved in a profile or log.</p>
