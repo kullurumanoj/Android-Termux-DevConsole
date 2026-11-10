@@ -754,7 +754,7 @@ writing data. It then restores Termux configuration and packages, projects,
 the Android SDK (including custom ARM64 tools), verified Gradle distributions,
 Java selection and shell environment paths, and reruns the DevConsole installer.
 Run the post-restore check with:
-     python $HOME/storage/shared/TermuxPortable/termux_backup.py doctor --toolchain
+     python {restore_script} doctor --toolchain
 
 The Termux Android app itself, Termux add-on APKs, Android Studio and other
 Android/desktop applications are not included. Install those separately.
@@ -908,6 +908,8 @@ def allowed_local_snapshot(value: str | None) -> Path:
         path = latest_local_snapshot()
     else:
         requested = Path(value).expanduser()
+        if not requested.is_absolute():
+            requested = shared_storage_root() / requested
         path = latest_local_snapshot(requested) if requested.is_dir() else requested
     try:
         resolved = path.resolve(strict=True)
