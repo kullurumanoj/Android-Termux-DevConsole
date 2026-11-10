@@ -3177,6 +3177,16 @@ function formatBytes(bytes){
    }catch(error){feedback.textContent="Toolchain verification failed: "+error.message;notify(error.message,"error");}
    finally{button.disabled=false;}
   };
+  $("chooseBackupFolder").onclick=()=>openBackupFolderPicker().catch(error=>notify(error.message,"error"));
+  $("backupDefaultFolder").onclick=useDefaultBackupFolder;
+  $("backupFolderChoose").onclick=chooseBackupFolder;
+  $("backupFolderCancel").onclick=()=>$("backupFolderDialog").close();
+  $("backupDestinationPath").addEventListener("change",()=>{
+   const value=$("backupDestinationPath").value.trim();
+   $("backupCreateFeedback").textContent=value
+    ?"Custom local backup folder: "+value
+    :"Default local backup folder: ~/storage/shared/TermuxPortable";
+  });
   $("backupLocalButton").onclick=()=>submitBackupAction("backup-local","backupLocalButton");
   $("backupGithubButton").onclick=()=>submitBackupAction("backup-github","backupGithubButton");
   $("restoreLocalButton").onclick=()=>submitBackupAction("restore-local","restoreLocalButton");
