@@ -128,7 +128,7 @@ def backup_root(destination: str | Path | None = None) -> Path:
         requested = shared / BACKUP_FOLDER
     else:
         raw = str(destination).strip()
-        if any(character in raw for character in ("\\x00", "\\n", "\\r")):
+        if "\x00" in raw or "\n" in raw or "\r" in raw:
             raise BackupError("The backup folder path contains an unsupported character.")
         requested = Path(raw).expanduser()
         if not requested.is_absolute():
@@ -136,7 +136,7 @@ def backup_root(destination: str | Path | None = None) -> Path:
 
     try:
         directory = requested.resolve(strict=False)
-        if directory == shared or not directory.is_relative_to(shared):
+        if not directory.is_relative_to(shared):
             raise BackupError(
                 "Choose a backup folder inside Android shared storage. "
                 "Termux private app storage is not safe for portable backups."
@@ -148,7 +148,7 @@ def backup_root(destination: str | Path | None = None) -> Path:
     except OSError as exc:
         raise BackupError("The selected backup folder could not be created. Check its path and storage permission.") from exc
 
-    if directory == shared or not directory.is_relative_to(shared) or not directory.is_dir():
+    if not directory.is_relative_to(shared) or not directory.is_dir():
         raise BackupError("The selected backup folder must be a directory inside Android shared storage.")
     if not os.access(directory, os.W_OK):
         raise BackupError("Termux cannot write to the selected backup folder.")
