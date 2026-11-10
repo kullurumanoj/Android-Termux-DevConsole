@@ -2772,12 +2772,59 @@ function formatBytes(bytes){
  }
  async function settingsAction(action,inputs){return await startAction(action,inputs||[],action);}
 
+ let backupFolderRelative="",backupFolderCurrentPath="";
+ async function loadBackupFolder(relativePath=""){
+  const list=$("backupFolderList"),up=$("backupFolderUp"),choose=$("backupFolderChoose");
+  list.replaceChildren();up.disabled=true;choose.disabled=true;
+  $("backupFolderCurrentPath").textContent="Loading folder…";
+  const data=await api("/api/backup/locations?path="+encodeURIComponent(relativePath));
+  backupFolderRelative=data.relative_path||"";
+  backupFolderCurrentPath=data.path||"";
+  $("backupFolderCurrentPath").textContent=backupFolderCurrentPath;
+  up.disabled=!!data.is_root;
+  choose.disabled=false;
+  up.onclick=()=>loadBackupFolder(data.parent||"").catch(error=>notify(error.message,"error"));
+  const folders=Array.isArray(data.folders)?data.folders:[];
+  if(!folders.length){
+   const empty=document.createElement("p");empty.className="hint";empty.textContent="No subfolders here. You can use this folder or enter a new path on the Backup screen.";list.append(empty);
+  }else{
+   folders.forEach(folder=>{
+    const button=document.createElement("button");button.type="button";button.className="backup-folder-item";button.textContent=folder.name;
+    button.onclick=()=>loadBackupFolder(folder.relative_path).catch(error=>notify(error.message,"error"));
+    list.append(button);
+   });
+  }
+ }
+ async function openBackupFolderPicker(){
+  const dialog=$("backupFolderDialog");
+  if(!dialog.open)dialog.showModal();
+  try{await loadBackupFolder("");}
+  catch(error){
+   $("backupFolderCurrentPath").textContent="Shared storage unavailable";
+   $("backupFolderList").textContent=error.message;
+   $("backupFolderChoose").disabled=true;
+   notify(error.message,"error");
+  }
+ }
+ function chooseBackupFolder(){
+  if(!backupFolderCurrentPath)return;
+  $("backupDestinationPath").value=backupFolderCurrentPath;
+  $("backupCreateFeedback").textContent="Local backup folder selected: "+backupFolderCurrentPath;
+  $("backupFolderDialog").close();
+ }
+ function useDefaultBackupFolder(){
+  $("backupDestinationPath").value="";
+  $("backupCreateFeedback").textContent="Default backup folder selected: ~/storage/shared/TermuxPortable";
+ }
+
  async function submitBackupAction(action,buttonId){
   const button=$(buttonId),isBackup=action.startsWith("backup-");
   const passphrase=isBackup?$("backupPassphrase").value:$("backupRestorePassphrase").value;
   const confirmation=$("backupPassphraseConfirm").value;
   const repoName=$("backupRepo").value.trim();
   const localPath=$("backupLocalPath").value.trim();
+  const backupDestination=$("backupDestinationPath").value.trim();
+  const effectiveDestination=backupDestination||"~/storage/shared/TermuxPortable";
   const releaseTag=$("backupGithubTag").value.trim();
   const feedback=$(isBackup?"backupCreateFeedback":"backupRestoreFeedback");
   if(passphrase.length<12){feedback.textContent="Use an encryption passphrase with at least 12 characters.";notify("Encryption passphrase must be at least 12 characters.","error");return;}
@@ -2785,12 +2832,12 @@ function formatBytes(bytes){
   let inputs=[],label="",confirmationText="";
   if(action==="backup-local"){
    label="Create encrypted local Termux snapshot";
-   inputs=[passphrase];
-   confirmationText="Create an encrypted snapshot in Android shared storage? It includes your projects, shell settings, GitHub CLI credentials, SSH keys, local signing keys and package inventory. It excludes generated build output and caches. Nothing will be uploaded to GitHub.";
+   inputs=[passphrase,backupDestination];
+   confirmationText="Create an encrypted snapshot in "+effectiveDestination+"? The folder must be inside Android shared storage so it survives a Termux reinstall. The backup includes your projects, shell settings, GitHub CLI credentials, SSH keys, local signing keys and package inventory. Generated build output and caches are excluded. Nothing will be uploaded to GitHub.";
   }else if(action==="backup-github"){
    label="Create and upload encrypted Termux snapshot";
-   inputs=[repoName,passphrase];
-   confirmationText="Create a local encrypted snapshot and upload that same encrypted file to a GitHub Release? DevConsole will create the requested repository if missing, verify that it is private, and refuse to upload to a public repository. Your plaintext data and passphrase are never committed to Git.";
+   inputs=[repoName,passphrase,backupDestination];
+   confirmationText="Create a local encrypted snapshot in "+effectiveDestination+" and upload that same encrypted file to a GitHub Release? The local folder must be inside Android shared storage. DevConsole will create the requested repository if missing, verify that it is private, and refuse to upload to a public repository. Your plaintext data and passphrase are never committed to Git.";
   }else if(action==="restore-local"){
    label="Restore encrypted local Termux snapshot";
    inputs=[localPath,passphrase];
