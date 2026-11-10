@@ -334,8 +334,60 @@ def write_checksum(archive: Path) -> Path:
     return checksum
 
 
+def write_portable_restore_helper(destination: Path) -> tuple[Path, Path]:
+    """Copy this non-secret restore utility and first-run commands to shared storage."""
+    source = Path(__file__).resolve()
+    script_target = destination / "termux_backup.py"
+    shutil.copyfile(source, script_target)
+    os.chmod(script_target, 0o600)
+
+    readme_target = destination / "RESTORE-AFTER-TERMUX-REINSTALL.txt"
+    instructions = """ANDROID TERMUX DEVCONSOLE - PORTABLE RESTORE
+
+This folder contains an encrypted backup, its SHA-256 checksum, and a copy
+of the restore utility. The restore utility contains no user credentials.
+
+1. Reinstall the Termux Android app from the SAME distribution source as before.
+2. Open Termux and run:
+     termux-setup-storage
+   Grant shared-storage permission when Android asks.
+3. Install the minimum restore tools:
+     pkg update
+     pkg install -y python gnupg
+4. Restore the newest local snapshot:
+     python $HOME/storage/shared/TermuxPortable/termux_backup.py restore local
+
+For a GitHub-only restore, first install GitHub CLI and sign in:
+     pkg install -y python gnupg gh
+     gh auth login
+     python $HOME/storage/shared/TermuxPortable/termux_backup.py restore github
+
+Use the SAME encryption passphrase that was entered when the backup was made.
+For GitHub restore, the CLI account must be able to read the private backup repo.
+The restore script verifies the SHA-256 checksum and GPG authentication before
+writing data. It then restores Termux HOME and configuration, reinstalls the
+saved Termux package inventory from currently available repositories, and
+reruns the DevConsole installer from the restored source checkout.
+
+The Termux Android app itself, Termux add-on APKs, Android Studio and other
+Android/desktop applications are not included. Install those separately.
+Generated build outputs, Gradle caches, node_modules and other caches are
+excluded and will be recreated as needed.
+
+Keep the encryption passphrase separately. It is not saved in this folder.
+"""
+    temporary = readme_target.with_name(readme_target.name + ".tmp")
+    temporary.write_text(instructions, encoding="utf-8")
+    os.chmod(temporary, 0o600)
+    os.replace(temporary, readme_target)
+    return script_target, readme_target
+
+
 def create_snapshot(password: str) -> tuple[Path, Path]:
     destination = backup_root()
+    helper_script, helper_readme = write_portable_restore_helper(destination)
+    say(f"Portable restore utility: {helper_script}")
+    say(f"Recovery instructions: {helper_readme}")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     name = f"termux-devconsole-{stamp}{ARCHIVE_SUFFIX}"
     target = destination / name
