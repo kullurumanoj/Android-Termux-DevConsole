@@ -25,6 +25,7 @@ FILES = {
     "web/app-icon.svg": b'<svg xmlns="http://www.w3.org/2000/svg"></svg>\n',
     "tools/gradle_distribution.py": b"GRADLE_DISTRIBUTION_VALID = True\n",
     "tools/jdk_manager.py": b"#!/usr/bin/env python3\nJDK_MANAGER_VALID = True\n",
+    "tools/termux_backup.py": b"#!/usr/bin/env python3\nBACKUP_TOOL_VALID = True\n",
 }
 
 
@@ -263,6 +264,7 @@ class UpdateSupportTests(unittest.TestCase):
                 self.assertFalse((web / name).exists(), name)
             self.assertFalse((web / "tools" / "gradle_distribution.py").exists())
             self.assertFalse((web / "tools" / "jdk_manager.py").exists())
+            self.assertFalse((web / "tools" / "termux_backup.py").exists())
             self.assertIn("INSTALLED_SHA=" + "b" * 40, state.read_text())
 
     def test_apply_update_validates_and_installs_files(self):
@@ -280,6 +282,7 @@ class UpdateSupportTests(unittest.TestCase):
             app_icon = web / "app-icon.svg"
             gradle_distribution = web / "tools" / "gradle_distribution.py"
             jdk_manager = web / "tools" / "jdk_manager.py"
+            termux_backup = web / "tools" / "termux_backup.py"
             state = root / "config" / "install-state"
             cli.parent.mkdir(parents=True)
             web.mkdir(parents=True)
@@ -317,6 +320,8 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(gradle_distribution.stat().st_mode & 0o777, 0o644)
             self.assertEqual(jdk_manager.read_bytes(), FILES["tools/jdk_manager.py"])
             self.assertEqual(jdk_manager.stat().st_mode & 0o777, 0o644)
+            self.assertEqual(termux_backup.read_bytes(), FILES["tools/termux_backup.py"])
+            self.assertEqual(termux_backup.stat().st_mode & 0o777, 0o644)
             installed_state = state.read_text()
             self.assertIn("INSTALLED_SHA=" + SHA, installed_state)
             self.assertIn("SOURCE_ROOT=" + str(source_root), installed_state)
