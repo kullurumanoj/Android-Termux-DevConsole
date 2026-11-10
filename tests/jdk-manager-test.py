@@ -152,15 +152,15 @@ class ProjectJdkTests(unittest.TestCase):
             source_tools.mkdir(parents=True)
             source_file = source_tools / "jdk_manager.py"
             source_file.write_text(
-                '"""Test JDK helper."""\\n'
-                "JDK_MANAGER_API_VERSION = 2\\n",
+                '"""Test JDK helper."""\n'
+                "JDK_MANAGER_API_VERSION = 2\n",
                 encoding="utf-8",
             )
             config_root = root / "config"
             config_root.mkdir()
             (config_root / "install-state").write_text(
-                "UPDATE_BRANCH=feat/automatic-jdk-repair\\n"
-                "SOURCE_ROOT=" + str(source_root) + "\\n",
+                "UPDATE_BRANCH=feat/automatic-jdk-repair\n"
+                "SOURCE_ROOT=" + str(source_root) + "\n",
                 encoding="utf-8",
             )
             installed_root = root / "installed" / "web"
@@ -171,7 +171,7 @@ class ProjectJdkTests(unittest.TestCase):
             self.assertEqual(repaired, installed_root / "tools" / "jdk_manager.py")
             self.assertEqual(
                 repaired.read_text(encoding="utf-8"),
-                '"""Test JDK helper."""\\nJDK_MANAGER_API_VERSION = 2\\n',
+                '"""Test JDK helper."""\nJDK_MANAGER_API_VERSION = 2\n',
             )
             self.assertEqual(repaired.stat().st_mode & 0o777, 0o644)
 
@@ -183,20 +183,20 @@ class ProjectJdkTests(unittest.TestCase):
             source_tools.mkdir(parents=True)
             source_file = source_tools / "jdk_manager.py"
             source_file.write_text(
-                '"""Current helper."""\\nJDK_MANAGER_API_VERSION = 2\\n',
+                '"""Current helper."""\nJDK_MANAGER_API_VERSION = 2\n',
                 encoding="utf-8",
             )
             config_root = root / "config"
             config_root.mkdir()
             (config_root / "install-state").write_text(
-                "SOURCE_ROOT=" + str(source_root) + "\\n",
+                "SOURCE_ROOT=" + str(source_root) + "\n",
                 encoding="utf-8",
             )
             installed_root = root / "installed" / "web"
             destination = installed_root / "tools" / "jdk_manager.py"
             destination.parent.mkdir(parents=True)
             destination.write_text(
-                '"""Old helper."""\\nJDK_MANAGER_API_VERSION = 1\\n',
+                '"""Old helper."""\nJDK_MANAGER_API_VERSION = 1\n',
                 encoding="utf-8",
             )
 
@@ -210,9 +210,9 @@ class ProjectJdkTests(unittest.TestCase):
 
     def test_termux_openjdk_package_discovery_and_project_selection(self):
         packages = manager._termux_openjdk_packages(
-            "openjdk-17/stable 17.0.15 aarch64\\n"
-            "openjdk-21/stable 21.0.7 aarch64\\n"
-            "openjdk-25/stable 25.0.1 aarch64\\n"
+            "openjdk-17/stable 17.0.15 aarch64\n"
+            "openjdk-21/stable 21.0.7 aarch64\n"
+            "openjdk-25/stable 25.0.1 aarch64\n"
         )
         self.assertEqual(packages, {
             17: "openjdk-17", 21: "openjdk-21", 25: "openjdk-25",
