@@ -319,7 +319,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="backupView"' in html and 'id="openBackupTools"' in html
         assert 'id="backupGithubButton"' in html and 'id="restoreGithubButton"' in html
         assert 'id="backupDestinationPath"' in html and 'id="chooseBackupFolder"' in html
+        assert 'id="chooseRestoreFolder"' in html and 'id="backupLocalPath"' in html
         assert 'id="backupFolderDialog"' in html and 'async function loadBackupFolder(relativePath="")' in html
+        assert 'openBackupFolderPicker("backupLocalPath")' in html
         assert '"/api/backup/locations?path="+encodeURIComponent(relativePath)' in html
         assert 'if path=="/api/backup/locations":' in server_source
         assert 'def _backup_shared_directory(relative_path: str = "")' in server_source
