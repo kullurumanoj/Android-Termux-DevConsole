@@ -1353,10 +1353,11 @@ def _tool_result(label: str, ok: bool, detail: str = "", severity: str = "fail")
     return ok or severity == "warn"
 
 
-def _run_tool(label: str, command: list[str], timeout: int = 45) -> bool:
+def _run_tool(label: str, command: list[str], timeout: int = 45, cwd: Path | None = None) -> bool:
     try:
-        result = subprocess.run(command, text=True, encoding="utf-8", errors="replace",
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, check=False)
+        result = subprocess.run(command, cwd=str(cwd) if cwd else None, text=True, encoding="utf-8",
+                                errors="replace", stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                timeout=timeout, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
         _tool_result(label, False, str(exc))
         return False
@@ -1365,46 +1366,154 @@ def _run_tool(label: str, command: list[str], timeout: int = 45) -> bool:
     return result.returncode == 0
 
 
+def _aapt2_resource_probe(executable: Path, label: str) -> bool:
+    if not executable.is_file() or not os.access(executable, os.X_OK):
+        _tool_result(label, False, "not found or not executable")
+        return False
+    try:
+        with tempfile.TemporaryDirectory(prefix="devconsole-aapt2-probe-") as temp:
+            root = Path(temp)
+            resource_dir = root / "res" / "drawable"
+            resource_dir.mkdir(parents=True)
+            xml = resource_dir / "devconsole_probe.xml"
+            xml.write_text(
+                '<vector xmlns:android="http://schemas.android.com/apk/res/android" '
+                'android:width="1dp" android:height="1dp" android:viewportWidth="1" '
+                'android:viewportHeight="1"><path android:fillColor="#FFFF0000" '
+                'android:pathData="M0,0h1v1h-1z"/></vector>',
+                encoding="utf-8",
+            )
+            output = root / "compiled-resources.zip"
+            passed = _run_tool(label, [str(executable), "compile", "-o", str(output), str(xml)])
+            return passed and output.is_file() and zipfile.is_zipfile(output)
+    except OSError as exc:
+        _tool_result(label, False, str(exc))
+        return False
+
+
+def _find_gradle_binary() -> Path | None:
+    on_path = shutil.which("gradle")
+    if on_path:
+        return Path(on_path)
+    roots = (
+        HOME / ".local" / "state" / "android-devconsole" / "gradle-distributions",
+        HOME / ".gradle" / "wrapper" / "dists",
+    )
+    candidates: list[Path] = []
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for current, dirs, files in os.walk(root, followlinks=False):
+            dirs[:] = [name for name in dirs if name not in {".tmp", "caches", "daemon"}]
+            if "gradle" in files:
+                candidate = Path(current) / "gradle"
+                if candidate.is_file() and os.access(candidate, os.X_OK):
+                    candidates.append(candidate)
+    return candidates[0] if candidates else None
+
+
+def _find_gradle_project(project: str | None) -> Path | None:
+    if project:
+        candidate = Path(project).expanduser().resolve()
+        return candidate if (candidate / "gradlew").is_file() else None
+    skip = {".git", ".gradle", ".cache", "build", "node_modules", "storage", "venvs", ".local", ".config"}
+    for current, dirs, files in os.walk(HOME, followlinks=False):
+        dirs[:] = [name for name in dirs if name not in skip and not name.startswith(".")]
+        if "gradlew" in files and (Path(current) / "gradlew").is_file():
+            return Path(current)
+    return None
+
+
+def _wrapper_distribution_is_cached(project_dir: Path) -> bool:
+    properties = project_dir / "gradle" / "wrapper" / "gradle-wrapper.properties"
+    values = parse_properties_file(properties)
+    url = values.get("distributionUrl", "")
+    match = re.search(r"gradle-([0-9][A-Za-z0-9.+-]*)-(?:bin|all)\\.zip", url)
+    if not match:
+        return False
+    version = match.group(1)
+    roots = (HOME / ".gradle" / "wrapper" / "dists", HOME / ".local" / "state" / "android-devconsole" / "gradle-distributions")
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for current, dirs, files in os.walk(root, followlinks=False):
+            dirs[:] = [name for name in dirs if name not in {".tmp", "caches", "daemon"}]
+            if Path(current).name == "gradle-" + version and (Path(current) / "bin" / "gradle").is_file():
+                return True
+            if "gradle-" + version + ".zip" in files:
+                return True
+    return False
+
+
 def doctor_toolchain(project: str | None = None, build_test: bool = False) -> int:
     say("Android DevConsole toolchain verification")
     failures = 0
     architecture = platform.machine().lower()
     if not _tool_result("Termux architecture", architecture in ("aarch64", "arm64"), architecture or "unknown"):
         failures += 1
+
     java = shutil.which("java")
     javac = shutil.which("javac")
-    if not _tool_result("Java runtime", bool(java and _run_tool("java -version", [java, "-version"]))):
+    java_ok = bool(java and _run_tool("java -version", [java, "-version"]))
+    javac_ok = bool(javac and _run_tool("javac -version", [javac, "-version"]))
+    if not _tool_result("Java runtime available", java_ok, java or "java not found"):
         failures += 1
-    if not _tool_result("Java compiler", bool(javac and _run_tool("javac -version", [javac, "-version"]))):
+    if not _tool_result("Java compiler available", javac_ok, javac or "javac not found"):
         failures += 1
 
-    sdk = Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME") or (PREFIX / "opt" / "android-sdk"))
+    sdk = PREFIX / "opt" / "android-sdk"
+    sdk_env_ok = not any(
+        os.environ.get(name) and Path(os.environ[name]).resolve(strict=False) != sdk.resolve(strict=False)
+        for name in ("ANDROID_HOME", "ANDROID_SDK_ROOT")
+    )
     sdk_ok = sdk.is_dir()
-    if not _tool_result("Android SDK root", sdk_ok, str(sdk)):
+    if not _tool_result("Android SDK root", sdk_ok and sdk_env_ok, str(sdk) if sdk_env_ok else "ANDROID_HOME/ANDROID_SDK_ROOT does not resolve to the current PREFIX SDK"):
         failures += 1
     if sdk_ok:
+        platforms = sorted((p.name for p in (sdk / "platforms").iterdir() if p.is_dir())) if (sdk / "platforms").is_dir() else []
+        build_versions = sorted((p.name for p in (sdk / "build-tools").iterdir() if p.is_dir())) if (sdk / "build-tools").is_dir() else []
+        _tool_result("Installed SDK platforms", bool(platforms), ", ".join(platforms) or "none", severity="warn")
+        _tool_result("Installed Build Tools versions", bool(build_versions), ", ".join(build_versions) or "none", severity="warn")
         jar = sdk / "platforms" / "android-36" / "android.jar"
         if not _tool_result("Android 36 platform android.jar", jar.is_file(), str(jar)):
             failures += 1
         build = sdk / "build-tools" / "36.0.0"
         if not _tool_result("Build Tools 36.0.0", build.is_dir(), str(build)):
             failures += 1
-        for tool, args in (("aapt2", ["version"]), ("zipalign", ["-h"]), ("apksigner", ["version"]), ("d8", ["--version"])):
-            executable = build / tool
-            if executable.is_file() and os.access(executable, os.X_OK):
-                passed = _run_tool("SDK " + tool, [str(executable), *args])
-            else:
-                passed = False
-                _tool_result("SDK " + tool, False, "not found or not executable")
-            if not passed:
+
+        sdk_aapt2 = build / "aapt2"
+        if not _run_tool("Build Tools AAPT2 execution", [str(sdk_aapt2), "version"]) if sdk_aapt2.is_file() else False:
+            _tool_result("Build Tools AAPT2 execution", False, "not found")
+            failures += 1
+        if not _aapt2_resource_probe(sdk_aapt2, "Build Tools AAPT2 resource compilation"):
+            failures += 1
+
+        native_aapt2 = sdk / "native-tools" / "aapt2"
+        if native_aapt2.is_file():
+            if not _run_tool("Native-tools AAPT2 execution", [str(native_aapt2), "version"]):
                 failures += 1
-        sdkmanager_candidates = sorted(sdk.glob("cmdline-tools/*/bin/sdkmanager"))
-        if sdkmanager_candidates:
-            passed = _run_tool("SDK Manager", [str(sdkmanager_candidates[-1]), "--version"])
+            if not _aapt2_resource_probe(native_aapt2, "Native-tools AAPT2 resource compilation"):
+                failures += 1
         else:
-            passed = False
-            _tool_result("SDK Manager", False, "cmdline-tools/*/bin/sdkmanager not found")
-        if not passed:
+            _tool_result("Native-tools AAPT2", False, "not present in this snapshot", severity="warn")
+
+        for tool, args in (("apksigner", ["version"]), ("d8", ["--version"])):
+            executable = build / tool
+            if not executable.is_file() or not os.access(executable, os.X_OK) or not _run_tool("SDK " + tool, [str(executable), *args]):
+                _tool_result("SDK " + tool, False, "missing or failed")
+                failures += 1
+        sdk_aidl = build / "aidl"
+        if sdk_aidl.is_file():
+            _run_tool("SDK AIDL execution", [str(sdk_aidl), "--version"])
+
+        sdkmanager_candidates = sorted(sdk.glob("cmdline-tools/*/bin/sdkmanager"))
+        sdkmanager = sdk / "cmdline-tools" / "latest" / "bin" / "sdkmanager"
+        if not sdkmanager.is_file() and sdkmanager_candidates:
+            sdkmanager = sdkmanager_candidates[-1]
+        if sdkmanager.is_file() and _run_tool("SDK Manager execution", [str(sdkmanager), "--version"], timeout=90):
+            pass
+        else:
+            _tool_result("SDK Manager execution", False, "cmdline-tools/*/bin/sdkmanager missing or failed")
             failures += 1
         if not _tool_result("SDK licenses", (sdk / "licenses").is_dir(), "licenses directory"):
             failures += 1
@@ -1412,59 +1521,72 @@ def doctor_toolchain(project: str | None = None, build_test: bool = False) -> in
 
         zipalign = build / "zipalign"
         if zipalign.is_file() and os.access(zipalign, os.X_OK):
-            with tempfile.TemporaryDirectory(prefix="devconsole-zipalign-test-") as temp:
-                source = Path(temp) / "source.zip"
-                target = Path(temp) / "aligned.zip"
-                with zipfile.ZipFile(source, "w") as sample:
-                    sample.writestr("probe.txt", "alignment-check")
-                aligned = subprocess.run([str(zipalign), "-f", "4", str(source), str(target)],
-                                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
-                checked = subprocess.run([str(zipalign), "-c", "4", str(target)],
-                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False) if aligned.returncode == 0 else aligned
-                if not _tool_result("zipalign ZIP alignment/verification", aligned.returncode == 0 and checked.returncode == 0):
-                    failures += 1
+            try:
+                with tempfile.TemporaryDirectory(prefix="devconsole-zipalign-test-") as temp:
+                    source = Path(temp) / "source.zip"
+                    target = Path(temp) / "aligned.zip"
+                    with zipfile.ZipFile(source, "w") as sample:
+                        sample.writestr("probe.txt", "alignment-check")
+                    aligned = subprocess.run([str(zipalign), "-f", "4", str(source), str(target)],
+                                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=45, check=False)
+                    checked = subprocess.run([str(zipalign), "-c", "4", str(target)],
+                                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=45, check=False) if aligned.returncode == 0 else aligned
+                    aligned_ok = aligned.returncode == 0 and checked.returncode == 0
+            except (OSError, subprocess.TimeoutExpired) as exc:
+                aligned_ok = False
+                say("[WARN] zipalign probe: " + str(exc))
         else:
-            _tool_result("zipalign ZIP alignment/verification", False, "zipalign executable missing")
+            aligned_ok = False
+        if not _tool_result("zipalign ZIP alignment and verification", aligned_ok):
             failures += 1
+        termux_zipalign = PREFIX / "bin" / "zipalign"
+        if termux_zipalign.is_file():
+            _run_tool("Termux zipalign executable", [str(termux_zipalign), "-h"])
+
+        termux_aidl = PREFIX / "bin" / "aidl"
+        if termux_aidl.is_file():
+            _run_tool("Termux AIDL (diagnostic only)", [str(termux_aidl), "--version"])
 
     properties = parse_properties_file(HOME / ".gradle" / "gradle.properties")
     override = properties.get("android.aapt2FromMavenOverride", "")
     if override:
-        passed = Path(override).is_file() and os.access(override, os.X_OK)
-        _tool_result("Gradle AAPT2 override", passed, override, severity="warn")
+        override_path = Path(override).expanduser()
+        override_ok = override_path.is_file() and os.access(override_path, os.X_OK)
+        _tool_result("Gradle AAPT2 override", override_ok, str(override_path), severity="warn")
+        if override_ok:
+            _run_tool("Gradle AAPT2 override execution", [str(override_path), "version"])
     else:
         _tool_result("Gradle AAPT2 override", False, "not configured", severity="warn")
 
-    gradle = shutil.which("gradle")
+    gradle = _find_gradle_binary()
     if gradle:
-        if not _run_tool("Gradle distribution", [gradle, "--version"], timeout=90):
+        if not _run_tool("Cached Gradle distribution", [str(gradle), "--version"], timeout=120):
             failures += 1
     else:
-        _tool_result("Gradle on PATH", False, "not found; Gradle Wrapper may still be available", severity="warn")
+        _tool_result("Cached Gradle distribution", False, "no extracted Gradle installation found", severity="warn")
 
-    if project:
-        project_dir = Path(project).expanduser().resolve()
+    project_dir = _find_gradle_project(project)
+    if project_dir:
         wrapper = project_dir / "gradlew"
-        if wrapper.is_file() and os.access(wrapper, os.X_OK):
-            passed = _run_tool("Gradle Wrapper execution", [str(wrapper), "--offline", "--no-daemon", "--version"], timeout=120)
+        if not os.access(wrapper, os.X_OK):
+            _tool_result("Gradle Wrapper executable bit", False, str(wrapper))
+            failures += 1
+        elif not _wrapper_distribution_is_cached(project_dir):
+            _tool_result("Gradle Wrapper execution", False, "matching distribution is not cached; not attempting a network download", severity="warn")
+        else:
+            passed = _run_tool("Gradle Wrapper execution", [str(wrapper), "--offline", "--no-daemon", "--version"], timeout=180, cwd=project_dir)
             if not passed:
                 failures += 1
-            if build_test and passed:
-                if not _run_tool("Sample Android Gradle debug build", [str(wrapper), "--offline", "--no-daemon", "assembleDebug"], timeout=1800):
-                    failures += 1
-        else:
-            _tool_result("Gradle Wrapper execution", False, "gradlew not found or not executable: " + str(wrapper))
-            failures += 1
+            elif build_test and not _run_tool("Sample Android Gradle debug build", [str(wrapper), "--offline", "--no-daemon", "assembleDebug"], timeout=1800, cwd=project_dir):
+                failures += 1
     elif build_test:
-        _tool_result("Sample Android Gradle debug build", False, "--project is required with --build-test")
+        _tool_result("Gradle Wrapper execution", False, "No Gradle project with a cached wrapper distribution was found")
         failures += 1
+    else:
+        _tool_result("Gradle Wrapper execution", False, "no project wrapper selected; pass --project to verify a specific app", severity="warn")
 
     say(f"Toolchain doctor: {'PASS' if failures == 0 else 'FAIL'} ({failures} required check(s) failed).")
     return 0 if failures == 0 else 1
-
-
-
-
 def rerun_devconsole_installer() -> None:
     installer = HOME / "Android-Termux-DevConsole" / "install.sh"
     if installer.is_file() and shutil.which("bash"):
