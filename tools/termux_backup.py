@@ -183,7 +183,7 @@ def excluded_home_path(relative: tuple[str, ...]) -> bool:
 
 def safe_relative_symlink(relative: tuple[str, ...], linkname: str, *, archive_path: bool = False) -> bool:
     """Permit only relative links whose lexical target remains inside their tree."""
-    if not linkname or linkname.startswith("/") or "\x00" in linkname or "\\\\" in linkname:
+    if not linkname or linkname.startswith("/") or "\x00" in linkname or "\\" in linkname:
         return False
     import posixpath
     parent_parts = relative[1:-1] if archive_path else relative[:-1]
