@@ -272,11 +272,19 @@ def _gradle_inventory() -> dict:
                 if name.lower().endswith(".zip") and not name.endswith(SDK_EXCLUDED_SUFFIXES):
                     try:
                         match = re.search(r"gradle-([0-9][A-Za-z0-9.+-]*)", name)
+                        valid_zip = False
+                        if zipfile.is_zipfile(candidate):
+                            try:
+                                with zipfile.ZipFile(candidate) as distribution:
+                                    valid_zip = distribution.testzip() is None
+                            except (OSError, zipfile.BadZipFile):
+                                valid_zip = False
                         distributions.append({
                             "path": "home/" + candidate.relative_to(HOME).as_posix(),
                             "size": candidate.stat().st_size,
                             "sha256": sha256_file(candidate),
                             "version": match.group(1) if match else "",
+                            "verified_zip": valid_zip,
                         })
                     except OSError:
                         continue
@@ -1123,18 +1131,333 @@ def extract_snapshot(
     return extracted_files, skipped_files
 
 
-def restore_java_selection(manifest: dict) -> None:
-    path = manifest.get("java_path", "")
-    if not isinstance(path, str) or not path or not Path(path).is_file():
-        say("Saved Java selection is not available; keep the current Java alternative.")
+
+
+def verify_sdk_tree(sdk_root: Path, sdk_manifest: dict) -> list[str]:
+    """Validate a staged SDK tree before replacing a working installation."""
+    problems: list[str] = []
+    for relative in sdk_manifest.get("required_paths", []):
+        if not isinstance(relative, str):
+            problems.append("Invalid required SDK path in manifest")
+            continue
+        try:
+            safe = safe_member_path("prefix-opt/android-sdk/" + relative)
+            candidate = sdk_root.joinpath(*safe.parts[2:])
+            if not candidate.is_file():
+                problems.append("Missing SDK component: " + relative)
+        except BackupError:
+            problems.append("Unsafe SDK path in manifest")
+    for record in sdk_manifest.get("checksums", []):
+        if not isinstance(record, dict) or not isinstance(record.get("path"), str):
+            problems.append("Invalid SDK checksum record")
+            continue
+        relative = PurePosixPath(record["path"])
+        if relative.is_absolute() or any(part in ("", ".", "..") for part in relative.parts):
+            problems.append("Unsafe SDK checksum path")
+            continue
+        candidate = sdk_root.joinpath(*relative.parts)
+        if not candidate.is_file():
+            problems.append("Missing native SDK tool: " + record["path"])
+            continue
+        if sha256_file(candidate) != record.get("sha256"):
+            problems.append("SDK tool checksum mismatch: " + record["path"])
+    return problems
+
+
+def restore_android_sdk(archive_path: Path, manifest: dict) -> bool:
+    development = manifest.get("android_development", {})
+    sdk_manifest = development.get("sdk", {}) if isinstance(development, dict) else {}
+    if not sdk_manifest or not sdk_manifest.get("present"):
+        say("Snapshot contains no Android SDK. Existing SDK was left untouched.")
+        return False
+
+    opt = PREFIX / "opt"
+    if opt.is_symlink():
+        raise BackupError("Refusing to restore Android SDK through a symlinked PREFIX/opt.")
+    opt.mkdir(parents=True, exist_ok=True)
+    stage_parent = opt / (".android-sdk.restore-" + str(os.getpid()))
+    staged_sdk = stage_parent / "android-sdk"
+    target_sdk = opt / "android-sdk"
+    rollback_sdk = opt / (".android-sdk.rollback-" + str(os.getpid()))
+    if stage_parent.exists() or rollback_sdk.exists():
+        raise BackupError("A previous interrupted SDK restore needs manual inspection: " + str(stage_parent))
+    stage_parent.mkdir(mode=0o700)
+    moved_old = False
+    installed_new = False
+    try:
+        say("Extracting Android SDK into a staging directory; the current SDK remains untouched…")
+        extract_snapshot(archive_path, {"prefix-opt"}, {"prefix-opt": stage_parent})
+        if not staged_sdk.is_dir() or staged_sdk.is_symlink():
+            raise BackupError("The snapshot did not contain the expected Android SDK directory.")
+        problems = verify_sdk_tree(staged_sdk, sdk_manifest)
+        if problems:
+            raise BackupError("Staged Android SDK validation failed: " + "; ".join(problems[:12]))
+        if target_sdk.exists():
+            if target_sdk.is_symlink() or not target_sdk.is_dir():
+                raise BackupError("Existing Android SDK path is not a normal directory; left untouched.")
+            os.replace(target_sdk, rollback_sdk)
+            moved_old = True
+        os.replace(staged_sdk, target_sdk)
+        installed_new = True
+        problems = verify_sdk_tree(target_sdk, sdk_manifest)
+        if problems:
+            raise BackupError("Restored Android SDK failed post-swap validation: " + "; ".join(problems[:12]))
+        if moved_old:
+            shutil.rmtree(rollback_sdk)
+            moved_old = False
+        say("Android SDK restored and required-file/checksum validation passed.")
+        return True
+    except Exception:
+        if installed_new and target_sdk.exists() and not target_sdk.is_symlink():
+            shutil.rmtree(target_sdk, ignore_errors=True)
+        if moved_old and rollback_sdk.exists():
+            os.replace(rollback_sdk, target_sdk)
+            moved_old = False
+        raise
+    finally:
+        if stage_parent.exists():
+            shutil.rmtree(stage_parent, ignore_errors=True)
+        if rollback_sdk.exists() and not moved_old:
+            shutil.rmtree(rollback_sdk, ignore_errors=True)
+
+
+def verify_gradle_distributions(development: dict) -> list[str]:
+    problems: list[str] = []
+    gradle = development.get("gradle", {}) if isinstance(development, dict) else {}
+    for record in gradle.get("distribution_archives", []):
+        if not isinstance(record, dict):
+            problems.append("Malformed Gradle distribution record")
+            continue
+        path = resolve_portable_path(record.get("path"))
+        if path is None or not path.is_file():
+            problems.append("Missing Gradle distribution archive: " + str(record.get("path", "(unknown)")))
+            continue
+        if path.stat().st_size != record.get("size") or sha256_file(path) != record.get("sha256"):
+            problems.append("Gradle distribution checksum mismatch: " + str(record.get("path")))
+            continue
+        if record.get("verified_zip"):
+            try:
+                with zipfile.ZipFile(path) as distribution:
+                    if distribution.testzip() is not None:
+                        problems.append("Gradle distribution ZIP CRC failed: " + str(record.get("path")))
+            except (OSError, zipfile.BadZipFile):
+                problems.append("Gradle distribution ZIP is unreadable: " + str(record.get("path")))
+        else:
+            problems.append("Gradle distribution ZIP was not valid when backed up: " + str(record.get("path")))
+    return problems
+
+
+def restore_java_selection(manifest: dict) -> bool:
+    development = manifest.get("android_development", {})
+    java_record = development.get("java", {}) if isinstance(development, dict) else {}
+    java_path = resolve_portable_path(java_record.get("java_path") or manifest.get("java_path"))
+    javac_path = resolve_portable_path(java_record.get("javac_path"))
+    java_home = resolve_portable_path(java_record.get("java_home"))
+    if not java_path or not javac_path or not java_path.is_file() or not javac_path.is_file():
+        say("Saved JDK is incomplete (java and javac are both required); no Java alternative was changed.")
+        return False
+    if not os.access(java_path, os.X_OK) or not os.access(javac_path, os.X_OK):
+        say("Saved JDK executables are not executable; no Java alternative was changed.")
+        return False
+    java_result = capture([str(java_path), "-version"], timeout=30)
+    javac_result = capture([str(javac_path), "-version"], timeout=30)
+    if java_result.returncode != 0 or javac_result.returncode != 0:
+        say("Saved JDK failed runtime/compiler execution checks; no Java alternative was changed.")
+        return False
+    alternatives = shutil.which("update-alternatives")
+    if alternatives:
+        for name, candidate in (("java", java_path), ("javac", javac_path)):
+            result = capture([alternatives, "--set", name, str(candidate)])
+            if result.returncode != 0:
+                say("Could not set the saved " + name + " alternative; verify it manually.")
+                return False
+    if java_home and java_home.is_dir():
+        os.environ["JAVA_HOME"] = str(java_home)
+    os.environ["PATH"] = str(java_path.parent) + os.pathsep + os.environ.get("PATH", "")
+    say("Saved JDK selection restored after both java and javac passed execution checks.")
+    return True
+
+
+def restore_environment_configuration(manifest: dict) -> None:
+    development = manifest.get("android_development", {})
+    if not isinstance(development, dict) or not development:
         return
-    if shutil.which("update-alternatives") is None:
-        return
-    result = capture(["update-alternatives", "--set", "java", path])
-    if result.returncode == 0:
-        say("Restored Java selection: " + path)
+    sdk_root = PREFIX / "opt" / "android-sdk"
+    if sdk_root.is_dir():
+        config_dir = HOME / ".config" / "android-devconsole"
+        config_dir.mkdir(parents=True, exist_ok=True)
+        env_file = config_dir / "android-sdk-env.sh"
+        lines = [
+            '# Generated by Android Termux DevConsole backup restore.',
+            'export ANDROID_HOME="$PREFIX/opt/android-sdk"',
+            'export ANDROID_SDK_ROOT="$ANDROID_HOME"',
+            'if [ -d "$ANDROID_HOME/cmdline-tools/latest/bin" ]; then PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"; fi',
+            'if [ -d "$ANDROID_HOME/native-tools" ]; then PATH="$ANDROID_HOME/native-tools:$PATH"; fi',
+        ]
+        build_tools = sdk_root / "build-tools"
+        if build_tools.is_dir():
+            for version_dir in sorted((p for p in build_tools.iterdir() if p.is_dir() and not p.is_symlink()), key=lambda p: p.name):
+                lines.append('if [ -d "$ANDROID_HOME/build-tools/' + version_dir.name + '" ]; then PATH="$ANDROID_HOME/build-tools/' + version_dir.name + ':$PATH"; fi')
+        java_home = resolve_portable_path(development.get("java", {}).get("java_home"))
+        if java_home and java_home.is_dir():
+            lines.append('export JAVA_HOME="' + str(java_home).replace('"', '\\"') + '"')
+        lines.extend(['export PATH', ''])
+        temporary = env_file.with_name(env_file.name + ".tmp")
+        temporary.write_text("\n".join(lines), encoding="utf-8")
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, env_file)
+
+        bashrc = HOME / ".bashrc"
+        marker = "# Android DevConsole restored toolchain environment"
+        if not bashrc.is_symlink():
+            old = bashrc.read_text(encoding="utf-8", errors="replace") if bashrc.is_file() else ""
+            if marker not in old:
+                updated = old.rstrip() + ("\n\n" if old.strip() else "") + marker + '\n[ -r "$HOME/.config/android-devconsole/android-sdk-env.sh" ] && . "$HOME/.config/android-devconsole/android-sdk-env.sh"\n'
+                temporary = bashrc.with_name(bashrc.name + ".devconsole-restore-tmp")
+                temporary.write_text(updated, encoding="utf-8")
+                os.chmod(temporary, 0o600)
+                os.replace(temporary, bashrc)
+            else:
+                say("Existing DevConsole toolchain shell hook was preserved.")
+
+    gradle = development.get("gradle", {})
+    override = resolve_portable_path(gradle.get("aapt2_override"))
+    if override and override.is_file():
+        properties = HOME / ".gradle" / "gradle.properties"
+        if properties.is_symlink():
+            say("Gradle properties is a symlink; AAPT2 override was not rewritten.")
+        else:
+            properties.parent.mkdir(parents=True, exist_ok=True)
+            original = properties.read_text(encoding="utf-8", errors="replace") if properties.is_file() else ""
+            key = "android.aapt2FromMavenOverride"
+            new_line = key + "=" + str(override)
+            lines = [line for line in original.splitlines() if not line.lstrip().startswith(key + "=")]
+            lines.append(new_line)
+            temporary = properties.with_name(properties.name + ".devconsole-restore-tmp")
+            temporary.write_text("\n".join(lines).strip() + "\n", encoding="utf-8")
+            os.chmod(temporary, 0o600)
+            os.replace(temporary, properties)
+            say("Gradle AAPT2 compatibility override was rebased to the current Termux PREFIX.")
+    elif gradle.get("aapt2_override"):
+        say("Saved AAPT2 override target is unavailable; the original Gradle property was left unchanged.")
+
+
+def _tool_result(label: str, ok: bool, detail: str = "", severity: str = "fail") -> bool:
+    status = "PASS" if ok else ("WARN" if severity == "warn" else "FAIL")
+    say(f"[{status}] {label}" + (": " + detail if detail else ""))
+    return ok or severity == "warn"
+
+
+def _run_tool(label: str, command: list[str], timeout: int = 45) -> bool:
+    try:
+        result = subprocess.run(command, text=True, encoding="utf-8", errors="replace",
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        _tool_result(label, False, str(exc))
+        return False
+    detail = (result.stdout or result.stderr).strip().splitlines()
+    _tool_result(label, result.returncode == 0, detail[0][:180] if detail else "")
+    return result.returncode == 0
+
+
+def doctor_toolchain(project: str | None = None, build_test: bool = False) -> int:
+    say("Android DevConsole toolchain verification")
+    failures = 0
+    architecture = platform.machine().lower()
+    if not _tool_result("Termux architecture", architecture in ("aarch64", "arm64"), architecture or "unknown"):
+        failures += 1
+    java = shutil.which("java")
+    javac = shutil.which("javac")
+    if not _tool_result("Java runtime", bool(java and _run_tool("java -version", [java, "-version"]))):
+        failures += 1
+    if not _tool_result("Java compiler", bool(javac and _run_tool("javac -version", [javac, "-version"]))):
+        failures += 1
+
+    sdk = Path(os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME") or (PREFIX / "opt" / "android-sdk"))
+    sdk_ok = sdk.is_dir()
+    if not _tool_result("Android SDK root", sdk_ok, str(sdk)):
+        failures += 1
+    if sdk_ok:
+        jar = sdk / "platforms" / "android-36" / "android.jar"
+        if not _tool_result("Android 36 platform android.jar", jar.is_file(), str(jar)):
+            failures += 1
+        build = sdk / "build-tools" / "36.0.0"
+        if not _tool_result("Build Tools 36.0.0", build.is_dir(), str(build)):
+            failures += 1
+        for tool, args in (("aapt2", ["version"]), ("zipalign", ["-h"]), ("apksigner", ["version"]), ("d8", ["--version"])):
+            executable = build / tool
+            if executable.is_file() and os.access(executable, os.X_OK):
+                passed = _run_tool("SDK " + tool, [str(executable), *args])
+            else:
+                passed = False
+                _tool_result("SDK " + tool, False, "not found or not executable")
+            if not passed:
+                failures += 1
+        sdkmanager_candidates = sorted(sdk.glob("cmdline-tools/*/bin/sdkmanager"))
+        if sdkmanager_candidates:
+            passed = _run_tool("SDK Manager", [str(sdkmanager_candidates[-1]), "--version"])
+        else:
+            passed = False
+            _tool_result("SDK Manager", False, "cmdline-tools/*/bin/sdkmanager not found")
+        if not passed:
+            failures += 1
+        if not _tool_result("SDK licenses", (sdk / "licenses").is_dir(), "licenses directory"):
+            failures += 1
+        _tool_result("SDK package metadata", (sdk / "packages.xml").is_file(), "packages.xml", severity="warn")
+
+        zipalign = build / "zipalign"
+        if zipalign.is_file() and os.access(zipalign, os.X_OK):
+            with tempfile.TemporaryDirectory(prefix="devconsole-zipalign-test-") as temp:
+                source = Path(temp) / "source.zip"
+                target = Path(temp) / "aligned.zip"
+                with zipfile.ZipFile(source, "w") as sample:
+                    sample.writestr("probe.txt", "alignment-check")
+                aligned = subprocess.run([str(zipalign), "-f", "4", str(source), str(target)],
+                                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+                checked = subprocess.run([str(zipalign), "-c", "4", str(target)],
+                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False) if aligned.returncode == 0 else aligned
+                if not _tool_result("zipalign ZIP alignment/verification", aligned.returncode == 0 and checked.returncode == 0):
+                    failures += 1
+        else:
+            _tool_result("zipalign ZIP alignment/verification", False, "zipalign executable missing")
+            failures += 1
+
+    properties = parse_properties_file(HOME / ".gradle" / "gradle.properties")
+    override = properties.get("android.aapt2FromMavenOverride", "")
+    if override:
+        passed = Path(override).is_file() and os.access(override, os.X_OK)
+        _tool_result("Gradle AAPT2 override", passed, override, severity="warn")
     else:
-        say("Could not restore the saved Java alternative; select it manually if needed.")
+        _tool_result("Gradle AAPT2 override", False, "not configured", severity="warn")
+
+    gradle = shutil.which("gradle")
+    if gradle:
+        if not _run_tool("Gradle distribution", [gradle, "--version"], timeout=90):
+            failures += 1
+    else:
+        _tool_result("Gradle on PATH", False, "not found; Gradle Wrapper may still be available", severity="warn")
+
+    if project:
+        project_dir = Path(project).expanduser().resolve()
+        wrapper = project_dir / "gradlew"
+        if wrapper.is_file() and os.access(wrapper, os.X_OK):
+            passed = _run_tool("Gradle Wrapper execution", [str(wrapper), "--offline", "--no-daemon", "--version"], timeout=120)
+            if not passed:
+                failures += 1
+            if build_test and passed:
+                if not _run_tool("Sample Android Gradle debug build", [str(wrapper), "--offline", "--no-daemon", "assembleDebug"], timeout=1800):
+                    failures += 1
+        else:
+            _tool_result("Gradle Wrapper execution", False, "gradlew not found or not executable: " + str(wrapper))
+            failures += 1
+    elif build_test:
+        _tool_result("Sample Android Gradle debug build", False, "--project is required with --build-test")
+        failures += 1
+
+    say(f"Toolchain doctor: {'PASS' if failures == 0 else 'FAIL'} ({failures} required check(s) failed).")
+    return 0 if failures == 0 else 1
+
+
 
 
 def rerun_devconsole_installer() -> None:
@@ -1158,28 +1481,45 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
 
         say(f"Snapshot created: {manifest.get('created_at', 'unknown time')}")
         say(f"Saved manual package count: {len(packages)}")
-        say("Package versions are restored from current repositories, not pinned to historical builds.")
-        say("Restoring Termux repository configuration first…")
+        say("Termux package versions are resolved from current repositories; package-manager state is never copied.")
+        say("Restoring repository configuration first…")
         extract_snapshot(plain, {"prefix-etc"})
         say("Restoring saved Termux packages…")
         skipped = install_saved_packages(packages)
 
-        say("Restoring Termux HOME and configuration…")
-        files, skipped_files = extract_snapshot(plain)
+        say("Restoring HOME projects, profiles, credentials and Gradle distributions…")
+        files, skipped_files = extract_snapshot(plain, {"home"})
+        sdk_restored = restore_android_sdk(plain, manifest)
+        development = manifest.get("android_development", {})
+        gradle_problems = verify_gradle_distributions(development) if isinstance(development, dict) else []
+        for problem in gradle_problems:
+            say("[WARN] " + problem)
         restore_java_selection(manifest)
+        restore_environment_configuration(manifest)
         rerun_devconsole_installer()
 
-    say(f"Restored files: {files}")
+        say("Running automatic Android toolchain verification…")
+        doctor_status = doctor_toolchain()
+
+    say(f"Restored HOME files: {files}")
     if skipped_files:
         say(f"Skipped unsupported file entries: {skipped_files}")
     if skipped:
         say("Packages unavailable from current repositories: " + ", ".join(skipped))
-    say("Restore finished. Restart Termux, then open DevConsole with: android-devconsole --web")
-    say("Generated build/cache directories were intentionally excluded and will be recreated by Gradle/npm/pip as needed.")
+    if not sdk_restored:
+        say("Android SDK was not present in the snapshot and was not replaced.")
+    say(f"Gradle distribution verification warnings: {len(gradle_problems)}")
+    if doctor_status:
+        say("RESTORE FILES EXTRACTED, BUT TOOLCHAIN VERIFICATION FAILED. Review doctor failures before building.")
+    else:
+        say("Android toolchain verification passed.")
+    say("Restart Termux, then run: android-devconsole doctor --toolchain")
+    say("The Termux Android app, Termux add-ons, Android Studio and other Android APK apps are not part of this archive.")
+    say("Disposable Gradle dependency caches, daemon state, build outputs and temporary files were intentionally excluded.")
 
 
-def backup_command(kind: str, repo: str | None, password: str) -> None:
-    archive, checksum = create_snapshot(password)
+def backup_command(kind: str, repo: str | None, password: str, include_dev_environment: bool = True) -> None:
+    archive, checksum = create_snapshot(password, include_dev_environment)
     if kind == "local":
         say("Local-only backup complete. No GitHub request was made.")
         return
