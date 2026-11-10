@@ -977,6 +977,17 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <label class="mode-choice" id="modeGithub"><input type="radio" name="executionMode" value="github"><span><strong>GitHub Actions</strong><small>On a GitHub-hosted runner</small></span></label>
  </div>
  <div class="notice hidden" id="modeNote" role="note">Local Online can download missing Gradle dependencies. Use it when a dependency is not already cached on this phone.</div>
+ <section class="card" id="jdkPanel">
+  <div class="row"><div><div class="card-title">Project JDK</div><p class="card-copy">Automatic per project by default. DevConsole checks the Gradle wrapper and Android Gradle Plugin, then chooses the newest healthy JDK supported by that project.</p></div><span class="pill" id="jdkStatus">Not checked</span></div>
+  <label class="section-label" for="jdkSelection">JDK selection</label>
+  <select id="jdkSelection"><option value="auto">Auto-select compatible JDK (recommended)</option><option value="custom">Manual project override</option></select>
+  <div id="jdkOverrideBlock" class="hidden">
+   <label class="section-label" for="jdkHomeSelect">Compatible installed JDK</label>
+   <select id="jdkHomeSelect"><option value="">Choose a compatible JDK</option></select>
+  </div>
+  <div class="notice" id="jdkDetails" role="status" aria-live="polite">JDK compatibility will be checked when this step opens.</div>
+  <div class="actions"><button class="btn secondary small" id="saveJdkPreference" type="button">Save JDK preference</button><span class="hint" id="jdkFeedback" role="status" aria-live="polite">Manual override is optional. Existing projects default to Auto.</span></div>
+ </section>
  
  <div id="workflowPanel" class="card hidden"><label class="section-label" for="workflowSelect">GitHub Actions workflow</label><select id="workflowSelect"><option value="">Loading workflows…</option></select><div class="workflow-file-inline"><span>Workflow file</span><code class="technical-value" id="workflowFilePath">Select a workflow to see its file path.</code></div><p class="hint" id="workflowHint">GitHub CLI must be installed and authenticated in Termux.</p><button class="btn secondary small" id="reloadWorkflows">Refresh workflows</button></div>
  
@@ -1384,6 +1395,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  let branchFetchInProgress=false,branchFetchRequired=false,branchFetchMessage="",sourceSyncInProgress=false;
  let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
  let githubRepositories=[],githubImportLoading=false;
+ let jdkInspection=null,jdkLastLoadedSlug="",jdkLoading=false;
  const PROJECT_STORAGE_KEY="devconsole.selectedProjectSlug";
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
  let selectedProfileSlug="",projectSelectionPromise=null,projectSelectionSlug="";
@@ -1443,6 +1455,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
    closeAllCustomSelects(false);
    setAppView("workflow");
    activeStep=n;
+   if(n===4)loadJdkSettings().catch(error=>{const feedback=$("jdkFeedback");if(feedback)feedback.textContent=error.message;});
    const studioVisible=n===1;
    $("studioUpdates").classList.toggle("hidden",!studioVisible);
    $("studioUpdates").setAttribute("aria-hidden",studioVisible?"false":"true");
@@ -1657,6 +1670,7 @@ function formatBytes(bytes){
   if(expectedSlug!==selectedProfileSlug)return profile;
   profile=data.profile;
   if(profile.slug)setSelectedProject(profile.slug);
+  if(jdkLastLoadedSlug!==expectedSlug){jdkInspection=null;jdkLastLoadedSlug="";}
   renderSyncTimestamp();
   if(!(activeJob&&lastJobPurpose==="build"&&!jobDone))executionMode=profile.network_mode==="offline"?"offline":"online";
   const select=$("profileSelect"),previous=select.value;select.innerHTML="";
@@ -2106,6 +2120,99 @@ function formatBytes(bytes){
    $("continue3").disabled=!synced;
   }
  }
+ function renderJdkSettings(){
+  const panel=$("jdkPanel");
+  if(!panel)return;
+  panel.classList.toggle("hidden",executionMode==="github");
+  const inspection=jdkInspection;
+  const mode=$("jdkSelection").value||((profile&&profile.jdk_selection)||"auto");
+  $("jdkOverrideBlock").classList.toggle("hidden",mode!=="custom");
+  const homeSelect=$("jdkHomeSelect");
+  const savedHome=(profile&&profile.jdk_home)||"";
+  const currentHome=homeSelect.value||savedHome;
+  const candidates=inspection&&Array.isArray(inspection.candidates)?inspection.candidates:[];
+  homeSelect.innerHTML="";
+  const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Choose a compatible JDK";homeSelect.append(placeholder);
+  candidates.filter(item=>item.healthy&&item.compatible).forEach(item=>{
+   const option=document.createElement("option");option.value=item.home;
+   option.textContent="Java "+item.version+" · "+item.home;homeSelect.append(option);
+  });
+  if(currentHome&&[...homeSelect.options].some(option=>option.value===currentHome))homeSelect.value=currentHome;
+  else homeSelect.value="";
+  syncCustomSelect(homeSelect);syncCustomSelect($("jdkSelection"));
+  if(!inspection){
+   $("jdkStatus").textContent=jdkLoading?"Checking…":"Not checked";
+   $("jdkDetails").textContent="JDK compatibility will be checked when this step opens.";
+   $("saveJdkPreference").disabled=true;
+   return;
+  }
+  const project=inspection.project||{};
+  const selected=inspection.selected;
+  const parts=[];
+  if(project.gradle_version)parts.push("Gradle "+project.gradle_version);else parts.push("Gradle version not detected");
+  if(project.agp_version)parts.push("AGP "+project.agp_version);
+  if(project.minimum_java)parts.push("minimum JDK "+project.minimum_java);
+  if(selected)parts.push("selected Java "+selected.version+" · "+selected.home);
+  $("jdkDetails").textContent=parts.join(" · ")+(inspection.project_directory?"\n"+inspection.project_directory:"");
+  $("jdkDetails").style.whiteSpace="pre-line";
+  const warnings=inspection.warnings||[];
+  if(warnings.length)$("jdkDetails").textContent+="\n"+warnings.join("\n");
+  if(inspection.ok){
+   $("jdkStatus").textContent=mode==="custom"?"Manual override":"Auto · Java "+selected.version;
+   $("jdkStatus").className="pill";
+  }else{
+   $("jdkStatus").textContent="JDK unavailable";
+   $("jdkStatus").className="pill status-result-warning";
+   $("jdkDetails").textContent+="\n"+(inspection.error||"No compatible JDK is available.");
+  }
+  const savedMode=(profile&&profile.jdk_selection)||"auto";
+  const changed=mode!==savedMode||(mode==="custom"&&homeSelect.value!==savedHome);
+  $("saveJdkPreference").disabled=!changed||jdkLoading||(mode==="custom"&&!homeSelect.value);
+  $("saveJdkPreference").textContent=changed?"Save JDK preference":"JDK preference saved";
+ }
+ async function loadJdkSettings(force=false){
+  if(!selectedProfileSlug||!profile)return null;
+  if(jdkLoading)return null;
+  if(!force&&jdkInspection&&jdkLastLoadedSlug===selectedProfileSlug){renderJdkSettings();return jdkInspection;}
+  const expected=selectedProfileSlug;
+  jdkLoading=true;$("jdkFeedback").textContent="Checking installed JDKs and this project Gradle requirements…";
+  $("jdkStatus").textContent="Checking…";$("saveJdkPreference").disabled=true;
+  try{
+   const data=await api("/api/jdk");
+   if(expected!==selectedProfileSlug)return null;
+   jdkInspection=data;jdkLastLoadedSlug=expected;
+   $("jdkSelection").value=(profile&&profile.jdk_selection)||"auto";
+   renderJdkSettings();
+   $("jdkFeedback").textContent=data.ok?"Project-compatible JDK detected.":"Review the JDK details before starting a local build.";
+   return data;
+  }catch(error){
+   if(expected===selectedProfileSlug){
+    jdkInspection=null;jdkLastLoadedSlug=expected;
+    $("jdkStatus").textContent="Check failed";$("jdkDetails").textContent=error.message;
+    $("jdkFeedback").textContent=error.message;
+   }
+   return null;
+  }finally{
+   jdkLoading=false;
+   if(expected===selectedProfileSlug)renderJdkSettings();
+  }
+ }
+ async function saveJdkPreference(){
+  const selection=$("jdkSelection").value||"auto";
+  const jdkHome=selection==="custom"?$("jdkHomeSelect").value:"";
+  if(selection==="custom"&&!jdkHome)throw new Error("Choose a compatible installed JDK for the manual override.");
+  const button=$("saveJdkPreference");button.disabled=true;button.textContent="Saving…";
+  $("jdkFeedback").textContent="Validating and saving the project JDK preference…";
+  try{
+   const result=await api("/api/profile/jdk",{method:"POST",body:JSON.stringify({selection:selection,jdk_home:jdkHome})});
+   jdkInspection=result;jdkLastLoadedSlug=selectedProfileSlug;
+   if(profile){profile.jdk_selection=selection;profile.jdk_home=jdkHome;}
+   renderJdkSettings();renderExecution();
+   $("jdkFeedback").textContent=result.ok?"Saved. This project will use "+(result.selected?"Java "+result.selected.version:"automatic compatibility selection")+" for local builds.":"Preference saved, but no compatible JDK is currently available.";
+  }finally{
+   renderJdkSettings();
+  }
+ }
  function renderMode(){
   document.querySelectorAll(".mode-choice").forEach(n=>n.classList.toggle("selected",n.querySelector("input").value===executionMode));
   document.querySelector('input[name="executionMode"][value="'+executionMode+'"]').checked=true;
@@ -2161,11 +2268,20 @@ function formatBytes(bytes){
   $("executionTitle").textContent=labels[executionMode]+" · "+$("buildKind").selectedOptions[0].textContent;
   $("executionSub").textContent=executionMode==="github"?"Runs remotely on GitHub Actions.":"Runs Gradle locally in the selected isolated worktree.";
   $("executionBranch").textContent="Branch: "+(profile?profile.branch:selectedBranch);
+  renderJdkSettings();
   renderReleaseSigning();
   // Runtime fields: profile.build_dir and profile.network_mode are the server-side build context.
  }
  async function startBuild(inputs){
   const task=$("buildKind").value,workflow=$("workflowSelect").value;
+  if(executionMode!=="github"){
+   const inspection=await loadJdkSettings(!jdkInspection||jdkLastLoadedSlug!==selectedProfileSlug);
+   if(!inspection||!inspection.ok)throw new Error((inspection&&inspection.error)||"A compatible, healthy JDK is required for local Gradle builds.");
+   const selectedMode=$("jdkSelection").value||"auto",savedMode=(profile&&profile.jdk_selection)||"auto";
+   const selectedHome=selectedMode==="custom"?$("jdkHomeSelect").value:"";
+   if(selectedMode!==savedMode||(selectedMode==="custom"&&selectedHome!==(profile.jdk_home||"")))
+    throw new Error("Save the changed JDK preference before starting the build.");
+  }
   if(executionMode==="github"&&!workflow)throw new Error("Select a GitHub Actions workflow.");
   if(task==="release"&&executionMode==="github"&&profile){
    const releaseRef=(profile.github_release_ref||"main").trim()||"main";
@@ -2796,6 +2912,9 @@ function formatBytes(bytes){
   document.querySelectorAll('input[name="executionMode"]').forEach(input=>input.onchange=()=>{executionMode=input.value;renderMode();renderExecution();});
   $("workflowSelect").onchange=()=>{renderExecution();$("workflowFilePath").textContent=$("workflowSelect").value||"Select a workflow to see its file path.";};$("reloadWorkflows").onclick=()=>{workflowsLoaded=true;loadWorkflows();};
   $("buildKind").onchange=renderExecution;
+  $("jdkSelection").onchange=renderJdkSettings;
+  $("jdkHomeSelect").onchange=renderJdkSettings;
+  $("saveJdkPreference").onclick=()=>saveJdkPreference().catch(error=>notify(error.message));
   $("configureReleaseKey").onclick=()=>configureKeystore().catch(e=>{$("releaseSigningFeedback").textContent=e.message;notify(e.message);});
   $("useLocalReleaseSigning").onclick=()=>enableLocalReleaseSigning().catch(e=>notify(e.message));
   $("replaceReleaseKey").onclick=()=>{editingReleaseKey=true;renderReleaseSigning();};

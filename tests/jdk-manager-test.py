@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Offline unit tests for project-aware JDK discovery and compatibility."""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import jdk_manager as manager  # noqa: E402
+
+
+def fake_jdk(parent: Path, major: int, broken_compile: bool = False) -> Path:
+    home = parent / ("jdk-" + str(major))
+    bindir = home / "bin"
+    bindir.mkdir(parents=True)
+    (bindir / "java").write_text(
+        "#!/usr/bin/env sh\n"
+        'if [ "$1" = "-version" ]; then echo \'openjdk version "' + str(major) + '.0.2"\' >&2; exit 0; fi\n'
+        'if [ "$1" = "-cp" ]; then printf jdk-ok; exit 0; fi\nexit 0\n',
+        encoding="utf-8",
+    )
+    (bindir / "javac").write_text(
+        "#!/usr/bin/env sh\n"
+        'if [ "$1" = "-version" ]; then echo "javac ' + str(major) + '.0.2"; exit 0; fi\n'
+        + ('echo "simulated javac failure" >&2; exit 1\n' if broken_compile else "exit 0\n"),
+        encoding="utf-8",
+    )
+    (bindir / "jlink").write_text("#!/usr/bin/env sh\necho " + str(major) + ".0.2\n", encoding="utf-8")
+    for name in ("java", "javac", "jlink"):
+        (bindir / name).chmod(0o755)
+    return home
+
+
+def project_fixture(parent: Path, gradle: str, agp: str | None = None) -> Path:
+    project = parent / "app"
+    wrapper = project / "gradle" / "wrapper"
+    wrapper.mkdir(parents=True)
+    (wrapper / "gradle-wrapper.properties").write_text(
+        "distributionUrl=https\\://services.gradle.org/distributions/gradle-" + gradle + "-bin.zip\n",
+        encoding="utf-8",
+    )
+    if agp:
+        (project / "build.gradle.kts").write_text(
+            'plugins { id("com.android.application") version "' + agp + '" }\n',
+            encoding="utf-8",
+        )
+    return project
+
+
+class ProjectJdkTests(unittest.TestCase):
+    def test_version_parser_supports_modern_and_legacy_output(self):
+        self.assertEqual(manager._parse_java_major('openjdk version "26.0.2"'), 26)
+        self.assertEqual(manager._parse_java_major("javac 21.0.11"), 21)
+        self.assertEqual(manager._parse_java_major('java version "1.8.0_402"'), 8)
+
+    def test_gradle_runtime_support_bounds(self):
+        self.assertEqual(manager._max_java_for_gradle((8, 5, 0)), 21)
+        self.assertEqual(manager._max_java_for_gradle((9, 4, 1)), 26)
+        self.assertEqual(manager._max_java_for_gradle((9, 8, 0)), 27)
+        with tempfile.TemporaryDirectory() as temporary:
+            project = project_fixture(Path(temporary), "9.4.1")
+            self.assertEqual(manager.inspect_project(str(project))["minimum_java"], 17)
+
+    def test_agp_gradle_and_toolchain_detection(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = project_fixture(Path(temporary), "9.4.1", "9.2.1")
+            module = project / "app"
+            module.mkdir()
+            (module / "build.gradle.kts").write_text(
+                "java { toolchain { languageVersion = JavaLanguageVersion.of(17) } }\n"
+                'kotlin { compilerOptions { jvmTarget = "17" } }\n',
+                encoding="utf-8",
+            )
+            info = manager.inspect_project(str(project))
+            self.assertEqual(info["gradle_version"], "9.4.1")
+            self.assertEqual(info["agp_version"], "9.2.1")
+            self.assertEqual(info["minimum_java"], 17)
+            self.assertEqual(info["java_toolchains"], [17])
+            self.assertEqual(info["kotlin_bytecode_targets"], [17])
+            self.assertFalse(info["gradle_agp_conflict"])
+            self.assertIn("bytecode target", info["toolchain_note"])
+
+    def test_auto_uses_highest_jdk_supported_by_wrapper(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = project_fixture(root, "9.4.1", "9.2.1")
+            java21, java26 = fake_jdk(root, 21), fake_jdk(root, 26)
+            with mock.patch.object(manager, "_candidate_roots", return_value=[java21, java26]):
+                result = manager.resolve(str(project))
+            self.assertTrue(result["ok"], result["error"])
+            self.assertEqual(result["selected"]["major"], 26)
+
+    def test_older_gradle_wrapper_rejects_newer_jdk(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = project_fixture(root, "8.5.0")
+            java21, java26 = fake_jdk(root, 21), fake_jdk(root, 26)
+            with mock.patch.object(manager, "_candidate_roots", return_value=[java21, java26]):
+                result = manager.resolve(str(project))
+            self.assertTrue(result["ok"], result["error"])
+            self.assertEqual(result["selected"]["major"], 21)
+            rejected = next(item for item in result["candidates"] if item["major"] == 26)
+            self.assertFalse(rejected["compatible"])
+            self.assertIn("supports up to JDK 21", rejected["compatibility_reason"])
+
+    def test_agp_wrapper_mismatch_stops_resolution(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = project_fixture(root, "9.3.1", "9.2.1")
+            java26 = fake_jdk(root, 26)
+            with mock.patch.object(manager, "_candidate_roots", return_value=[java26]):
+                result = manager.resolve(str(project))
+            self.assertFalse(result["ok"])
+            self.assertTrue(result["project"]["gradle_agp_conflict"])
+            self.assertIsNone(result["selected"])
+            self.assertIn("wrapper requests Gradle 9.3.1", " ".join(result["project"]["requirements"]))
+
+    def test_manual_override_is_checked_against_project_requirements(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = project_fixture(root, "9.4.1", "9.2.1")
+            java21, java26 = fake_jdk(root, 21), fake_jdk(root, 26)
+            with mock.patch.object(manager, "_candidate_roots", return_value=[java21, java26]):
+                result = manager.resolve(str(project), "custom", str(java21))
+            self.assertTrue(result["ok"], result["error"])
+            self.assertEqual(result["selected"]["major"], 21)
+
+    def test_javac_compile_failure_rejects_partial_jdk(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = project_fixture(root, "9.4.1", "9.2.1")
+            broken = fake_jdk(root, 26, broken_compile=True)
+            with mock.patch.object(manager, "_candidate_roots", return_value=[broken]):
+                result = manager.resolve(str(project))
+            self.assertFalse(result["ok"])
+            self.assertIn("javac compile probe failed", result["candidates"][0]["reason"])
+
+    def test_gradle_java_arguments_reach_distribution_helper(self):
+        command = [
+            "python3", "/tmp/gradle_distribution.py", "run", "--gradle-dir", "/tmp/app",
+            "--", ":app:assembleDebug",
+        ]
+        result = manager._inject_gradle_java_args(command, "/tmp/jdk", [
+            {"home": "/tmp/jdk", "healthy": True},
+        ])
+        separator = result.index("--")
+        self.assertEqual(result[separator + 1], "-Dorg.gradle.java.home=/tmp/jdk")
+        self.assertIn("-Dorg.gradle.java.installations.paths=/tmp/jdk", result)
+        self.assertEqual(result[-1], ":app:assembleDebug")
+        direct = manager._inject_gradle_java_args(
+            ["bash", "./gradlew", ":app:assembleDebug", "--no-daemon"], "/tmp/jdk", []
+        )
+        self.assertEqual(direct[2], "-Dorg.gradle.java.home=/tmp/jdk")
+        self.assertEqual(direct[4], ":app:assembleDebug")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

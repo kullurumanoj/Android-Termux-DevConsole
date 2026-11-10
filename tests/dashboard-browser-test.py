@@ -116,6 +116,23 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "java_available": True, "keytool_available": True,
                 "git_available": True, "ssh_available": True, "gh_available": True,
             })
+        if path == "/api/jdk":
+            return self.send_payload(200, {
+                "ok": True,
+                "project": {
+                    "gradle_version": "8.5.0", "agp_version": None,
+                    "minimum_java": 17, "requirements": [],
+                },
+                "selected": {
+                    "home": "/opt/test-jdk-17", "version": "17.0.1", "major": 17,
+                    "healthy": True, "compatible": True,
+                },
+                "candidates": [{
+                    "home": "/opt/test-jdk-17", "version": "17.0.1", "major": 17,
+                    "healthy": True, "compatible": True,
+                }],
+                "warnings": [],
+            })
         if path == "/api/update-branches":
             self.server.update_branch_list_calls += 1
             if self.server.update_branch_error:

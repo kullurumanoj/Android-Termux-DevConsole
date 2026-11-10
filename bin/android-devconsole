@@ -123,6 +123,8 @@ GITHUB_RELEASE_REF="main"
 SIGNING_STATE_FILE=""
 LOCAL_KEYSTORE_PATH=""
 LOCAL_KEY_ALIAS=""
+JDK_SELECTION="auto"
+JDK_HOME=""
 
 profile_signing_state_file() {
   local slug
@@ -182,9 +184,14 @@ load_profile() {
   GITHUB_RELEASE_REF="main"
   LOCAL_KEYSTORE_PATH=""
   LOCAL_KEY_ALIAS=""
+  JDK_SELECTION="auto"
+  JDK_HOME=""
   # Profiles are user-owned shell configuration. They must never contain secrets.
   # shellcheck disable=SC1090
   source "$file"
+  JDK_SELECTION="${JDK_SELECTION:-auto}"
+  JDK_HOME="${JDK_HOME:-}"
+  [[ "$JDK_SELECTION" == auto || "$JDK_SELECTION" == custom ]] || JDK_SELECTION="auto"
   PROFILE_FILE="$file"
   PROFILE_NAME="${PROFILE_NAME:-$(basename "$file" .conf)}"
   REMOTE_NAME="${REMOTE_NAME:-origin}"
@@ -375,6 +382,23 @@ resolve_gradle_distribution_helper() {
   return 1
 }
 
+resolve_jdk_manager_helper() {
+  local script_dir candidate
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)" || return 1
+  candidate="$script_dir/../share/android-devconsole/web/tools/jdk_manager.py"
+  if [[ -f "$candidate" && ! -L "$candidate" ]]; then printf '%s\n' "$candidate"; return 0; fi
+  candidate="$script_dir/../tools/jdk_manager.py"
+  if [[ -f "$candidate" && ! -L "$candidate" ]]; then printf '%s\n' "$candidate"; return 0; fi
+  return 1
+}
+
+run_gradle_with_project_jdk() {
+  local project_dir="$1"; shift
+  local helper
+  helper="$(resolve_jdk_manager_helper)" || { printf 'Project JDK manager is missing. Update DevConsole and run bash install.sh again.\n' >&2; return 1; }
+  command -v python3 >/dev/null 2>&1 || { printf 'Python 3 is required for project-aware JDK selection. Install it with: pkg install python\n' >&2; return 1; }
+  python3 "$helper" exec --project "$project_dir" --selection "$JDK_SELECTION" --jdk-home "$JDK_HOME" -- "$@"
+}
 apply_gradle_network_mode() {
   local -n gradle_args_ref="$1"
   local mode="${ANDROID_DEVCONSOLE_GRADLE_MODE:-online}" arg found=0
@@ -531,7 +555,7 @@ run_gradle_tasks() {
   esac
 
   say "Gradle project: $gradle_real"
-  local distribution_helper gradle_user_home
+  local distribution_helper gradle_user_home jdk_manager_helper
   distribution_helper="$(resolve_gradle_distribution_helper)" || {
     message "Gradle distribution manager missing" "The installed DevConsole is missing tools/gradle_distribution.py. Update the DevConsole source checkout and run bash install.sh again. The project wrapper and build files were not changed."
     return 1
@@ -540,6 +564,7 @@ run_gradle_tasks() {
     message "Python 3 missing" "The verified Gradle distribution manager requires Python 3. Install it with: pkg install python"
     return 1
   }
+  jdk_manager_helper="$(resolve_jdk_manager_helper)" || { message "Project JDK manager missing" "The installed DevConsole is missing tools/jdk_manager.py. Update DevConsole and run bash install.sh again."; return 1; }
   gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
   [[ "$gradle_user_home" == /* ]] || gradle_user_home="$gradle_dir/$gradle_user_home"
   local -a distribution_command=(python3 "$distribution_helper" run
@@ -552,8 +577,9 @@ run_gradle_tasks() {
     if [[ "$arg" == "--offline" ]]; then distribution_command+=(--offline); break; fi
   done
   distribution_command+=(-- "${tasks[@]}" "${args[@]}")
+  local -a jdk_command=(python3 "$jdk_manager_helper" exec --project "$gradle_dir" --selection "$JDK_SELECTION" --jdk-home "$JDK_HOME" -- "${distribution_command[@]}")
   set +e
-  "${distribution_command[@]}" 2>&1 | tee -a "$log_file"
+  "${jdk_command[@]}" 2>&1 | tee -a "$log_file"
   local status=${PIPESTATUS[0]}
   set -e
   printf '\nGradle exit code: %s\n' "$status"
@@ -879,7 +905,9 @@ run_release_gradle() {
   if [[ ! -d "$BUILD_WORKTREE_DIR" ]] || ! git -C "$BUILD_WORKTREE_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     message "Build checkout not ready" "Run Sync latest code first."; return 1
   fi
-  [[ -f "$BUILD_WORKTREE_DIR/gradlew" ]] || { message "Gradle wrapper missing" "$BUILD_WORKTREE_DIR/gradlew was not found."; return 1; }
+  local gradle_dir="$BUILD_WORKTREE_DIR"
+  [[ -n "$GRADLE_PROJECT_DIR" ]] && gradle_dir="$BUILD_WORKTREE_DIR/$GRADLE_PROJECT_DIR"
+  [[ -f "$gradle_dir/gradlew" && ! -L "$gradle_dir/gradlew" ]] || { message "Gradle wrapper missing" "$gradle_dir/gradlew was not found."; return 1; }
   local -a tasks=() args=()
   read_gradle_words "$GRADLE_RELEASE_TASKS" tasks
   read_gradle_words "$GRADLE_ARGS" args
@@ -895,6 +923,7 @@ run_release_gradle() {
   local log_file="$LOG_DIR/$(date +%Y%m%d-%H%M%S)-$$-$RANDOM-release-gradle.log"
   say "Build Release ($mode signing)"
   say "Project: $PROFILE_NAME | Commit: $(git -C "$BUILD_WORKTREE_DIR" rev-parse --short HEAD)"
+  say "Gradle project: $gradle_dir | JDK selection: $JDK_SELECTION"
   say "Tasks: ${tasks[*]}"
   say "Log: $log_file"
   local status
@@ -932,21 +961,21 @@ run_release_gradle() {
     key_password="$(read_secret "Release signing" "Private-key password (not saved)")" || { unset store_password; set -e; return 1; }
     [[ -n "$store_password" && -n "$key_password" ]] || { unset store_password key_password; set -e; message "Password required" "Both passwords must be non-empty."; return 1; }
     (
-      cd "$BUILD_WORKTREE_DIR"
+      cd "$gradle_dir"
       unset "${LOCAL_SIGNING_KEYSTORE_PATH_ENV}" "${LOCAL_SIGNING_STORE_PASSWORD_ENV}" "${LOCAL_SIGNING_KEY_ALIAS_ENV}" "${LOCAL_SIGNING_KEY_PASSWORD_ENV}"
       export "$LOCAL_SIGNING_KEYSTORE_PATH_ENV=$LOCAL_KEYSTORE_PATH"
       export "$LOCAL_SIGNING_STORE_PASSWORD_ENV=$store_password"
       export "$LOCAL_SIGNING_KEY_ALIAS_ENV=$LOCAL_KEY_ALIAS"
       export "$LOCAL_SIGNING_KEY_PASSWORD_ENV=$key_password"
-      bash ./gradlew "${tasks[@]}" "${args[@]}"
+      run_gradle_with_project_jdk "$gradle_dir" bash ./gradlew "${tasks[@]}" "${args[@]}"
     ) 2>&1 | redact_stream "$store_password" "$key_password" | tee "$log_file"
     status=${PIPESTATUS[0]}
     unset store_password key_password
   else
     (
-      cd "$BUILD_WORKTREE_DIR"
+      cd "$gradle_dir"
       unset "${LOCAL_SIGNING_KEYSTORE_PATH_ENV}" "${LOCAL_SIGNING_STORE_PASSWORD_ENV}" "${LOCAL_SIGNING_KEY_ALIAS_ENV}" "${LOCAL_SIGNING_KEY_PASSWORD_ENV}"
-      bash ./gradlew "${tasks[@]}" "${args[@]}"
+      run_gradle_with_project_jdk "$gradle_dir" bash ./gradlew "${tasks[@]}" "${args[@]}"
     ) 2>&1 | tee "$log_file"
     status=${PIPESTATUS[0]}
   fi
@@ -1489,7 +1518,7 @@ import urllib.request
 try:
     with urllib.request.urlopen(sys.argv[1] + "/api/health", timeout=2) as response:
         health = json.loads(response.read().decode("utf-8"))
-    required = {"project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore"}
+    required = {"project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk"}
     raise SystemExit(0 if required.issubset(set(health.get("capabilities", []))) else 1)
 except Exception:
     raise SystemExit(1)
