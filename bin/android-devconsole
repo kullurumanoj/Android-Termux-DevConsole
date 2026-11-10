@@ -1444,7 +1444,7 @@ select_action() {
 case "${1:-}" in
   backup|restore)
     [[ -f "$WEB_SHARE_DIR/tools/termux_backup.py" ]] || {
-      printf 'Backup/restore tools are not installed. Update DevConsole and run bash install.sh.\\n' >&2
+      printf 'Backup/restore tools are not installed. Update DevConsole and run bash install.sh.\n' >&2
       exit 1
     }
     exec python3 "$WEB_SHARE_DIR/tools/termux_backup.py" "$@"
@@ -1589,7 +1589,7 @@ run_web_action() {
       local passphrase status
       IFS= read -r passphrase || return 1
       set +e
-      printf '%s\\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup local --passphrase-stdin
+      printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup local --passphrase-stdin
       status=${PIPESTATUS[1]}
       set -e
       unset passphrase
@@ -1600,7 +1600,7 @@ run_web_action() {
       IFS= read -r repo || return 1
       IFS= read -r passphrase || return 1
       set +e
-      printf '%s\\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup github --repo "$repo" --passphrase-stdin
+      printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup github --repo "$repo" --passphrase-stdin
       status=${PIPESTATUS[1]}
       set -e
       unset passphrase
@@ -1611,7 +1611,7 @@ run_web_action() {
       IFS= read -r path || return 1
       IFS= read -r passphrase || return 1
       set +e
-      printf '%s\\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" restore local "$path" --passphrase-stdin
+      printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" restore local "$path" --passphrase-stdin
       status=${PIPESTATUS[1]}
       set -e
       unset passphrase
@@ -1623,7 +1623,7 @@ run_web_action() {
       IFS= read -r tag || return 1
       IFS= read -r passphrase || return 1
       set +e
-      printf '%s\\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" restore github --repo "$repo" --tag "$tag" --passphrase-stdin
+      printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" restore github --repo "$repo" --tag "$tag" --passphrase-stdin
       status=${PIPESTATUS[1]}
       set -e
       unset passphrase
