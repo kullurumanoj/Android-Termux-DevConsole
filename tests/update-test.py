@@ -24,6 +24,7 @@ FILES = {
     "web/manifest.webmanifest": b'{"name":"DevConsole Studio","start_url":"/","icons":[{"src":"/app-icon.svg"}]}\n',
     "web/app-icon.svg": b'<svg xmlns="http://www.w3.org/2000/svg"></svg>\n',
     "tools/gradle_distribution.py": b"GRADLE_DISTRIBUTION_VALID = True\n",
+    "tools/jdk_manager.py": b"#!/usr/bin/env python3\nJDK_MANAGER_VALID = True\n",
 }
 
 
@@ -75,20 +76,31 @@ class UpdateSupportTests(unittest.TestCase):
             path = Path(temp) / "install-state"
             self.assertEqual(
                 updater.read_install_state(path),
-                {"UPDATE_BRANCH": "main", "INSTALLED_SHA": ""},
+                {"UPDATE_BRANCH": "main", "INSTALLED_SHA": "", "SOURCE_ROOT": ""},
             )
             path.write_text("UPDATE_BRANCH=feature/offline-online-workspace\nINSTALLED_SHA=" + SHA + "\n")
             self.assertEqual(updater.read_install_state(path)["UPDATE_BRANCH"], "feature/offline-online-workspace")
-            path.write_text("UPDATE_BRANCH=../../outside\nINSTALLED_SHA=not-a-sha\n")
+            source_root = Path(temp) / "source"
+            source_root.mkdir()
+            path.write_text(
+                "UPDATE_BRANCH=main\nINSTALLED_SHA=" + SHA + "\nSOURCE_ROOT=" + str(source_root) + "\n"
+            )
+            self.assertEqual(updater.read_install_state(path)["SOURCE_ROOT"], str(source_root.resolve()))
+            path.write_text("UPDATE_BRANCH=../../outside\nINSTALLED_SHA=not-a-sha\nSOURCE_ROOT=/missing/source\n")
             self.assertEqual(
                 updater.read_install_state(path),
-                {"UPDATE_BRANCH": "main", "INSTALLED_SHA": ""},
+                {"UPDATE_BRANCH": "main", "INSTALLED_SHA": "", "SOURCE_ROOT": ""},
             )
 
     def test_check_for_updates_compares_source_commits(self):
         with tempfile.TemporaryDirectory() as temp:
             state = Path(temp) / "install-state"
-            state.write_text("UPDATE_BRANCH=main\nINSTALLED_SHA=" + "b" * 40 + "\n")
+            source_root = root / "source-checkout"
+            source_root.mkdir()
+            state.write_text(
+                "UPDATE_BRANCH=main\nINSTALLED_SHA=" + "b" * 40
+                + "\nSOURCE_ROOT=" + str(source_root) + "\n"
+            )
             with patch.object(updater, "_latest_commit", return_value={"sha": SHA, "date": "", "message": "Update", "url": ""}):
                 result = updater.check_for_updates(state)
             self.assertTrue(result["update_available"])
@@ -250,6 +262,7 @@ class UpdateSupportTests(unittest.TestCase):
             for name in ("offline.html", "sw.js", "manifest.webmanifest", "app-icon.svg"):
                 self.assertFalse((web / name).exists(), name)
             self.assertFalse((web / "tools" / "gradle_distribution.py").exists())
+            self.assertFalse((web / "tools" / "jdk_manager.py").exists())
             self.assertIn("INSTALLED_SHA=" + "b" * 40, state.read_text())
 
     def test_apply_update_validates_and_installs_files(self):
@@ -266,6 +279,7 @@ class UpdateSupportTests(unittest.TestCase):
             manifest = web / "manifest.webmanifest"
             app_icon = web / "app-icon.svg"
             gradle_distribution = web / "tools" / "gradle_distribution.py"
+            jdk_manager = web / "tools" / "jdk_manager.py"
             state = root / "config" / "install-state"
             cli.parent.mkdir(parents=True)
             web.mkdir(parents=True)
@@ -296,8 +310,11 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(app_icon.read_bytes(), FILES["web/app-icon.svg"])
             self.assertEqual(gradle_distribution.read_bytes(), FILES["tools/gradle_distribution.py"])
             self.assertEqual(gradle_distribution.stat().st_mode & 0o777, 0o644)
+            self.assertEqual(jdk_manager.read_bytes(), FILES["tools/jdk_manager.py"])
+            self.assertEqual(jdk_manager.stat().st_mode & 0o777, 0o644)
             installed_state = state.read_text()
             self.assertIn("INSTALLED_SHA=" + SHA, installed_state)
+            self.assertIn("SOURCE_ROOT=" + str(source_root), installed_state)
             self.assertIn("UPDATE_BRANCH=audit/studio-full-review-and-progressive-disclosure", installed_state)
             self.assertEqual(cli.stat().st_mode & 0o777, 0o755)
             self.assertEqual(server.stat().st_mode & 0o777, 0o644)
