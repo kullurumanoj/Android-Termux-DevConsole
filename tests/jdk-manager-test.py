@@ -151,7 +151,11 @@ class ProjectJdkTests(unittest.TestCase):
             source_tools = source_root / "tools"
             source_tools.mkdir(parents=True)
             source_file = source_tools / "jdk_manager.py"
-            source_file.write_text("# repaired JDK helper\\n", encoding="utf-8")
+            source_file.write_text(
+                '"""Test JDK helper."""\\n'
+                "JDK_MANAGER_API_VERSION = 2\\n",
+                encoding="utf-8",
+            )
             config_root = root / "config"
             config_root.mkdir()
             (config_root / "install-state").write_text(
@@ -165,8 +169,44 @@ class ProjectJdkTests(unittest.TestCase):
                 config_root, install_root=installed_root
             )
             self.assertEqual(repaired, installed_root / "tools" / "jdk_manager.py")
-            self.assertEqual(repaired.read_text(encoding="utf-8"), "# repaired JDK helper\\n")
+            self.assertEqual(
+                repaired.read_text(encoding="utf-8"),
+                '"""Test JDK helper."""\\nJDK_MANAGER_API_VERSION = 2\\n',
+            )
             self.assertEqual(repaired.stat().st_mode & 0o777, 0o644)
+
+    def test_server_replaces_stale_jdk_manager_from_recorded_source_checkout(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source_root = root / "source"
+            source_tools = source_root / "tools"
+            source_tools.mkdir(parents=True)
+            source_file = source_tools / "jdk_manager.py"
+            source_file.write_text(
+                '"""Current helper."""\\nJDK_MANAGER_API_VERSION = 2\\n',
+                encoding="utf-8",
+            )
+            config_root = root / "config"
+            config_root.mkdir()
+            (config_root / "install-state").write_text(
+                "SOURCE_ROOT=" + str(source_root) + "\\n",
+                encoding="utf-8",
+            )
+            installed_root = root / "installed" / "web"
+            destination = installed_root / "tools" / "jdk_manager.py"
+            destination.parent.mkdir(parents=True)
+            destination.write_text(
+                '"""Old helper."""\\nJDK_MANAGER_API_VERSION = 1\\n',
+                encoding="utf-8",
+            )
+
+            repaired = dashboard_server._jdk_manager_path(
+                config_root, install_root=installed_root
+            )
+            self.assertEqual(repaired, destination)
+            self.assertIn("JDK_MANAGER_API_VERSION = 2", destination.read_text(encoding="utf-8"))
+            self.assertNotIn("Old helper", destination.read_text(encoding="utf-8"))
+            self.assertTrue(dashboard_server._jdk_manager_is_current(destination))
 
     def test_termux_openjdk_package_discovery_and_project_selection(self):
         packages = manager._termux_openjdk_packages(
