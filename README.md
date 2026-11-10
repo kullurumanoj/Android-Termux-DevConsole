@@ -42,6 +42,7 @@ Open the DevConsole dashboard in separate browser tabs. Choose a different proje
 - An existing local Git checkout and Android Gradle wrapper for each project
 - For local signing: a JDK with `keytool`
 - GitHub CLI (`gh`), authenticated with read access to this private DevConsole repository; the Studio self-updater uses the existing CLI login
+- Optional GnuPG (`gnupg`) for encrypted Termux backup and restore (`pkg install gnupg`); GitHub backup also requires authenticated `gh`
 - For GitHub Actions signing/dispatch: the same CLI account additionally needs permission to manage environment secrets and run workflows
 - Optional Termux:Widget add-on for a home-screen shortcut; optional Termux:API for clipboard integration
 
@@ -57,6 +58,23 @@ bash install.sh
 For an end-to-end walkthrough of every screen, local and GitHub build modes, Release signing, APK hand-off, history and troubleshooting, open **Workspace tools → How to use Studio** in the dashboard or read the [detailed Studio usage guide](docs/USAGE-GUIDE.md). Maintainers can use the [documentation index](docs/DOCUMENTATION-INDEX.md) to find every maintained guide, in-dashboard help surface, offline recovery page and test reference.
 
 Run `android-devconsole` or `android-devconsole --web`. DevConsole opens a touch-friendly mobile dashboard in your Android browser. The dashboard is served by Python's standard library on `127.0.0.1:8765` only; it is not reachable from other devices on your Wi-Fi or from the internet.
+
+### Encrypted Termux backup and restore
+
+Open **Workspace tools → Backup & Restore** to manually create an encrypted local snapshot or upload the encrypted archive as a Release asset in a dedicated private GitHub repository. Both actions are user-triggered; no scheduled or automatic uploads run. GitHub backup keeps the same encrypted snapshot in Android shared storage. The archive includes projects, configuration, package inventory, GitHub CLI credentials, SSH keys and local signing keystores; generated build outputs and caches are excluded.
+
+Snapshots use GPG AES-256 and a SHA-256 checksum. GitHub uploads are refused unless the destination repository is confirmed private. Keep the encryption passphrase safe and separate: it is not stored or recoverable.
+
+For command-line backups and first-run recovery after reinstalling Termux, see [Encrypted Termux backup and restore](docs/TERMUX-BACKUP-RESTORE.md). The quick recovery sequence is:
+
+```bash
+pkg update && pkg upgrade -y
+pkg install -y git gh gnupg python
+gh auth login
+gh repo clone kullurumanoj/Android-Termux-DevConsole
+cd ~/Android-Termux-DevConsole && bash install.sh
+android-devconsole restore github
+```
 
 ### Resilient Gradle distribution downloads
 
