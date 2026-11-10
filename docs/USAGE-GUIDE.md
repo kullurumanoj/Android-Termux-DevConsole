@@ -142,6 +142,20 @@ For local builds, use **Download** beside a listed APK/AAB to retrieve the artif
 
 Use **Refresh** to reload records. **Clear history** removes saved build records and their matching DevConsole logs; it does not delete APK/AAB outputs in worktrees or Downloads. Logs for non-build DevConsole operations are preserved. History keeps the 60 most recent builds independently of other operation records.
 
+### Backup & Restore
+
+Use **Workspace tools → Backup & Restore** to manually create an encrypted snapshot before uninstalling Termux.
+
+- **Create local backup** writes a GPG AES-256 encrypted archive and SHA-256 checksum under `~/storage/shared/TermuxPortable/`. Run `termux-setup-storage` once and grant permission before the first backup.
+- **Back up to private GitHub** creates the same local encrypted snapshot, verifies or creates a private repository (default `<your-login>/termux-devconsole-backups`) and uploads the encrypted archive and checksum as a Release. It refuses to upload to a public repository.
+- Both buttons are manual only. There are no background, scheduled or automatic backups. The same archive remains on the phone after a GitHub upload.
+- Snapshots include projects and Git history, Termux home/configuration, manual package inventory, GitHub CLI credentials, SSH keys and local signing keystores. Generated build outputs, Gradle caches, node_modules and other caches are excluded.
+- The passphrase must be at least 12 characters and is never stored. Losing it makes the backup unrecoverable.
+
+To restore the newest local snapshot from an installed DevConsole, run `android-devconsole restore local`. To restore the newest private GitHub Release, run `android-devconsole restore github`. Both restores validate the SHA-256 checksum and GPG authentication before writing data. Files at matching paths are replaced; unrelated files remain. Packages are reinstalled from currently available repositories, so exact historical package versions are not pinned.
+
+For a fresh Termux install, use the same Termux distribution source/signing identity, install the bootstrap tools (`git`, `gh`, `gnupg`, `python`), authenticate `gh` again, clone/install DevConsole, then run `android-devconsole restore github` (or `android-devconsole restore local`). See [the full recovery guide](TERMUX-BACKUP-RESTORE.md) for the local paths, repository overrides, Release tags and recovery details.
+
 ### Advanced settings
 
 Most builds do not require this page. It contains the global project-job concurrency control plus optional GitHub signing-secret and SSH/remote-connectivity actions.
