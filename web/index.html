@@ -873,7 +873,8 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 .jdk-heading-copy{flex:1;min-width:0}
 .jdk-heading-copy .card-title{margin-bottom:5px}
 .jdk-status{flex:0 0 auto;white-space:nowrap;max-width:48%;overflow-wrap:anywhere}
-.jdk-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.jdk-settings-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+.jdk-panel.jdk-manual .jdk-settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .jdk-setting{min-width:0}
 .jdk-setting .section-label{margin:0 0 7px}
 .jdk-setting select{min-width:0}
@@ -2203,6 +2204,7 @@ function formatBytes(bytes){
   panel.classList.toggle("hidden",executionMode==="github");
   const inspection=jdkInspection;
   const mode=$("jdkSelection").value||((profile&&profile.jdk_selection)||"auto");
+  $("jdkPanel").classList.toggle("jdk-manual",mode==="custom");
   $("jdkOverrideBlock").classList.toggle("hidden",mode!=="custom");
   $("repairJdkManager").classList.toggle("hidden",!jdkManagerMissing);
   const homeSelect=$("jdkHomeSelect");
