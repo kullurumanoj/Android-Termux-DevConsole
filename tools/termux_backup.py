@@ -939,7 +939,7 @@ def safe_member_path(name: str) -> PurePosixPath:
     path = PurePosixPath(name)
     if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
         raise BackupError("The snapshot contains a path that could escape its restore directory.")
-    if not path.parts or path.parts[0] not in ("home", "prefix-etc", "metadata"):
+    if not path.parts or path.parts[0] not in ("home", "prefix-etc", "prefix-opt", "metadata"):
         raise BackupError("The snapshot contains an unexpected top-level archive path.")
     return path
 
@@ -962,7 +962,7 @@ def read_archive_metadata(archive_path: Path) -> tuple[dict, list[str]]:
 
     if not isinstance(manifest, dict) or manifest.get("format") != "android-termux-devconsole-backup":
         raise BackupError("This is not a DevConsole Termux backup.")
-    if manifest.get("format_version") != FORMAT_VERSION:
+    if manifest.get("format_version") not in SUPPORTED_FORMAT_VERSIONS:
         raise BackupError("This backup format is not supported by this DevConsole version.")
     packages = sorted({
         line.strip() for line in package_text.splitlines()
@@ -1023,12 +1023,17 @@ def ensure_parent_inside(root: Path, relative_parts: tuple[str, ...]) -> Path:
     return current
 
 
-def extract_snapshot(archive_path: Path, roots_to_restore: set[str] | None = None) -> tuple[int, int]:
+def extract_snapshot(
+    archive_path: Path,
+    roots_to_restore: set[str] | None = None,
+    root_overrides: dict[str, Path] | None = None,
+) -> tuple[int, int]:
     """Restore selected trees without following archive-created symlinks."""
     extracted_files = 0
     skipped_files = 0
     directory_modes: list[tuple[Path, int, float]] = []
     roots_to_restore = roots_to_restore or {"home", "prefix-etc"}
+    root_overrides = root_overrides or {}
 
     with tarfile.open(archive_path, "r:gz") as tar:
         members = tar.getmembers()
@@ -1054,7 +1059,12 @@ def extract_snapshot(archive_path: Path, roots_to_restore: set[str] | None = Non
                 if len(path.parts) > len(symlink.parts) and path.parts[:len(symlink.parts)] == symlink.parts:
                     raise BackupError("The snapshot contains files nested beneath a symlink; restore was stopped.")
 
-        roots = {"home": HOME, "prefix-etc": PREFIX / "etc"}
+        roots = {
+            "home": HOME,
+            "prefix-etc": PREFIX / "etc",
+            "prefix-opt": PREFIX / "opt",
+        }
+        roots.update(root_overrides)
         for member, path in validated:
             root_name = path.parts[0]
             if root_name == "metadata" or root_name not in roots_to_restore:
