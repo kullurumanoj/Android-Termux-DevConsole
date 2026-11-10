@@ -1616,7 +1616,7 @@ run_web_action() {
       else
         printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" restore local --passphrase-stdin
       fi
-      status=\${PIPESTATUS[1]}
+      status=${PIPESTATUS[1]}
       set -e
       unset passphrase
       return "$status"
