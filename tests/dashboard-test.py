@@ -299,7 +299,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="backupGithubButton"' in html and 'id="restoreGithubButton"' in html
         assert 'async function submitBackupAction' in html
         assert 'android-devconsole restore github' in html
-        assert 'backup|restore)' in launcher_source
+        assert 'backup|restore|doctor)' in launcher_source
         assert 'dashboard_api_compatible() {' in launcher_source
         assert 'dashboard_api_compatible "$url"' in launcher_source
         assert "older than the installed dashboard files" in launcher_source

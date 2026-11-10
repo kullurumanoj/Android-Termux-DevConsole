@@ -44,7 +44,7 @@ JOBS_LOCK = threading.Lock()
 JOB_START_LOCK = threading.Lock()
 JOB_INDEX_LOCK = threading.Lock()
 SETTINGS_LOCK = threading.Lock()
-ALLOWED_ACTIONS = {"status","sync","build","validate","release","signmode","localkey","ghsecrets","ghstatus","install","installrelease","fileshare","copydebug","copyrelease","sshtest","remotessh","profile","backup-local","backup-github","restore-local","restore-github"}
+ALLOWED_ACTIONS = {"status","sync","build","validate","release","signmode","localkey","ghsecrets","ghstatus","install","installrelease","fileshare","copydebug","copyrelease","sshtest","remotessh","profile","backup-local","backup-github","restore-local","restore-github","doctor-toolchain"}
 MAX_BODY = 32 * 1024
 MAX_KEYSTORE_BYTES = 20 * 1024 * 1024
 MAX_OUTPUT_LINES = 4000
@@ -1582,11 +1582,13 @@ class Handler(BaseHTTPRequestHandler):
             or (inputs[1] and not backup_tag_pattern.fullmatch(inputs[1]))
         ):
             self._json(400, {"error":"Enter an optional GitHub owner/repository, optional release tag and encryption passphrase of at least 12 characters."}); return
+        if action == "doctor-toolchain" and inputs:
+            self._json(400, {"error":"Toolchain verification does not accept input values."}); return
         network_mode=payload.get("network_mode","online")
         if network_mode not in ("offline","online"): self._json(400,{"error":"Invalid local Gradle network mode."}); return
         input_blob="".join(v+"\n" for v in inputs)
         context = None
-        if action not in ("fileshare", "profile", "backup-local", "backup-github", "restore-local", "restore-github"):
+        if action not in ("fileshare", "profile", "backup-local", "backup-github", "restore-local", "restore-github", "doctor-toolchain"):
             try:
                 state, _, _ = self._profile_or_error(profile_slug)
             except ValueError as exc:

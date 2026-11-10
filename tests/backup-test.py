@@ -4,10 +4,12 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import io
+import json
 import os
 import sys
 import tarfile
 import tempfile
+import zipfile
 import unittest
 from pathlib import Path
 
@@ -56,9 +58,9 @@ class BackupSelectionTests(unittest.TestCase):
             ("project", "node_modules", "package"),
             ("project", "build", "outputs", "apk"),
             (".gradle", "caches", "modules-2"),
-            (".gradle", "wrapper", "dists", "gradle-9"),
+            (".gradle", "daemon", "9.3.1", "daemon-1.out.log"),
             (".local", "state", "android-devconsole", "logs", "build.log"),
-            (".local", "state", "android-devconsole", "gradle-distributions", "gradle-9.zip"),
+            (".gradle", "caches", "modules-2", "artifact.bin"),
         ]
         for path in excluded:
             with self.subTest(path=path):
@@ -245,6 +247,399 @@ class BackupRestoreTests(unittest.TestCase):
                 self.assertFalse((root / "outside.txt").exists())
             finally:
                 backup.HOME, backup.PREFIX = old_home, old_prefix
+
+
+
+
+class AndroidDevelopmentBackupTests(unittest.TestCase):
+    def make_sdk(self, root: Path) -> Path:
+        sdk = root / "opt" / "android-sdk"
+        platform_dir = sdk / "platforms" / "android-36"
+        build_dir = sdk / "build-tools" / "36.0.0"
+        command_tools = sdk / "cmdline-tools" / "latest" / "bin"
+        native_tools = sdk / "native-tools"
+        for directory in (platform_dir, build_dir, command_tools, native_tools, sdk / "licenses"):
+            directory.mkdir(parents=True, exist_ok=True)
+        (platform_dir / "android.jar").write_bytes(b"android-platform-36")
+        (platform_dir / "source.properties").write_text(
+            "Pkg.Desc=Android SDK Platform 36\nPkg.Revision=2\nPkg.Path=platforms;android-36\n",
+            encoding="utf-8",
+        )
+        (build_dir / "source.properties").write_text(
+            "Pkg.Desc=Android SDK Build-Tools 36\nPkg.Revision=36.0.0\nPkg.Path=build-tools;36.0.0\n",
+            encoding="utf-8",
+        )
+        for name, data in (
+            ("aapt2", b"#!/bin/sh\nexit 0\n"),
+            ("zipalign", b"#!/bin/sh\nexit 0\n"),
+            ("apksigner", b"#!/bin/sh\nexit 0\n"),
+            ("d8", b"#!/bin/sh\nexit 0\n"),
+            ("aidl", b"#!/bin/sh\nexit 0\n"),
+            ("aapt2.google-x86_64", b"original-google-aapt2"),
+            ("zipalign.google-x86_64", b"original-google-zipalign"),
+        ):
+            target = build_dir / name
+            target.write_bytes(data)
+            if name in {"aapt2", "zipalign", "apksigner", "d8", "aidl"}:
+                target.chmod(0o755)
+        native = native_tools / "aapt2"
+        native.write_bytes(b"#!/bin/sh\nexit 0\n")
+        native.chmod(0o755)
+        sdkmanager = command_tools / "sdkmanager"
+        sdkmanager.write_bytes(b"#!/bin/sh\necho 1.0\n")
+        sdkmanager.chmod(0o755)
+        (sdk / "licenses" / "android-sdk-license").write_text("accepted\n", encoding="utf-8")
+        (sdk / "packages.xml").write_text("<packages />\n", encoding="utf-8")
+        return sdk
+
+    def test_full_archive_includes_sdk_native_tools_and_gradle_distributions(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            home = root / "home"
+            prefix = root / "prefix"
+            home.mkdir()
+            prefix.mkdir()
+            self.make_sdk(prefix)
+            wrapper_zip = home / ".gradle" / "wrapper" / "dists" / "gradle-9.3.1-bin" / "abc" / "gradle-9.3.1-bin.zip"
+            wrapper_zip.parent.mkdir(parents=True)
+            with zipfile.ZipFile(wrapper_zip, "w") as archive:
+                archive.writestr("gradle-9.3.1/bin/gradle", "#!/bin/sh\nexit 0\n")
+            devconsole_zip = home / ".local" / "state" / "android-devconsole" / "gradle-distributions" / "gradle-9.3.1-bin.zip"
+            devconsole_zip.parent.mkdir(parents=True)
+            with zipfile.ZipFile(devconsole_zip, "w") as archive:
+                archive.writestr("gradle-9.3.1/bin/gradle", "#!/bin/sh\nexit 0\n")
+            disposable = home / ".gradle" / "caches" / "modules-2" / "cache.bin"
+            disposable.parent.mkdir(parents=True)
+            disposable.write_bytes(b"disposable")
+            plain = root / "snapshot.tar.gz"
+            with patch.object(backup, "HOME", home), patch.object(backup, "PREFIX", prefix), \
+                 patch.object(backup, "read_manual_packages", return_value=[]), \
+                 patch.object(backup.shutil, "which", return_value=None):
+                manifest = backup.create_plain_archive(plain)
+                with tarfile.open(plain, "r:gz") as archive:
+                    names = set(archive.getnames())
+            self.assertIn("prefix-opt/android-sdk/platforms/android-36/android.jar", names)
+            self.assertIn("prefix-opt/android-sdk/native-tools/aapt2", names)
+            self.assertIn("prefix-opt/android-sdk/build-tools/36.0.0/aapt2.google-x86_64", names)
+            self.assertIn("home/.gradle/wrapper/dists/gradle-9.3.1-bin/abc/gradle-9.3.1-bin.zip", names)
+            self.assertIn("home/.local/state/android-devconsole/gradle-distributions/gradle-9.3.1-bin.zip", names)
+            self.assertNotIn("home/.gradle/caches/modules-2/cache.bin", names)
+            self.assertTrue(manifest["android_development"]["sdk"]["present"])
+            self.assertEqual(manifest["android_development"]["sdk"]["components"][0]["revision"], "2")
+            records = manifest["android_development"]["gradle"]["distribution_archives"]
+            self.assertEqual(len(records), 2)
+            self.assertTrue(all(record["verified_zip"] for record in records))
+
+    def test_sdk_restore_preserves_executable_bits_and_original_binaries(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            prefix = root / "new-prefix"
+            prefix.mkdir()
+            source_prefix = root / "source-prefix"
+            source_prefix.mkdir()
+            sdk = self.make_sdk(source_prefix)
+            archive = root / "snapshot.tar.gz"
+            with tarfile.open(archive, "w:gz") as tar:
+                tar.add(sdk, arcname="prefix-opt/android-sdk")
+            old_prefix = backup.PREFIX
+            try:
+                backup.PREFIX = source_prefix
+                inventory = backup._sdk_inventory()
+                backup.PREFIX = prefix
+                restored = backup.restore_android_sdk(archive, {"android_development": {"sdk": inventory}})
+                self.assertTrue(restored)
+                target = prefix / "opt" / "android-sdk"
+                self.assertTrue(os.access(target / "build-tools/36.0.0/aapt2", os.X_OK))
+                self.assertEqual((target / "build-tools/36.0.0/aapt2.google-x86_64").read_bytes(), b"original-google-aapt2")
+                self.assertEqual((target / "build-tools/36.0.0/zipalign.google-x86_64").read_bytes(), b"original-google-zipalign")
+                self.assertTrue(os.access(target / "native-tools/aapt2", os.X_OK))
+                self.assertTrue((target / "packages.xml").is_file())
+            finally:
+                backup.PREFIX = old_prefix
+
+    def test_invalid_partial_sdk_does_not_replace_working_sdk(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            prefix = root / "prefix"
+            target = prefix / "opt" / "android-sdk"
+            target.mkdir(parents=True)
+            original = target / "working.txt"
+            original.write_text("keep", encoding="utf-8")
+            archive = root / "partial.tar.gz"
+            with tarfile.open(archive, "w:gz") as tar:
+                data = b"partial"
+                info = tarfile.TarInfo("prefix-opt/android-sdk/platforms/android-36/android.jar")
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+            old_prefix = backup.PREFIX
+            backup.PREFIX = prefix
+            try:
+                manifest = {"android_development": {"sdk": {
+                    "present": True, "components": [{"type": "platform"}],
+                    "required_paths": ["platforms/android-36/android.jar"],
+                    "checksums": [{"path": "platforms/android-36/android.jar", "sha256": "0" * 64}],
+                }}}
+                with self.assertRaisesRegex(backup.BackupError, "validation failed"):
+                    backup.restore_android_sdk(archive, manifest)
+                self.assertEqual(original.read_text(encoding="utf-8"), "keep")
+            finally:
+                backup.PREFIX = old_prefix
+
+    def test_snapshot_without_sdk_leaves_existing_sdk_untouched(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            prefix = root / "prefix"
+            sdk = prefix / "opt" / "android-sdk"
+            sdk.mkdir(parents=True)
+            marker = sdk / "keep.txt"
+            marker.write_text("working sdk", encoding="utf-8")
+            old_prefix = backup.PREFIX
+            backup.PREFIX = prefix
+            try:
+                self.assertFalse(backup.restore_android_sdk(root / "empty.tar.gz", {
+                    "android_development": {"sdk": {"present": False, "components": []}}
+                }))
+                self.assertEqual(marker.read_text(encoding="utf-8"), "working sdk")
+            finally:
+                backup.PREFIX = old_prefix
+
+    def test_portable_prefix_path_is_rebased_on_restore(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            old_prefix = backup.PREFIX
+            try:
+                backup.PREFIX = root / "old-prefix"
+                source = backup.PREFIX / "lib" / "jvm" / "openjdk-26"
+                source.mkdir(parents=True)
+                encoded = backup.portable_path(source)
+                self.assertEqual(encoded, "prefix/lib/jvm/openjdk-26")
+                backup.PREFIX = root / "new-prefix"
+                self.assertEqual(backup.resolve_portable_path(encoded), backup.PREFIX / "lib/jvm/openjdk-26")
+                self.assertIsNone(backup.resolve_portable_path(str(root / "untrusted" / "absolute-path")))
+            finally:
+                backup.PREFIX = old_prefix
+
+    def test_saved_jdk_requires_working_java_and_javac_before_selection(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            prefix = root / "prefix"
+            jdk = prefix / "lib" / "jvm" / "openjdk-26"
+            binaries = jdk / "bin"
+            binaries.mkdir(parents=True)
+            java = binaries / "java"
+            javac = binaries / "javac"
+            java.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            javac.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            java.chmod(0o755)
+            javac.chmod(0o755)
+            old_path = os.environ.get("PATH", "")
+            old_java_home = os.environ.get("JAVA_HOME")
+            old_prefix = backup.PREFIX
+            try:
+                backup.PREFIX = prefix
+                manifest = {"android_development": {"java": {
+                    "java_path": backup.portable_path(java),
+                    "javac_path": backup.portable_path(javac),
+                    "java_home": backup.portable_path(jdk),
+                }}}
+                with patch.object(backup.shutil, "which", return_value=None):
+                    self.assertTrue(backup.restore_java_selection(manifest))
+                self.assertEqual(os.environ.get("JAVA_HOME"), str(jdk))
+                bad = {"android_development": {"java": {
+                    "java_path": backup.portable_path(java),
+                    "javac_path": "prefix/lib/jvm/missing/bin/javac",
+                    "java_home": backup.portable_path(jdk),
+                }}}
+                with patch.object(backup.shutil, "which", return_value=None):
+                    self.assertFalse(backup.restore_java_selection(bad))
+            finally:
+                backup.PREFIX = old_prefix
+                os.environ["PATH"] = old_path
+                if old_java_home is None:
+                    os.environ.pop("JAVA_HOME", None)
+                else:
+                    os.environ["JAVA_HOME"] = old_java_home
+
+    def test_gradle_distribution_checksums_and_crc_are_verified(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            home = root / "home"
+            dist = home / ".local" / "state" / "android-devconsole" / "gradle-distributions" / "gradle-9.3.1-bin.zip"
+            dist.parent.mkdir(parents=True)
+            with zipfile.ZipFile(dist, "w") as archive:
+                archive.writestr("gradle-9.3.1/bin/gradle", b"gradle")
+            old_home = backup.HOME
+            backup.HOME = home
+            try:
+                record = {"path": "home/" + dist.relative_to(home).as_posix(), "size": dist.stat().st_size,
+                          "sha256": backup.sha256_file(dist), "verified_zip": True}
+                manifest = {"gradle": {"distribution_archives": [record], "extracted_installations": []}}
+                self.assertEqual(backup.verify_gradle_distributions(manifest), [])
+                dist.write_bytes(b"tampered")
+                self.assertTrue(any("checksum mismatch" in item for item in backup.verify_gradle_distributions(manifest)))
+            finally:
+                backup.HOME = old_home
+
+    def test_extracted_gradle_launcher_checksum_is_verified(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            home = root / "home"
+            launcher = home / ".local" / "state" / "android-devconsole" / "gradle-distributions" / "gradle-9.3.1" / "bin" / "gradle"
+            launcher.parent.mkdir(parents=True)
+            launcher.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            launcher.chmod(0o755)
+            old_home = backup.HOME
+            backup.HOME = home
+            try:
+                record = {"path": "home/" + launcher.relative_to(home).as_posix(),
+                          "size": launcher.stat().st_size, "sha256": backup.sha256_file(launcher)}
+                self.assertEqual(backup.verify_gradle_distributions({"gradle": {"extracted_installations": [record]}}), [])
+            finally:
+                backup.HOME = old_home
+
+    def test_openjdk_pinned_version_is_attempted_then_falls_back(self):
+        from unittest.mock import patch
+        calls = []
+        def fake_run(command, timeout=0):
+            calls.append(command)
+            if command[:3] == ["pkg", "install", "-y"] and "=" in command[-1]:
+                return 1
+            return 0
+        with patch.object(backup.shutil, "which", return_value="/usr/bin/pkg"), \
+             patch.object(backup, "run_live", side_effect=fake_run):
+            skipped = backup.install_saved_packages(
+                ["openjdk-26", "git"],
+                [{"name": "openjdk-26", "version": "26.0.2-1"}],
+            )
+        self.assertEqual(skipped, [])
+        self.assertIn(["pkg", "install", "-y", "openjdk-26=26.0.2-1"], calls)
+        self.assertIn(["pkg", "install", "-y", "openjdk-26"], calls)
+        self.assertTrue(any(call[:4] == ["pkg", "install", "-y", "git"] for call in calls))
+
+
+    def test_unavailable_saved_packages_are_reported_without_pkg(self):
+        from unittest.mock import patch
+        with patch.object(backup.shutil, "which", return_value=None):
+            self.assertEqual(backup.install_saved_packages(["openjdk-26", "aapt", "termux-tools"]),
+                             ["openjdk-26", "aapt", "termux-tools"])
+
+    def test_manifest_version_one_remains_readable(self):
+        with tempfile.TemporaryDirectory() as temp:
+            archive = Path(temp) / "old-snapshot.tar.gz"
+            with tarfile.open(archive, "w:gz") as tar:
+                for name, data in (
+                    ("metadata/manifest.json", b'{"format":"android-termux-devconsole-backup","format_version":1,"java_path":"/data/data/com.termux/files/usr/bin/java"}'),
+                    ("metadata/packages-manual.txt", b"git\n"),
+                ):
+                    info = tarfile.TarInfo(name)
+                    info.size = len(data)
+                    tar.addfile(info, io.BytesIO(data))
+            manifest, packages = backup.read_archive_metadata(archive)
+            self.assertEqual(manifest["format_version"], 1)
+            self.assertEqual(packages, ["git"])
+
+    def test_local_and_github_restore_routes_share_authenticated_restore(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "snapshot.tar.gz.gpg"
+            checksum = root / "snapshot.tar.gz.gpg.sha256"
+            with patch.object(backup, "allowed_local_snapshot", return_value=archive), \
+                 patch.object(backup, "restore_decrypted_archive") as restore:
+                backup.restore_local_command(None, "a-long-test-passphrase")
+                restore.assert_called_once_with(archive, archive.with_name(archive.name + ".sha256"), "a-long-test-passphrase")
+            with patch.object(backup, "require_tools"), \
+                 patch.object(backup, "download_github_snapshot", return_value=(archive, checksum, "owner/private-backups")), \
+                 patch.object(backup, "restore_decrypted_archive") as restore:
+                backup.restore_github_command("owner/private-backups", "snapshot-tag", "a-long-test-passphrase")
+                restore.assert_called_once_with(archive, checksum, "a-long-test-passphrase")
+
+    def test_full_backup_is_default_and_lightweight_is_explicit(self):
+        args = backup.build_parser().parse_args(["backup", "local", "--passphrase-stdin"])
+        self.assertFalse(args.lightweight)
+        smaller = backup.build_parser().parse_args(["backup", "local", "--lightweight", "--passphrase-stdin"])
+        self.assertTrue(smaller.lightweight)
+
+
+    def test_interrupted_sdk_swap_recovers_previous_sdk_on_retry(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            prefix = root / "prefix"
+            opt = prefix / "opt"
+            rollback = opt / ".android-sdk.rollback-interrupted"
+            rollback.mkdir(parents=True)
+            marker = rollback / "previous-sdk.txt"
+            marker.write_text("previous working SDK", encoding="utf-8")
+            archive = root / "partial.tar.gz"
+            with tarfile.open(archive, "w:gz") as tar:
+                data = b"partial"
+                info = tarfile.TarInfo("prefix-opt/android-sdk/platforms/android-36/android.jar")
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+            old_prefix = backup.PREFIX
+            backup.PREFIX = prefix
+            try:
+                manifest = {"android_development": {"sdk": {
+                    "present": True, "components": [{"type": "platform"}],
+                    "required_paths": ["platforms/android-36/android.jar"],
+                    "checksums": [{"path": "platforms/android-36/android.jar", "sha256": "0" * 64}],
+                }}}
+                with self.assertRaisesRegex(backup.BackupError, "validation failed"):
+                    backup.restore_android_sdk(archive, manifest)
+                recovered = opt / "android-sdk" / "previous-sdk.txt"
+                self.assertEqual(recovered.read_text(encoding="utf-8"), "previous working SDK")
+                self.assertFalse(rollback.exists())
+            finally:
+                backup.PREFIX = old_prefix
+
+    @unittest.skipUnless(backup.shutil.which("gpg"), "GPG is not installed in this test environment")
+    def test_local_and_github_encrypted_restore_use_gpg_verification(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            home = root / "home"
+            prefix = root / "prefix"
+            home.mkdir()
+            prefix.mkdir()
+            plain = root / "plain.tar.gz"
+            manifest = {
+                "format": "android-termux-devconsole-backup",
+                "format_version": backup.FORMAT_VERSION,
+                "created_at": "2026-01-01T00:00:00+00:00",
+                "manual_packages": [],
+                "android_development": {"included": False},
+            }
+            with tarfile.open(plain, "w:gz") as tar:
+                for name, data in (
+                    ("metadata/manifest.json", __import__("json").dumps(manifest).encode("utf-8")),
+                    ("metadata/packages-manual.txt", b""),
+                    ("home/restored-toolchain-state.txt", b"restored"),
+                ):
+                    info = tarfile.TarInfo(name)
+                    info.size = len(data)
+                    info.mode = 0o600
+                    tar.addfile(info, io.BytesIO(data))
+            encrypted = root / "snapshot.tar.gz.gpg"
+            password = "local-github-test-passphrase"
+            backup.encrypt_archive(plain, encrypted, password)
+            checksum_path = backup.write_checksum(encrypted)
+
+            with patch.object(backup, "HOME", home), patch.object(backup, "PREFIX", prefix), \
+                 patch.object(backup, "install_saved_packages", return_value=[]), \
+                 patch.object(backup, "restore_android_sdk", return_value=False), \
+                 patch.object(backup, "restore_java_selection", return_value=False), \
+                 patch.object(backup, "restore_environment_configuration"), \
+                 patch.object(backup, "rerun_devconsole_installer"), \
+                 patch.object(backup, "doctor_toolchain", return_value=1):
+                with patch.object(backup, "allowed_local_snapshot", return_value=encrypted):
+                    backup.restore_local_command(None, password)
+                self.assertEqual((home / "restored-toolchain-state.txt").read_bytes(), b"restored")
+                with patch.object(backup, "require_tools"), \
+                     patch.object(backup, "download_github_snapshot", return_value=(encrypted, checksum_path, "owner/private-backups")):
+                    backup.restore_github_command("owner/private-backups", "backup-2026", password)
+                self.assertEqual((home / "restored-toolchain-state.txt").read_bytes(), b"restored")
 
 
 if __name__ == "__main__":
