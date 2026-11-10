@@ -132,7 +132,7 @@ class BackupDestinationTests(unittest.TestCase):
                     str(outside / "backups"),
                     "../outside",
                     "Documents/../../outside",
-                    "bad\\nfolder",
+                    "bad\nfolder",
                 ):
                     with self.subTest(invalid=invalid):
                         with self.assertRaises(backup.BackupError):
