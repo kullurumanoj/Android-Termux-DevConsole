@@ -1,27 +1,30 @@
 # Termux backup and restore
 
-DevConsole provides manual, encrypted snapshots for users who temporarily uninstall Termux (for example, to use a payment app that blocks terminal environments).
+DevConsole provides manual, encrypted, portable snapshots of the Termux workspace and Android development toolchain. A normal full backup is designed to survive uninstalling/reinstalling Termux without downloading a previously verified Android SDK or Gradle distribution again. Backups remain user-triggered; they are not automatic.
 
 ## What is backed up
 
-The snapshot is made from the current Termux installation and includes:
+The default full snapshot includes:
 
-- The Termux home directory: projects, Git repositories and history, scripts, shell configuration, virtual environments, and user configuration.
-- GitHub CLI configuration and credentials under the Termux home directory.
-- SSH configuration and private keys stored in Termux home.
-- DevConsole project profiles, local signing configuration and keystore files stored in Termux home.
-- A list of manually installed Termux packages.
-- Termux configuration under $PREFIX/etc, including additional package repository configuration.
-- The selected Java executable path and Java version as restore metadata.
+- Termux HOME: projects, Git repositories and history, scripts, shell configuration, virtual environments, profiles and user configuration.
+- GitHub CLI configuration, SSH configuration and private keys, and DevConsole signing keystores/configuration stored in HOME.
+- Manual Termux package inventory and a recorded package/version inventory. Fresh Termux package-manager databases are never copied.
+- Termux configuration under $PREFIX/etc, including repository configuration, while apt package lists, archives and dpkg state remain excluded.
+- The complete installed Android SDK at $PREFIX/opt/android-sdk: all installed platforms and their android.jar files, every installed Build Tools version, Command-line Tools/SDK Manager, licenses, package metadata, native compatibility utilities, custom ARM64 tools and wrappers.
+- Both custom/selected ARM64 AAPT2 and zipalign executables and preserved original Google x86-64 binaries when those files exist. Original binaries are retained as files; their executability is not assumed on ARM64.
+- Gradle Wrapper distribution caches and DevConsole Gradle distribution ZIPs/extracted installations. ZIPs are checked for ZIP integrity and recorded with SHA-256, size and version metadata; extracted Gradle launchers are also checksummed.
+- Java/JDK package inventory and the selected Java/Javac/JAVA_HOME paths in portable PREFIX-relative form.
 
-The archive intentionally excludes generated data that can be recreated:
+The manifest records SDK component types, revisions, package paths, architecture, required files, native-tool checksums, Gradle distribution checksums and the selected Java configuration. It does not contain credentials, passphrases or keystore contents in plaintext beyond the encrypted archive itself.
 
-- Gradle caches and downloaded Gradle distributions.
-- Android/Gradle build output directories.
-- node_modules, npm and pip caches, Python bytecode caches and tool test caches.
-- DevConsole operation logs.
+The archive intentionally excludes disposable/generated data:
 
-Project source and .git directories are retained. APK/AAB outputs and Gradle caches are not restored; the next build may download dependencies and rebuild outputs.
+- Gradle dependency caches, module artifacts, daemon state, native transform caches, notifications and temporary/lock files.
+- Android/Gradle build output directories named build, APK/AAB outputs and intermediate build artifacts.
+- node_modules, npm/pip caches, Python bytecode caches and tool test caches.
+- DevConsole operation logs, temporary download fragments and incomplete SDK/Gradle downloads.
+
+Project source and .git directories are retained. A normal full backup includes reusable Gradle distributions, not the dependency cache; offline builds still require the project dependencies to have been cached or available separately.
 
 ## Encryption and storage
 
@@ -97,15 +100,19 @@ Restore a specific GitHub Release tag or repository:
 The restore operation:
 
 1. Downloads the encrypted GitHub Release asset when applicable.
-2. Checks the SHA-256 checksum.
-3. Requests the encryption passphrase and verifies GPG authentication.
-4. Validates archive paths and file types before writing.
-5. Restores Termux repository configuration, then reinstalls saved packages from currently available repositories.
-6. Restores Termux home and configuration, reselects the saved Java executable when it exists, and reruns the restored DevConsole installer.
+2. Checks the SHA-256 checksum before decryption.
+3. Verifies GPG authentication and AES-256 decryption.
+4. Validates every archive path, entry type and symbolic link before extraction.
+5. Restores repository configuration, then reinstalls the saved Termux packages from currently available repositories. It never copies old dpkg state over the fresh Termux installation.
+6. Restores HOME projects/configuration and the preserved Gradle distribution data.
+7. Extracts the Android SDK into a temporary staging directory, checks required SDK files and recorded native-tool SHA-256 values, then swaps it into $PREFIX/opt/android-sdk. The previous SDK is retained until the replacement passes validation; interrupted swaps are detected and recovered on the next restore.
+8. Verifies the saved Java and Javac executables can both run before changing Java selection. Incomplete JDK directories are not selected automatically.
+9. Rebuilds portable ANDROID_HOME/ANDROID_SDK_ROOT/JAVA_HOME and SDK PATH configuration for the current PREFIX, and rebases the Gradle AAPT2 override when its saved target exists.
+10. Runs the post-restore toolchain doctor. File extraction alone is not reported as a successful toolchain restore.
 
-Restore is a merge into the current Termux installation: files at matching paths are replaced, while files that are not in the snapshot are left untouched. It does not delete unrelated files or perform git reset, git clean, force-push or project branch changes.
+Restore replaces files at matching paths and leaves unrelated files alone. SDK replacement has an explicit staging/rollback boundary. The archive never restores package-manager state and does not perform git reset, git clean, force-push or project branch changes.
 
-Package versions are resolved from the repositories available at restore time. This restores the tools and environment, but does not pin every historical package build. Gradle/Android build outputs and caches are recreated on demand.
+Termux package versions are reinstalled from current repositories where available; exact historical package versions cannot be guaranteed. The report lists missing packages and unavailable Gradle archives instead of silently treating them as restored. Gradle dependency caches/build outputs remain excluded and may need to be recreated or downloaded.
 
 ## Full recovery after uninstalling Termux
 
@@ -128,12 +135,25 @@ After reinstalling Termux from the **same distribution source/signing identity**
 
 This works without the cached dashboard, without cloning DevConsole first, and without signing in to GitHub. It uses the local encrypted snapshot. A GitHub backup also keeps a local encrypted copy, so the same local command is available as long as the phone's shared storage remains intact.
 
-5. When restore completes, restart Termux and launch the restored dashboard:
+5. Restart Termux so the reconstructed environment is loaded, then run the standalone doctor:
+
+    python "$HOME/storage/shared/TermuxPortable/termux_backup.py" doctor --toolchain
+
+6. Launch the restored dashboard:
 
     android-devconsole --web
 
+For a project-specific offline check:
+
+    android-devconsole doctor --toolchain --project "$HOME/path/to/PodLink"
+
+For an actual debug build (only after the project's dependencies are available locally):
+
+    android-devconsole doctor --toolchain --project "$HOME/path/to/PodLink" --build-test
+
 If the phone or shared-storage backup is lost and only the GitHub Release remains, install `python`, `gnupg`, and `gh`, sign in with `gh auth login`, clone/install the private DevConsole repository, then run `android-devconsole restore github`. The standalone helper is deliberately copied beside local snapshots to avoid this extra dependency during normal phone-level recovery.
-DevConsole will reinstall the saved manually installed packages (including Java/TUR packages where the saved repository is available), restore your projects, GitHub/SSH configuration, signing keys and profiles, and rerun the restored DevConsole installer. Check the restore output for any package names unavailable from current repositories.
+
+The report distinguishes restored files from a verified working toolchain. It reports unavailable packages/distributions and does not assume every saved executable is compatible with the new Android device.
 
 If the backup repository is not the default name, pass it explicitly:
 
@@ -142,6 +162,25 @@ If the backup repository is not the default name, pass it explicitly:
 If you need a particular Release instead of the newest one:
 
     android-devconsole restore github --repo OWNER/REPOSITORY --tag TAG
+
+## Android toolchain verification and limitations
+
+Run the portable doctor without cloning DevConsole:
+
+    python "$HOME/storage/shared/TermuxPortable/termux_backup.py" doctor --toolchain
+
+The doctor checks ARM64 Termux architecture, Java and Javac execution, SDK root/PREFIX consistency, Android 36 android.jar, Build Tools 36.0.0, all installed SDK platform/build-tools inventory, SDK Manager, SDK licenses/package metadata, AAPT2 execution and an actual resource compilation probe, zipalign alignment and verification on a temporary ZIP, apksigner, D8, the configured Gradle AAPT2 override and cached Gradle distributions. It also checks Gradle Wrapper execution without allowing an automatic network download. Pass `--project PATH` to check a selected Gradle project; add `--build-test` to run its offline `assembleDebug`.
+
+The checks are intentionally explicit. A missing SDK Manager or Android 36 component is reported; a saved ARM64 binary is not inferred to be executable merely because the file exists. Termux AIDL failures are diagnostic rather than successful tool checks. Current package repositories may no longer offer the exact old package version, and an incompatible JDK/package is reported rather than forced.
+
+The archive does **not** include:
+
+- The Termux Android application APK, its add-on APKs (Termux:API/Widget), or Android system application packages. Install the app/add-ons separately from the same trusted distribution source/signing identity.
+- Android Studio, Android Studio emulator/system images, host desktop tools or Android platform applications.
+- Disposable Gradle dependency caches, daemon state, build outputs, APK/AAB artifacts, npm/pip caches, incomplete downloads or package-manager databases.
+- Termux package binaries outside the Android SDK copied as raw files. Termux-managed JDK/native packages are reinstalled using the saved package inventory and current repositories; exact versions depend on availability.
+
+The complete SDK and Gradle distributions can be large. Before a full backup, DevConsole reports uncompressed HOME/Gradle and SDK sizes, makes a conservative free-space check for temporary archive and shared encrypted output storage, and refuses to start if space is inadequate. Actual compressed archive size is shown when backup completes. If storage is constrained, `android-devconsole backup local --lightweight` explicitly omits the Android SDK and Gradle distributions; do not use that option when preparing for a Termux uninstall that must restore the full toolchain.
 
 ## Operational notes
 
