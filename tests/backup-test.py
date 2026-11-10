@@ -542,5 +542,85 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
         self.assertTrue(smaller.lightweight)
 
 
+    def test_interrupted_sdk_swap_recovers_previous_sdk_on_retry(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            prefix = root / "prefix"
+            opt = prefix / "opt"
+            rollback = opt / ".android-sdk.rollback-interrupted"
+            rollback.mkdir(parents=True)
+            marker = rollback / "previous-sdk.txt"
+            marker.write_text("previous working SDK", encoding="utf-8")
+            archive = root / "partial.tar.gz"
+            with tarfile.open(archive, "w:gz") as tar:
+                data = b"partial"
+                info = tarfile.TarInfo("prefix-opt/android-sdk/platforms/android-36/android.jar")
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+            old_prefix = backup.PREFIX
+            backup.PREFIX = prefix
+            try:
+                manifest = {"android_development": {"sdk": {
+                    "present": True, "components": [{"type": "platform"}],
+                    "required_paths": ["platforms/android-36/android.jar"],
+                    "checksums": [{"path": "platforms/android-36/android.jar", "sha256": "0" * 64}],
+                }}}
+                with self.assertRaisesRegex(backup.BackupError, "validation failed"):
+                    backup.restore_android_sdk(archive, manifest)
+                recovered = opt / "android-sdk" / "previous-sdk.txt"
+                self.assertEqual(recovered.read_text(encoding="utf-8"), "previous working SDK")
+                self.assertFalse(rollback.exists())
+            finally:
+                backup.PREFIX = old_prefix
+
+    @unittest.skipUnless(backup.shutil.which("gpg"), "GPG is not installed in this test environment")
+    def test_local_and_github_encrypted_restore_use_gpg_verification(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            home = root / "home"
+            prefix = root / "prefix"
+            home.mkdir()
+            prefix.mkdir()
+            plain = root / "plain.tar.gz"
+            manifest = {
+                "format": "android-termux-devconsole-backup",
+                "format_version": backup.FORMAT_VERSION,
+                "created_at": "2026-01-01T00:00:00+00:00",
+                "manual_packages": [],
+                "android_development": {"included": False},
+            }
+            with tarfile.open(plain, "w:gz") as tar:
+                for name, data in (
+                    ("metadata/manifest.json", __import__("json").dumps(manifest).encode("utf-8")),
+                    ("metadata/packages-manual.txt", b""),
+                    ("home/restored-toolchain-state.txt", b"restored"),
+                ):
+                    info = tarfile.TarInfo(name)
+                    info.size = len(data)
+                    info.mode = 0o600
+                    tar.addfile(info, io.BytesIO(data))
+            encrypted = root / "snapshot.tar.gz.gpg"
+            checksum = backup.write_checksum if False else None
+            password = "local-github-test-passphrase"
+            backup.encrypt_archive(plain, encrypted, password)
+            checksum_path = backup.write_checksum(encrypted)
+
+            with patch.object(backup, "HOME", home), patch.object(backup, "PREFIX", prefix), \
+                 patch.object(backup, "install_saved_packages", return_value=[]), \
+                 patch.object(backup, "restore_android_sdk", return_value=False), \
+                 patch.object(backup, "restore_java_selection", return_value=False), \
+                 patch.object(backup, "restore_environment_configuration"), \
+                 patch.object(backup, "rerun_devconsole_installer"), \
+                 patch.object(backup, "doctor_toolchain", return_value=1):
+                with patch.object(backup, "allowed_local_snapshot", return_value=encrypted):
+                    backup.restore_local_command(None, password)
+                self.assertEqual((home / "restored-toolchain-state.txt").read_bytes(), b"restored")
+                with patch.object(backup, "require_tools"), \
+                     patch.object(backup, "download_github_snapshot", return_value=(encrypted, checksum_path, "owner/private-backups")):
+                    backup.restore_github_command("owner/private-backups", "backup-2026", password)
+                self.assertEqual((home / "restored-toolchain-state.txt").read_bytes(), b"restored")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
