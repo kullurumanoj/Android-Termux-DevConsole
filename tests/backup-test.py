@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import io
+import json
 import os
 import sys
 import tarfile
@@ -498,6 +499,26 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
             finally:
                 backup.HOME = old_home
 
+    def test_openjdk_pinned_version_is_attempted_then_falls_back(self):
+        from unittest.mock import patch
+        calls = []
+        def fake_run(command, timeout=0):
+            calls.append(command)
+            if command[:3] == ["pkg", "install", "-y"] and "=" in command[-1]:
+                return 1
+            return 0
+        with patch.object(backup.shutil, "which", return_value="/usr/bin/pkg"), \
+             patch.object(backup, "run_live", side_effect=fake_run):
+            skipped = backup.install_saved_packages(
+                ["openjdk-26", "git"],
+                [{"name": "openjdk-26", "version": "26.0.2-1"}],
+            )
+        self.assertEqual(skipped, [])
+        self.assertIn(["pkg", "install", "-y", "openjdk-26=26.0.2-1"], calls)
+        self.assertIn(["pkg", "install", "-y", "openjdk-26"], calls)
+        self.assertTrue(any(call[:4] == ["pkg", "install", "-y", "git"] for call in calls))
+
+
     def test_unavailable_saved_packages_are_reported_without_pkg(self):
         from unittest.mock import patch
         with patch.object(backup.shutil, "which", return_value=None):
@@ -601,7 +622,6 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
                     info.mode = 0o600
                     tar.addfile(info, io.BytesIO(data))
             encrypted = root / "snapshot.tar.gz.gpg"
-            checksum = backup.write_checksum if False else None
             password = "local-github-test-passphrase"
             backup.encrypt_archive(plain, encrypted, password)
             checksum_path = backup.write_checksum(encrypted)
