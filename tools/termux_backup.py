@@ -341,9 +341,7 @@ def _sdk_inventory() -> dict:
             }
             if kind == "platform":
                 record["android_jar"] = "platforms/" + directory.name + "/android.jar"
-                if (directory / "android.jar").is_file():
-                    inventory["required_paths"].append(record["android_jar"])
-            elif kind == "build-tools":
+                inventory["required_paths"].append(record["android_jar"])
                 for tool in ("aapt2", "zipalign", "apksigner", "d8", "aidl"):
                     if (directory / tool).exists():
                         inventory["required_paths"].append(collection + "/" + directory.name + "/" + tool)
@@ -1637,8 +1635,12 @@ def doctor_toolchain(project: str | None = None, build_test: bool = False) -> in
             if not _aapt2_resource_probe(native_aapt2, "Native-tools AAPT2 resource compilation"):
                 failures += 1
         else:
-            _tool_result("Native-tools AAPT2", False, "not present in this snapshot", severity="warn")
+            _tool_result("Native-tools AAPT2", False, "not present in this snapshot", severity="fail")
 
+        for original_name in ("aapt2.google-x86_64", "zipalign.google-x86_64"):
+            original_binary = build / original_name
+            if not _tool_result("Preserved original " + original_name, original_binary.is_file(), str(original_binary)):
+                failures += 1
         for tool, args in (("apksigner", ["version"]), ("d8", ["--version"])):
             executable = build / tool
             if not executable.is_file() or not os.access(executable, os.X_OK) or not _run_tool("SDK " + tool, [str(executable), *args]):
@@ -1662,7 +1664,7 @@ def doctor_toolchain(project: str | None = None, build_test: bool = False) -> in
         if not _tool_result("SDK licenses", bool(license_files), f"{len(license_files)} license file(s)"):
             failures += 1
         metadata_ok, metadata_detail = verify_sdk_metadata_consistency(sdk)
-        _tool_result("SDK package metadata consistency", metadata_ok, metadata_detail, severity="warn")
+        _tool_result("SDK package metadata consistency", metadata_ok, metadata_detail, severity="fail")
 
         zipalign = build / "zipalign"
         if zipalign.is_file() and os.access(zipalign, os.X_OK):
@@ -1717,7 +1719,8 @@ def doctor_toolchain(project: str | None = None, build_test: bool = False) -> in
             _tool_result("Gradle Wrapper executable bit", False, str(wrapper))
             failures += 1
         elif not _wrapper_distribution_is_cached(project_dir):
-            _tool_result("Gradle Wrapper execution", False, "matching distribution is not cached; not attempting a network download", severity="warn")
+            _tool_result("Gradle Wrapper execution", False, "matching distribution is not cached; not attempting a network download", severity="fail")
+            failures += 1
         else:
             passed = _run_tool("Gradle Wrapper execution", [str(wrapper), "--offline", "--no-daemon", "--version"], timeout=180, cwd=project_dir)
             if not passed:
