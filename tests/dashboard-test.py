@@ -55,7 +55,15 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
     run(["git", "config", "user.name", "DevConsole Test"], cwd=source)
     run(["git", "config", "user.email", "devconsole-test@example.invalid"], cwd=source)
     (source / "README.md").write_text("main source checkout\n", encoding="utf-8")
-    run(["git", "add", "README.md"], cwd=source)
+    (source / "gradlew").write_text("#!/usr/bin/env sh\nexit 0\n", encoding="utf-8")
+    (source / "gradlew").chmod(0o755)
+    wrapper_dir = source / "gradle" / "wrapper"
+    wrapper_dir.mkdir(parents=True)
+    (wrapper_dir / "gradle-wrapper.properties").write_text(
+        "distributionUrl=https\\://services.gradle.org/distributions/gradle-8.5.0-bin.zip\n",
+        encoding="utf-8",
+    )
+    run(["git", "add", "."], cwd=source)
     run(["git", "commit", "-m", "Initial main"], cwd=source, env={**os.environ, "GIT_AUTHOR_DATE": "2024-01-01T00:00:00+0000", "GIT_COMMITTER_DATE": "2024-01-01T00:00:00+0000"})
     run(["git", "push", "-u", "origin", "main"], cwd=source)
     main_sha = run(["git", "rev-parse", "HEAD"], cwd=source).stdout.strip()
@@ -219,6 +227,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'JSON.stringify({branch:target,commit_sha:updateCommit})' in html
         assert ".style.color" not in html and ".style.minWidth" not in html
         assert 'id="deviceSetupCard"' in html and 'id="enableTermuxFileSharing"' in html
+        assert 'id="jdkPanel"' in html and 'id="jdkSelection"' in html
+        assert 'async function loadJdkSettings(force=false)' in html
+        assert 'async function saveJdkPreference()' in html
         assert 'id="releaseSigningPanel"' in html and 'id="configureReleaseKey"' in html
         assert 'id="installFeedback"' in html and 'id="installLog"' in html
         assert 'id="debugCopyHint"' in html and 'id="releaseCopyHint"' in html
@@ -291,9 +302,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'async function removeSelectedProject()' in html
         assert 'This removes its project profile and DevConsole signing-settings record only.' in html
         assert 'if path=="/api/projects/remove":' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
+        assert 'if path=="/api/jdk":' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
+        assert 'if path=="/api/profile/jdk":' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         server_source = (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         launcher_source = (ROOT / "bin" / "android-devconsole").read_text(encoding="utf-8")
-        assert '"capabilities": ["project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore"]' in server_source
+        assert '"capabilities": ["project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk"]' in server_source
         assert 'backup-local' in server_source and 'restore-github' in server_source
         assert 'id="backupView"' in html and 'id="openBackupTools"' in html
         assert 'id="backupGithubButton"' in html and 'id="restoreGithubButton"' in html
@@ -372,6 +385,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert file_sharing_result["status"] == "completed"
         assert "ACTION_FILESHARE" in file_sharing_result["output"]
         initial_profile = request(base, token, "/api/state")["profile"]
+        assert initial_profile["jdk_selection"] == "auto" and initial_profile["jdk_home"] == ""
         assert initial_profile["local_keystore_configured"] is False
         assert initial_profile["local_keystore_alias"] == ""
         parallel_state = request(base, token, "/api/state?profile=parallel")["profile"]
@@ -425,6 +439,16 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert profile_state["branch"] == "feature/workspace-test"
         assert profile_state["build_head"] == feature_sha
         assert profile_state["last_sync_branch"] == "feature/workspace-test"
+
+        # The project JDK endpoint resolves against the isolated worktree and persists only this profile.
+        jdk_state = request(base, token, "/api/jdk", timeout=90)
+        assert jdk_state["project"]["gradle_version"] == "8.5.0"
+        saved_jdk = request(base, token, "/api/profile/jdk", {"selection": "auto", "jdk_home": ""}, "POST", timeout=90)
+        assert saved_jdk["saved"] is True and saved_jdk["selection"] == "auto"
+        profile_state = request(base, token, "/api/state")["profile"]
+        assert profile_state["jdk_selection"] == "auto" and profile_state["jdk_home"] == ""
+        parallel_state = request(base, token, "/api/state?profile=parallel")["profile"]
+        assert parallel_state["jdk_selection"] == "auto" and parallel_state["jdk_home"] == ""
         parsed_sync_at = datetime.fromisoformat(profile_state["last_sync_at"])
         assert parsed_sync_at.tzinfo is not None and profile_state["last_sync_at"].endswith("+00:00"), profile_state["last_sync_at"]
         assert Path(profile_state["build_dir"]).is_dir()

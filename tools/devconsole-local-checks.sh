@@ -51,7 +51,8 @@ files = [
     "tests/dashboard-test.py", "tests/dashboard-browser-test.py",
     "tests/project-import-test.py", "tests/operation-progress-test.py", "tests/update-test.py",
     "tests/github-run-correlation-test.py", "tests/job-history-test.py",
-    "tools/gradle_distribution.py", "tools/termux_backup.py", "tests/backup-test.py", "tests/gradle-distribution-test.py",
+    "tools/gradle_distribution.py", "tools/jdk_manager.py", "tools/termux_backup.py",
+    "tests/backup-test.py", "tests/gradle-distribution-test.py", "tests/jdk-manager-test.py",
 ]
 for name in files:
     compile(Path(name).read_text(encoding="utf-8"), name, "exec")
@@ -81,6 +82,7 @@ run_check "Local signing safety integration" bash tests/signing-integration-test
 run_check "Gradle network-mode and nested-project tests" bash tests/gradle-network-mode-test.sh
 run_check "Legacy Gradle profile auto-repair" bash tests/gradle-profile-repair-test.sh
 run_check "Gradle distribution cache, offline, checksum, resume and failover tests" python3 tests/gradle-distribution-test.py
+run_check "Project-aware JDK compatibility, health and selection tests" python3 tests/jdk-manager-test.py
 run_check "Termux device setup and APK export tests" bash tests/termux-device-setup-test.sh
 run_check "Dashboard API and multi-project concurrency tests" python3 tests/dashboard-test.py
 run_check "Offline project import and profile creation tests" python3 tests/project-import-test.py

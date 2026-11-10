@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Loopback-only Android Termux DevConsole Studio workspace server."""
 from __future__ import annotations
-import argparse, base64, json, os, re, secrets, shlex, shutil, signal, subprocess, sys, threading, time, uuid
+import argparse, base64, json, os, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, uuid
 from collections import deque
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -717,11 +717,115 @@ def _profile_state(config_root: Path, profile_slug: str | None = None) -> dict:
                          "validate": values.get("GRADLE_VALIDATE_TASKS", ""),
                          "release": values.get("GRADLE_RELEASE_TASKS", "assembleRelease")},
         "github_build_ready": bool(values.get("GITHUB_REPO")),
+        "jdk_selection": values.get("JDK_SELECTION", "auto"),
+        "jdk_home": values.get("JDK_HOME", ""),
+        "jdk_selection": values.get("JDK_SELECTION", "auto"), "jdk_home": values.get("JDK_HOME", ""),
         "local_keystore_configured": local_keystore_configured,
         "local_keystore_alias": values.get("LOCAL_KEY_ALIAS", ""),
         "github_release_workflow": values.get("GITHUB_RELEASE_WORKFLOW", "release-signed.yml"),
         "github_release_ref": values.get("GITHUB_RELEASE_REF", "main"),
     }
+
+
+def _write_profile_values(profile_path: Path, updates: dict[str, str]) -> None:
+    """Atomically persist non-secret project preferences without sourcing shell code."""
+    if profile_path.is_symlink() or not profile_path.is_file():
+        raise ValueError("The selected project profile is missing or unsafe.")
+    profiles_root = profile_path.parent.resolve()
+    if profile_path.resolve().parent != profiles_root:
+        raise ValueError("The selected project profile is outside the profile directory.")
+    lines = profile_path.read_text(encoding="utf-8").splitlines()
+    for key, value in updates.items():
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]*", key) or "\\n" in value or "\\r" in value:
+            raise ValueError("Invalid project preference.")
+        replacement = key + "=" + shlex.quote(value)
+        matches = [index for index, line in enumerate(lines) if line.startswith(key + "=")]
+        if matches:
+            lines[matches[-1]] = replacement
+        else:
+            lines.append(replacement)
+    mode = profile_path.stat().st_mode & 0o777
+    fd, temporary = tempfile.mkstemp(prefix=profile_path.name + ".tmp.", dir=str(profiles_root))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\\n") as stream:
+            stream.write("\\n".join(lines) + "\\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temporary, mode)
+        os.replace(temporary, profile_path)
+    except Exception:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+
+
+def _jdk_manager_path() -> Path | None:
+    for candidate in (ROOT / "tools" / "jdk_manager.py", ROOT.parent / "tools" / "jdk_manager.py"):
+        if candidate.is_file() and not candidate.is_symlink():
+            return candidate
+    return None
+
+
+def _jdk_project_directory(values: dict[str, str], state: dict) -> Path:
+    """Resolve the Android Gradle root from the isolated worktree, then source checkout."""
+    relative = values.get("GRADLE_PROJECT_DIR", "")
+    if relative and (
+        Path(relative).is_absolute() or "\\\\" in relative
+        or any(part in ("", ".", "..") for part in Path(relative).parts)
+    ):
+        raise ValueError("The configured Gradle project directory is unsafe.")
+    roots = []
+    for raw in (state.get("build_dir", ""), state.get("project_dir", "")):
+        if raw:
+            try:
+                root = Path(raw).expanduser().resolve()
+                if root.is_dir() and root not in roots:
+                    roots.append(root)
+            except OSError:
+                continue
+    for root in roots:
+        candidate = (root / relative).resolve() if relative else root
+        try:
+            candidate.relative_to(root)
+        except ValueError:
+            continue
+        if candidate.is_dir() and (candidate / "gradlew").is_file() and not (candidate / "gradlew").is_symlink():
+            return candidate
+    raise ValueError("The selected project has no usable Gradle wrapper yet. Sync its selected branch first.")
+
+
+def _inspect_project_jdk(values: dict[str, str], state: dict) -> dict:
+    manager = _jdk_manager_path()
+    if manager is None:
+        raise FileNotFoundError("The project JDK manager is not installed. Update DevConsole and run bash install.sh again.")
+    project = _jdk_project_directory(values, state)
+    selection = values.get("JDK_SELECTION", "auto")
+    if selection not in ("auto", "custom"):
+        selection = "auto"
+    jdk_home = values.get("JDK_HOME", "")
+    command = [
+        sys.executable, str(manager), "inspect", "--project", str(project),
+        "--selection", selection, "--jdk-home", jdk_home, "--json",
+    ]
+    try:
+        result = subprocess.run(
+            command, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=90, check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("JDK discovery took too long. Check installed JDKs and retry.") from exc
+    try:
+        payload = json.loads(result.stdout)
+    except (json.JSONDecodeError, TypeError) as exc:
+        detail = (result.stderr or result.stdout).strip()[:1000]
+        raise RuntimeError("JDK manager returned an invalid response. " + detail) from exc
+    payload["project_directory"] = str(project)
+    payload["profile_selection"] = selection
+    payload["profile_jdk_home"] = jdk_home
+    return payload
+
 
 def _append_job(job: dict, log, text: str) -> None:
     if not text: return
@@ -1148,7 +1252,7 @@ class Handler(BaseHTTPRequestHandler):
                 "ok": True,
                 "app": "DevConsole Studio",
                 "api_version": 2,
-                "capabilities": ["project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore"],
+                "capabilities": ["project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk"],
                 "active_project_jobs": active_jobs,
             }); return
         if path=="/":
@@ -1187,6 +1291,13 @@ class Handler(BaseHTTPRequestHandler):
             if profile_slug and not state["slug"]:
                 self._json(404, {"error": "The selected project profile no longer exists."}); return
             self._json(200,{"profile":state,"port":self.server.server_port}); return
+        if path=="/api/jdk":
+            try:
+                state, values, _ = self._profile_or_error(profile_slug)
+                self._json(200, _inspect_project_jdk(values, state))
+            except FileNotFoundError as exc: self._json(503, {"error":str(exc)})
+            except (ValueError, RuntimeError, OSError) as exc: self._json(400, {"error":str(exc)})
+            return
         if path=="/api/github/repositories":
             try: self._json(200,{"repositories":list_repositories()})
             except GitHubImportError as exc: self._json(400,{"error":str(exc)})
@@ -1321,6 +1432,61 @@ class Handler(BaseHTTPRequestHandler):
             profile_slug = self._requested_profile_slug()
         except ValueError as exc:
             self._json(400, {"error": str(exc)}); return
+
+        if path=="/api/profile/jdk":
+            try:
+                payload = self._body_json(8192)
+                selection = payload.get("selection", "auto")
+                jdk_home = payload.get("jdk_home", "")
+                if selection not in ("auto", "custom"):
+                    raise ValueError("Choose automatic selection or a manual JDK override.")
+                if not isinstance(jdk_home, str) or len(jdk_home) > 4096 or any(ch in jdk_home for ch in ("\\n", "\\r", "\\x00")):
+                    raise ValueError("The selected JDK path is invalid.")
+                if selection == "custom" and (not jdk_home or not Path(jdk_home).expanduser().is_absolute()):
+                    raise ValueError("Choose an absolute path for the manual JDK override.")
+                state, values, profile_path = self._profile_or_error(profile_slug)
+                slug = state["slug"]
+                with JOB_START_LOCK:
+                    with JOBS_LOCK:
+                        active = [
+                            job for job in JOBS.values()
+                            if job.get("status") in ("queued", "running")
+                            and _safe_job_context(job.get("context", {})).get("profile_slug") == slug
+                        ]
+                    if active:
+                        raise OperationBusyError("This project's build or operation is still running. Change its JDK setting after it finishes.")
+                    if selection == "custom":
+                        manager = _jdk_manager_path()
+                        if manager is None:
+                            raise FileNotFoundError("The project JDK manager is not installed. Update DevConsole and run bash install.sh again.")
+                        project = _jdk_project_directory(values, state)
+                        check = subprocess.run(
+                            [sys.executable, str(manager), "inspect", "--project", str(project),
+                             "--selection", "custom", "--jdk-home", jdk_home, "--json"],
+                            capture_output=True, text=True, encoding="utf-8", errors="replace",
+                            timeout=90, check=False,
+                        )
+                        try:
+                            checked = json.loads(check.stdout)
+                        except json.JSONDecodeError as exc:
+                            raise RuntimeError("JDK manager returned an invalid response. " + (check.stderr or check.stdout)[:1000]) from exc
+                        if not checked.get("ok"):
+                            raise ValueError(checked.get("error") or "The selected JDK is not compatible with this project.")
+                    _write_profile_values(profile_path, {
+                        "JDK_SELECTION": selection,
+                        "JDK_HOME": jdk_home if selection == "custom" else "",
+                    })
+                updated_state, updated_values, _ = self._profile_or_error(slug)
+                result = _inspect_project_jdk(updated_values, updated_state)
+                self._json(200, {"saved": True, **result})
+            except OperationBusyError as exc:
+                self._json(409, {"error": str(exc)})
+            except FileNotFoundError as exc:
+                self._json(503, {"error": str(exc)})
+            except (ValueError, RuntimeError, OSError, UnicodeDecodeError, json.JSONDecodeError, subprocess.TimeoutExpired) as exc:
+                self._json(400, {"error": str(exc)})
+            return
+
         if path=="/api/projects/remove":
             try:
                 payload = self._body_json(4096)

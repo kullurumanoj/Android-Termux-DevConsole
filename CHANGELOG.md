@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — Project-aware JDK management
+
+- Added a shared JDK manager that discovers installed JDKs and verifies `java`, `javac`, a real compile/run probe and `jlink` when available.
+- Local builds now resolve Java per project from its Gradle Wrapper and Android Gradle Plugin compatibility. Auto mode chooses the newest healthy compatible JDK; the optional manual override is saved to that project profile.
+- Debug, Validate and local Release builds share the same resolver, so the dashboard no longer relies on a stale `JAVA_HOME` inherited by its long-running server.
+- Added separate reporting for Java toolchains and Kotlin bytecode targets, plus an early compatibility error when an Android Gradle Plugin and wrapper version do not match.
+- Added JDK manager unit tests, installed-helper staging and dashboard controls for Auto/manual project selection.
+
 ## Unreleased — Complete Android development environment backup
 
 - Full encrypted backups now include the installed Android SDK at `$PREFIX/opt/android-sdk`, all discovered platforms and Build Tools versions, command-line tools, SDK licenses/package metadata, and custom ARM64 tools/wrappers.
