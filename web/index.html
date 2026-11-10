@@ -866,6 +866,29 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 .diagnostic-log-head .diagnostic-label{margin:0}
 .diagnostic-log-head .btn{flex:0 0 auto}
 
+
+/* Project JDK panel: one responsive layout for status, settings and actions. */
+.jdk-panel{display:grid;gap:13px;min-width:0}
+.jdk-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;min-width:0}
+.jdk-heading-copy{flex:1;min-width:0}
+.jdk-heading-copy .card-title{margin-bottom:5px}
+.jdk-status{flex:0 0 auto;white-space:nowrap;max-width:48%;overflow-wrap:anywhere}
+.jdk-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.jdk-setting{min-width:0}
+.jdk-setting .section-label{margin:0 0 7px}
+.jdk-setting select{min-width:0}
+.jdk-details{margin:0;min-width:0;padding:12px 13px;border:1px solid var(--line);border-radius:13px;background:var(--surface-soft);color:var(--muted);font-size:12px;line-height:1.55;white-space:pre-line;overflow-wrap:anywhere}
+.jdk-actions{display:flex;align-items:stretch;gap:9px;flex-wrap:wrap;margin:0}
+.jdk-actions .btn{min-width:0}
+.jdk-feedback{margin:0;color:var(--muted);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+@media(max-width:560px){
+ .jdk-heading{gap:9px}
+ .jdk-status{max-width:45%;white-space:normal;text-align:center}
+ .jdk-settings-grid{grid-template-columns:minmax(0,1fr)}
+ .jdk-actions{display:grid;grid-template-columns:minmax(0,1fr)}
+ .jdk-actions .btn{width:100%;min-height:44px}
+}
+
 </style>
 </head>
 <body data-app-view="workflow">
@@ -977,21 +1000,31 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <label class="mode-choice" id="modeGithub"><input type="radio" name="executionMode" value="github"><span><strong>GitHub Actions</strong><small>On a GitHub-hosted runner</small></span></label>
  </div>
  <div class="notice hidden" id="modeNote" role="note">Local Online can download missing Gradle dependencies. Use it when a dependency is not already cached on this phone.</div>
- <section class="card" id="jdkPanel">
-  <div class="row"><div><div class="card-title">Project JDK</div><p class="card-copy">Automatic per project by default. DevConsole checks the Gradle wrapper and Android Gradle Plugin, then chooses the newest healthy JDK supported by that project.</p></div><span class="pill" id="jdkStatus">Not checked</span></div>
-  <label class="section-label" for="jdkSelection">JDK selection</label>
-  <select id="jdkSelection"><option value="auto">Auto-select compatible JDK (recommended)</option><option value="custom">Manual project override</option></select>
-  <div id="jdkOverrideBlock" class="hidden">
-   <label class="section-label" for="jdkHomeSelect">Compatible installed JDK</label>
-   <select id="jdkHomeSelect"><option value="">Choose a compatible JDK</option></select>
+ <section class="card jdk-panel" id="jdkPanel">
+  <div class="jdk-heading">
+   <div class="jdk-heading-copy">
+    <div class="card-title">Project JDK</div>
+    <p class="card-copy">Choose automatic compatibility checks or a manual JDK for this project. DevConsole verifies Java before every local build.</p>
+   </div>
+   <span class="pill jdk-status" id="jdkStatus">Not checked</span>
   </div>
-  <div class="notice" id="jdkDetails" role="status" aria-live="polite">JDK compatibility will be checked when this step opens.</div>
-  <div class="actions">
-   <button class="btn secondary small hidden" id="repairJdkManager" type="button">Repair DevConsole JDK tools</button>
-   <button class="btn small hidden" id="installCompatibleJdk" type="button">Install compatible JDK</button>
-   <button class="btn secondary small" id="saveJdkPreference" type="button">Save JDK preference</button>
-   <span class="hint" id="jdkFeedback" role="status" aria-live="polite">Manual override is optional. Existing projects default to Auto. JDK packages are installed only when you start setup.</span>
+  <div class="jdk-settings-grid">
+   <div class="jdk-setting">
+    <label class="section-label" for="jdkSelection">JDK selection</label>
+    <select id="jdkSelection"><option value="auto">Auto-select compatible JDK</option><option value="custom">Manual project override</option></select>
+   </div>
+   <div class="jdk-setting hidden" id="jdkOverrideBlock">
+    <label class="section-label" for="jdkHomeSelect">Compatible installed JDK</label>
+    <select id="jdkHomeSelect"><option value="">Choose a compatible JDK</option></select>
+   </div>
   </div>
+  <div class="jdk-details" id="jdkDetails" role="status" aria-live="polite">JDK compatibility will be checked when this step opens.</div>
+  <div class="jdk-actions">
+   <button class="btn secondary hidden" id="repairJdkManager" type="button">Repair DevConsole JDK tools</button>
+   <button class="btn hidden" id="installCompatibleJdk" type="button">Install compatible JDK</button>
+   <button class="btn secondary hidden" id="saveJdkPreference" type="button">Save JDK preference</button>
+  </div>
+  <p class="jdk-feedback" id="jdkFeedback" role="status" aria-live="polite">JDKs are installed only after you choose Install compatible JDK and confirm.</p>
  </section>
  
  <div id="workflowPanel" class="card hidden"><label class="section-label" for="workflowSelect">GitHub Actions workflow</label><select id="workflowSelect"><option value="">Loading workflows…</option></select><div class="workflow-file-inline"><span>Workflow file</span><code class="technical-value" id="workflowFilePath">Select a workflow to see its file path.</code></div><p class="hint" id="workflowHint">GitHub CLI must be installed and authenticated in Termux.</p><button class="btn secondary small" id="reloadWorkflows">Refresh workflows</button></div>
