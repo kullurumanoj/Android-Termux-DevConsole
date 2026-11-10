@@ -426,33 +426,43 @@ def _termux_openjdk_packages(search_output: str) -> dict[int, str]:
     return packages
 
 
-def _select_termux_openjdk_packages(project: dict[str, Any], packages: dict[int, str]) -> list[str]:
-    """Choose a runtime JDK and any explicitly requested Java toolchains."""
+def _select_termux_openjdk_packages(
+    project: dict[str, Any],
+    packages: dict[int, str],
+    installed_majors: set[int] | None = None,
+) -> list[str]:
+    """Choose only packages still needed after accounting for healthy installed JDKs."""
     if project.get("gradle_agp_conflict"):
         raise ValueError("Fix the project's Android Gradle Plugin and Gradle wrapper mismatch before installing a JDK.")
 
-    minimum = int(project.get("minimum_java") or 8)
-    maximum = _max_java_for_gradle(_version_tuple(project.get("gradle_version")))
-    daemon_java = project.get("daemon_java")
-    if daemon_java:
-        if int(daemon_java) < minimum or (maximum is not None and int(daemon_java) > maximum):
-            raise ValueError("The project's pinned Gradle daemon JDK is outside its supported Java range.")
-        runtime_options = [int(daemon_java)] if int(daemon_java) in packages else []
-    else:
-        runtime_options = [
-            major for major in packages
-            if major >= minimum and (maximum is None or major <= maximum)
-        ]
-    if not runtime_options:
-        upper = f" through Java {maximum}" if maximum is not None else " or newer"
-        raise ValueError(
-            f"No Termux OpenJDK package satisfies this project's Java {minimum}+ requirement{upper}. "
-            "Check the Termux repositories or use a compatible manually installed JDK."
-        )
-
-    required = {max(runtime_options)}
+    installed = set(installed_majors or ())
     toolchains = {int(value) for value in project.get("java_toolchains", []) if int(value) > 0}
-    required.update(toolchains)
+    required = toolchains.difference(installed)
+
+    # The current healthy resolver selection already satisfies the runtime.
+    # Do not require a repository package for a runtime JDK that is installed
+    # manually or came from a different Termux repository.
+    if not project.get("runtime_jdk_already_healthy"):
+        minimum = int(project.get("minimum_java") or 8)
+        maximum = _max_java_for_gradle(_version_tuple(project.get("gradle_version")))
+        daemon_java = project.get("daemon_java")
+        if daemon_java:
+            if int(daemon_java) < minimum or (maximum is not None and int(daemon_java) > maximum):
+                raise ValueError("The project's pinned Gradle daemon JDK is outside its supported Java range.")
+            runtime_options = [int(daemon_java)] if int(daemon_java) in packages else []
+        else:
+            runtime_options = [
+                major for major in packages
+                if major >= minimum and (maximum is None or major <= maximum)
+            ]
+        if not runtime_options:
+            upper = f" through Java {maximum}" if maximum is not None else " or newer"
+            raise ValueError(
+                f"No Termux OpenJDK package satisfies this project's Java {minimum}+ requirement{upper}. "
+                "Check the Termux repositories or use a compatible manually installed JDK."
+            )
+        required.add(max(runtime_options))
+
     missing = sorted(required.difference(packages))
     if missing:
         raise ValueError(
@@ -501,7 +511,18 @@ def install_compatible_jdks(project_dir: str) -> int:
     if searched.returncode and not package_map:
         detail = ((searched.stderr or searched.stdout or "").strip().splitlines() or [""])[-1][:300]
         raise RuntimeError("Could not query Termux OpenJDK packages. " + detail)
-    selected_packages = _select_termux_openjdk_packages(project, package_map)
+    installed_majors = {
+        int(item["major"]) for item in current.get("candidates", [])
+        if item.get("healthy") and item.get("major")
+    }
+    selection_project = dict(project)
+    selection_project["runtime_jdk_already_healthy"] = bool(current.get("ok"))
+    selected_packages = _select_termux_openjdk_packages(
+        selection_project, package_map, installed_majors
+    )
+    if not selected_packages:
+        print("All required JDKs are already installed. No package changes are needed.", flush=True)
+        return 0
     print("Installing only the project-compatible JDK package(s): " + ", ".join(selected_packages), flush=True)
     installed = subprocess.run(
         [pkg, "install", "-y", *selected_packages], check=False, timeout=1800,
