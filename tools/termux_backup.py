@@ -347,14 +347,6 @@ def create_snapshot(password: str) -> tuple[Path, Path]:
         create_plain_archive(plain)
         encrypt_archive(plain, encrypted_tmp, password)
 
-        if encrypted_tmp.stat().st_size > MAX_GITHUB_ASSET_BYTES:
-            encrypted_tmp.unlink(missing_ok=True)
-            raise BackupError(
-                "The encrypted snapshot exceeds the current single-file GitHub Release upload limit "
-                "configured by DevConsole. The archive was not copied to GitHub; reduce generated data "
-                "or use the local encrypted snapshot route."
-            )
-
         final_tmp = destination / (name + ".partial")
         try:
             shutil.copyfile(encrypted_tmp, final_tmp)
@@ -409,6 +401,11 @@ def ensure_private_repository(repo: str) -> None:
 
 
 def upload_snapshot(archive: Path, checksum: Path, repo_value: str | None) -> str:
+    if archive.stat().st_size > MAX_GITHUB_ASSET_BYTES:
+        raise BackupError(
+            "The encrypted snapshot exceeds the GitHub Release asset size limit configured by DevConsole. "
+            "The local encrypted copy is preserved; use the local backup route or reduce included data."
+        )
     repo = validate_repository(repo_value)
     ensure_private_repository(repo)
     tag = "termux-backup-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
