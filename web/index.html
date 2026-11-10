@@ -2223,7 +2223,7 @@ function formatBytes(bytes){
    $("jdkDetails").textContent=jdkManagerMissing
     ?"The JDK manager is missing. Use Repair DevConsole JDK tools to restore it from your source checkout."
     :"JDK compatibility will be checked when this step opens.";
-   $("saveJdkPreference").disabled=true;
+   $("saveJdkPreference").classList.add("hidden");
    $("installCompatibleJdk").classList.add("hidden");
    return;
   }
@@ -2255,8 +2255,9 @@ function formatBytes(bytes){
   $("installCompatibleJdk").disabled=jdkLoading||jdkInstalling;
   $("installCompatibleJdk").textContent=jdkInstalling?"Installing compatible JDK…":"Install compatible JDK";
   const changed=mode!==savedMode||(mode==="custom"&&homeSelect.value!==savedHome);
+  $("saveJdkPreference").classList.toggle("hidden",!changed);
   $("saveJdkPreference").disabled=!changed||jdkLoading||(mode==="custom"&&!homeSelect.value);
-  $("saveJdkPreference").textContent=changed?"Save JDK preference":"JDK preference saved";
+  $("saveJdkPreference").textContent="Save JDK preference";
  }
  async function loadJdkSettings(force=false){
   if(!selectedProfileSlug||!profile)return null;
