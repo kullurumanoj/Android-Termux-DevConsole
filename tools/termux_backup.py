@@ -726,6 +726,7 @@ def write_portable_restore_helper(destination: Path) -> tuple[Path, Path]:
 
     readme_target = destination / "RESTORE-AFTER-TERMUX-REINSTALL.txt"
     restore_script = shlex.quote(str(script_target))
+    restore_directory = shlex.quote(str(destination))
     instructions = f"""ANDROID TERMUX DEVCONSOLE - PORTABLE RESTORE
 
 This folder contains an encrypted backup, its SHA-256 checksum, and a copy
@@ -739,7 +740,7 @@ of the restore utility. The restore utility contains no user credentials.
      pkg update
      pkg install -y python gnupg
 4. Restore the newest local snapshot:
-     python {restore_script} restore local
+     python {restore_script} restore local {restore_directory}
 
 For a GitHub-only restore, first install GitHub CLI and sign in:
      pkg install -y python gnupg gh
@@ -890,8 +891,8 @@ def verify_checksum(archive: Path, checksum: Path) -> None:
         raise BackupError("SHA-256 verification failed. The encrypted snapshot may be incomplete or modified.")
 
 
-def latest_local_snapshot() -> Path:
-    directory = backup_root()
+def latest_local_snapshot(directory_path: str | Path | None = None) -> Path:
+    directory = backup_root(directory_path)
     candidates = sorted(
         (path for path in directory.glob("*" + ARCHIVE_SUFFIX) if path.is_file()),
         key=lambda path: path.stat().st_mtime,
@@ -903,7 +904,11 @@ def latest_local_snapshot() -> Path:
 
 
 def allowed_local_snapshot(value: str | None) -> Path:
-    path = Path(value).expanduser() if value else latest_local_snapshot()
+    if not value:
+        path = latest_local_snapshot()
+    else:
+        requested = Path(value).expanduser()
+        path = latest_local_snapshot(requested) if requested.is_dir() else requested
     try:
         resolved = path.resolve(strict=True)
     except OSError as exc:
@@ -1886,7 +1891,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     restore = sub.add_parser("restore", help="Restore the latest or a selected encrypted snapshot.")
     restore.add_argument("source", choices=("local", "github"))
-    restore.add_argument("path", nargs="?", help="Local encrypted snapshot path; omitted means newest local snapshot.")
+    restore.add_argument("path", nargs="?", help="Local encrypted snapshot file or folder; omitted means newest snapshot in TermuxPortable.")
     restore.add_argument("--repo", help="Private GitHub repository owner/name.")
     restore.add_argument("--tag", help="GitHub Release tag; omitted means the newest published backup.")
     restore.add_argument("--passphrase-stdin", action="store_true", help=argparse.SUPPRESS)
