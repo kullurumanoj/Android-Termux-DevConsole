@@ -842,6 +842,60 @@ def _jdk_manager_path(
     return None
 
 
+def _backup_shared_directory(relative_path: str = "") -> dict:
+    """List child folders below Android shared storage without following symlinks."""
+    shared_link = Path.home() / "storage" / "shared"
+    if not shared_link.is_dir():
+        raise FileNotFoundError(
+            "Android shared storage is not ready. Open Termux and run termux-setup-storage, then grant permission."
+        )
+    shared = shared_link.resolve(strict=True)
+    if not os.access(shared, os.R_OK | os.X_OK):
+        raise PermissionError("Termux cannot read Android shared storage. Re-run termux-setup-storage and grant permission.")
+
+    raw = relative_path.strip()
+    if len(raw) > 2048 or "\\" in raw or raw.startswith("/"):
+        raise ValueError("Choose a folder inside Android shared storage.")
+    parts = [] if not raw else raw.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        raise ValueError("The selected folder path is invalid.")
+
+    current = shared
+    for part in parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("The folder browser does not follow symbolic links.")
+        if not current.is_dir():
+            raise FileNotFoundError("That shared-storage folder no longer exists.")
+    current = current.resolve(strict=True)
+    try:
+        current.relative_to(shared)
+    except ValueError as exc:
+        raise ValueError("The selected folder must remain inside Android shared storage.") from exc
+
+    folders = []
+    try:
+        for child in current.iterdir():
+            if child.name.startswith(".") or child.is_symlink() or not child.is_dir():
+                continue
+            try:
+                resolved = child.resolve(strict=True)
+                resolved.relative_to(shared)
+            except (OSError, ValueError):
+                continue
+            folders.append({"name": child.name, "relative_path": "/".join(parts + [child.name])})
+    except OSError as exc:
+        raise PermissionError("Termux could not list this folder. Check shared-storage permission.") from exc
+    folders.sort(key=lambda item: item["name"].casefold())
+    return {
+        "path": str(current),
+        "relative_path": "/".join(parts),
+        "parent": "/".join(parts[:-1]) if parts else None,
+        "is_root": not parts,
+        "folders": folders[:250],
+    }
+
+
 def _jdk_project_directory(values: dict[str, str], state: dict) -> Path:
     """Resolve the Android Gradle root from the isolated worktree, then source checkout."""
     relative = values.get("GRADLE_PROJECT_DIR", "")
@@ -1398,6 +1452,20 @@ class Handler(BaseHTTPRequestHandler):
             profile_slug = self._requested_profile_slug()
         except ValueError as exc:
             self._json(400, {"error": str(exc)}); return
+        if path=="/api/backup/locations":
+            try:
+                query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+                requested = query.get("path", [""])
+                if len(requested) != 1:
+                    raise ValueError("Choose exactly one shared-storage folder.")
+                self._json(200, _backup_shared_directory(requested[0]))
+            except FileNotFoundError as exc:
+                self._json(404, {"error": str(exc)})
+            except PermissionError as exc:
+                self._json(403, {"error": str(exc)})
+            except (ValueError, OSError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
         if path=="/api/settings":
             self._json(200, _concurrency_settings_payload(self.server.state_root)); return
         if path=="/api/state":
@@ -1887,13 +1955,17 @@ class Handler(BaseHTTPRequestHandler):
         backup_repo_pattern = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
         backup_tag_pattern = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$")
         backup_actions = {"backup-local", "backup-github", "restore-local", "restore-github"}
-        if action == "backup-local" and (len(inputs) != 1 or len(inputs[0]) < 12):
-            self._json(400, {"error":"Use an encryption passphrase with at least 12 characters."}); return
-        if action == "backup-github" and (
-            len(inputs) != 2 or len(inputs[1]) < 12
-            or (inputs[0] and not backup_repo_pattern.fullmatch(inputs[0]))
+        if action == "backup-local" and (
+            len(inputs) not in (1, 2) or len(inputs[0]) < 12
+            or (len(inputs) == 2 and len(inputs[1]) > 2048)
         ):
-            self._json(400, {"error":"Enter an optional GitHub owner/repository and an encryption passphrase of at least 12 characters."}); return
+            self._json(400, {"error":"Use an encryption passphrase of at least 12 characters and an optional shared-storage backup folder."}); return
+        if action == "backup-github" and (
+            len(inputs) not in (2, 3) or len(inputs[1]) < 12
+            or (inputs[0] and not backup_repo_pattern.fullmatch(inputs[0]))
+            or (len(inputs) == 3 and len(inputs[2]) > 2048)
+        ):
+            self._json(400, {"error":"Enter an optional GitHub owner/repository, an encryption passphrase of at least 12 characters and an optional shared-storage backup folder."}); return
         if action == "restore-local" and (
             len(inputs) != 2 or len(inputs[1]) < 12
         ):
