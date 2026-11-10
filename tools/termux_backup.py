@@ -1168,6 +1168,9 @@ def verify_sdk_tree(sdk_root: Path, sdk_manifest: dict) -> list[str]:
 def restore_android_sdk(archive_path: Path, manifest: dict) -> bool:
     development = manifest.get("android_development", {})
     sdk_manifest = development.get("sdk", {}) if isinstance(development, dict) else {}
+    if not isinstance(sdk_manifest, dict) or not sdk_manifest.get("components"):
+        say("Snapshot contains an incomplete/empty SDK inventory; existing Android SDK was left untouched.")
+        return False
     if not sdk_manifest or not sdk_manifest.get("present"):
         say("Snapshot contains no Android SDK. Existing SDK was left untouched.")
         return False
@@ -1177,6 +1180,8 @@ def restore_android_sdk(archive_path: Path, manifest: dict) -> bool:
         raise BackupError("Refusing to restore Android SDK through a symlinked PREFIX/opt.")
     opt.mkdir(parents=True, exist_ok=True)
     target_sdk = opt / "android-sdk"
+    if target_sdk.is_symlink():
+        raise BackupError("Existing Android SDK path is a symlink; it was left untouched.")
     rollback_dirs = sorted(
         (p for p in opt.glob(".android-sdk.rollback-*") if p.is_dir() and not p.is_symlink()),
         key=lambda p: p.name,
@@ -1306,14 +1311,14 @@ def restore_java_selection(manifest: dict) -> bool:
             if result.returncode != 0:
                 say("Could not set the saved " + name + " alternative; verify it manually.")
                 return False
-    if java_home and java_home.is_dir():
+        if java_restored and java_home and java_home.is_dir():
         os.environ["JAVA_HOME"] = str(java_home)
     os.environ["PATH"] = str(java_path.parent) + os.pathsep + os.environ.get("PATH", "")
     say("Saved JDK selection restored after both java and javac passed execution checks.")
     return True
 
 
-def restore_environment_configuration(manifest: dict) -> None:
+def restore_environment_configuration(manifest: dict, java_restored: bool = False) -> None:
     development = manifest.get("android_development", {})
     if not isinstance(development, dict) or not development:
         return
@@ -1335,6 +1340,11 @@ def restore_environment_configuration(manifest: dict) -> None:
                 if not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", version_dir.name):
                     continue
                 lines.append('if [ -d "$ANDROID_HOME/build-tools/' + version_dir.name + '" ]; then PATH="$ANDROID_HOME/build-tools/' + version_dir.name + ':$PATH"; fi')
+        cmdline_tools = sdk_root / "cmdline-tools"
+        if cmdline_tools.is_dir():
+            for command_dir in sorted((p for p in cmdline_tools.iterdir() if p.is_dir() and not p.is_symlink()), key=lambda p: p.name):
+                if re.fullmatch(r"[A-Za-z0-9._-]{1,80}", command_dir.name):
+                    lines.append('if [ -d "$ANDROID_HOME/cmdline-tools/' + command_dir.name + '/bin" ]; then PATH="$ANDROID_HOME/cmdline-tools/' + ' + command_dir.name + '/bin:$PATH"; fi')
         java_record = development.get("java", {})
         java_home = resolve_portable_path(java_record.get("java_home") if isinstance(java_record, dict) else None)
         if java_home and java_home.is_dir():
@@ -1655,8 +1665,8 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
         gradle_problems = verify_gradle_distributions(development) if isinstance(development, dict) else []
         for problem in gradle_problems:
             say("[WARN] " + problem)
-        restore_java_selection(manifest)
-        restore_environment_configuration(manifest)
+        java_restored = restore_java_selection(manifest)
+        restore_environment_configuration(manifest, java_restored)
         rerun_devconsole_installer()
 
         say("Running automatic Android toolchain verification…")
