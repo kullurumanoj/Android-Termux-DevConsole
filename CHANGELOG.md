@@ -5,8 +5,9 @@
 - Reworked the Project JDK panel into a responsive, consistent section with a compact status header, clear details area and action buttons that appear only when relevant.
 - Added a shared-storage folder browser and a custom destination path for local encrypted backups. Blank continues to use `~/storage/shared/TermuxPortable`; GitHub backup keeps its local copy in the same selected folder.
 - Enforced a shared-storage-only boundary for custom backup destinations and local restores, rejecting Termux-private paths and paths that resolve outside Android shared storage.
-- Recovery notes now point to the exact selected folder, so custom-location backups remain restorable after reinstalling Termux.
-- Added tests for custom destinations, private-path rejection, restore-path validation, folder browsing and dashboard controls. Device-level visual and restore verification remains outstanding.
+- Recovery notes now point to the exact selected folder, so custom-location backups remain restorable after reinstalling Termux; restore accepts either a snapshot file or a folder containing snapshots.
+- The DevConsole self-updater now validates and installs the updated portable backup utility together with the dashboard and CLI.
+- Added tests for custom destinations, private-path rejection, restore-path validation, folder browsing, updater packaging and dashboard controls. Device-level visual and restore verification remains outstanding.
 
 ## Unreleased — Self-repairing JDK toolchain
 
