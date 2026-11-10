@@ -293,7 +293,13 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'if path=="/api/projects/remove":' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         server_source = (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         launcher_source = (ROOT / "bin" / "android-devconsole").read_text(encoding="utf-8")
-        assert '"capabilities": ["project_profile_removal", "configurable_project_concurrency"]' in server_source
+        assert '"capabilities": ["project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore"]' in server_source
+        assert 'backup-local' in server_source and 'restore-github' in server_source
+        assert 'id="backupView"' in html and 'id="openBackupTools"' in html
+        assert 'id="backupGithubButton"' in html and 'id="restoreGithubButton"' in html
+        assert 'async function submitBackupAction' in html
+        assert 'android-devconsole restore github' in html
+        assert 'backup|restore)' in launcher_source
         assert 'dashboard_api_compatible() {' in launcher_source
         assert 'dashboard_api_compatible "$url"' in launcher_source
         assert "older than the installed dashboard files" in launcher_source
