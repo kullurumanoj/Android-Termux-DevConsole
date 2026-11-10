@@ -736,7 +736,7 @@ def _write_profile_values(profile_path: Path, updates: dict[str, str]) -> None:
         raise ValueError("The selected project profile is outside the profile directory.")
     lines = profile_path.read_text(encoding="utf-8").splitlines()
     for key, value in updates.items():
-        if not re.fullmatch(r"[A-Z][A-Z0-9_]*", key) or "\\n" in value or "\\r" in value:
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]*", key) or "\n" in value or "\r" in value:
             raise ValueError("Invalid project preference.")
         replacement = key + "=" + shlex.quote(value)
         matches = [index for index, line in enumerate(lines) if line.startswith(key + "=")]
@@ -747,8 +747,8 @@ def _write_profile_values(profile_path: Path, updates: dict[str, str]) -> None:
     mode = profile_path.stat().st_mode & 0o777
     fd, temporary = tempfile.mkstemp(prefix=profile_path.name + ".tmp.", dir=str(profiles_root))
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\\n") as stream:
-            stream.write("\\n".join(lines) + "\\n")
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write("\n".join(lines) + "\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.chmod(temporary, mode)
@@ -772,7 +772,7 @@ def _jdk_project_directory(values: dict[str, str], state: dict) -> Path:
     """Resolve the Android Gradle root from the isolated worktree, then source checkout."""
     relative = values.get("GRADLE_PROJECT_DIR", "")
     if relative and (
-        Path(relative).is_absolute() or "\\\\" in relative
+        Path(relative).is_absolute() or "\\" in relative
         or any(part in ("", ".", "..") for part in Path(relative).parts)
     ):
         raise ValueError("The configured Gradle project directory is unsafe.")
@@ -1440,7 +1440,7 @@ class Handler(BaseHTTPRequestHandler):
                 jdk_home = payload.get("jdk_home", "")
                 if selection not in ("auto", "custom"):
                     raise ValueError("Choose automatic selection or a manual JDK override.")
-                if not isinstance(jdk_home, str) or len(jdk_home) > 4096 or any(ch in jdk_home for ch in ("\\n", "\\r", "\\x00")):
+                if not isinstance(jdk_home, str) or len(jdk_home) > 4096 or any(ch in jdk_home for ch in ("\n", "\r", "\x00")):
                     raise ValueError("The selected JDK path is invalid.")
                 if selection == "custom" and (not jdk_home or not Path(jdk_home).expanduser().is_absolute()):
                     raise ValueError("Choose an absolute path for the manual JDK override.")
