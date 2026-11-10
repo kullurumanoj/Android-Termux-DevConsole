@@ -44,6 +44,7 @@ JOBS_LOCK = threading.Lock()
 JOB_START_LOCK = threading.Lock()
 JOB_INDEX_LOCK = threading.Lock()
 SETTINGS_LOCK = threading.Lock()
+JDK_MANAGER_REPAIR_LOCK = threading.Lock()
 ALLOWED_ACTIONS = {"status","sync","build","validate","release","signmode","localkey","ghsecrets","ghstatus","install","installrelease","fileshare","copydebug","copyrelease","sshtest","remotessh","profile","backup-local","backup-github","restore-local","restore-github","doctor-toolchain"}
 MAX_BODY = 32 * 1024
 MAX_KEYSTORE_BYTES = 20 * 1024 * 1024
@@ -761,10 +762,60 @@ def _write_profile_values(profile_path: Path, updates: dict[str, str]) -> None:
         raise
 
 
-def _jdk_manager_path() -> Path | None:
-    for candidate in (ROOT / "tools" / "jdk_manager.py", ROOT.parent / "tools" / "jdk_manager.py"):
+def _jdk_manager_path(
+    config_root: Path | None = None, install_root: Path | None = None
+) -> Path | None:
+    """Find the installed manager, or atomically restore it from the recorded source checkout."""
+    root = install_root or ROOT
+    installed = (root / "tools" / "jdk_manager.py", root.parent / "tools" / "jdk_manager.py")
+    for candidate in installed:
         if candidate.is_file() and not candidate.is_symlink():
             return candidate
+
+    source_roots: list[Path] = []
+    if config_root is not None:
+        source_value = read_install_state(config_root / "install-state").get("SOURCE_ROOT", "")
+        if source_value:
+            source_roots.append(Path(source_value).expanduser())
+    # Backward-compatible discovery for existing installs created before
+    # SOURCE_ROOT was recorded by the full installer.
+    source_roots.append(Path.home() / "Android-Termux-DevConsole")
+
+    destination = root / "tools" / "jdk_manager.py"
+    for source_root in source_roots:
+        if not source_root.is_absolute() or source_root.is_symlink() or not source_root.is_dir():
+            continue
+        source = source_root / "tools" / "jdk_manager.py"
+        if not source.is_file() or source.is_symlink():
+            continue
+        try:
+            with JDK_MANAGER_REPAIR_LOCK:
+                for candidate in installed:
+                    if candidate.is_file() and not candidate.is_symlink():
+                        return candidate
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                if destination.is_symlink() or (destination.exists() and not destination.is_file()):
+                    continue
+                fd, temporary = tempfile.mkstemp(
+                    prefix="jdk_manager.py.repair.", dir=str(destination.parent)
+                )
+                try:
+                    with os.fdopen(fd, "wb") as target, source.open("rb") as original:
+                        shutil.copyfileobj(original, target)
+                        target.flush()
+                        os.fsync(target.fileno())
+                    os.chmod(temporary, 0o644)
+                    os.replace(temporary, destination)
+                except Exception:
+                    try:
+                        os.unlink(temporary)
+                    except OSError:
+                        pass
+                    raise
+                if destination.is_file() and not destination.is_symlink():
+                    return destination
+        except OSError:
+            continue
     return None
 
 
@@ -796,8 +847,10 @@ def _jdk_project_directory(values: dict[str, str], state: dict) -> Path:
     raise ValueError("The selected project has no usable Gradle wrapper yet. Sync its selected branch first.")
 
 
-def _inspect_project_jdk(values: dict[str, str], state: dict) -> dict:
-    manager = _jdk_manager_path()
+def _inspect_project_jdk(
+    values: dict[str, str], state: dict, config_root: Path | None = None
+) -> dict:
+    manager = _jdk_manager_path(config_root)
     if manager is None:
         raise FileNotFoundError("The project JDK manager is not installed. Update DevConsole and run bash install.sh again.")
     project = _jdk_project_directory(values, state)
@@ -1054,6 +1107,35 @@ class Handler(BaseHTTPRequestHandler):
         with JOBS_LOCK: job["process"] = None
         return code
 
+    def _run_jdk_install(self, job_id: str, project_dir: str, profile_slug: str) -> int:
+        manager = _jdk_manager_path(self.server.config_root)
+        if manager is None:
+            raise FileNotFoundError(
+                "The project JDK manager is missing and could not be restored. "
+                "Update the DevConsole source checkout and run bash install.sh once."
+            )
+        command = [
+            sys.executable, str(manager), "install", "--project", project_dir,
+        ]
+        code = self._run_stream(job_id, command, cwd=str(Path.home()))
+        if code:
+            return code
+        state, values, _ = self._profile_or_error(profile_slug)
+        inspection = _inspect_project_jdk(values, state, self.server.config_root)
+        if not inspection.get("ok"):
+            self._append_job_message(
+                job_id,
+                "The package installation ended, but the project still has no compatible, healthy JDK: "
+                + str(inspection.get("error") or "JDK verification failed."),
+            )
+            return 1
+        selected = inspection["selected"]
+        self._append_job_message(
+            job_id,
+            f"Verified JDK {selected['version']} at {selected['home']}. The project is ready for a local build.",
+        )
+        return 0
+
     def _finish_job(self, job_id: str, code: int, error: str = ""):
         if error:
             with open(JOBS[job_id]["log_file"], "a", encoding="utf-8") as log:
@@ -1252,7 +1334,7 @@ class Handler(BaseHTTPRequestHandler):
                 "ok": True,
                 "app": "DevConsole Studio",
                 "api_version": 2,
-                "capabilities": ["project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk"],
+                "capabilities": ["project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk", "jdk_manager_self_repair", "termux_jdk_auto_install"],
                 "active_project_jobs": active_jobs,
             }); return
         if path=="/":
@@ -1294,7 +1376,7 @@ class Handler(BaseHTTPRequestHandler):
         if path=="/api/jdk":
             try:
                 state, values, _ = self._profile_or_error(profile_slug)
-                self._json(200, _inspect_project_jdk(values, state))
+                self._json(200, _inspect_project_jdk(values, state, self.server.config_root))
             except FileNotFoundError as exc: self._json(503, {"error":str(exc)})
             except (ValueError, RuntimeError, OSError) as exc: self._json(400, {"error":str(exc)})
             return
@@ -1433,6 +1515,48 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             self._json(400, {"error": str(exc)}); return
 
+        if path=="/api/jdk/repair":
+            try:
+                state, values, _ = self._profile_or_error(profile_slug)
+                if _jdk_manager_path(self.server.config_root) is None:
+                    raise FileNotFoundError(
+                        "The JDK manager could not be restored. Open the DevConsole source checkout "
+                        "in Termux and run bash install.sh, then restart DevConsole."
+                    )
+                self._json(200, _inspect_project_jdk(values, state, self.server.config_root))
+            except FileNotFoundError as exc:
+                self._json(503, {"error": str(exc)})
+            except (ValueError, RuntimeError, OSError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
+
+        if path=="/api/jdk/install":
+            try:
+                state, values, _ = self._profile_or_error(profile_slug)
+                if values.get("JDK_SELECTION", "auto") != "auto":
+                    raise ValueError("Switch this project's JDK selection to Auto before installing a compatible JDK.")
+                project = _jdk_project_directory(values, state)
+                if _jdk_manager_path(self.server.config_root) is None:
+                    raise FileNotFoundError(
+                        "The JDK manager is unavailable. Repair the DevConsole installation before installing Java."
+                    )
+                # pkg updates the Termux package index globally, so this maintenance
+                # operation waits until every project job has finished.
+                job_id = self._start_job(
+                    "jdk-install", "Install compatible Termux JDK",
+                    self._guard_worker,
+                    (self._run_jdk_install, str(project), state["slug"]),
+                    context={},
+                )
+                self._json(202, {"job_id": job_id})
+            except OperationBusyError as exc:
+                self._json(409, {"error": str(exc)})
+            except FileNotFoundError as exc:
+                self._json(503, {"error": str(exc)})
+            except (ValueError, OSError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
+
         if path=="/api/profile/jdk":
             try:
                 payload = self._body_json(8192)
@@ -1456,7 +1580,7 @@ class Handler(BaseHTTPRequestHandler):
                     if active:
                         raise OperationBusyError("This project's build or operation is still running. Change its JDK setting after it finishes.")
                     if selection == "custom":
-                        manager = _jdk_manager_path()
+                        manager = _jdk_manager_path(self.server.config_root)
                         if manager is None:
                             raise FileNotFoundError("The project JDK manager is not installed. Update DevConsole and run bash install.sh again.")
                         project = _jdk_project_directory(values, state)
