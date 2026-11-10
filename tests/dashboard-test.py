@@ -312,9 +312,19 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'if path=="/api/jdk/install":' in server_source
         assert 'id="repairJdkManager"' in html and 'id="installCompatibleJdk"' in html
         assert 'async function repairJdkManager()' in html and 'async function installCompatibleJdk()' in html
+        assert 'class="card jdk-panel"' in html and 'class="jdk-settings-grid"' in html
+        assert 'class="jdk-details"' in html and 'class="jdk-actions"' in html
+        assert 'jdkPanel").classList.toggle("jdk-manual"' in html
         assert 'backup-local' in server_source and 'restore-github' in server_source
         assert 'id="backupView"' in html and 'id="openBackupTools"' in html
         assert 'id="backupGithubButton"' in html and 'id="restoreGithubButton"' in html
+        assert 'id="backupDestinationPath"' in html and 'id="chooseBackupFolder"' in html
+        assert 'id="backupFolderDialog"' in html and 'async function loadBackupFolder(relativePath="")' in html
+        assert '"/api/backup/locations?path="+encodeURIComponent(relativePath)' in html
+        assert 'if path=="/api/backup/locations":' in server_source
+        assert 'def _backup_shared_directory(relative_path: str = "")' in server_source
+        assert 'backup local --path "$destination"' in launcher_source
+        assert 'backup github --repo "$repo" --path "$destination"' in launcher_source
         assert 'async function submitBackupAction' in html
         assert 'android-devconsole restore github' in html
         assert 'backup|restore|doctor)' in launcher_source
