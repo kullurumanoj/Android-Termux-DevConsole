@@ -46,6 +46,7 @@ EXCLUDED_GRADLE_PATHS = {
 }
 EXCLUDED_HOME_PREFIXES = {
     (".local", "state", "android-devconsole", "logs"),
+    (".local", "state", "android-devconsole", "gradle-distributions"),
     (".local", "share", "pip", "cache"),
     ("tmp",),
     (".tmp",),
