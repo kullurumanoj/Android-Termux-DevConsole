@@ -1093,7 +1093,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
    </div>
    <p class="hint" id="backupRestoreFeedback" role="status" aria-live="polite">For GitHub restore, authenticate with <code>gh auth login</code> first. You can also use <code>android-devconsole restore github</code> from a fresh Termux install.</p>
   </section>
-  <div class="notice">Before uninstalling Termux, confirm that the local encrypted archive exists and, for GitHub backup, that the new Release is visible in your private repository. After reinstalling, install Git, Python, GPG and GitHub CLI, authenticate with GitHub, clone DevConsole and run <code>android-devconsole restore github</code>.</div>
+  <div class="notice">Before uninstalling Termux, confirm the encrypted archive and the copied <code>termux_backup.py</code> restore utility are both present in Android shared storage. Reinstall Termux, run <code>termux-setup-storage</code>, install <code>python</code> and <code>gnupg</code>, then run <code>python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local</code>. This works without the cached page, a DevConsole clone or GitHub login. Also verify the GitHub Release when using GitHub backup.</div>
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
  </section>
  <section class="utility-view hidden" id="guideView">
