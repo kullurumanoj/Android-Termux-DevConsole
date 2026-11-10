@@ -7,7 +7,7 @@ trap 'rm -rf "$TMP"' EXIT
 bash -n "$ROOT/bin/android-devconsole"
 bash -n "$ROOT/install.sh"
 python3 -m py_compile "$ROOT/web/server.py" "$ROOT/web/project_import.py" "$ROOT/web/update_support.py" \
-  "$ROOT/tools/gradle_distribution.py" "$ROOT/tests/gradle-distribution-test.py"
+  "$ROOT/tools/gradle_distribution.py" "$ROOT/tools/termux_backup.py" "$ROOT/tests/backup-test.py" "$ROOT/tests/gradle-distribution-test.py"
 
 # A stale source checkout must refuse to overwrite an installed Studio runtime.
 STUDIO_HOME="$TMP/studio-home"
@@ -43,6 +43,7 @@ PROFILE="$TMP/termux-home/.config/android-devconsole/profiles/localvault.conf"
 [[ -s "$TMP/prefix/share/android-devconsole/web/index.html" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/manifest.webmanifest" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/tools/gradle_distribution.py" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/tools/termux_backup.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/app-icon.svg" ]]
 [[ -x "$TMP/termux-home/.shortcuts/Android Dev Console" ]]
 [[ "$(stat -c '%a' "$PROFILE")" == 600 ]]
@@ -121,7 +122,7 @@ HOME="$TEST_HOME" PREFIX="$TEST_PREFIX" \
   bash "$TEST_PREFIX/bin/android-devconsole" --web > "$TMP/dashboard-start.log" 2>&1
 HOME="$TEST_HOME" PREFIX="$TEST_PREFIX" \
   XDG_CONFIG_HOME="$TEST_HOME/.config" XDG_STATE_HOME="$TEST_HOME/.local/state" \
-  python3 -c 'import urllib.request; d=urllib.request.urlopen("http://127.0.0.1:8765/api/health",timeout=3).read(); assert b"DevConsole Studio" in d'
+  python3 -c 'import json,urllib.request; d=json.loads(urllib.request.urlopen("http://127.0.0.1:8765/api/health",timeout=3).read()); assert d["app"] == "DevConsole Studio"; assert "encrypted_termux_backup_restore" in d["capabilities"]'
 HOME="$TEST_HOME" PREFIX="$TEST_PREFIX" \
   XDG_CONFIG_HOME="$TEST_HOME/.config" XDG_STATE_HOME="$TEST_HOME/.local/state" \
   bash "$TEST_PREFIX/bin/android-devconsole" --web-stop > /dev/null
