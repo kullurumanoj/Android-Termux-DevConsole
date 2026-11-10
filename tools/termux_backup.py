@@ -1711,7 +1711,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="operation", required=True)
     backup = sub.add_parser("backup", help="Create an encrypted local or GitHub snapshot.")
     backup.add_argument("destination", choices=("local", "github", "both"))
-    backup.add_argument("--repo", help="Private GitHub repository owner/name. Defaults to <account>/termux-devconsole-backups.")
+    backup.add_argument("--repo", help="Private GitHub owner/repository.")
+    backup.add_argument("--lightweight", action="store_true",
+                        help="Explicitly omit the Android SDK and Gradle distributions.")
     backup.add_argument("--passphrase-stdin", action="store_true", help=argparse.SUPPRESS)
 
     restore = sub.add_parser("restore", help="Restore the latest or a selected encrypted snapshot.")
@@ -1720,6 +1722,12 @@ def build_parser() -> argparse.ArgumentParser:
     restore.add_argument("--repo", help="Private GitHub repository owner/name.")
     restore.add_argument("--tag", help="GitHub Release tag; omitted means the newest published backup.")
     restore.add_argument("--passphrase-stdin", action="store_true", help=argparse.SUPPRESS)
+
+    doctor = sub.add_parser("doctor", help="Verify the restored Android development toolchain.")
+    doctor.add_argument("--toolchain", action="store_true", required=True)
+    doctor.add_argument("--project", help="Android Gradle project directory containing gradlew.")
+    doctor.add_argument("--build-test", action="store_true",
+                        help="Run an offline assembleDebug test in the selected project.")
     return parser
 
 
@@ -1728,12 +1736,23 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         require_tools("python")
-        password = read_passphrase(args.passphrase_stdin, confirm=args.operation == "backup" and not args.passphrase_stdin)
+        if args.operation == "doctor":
+            if args.build_test and not args.project:
+                raise BackupError("Use --project PATH with --build-test.")
+            return doctor_toolchain(args.project, args.build_test)
+
+        password = read_passphrase(
+            args.passphrase_stdin,
+            confirm=args.operation == "backup" and not args.passphrase_stdin,
+        )
         if args.operation == "backup":
+            include_dev_environment = not args.lightweight
+            if not include_dev_environment:
+                say("LIGHTWEIGHT backup selected: Android SDK and Gradle distributions will be omitted.")
             if args.destination in ("github", "both"):
-                backup_command("github", args.repo, password)
+                backup_command("github", args.repo, password, include_dev_environment)
             else:
-                backup_command("local", None, password)
+                backup_command("local", None, password, include_dev_environment)
         elif args.source == "local":
             restore_local_command(args.path, password)
         else:
