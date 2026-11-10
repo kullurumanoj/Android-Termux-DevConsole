@@ -776,7 +776,7 @@ def _jdk_manager_is_current(candidate: Path) -> bool:
                 if not line:
                     break
                 if re.fullmatch(
-                    rf"JDK_MANAGER_API_VERSION\\s*=\\s*{JDK_MANAGER_API_VERSION}\\s*\\n?",
+                    rf"JDK_MANAGER_API_VERSION\s*=\s*{JDK_MANAGER_API_VERSION}\s*\n?",
                     line,
                 ):
                     return True
