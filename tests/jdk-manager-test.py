@@ -199,6 +199,19 @@ class ProjectJdkTests(unittest.TestCase):
             ["openjdk-17", "openjdk-25"],
         )
 
+
+    def test_termux_installer_keeps_a_healthy_manual_runtime_jdk(self):
+        project = {
+            "minimum_java": 17, "gradle_version": "9.3.1",
+            "gradle_agp_conflict": False, "daemon_java": None,
+            "java_toolchains": [21], "runtime_jdk_already_healthy": True,
+        }
+        packages = {17: "openjdk-17", 21: "openjdk-21", 25: "openjdk-25"}
+        self.assertEqual(
+            manager._select_termux_openjdk_packages(project, packages, {17}),
+            ["openjdk-21"],
+        )
+
     def test_termux_installer_respects_pinned_gradle_daemon_jdk(self):
         project = {
             "minimum_java": 17, "gradle_version": "9.3.1",
