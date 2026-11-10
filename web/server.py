@@ -1420,7 +1420,7 @@ class Handler(BaseHTTPRequestHandler):
                 "ok": True,
                 "app": "DevConsole Studio",
                 "api_version": 2,
-                "capabilities": ["project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk", "jdk_manager_self_repair", "termux_jdk_auto_install"],
+                "capabilities": ["project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk", "jdk_manager_self_repair", "termux_jdk_auto_install", "shared_storage_backup_locations"],
                 "active_project_jobs": active_jobs,
             }); return
         if path=="/":
