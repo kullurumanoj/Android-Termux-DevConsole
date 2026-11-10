@@ -2242,10 +2242,10 @@ function formatBytes(bytes){
   const needsJdkInstall=!inspection.ok||missingToolchain;
   if(inspection.ok&&!missingToolchain){
    $("jdkStatus").textContent=mode==="custom"?"Manual override":"Auto · Java "+selected.version;
-   $("jdkStatus").className="pill";
+   $("jdkStatus").className="pill jdk-status";
   }else{
    $("jdkStatus").textContent=missingToolchain&&inspection.ok?"Java toolchain missing":"JDK unavailable";
-   $("jdkStatus").className="pill status-result-warning";
+   $("jdkStatus").className="pill jdk-status status-result-warning";
    if(!inspection.ok)$("jdkDetails").textContent+="\n"+(inspection.error||"No compatible JDK is available.");
   }
   const cannotAutoInstall=!!(project.gradle_agp_conflict);
