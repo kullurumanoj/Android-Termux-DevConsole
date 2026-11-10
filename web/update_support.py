@@ -381,6 +381,19 @@ def apply_update(
     }
     state_path.parent.mkdir(parents=True, exist_ok=True)
     source_root = read_install_state(state_path).get("SOURCE_ROOT", "")
+    if not source_root:
+        # Older installs did not record the source checkout. Recover the
+        # conventional Termux clone path when its JDK helper is present so
+        # the manager can still self-repair after this first dashboard update.
+        conventional_checkout = Path.home() / "Android-Termux-DevConsole"
+        conventional_helper = conventional_checkout / "tools" / "jdk_manager.py"
+        if (
+            conventional_checkout.is_dir()
+            and not conventional_checkout.is_symlink()
+            and conventional_helper.is_file()
+            and not conventional_helper.is_symlink()
+        ):
+            source_root = str(conventional_checkout.resolve())
     staging = Path(tempfile.mkdtemp(prefix="devconsole-update-"))
     backups: dict[Path, Path] = {}
     staged: dict[Path, Path] = {}
