@@ -1617,24 +1617,34 @@ run_web_action() {
     copydebug) copy_apk_to_downloads debug ;;
     copyrelease) copy_apk_to_downloads release ;;
     backup-local)
-      local passphrase status
+      local passphrase destination status
       IFS= read -r passphrase || return 1
+      IFS= read -r destination || destination=""
       set +e
-      printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup local --passphrase-stdin
+      if [[ -n "$destination" ]]; then
+        printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup local --path "$destination" --passphrase-stdin
+      else
+        printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup local --passphrase-stdin
+      fi
       status=${PIPESTATUS[1]}
       set -e
-      unset passphrase
+      unset passphrase destination
       return "$status"
       ;;
     backup-github)
-      local repo passphrase status
+      local repo passphrase destination status
       IFS= read -r repo || return 1
       IFS= read -r passphrase || return 1
+      IFS= read -r destination || destination=""
       set +e
-      printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup github --repo "$repo" --passphrase-stdin
+      if [[ -n "$destination" ]]; then
+        printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup github --repo "$repo" --path "$destination" --passphrase-stdin
+      else
+        printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup github --repo "$repo" --passphrase-stdin
+      fi
       status=${PIPESTATUS[1]}
       set -e
-      unset passphrase
+      unset passphrase destination
       return "$status"
       ;;
     restore-local)
