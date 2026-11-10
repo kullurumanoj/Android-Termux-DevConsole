@@ -315,6 +315,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'async function repairJdkManager()' in html and 'async function installCompatibleJdk()' in html
         assert 'class="card jdk-panel"' in html and 'class="jdk-settings-grid"' in html
         assert 'class="jdk-details"' in html and 'class="jdk-actions"' in html
+        assert '.jdk-heading{display:flex;align-items:flex-start;justify-content:space-between' in html
+        assert '.jdk-actions{display:flex;align-items:stretch;gap:9px;flex-wrap:wrap;margin:0}' in html
+        assert '@media(max-width:560px){' in html and '.jdk-actions{display:grid;grid-template-columns:minmax(0,1fr)}' in html
         assert 'jdkPanel").classList.toggle("jdk-manual"' in html
         assert 'backup-local' in server_source and 'restore-github' in server_source
         assert 'id="backupView"' in html and 'id="openBackupTools"' in html
@@ -323,6 +326,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="chooseRestoreFolder"' in html and 'id="backupLocalPath"' in html
         assert 'id="backupFolderDialog"' in html and 'async function loadBackupFolder(relativePath="")' in html
         assert 'openBackupFolderPicker("backupLocalPath")' in html
+        assert 'id="backupDestinationPath"' in html and 'id="backupDefaultFolder"' in html
+        assert 'inputs=[passphrase,backupDestination]' in html and 'inputs=[repoName,passphrase,backupDestination]' in html
+        assert 'if path=="/api/backup/locations":' in server_source
+        assert 'def _backup_shared_directory(relative_path: str = "")' in server_source
+        assert 'def backup_root(destination: str | Path | None = None)' in (ROOT / "tools" / "termux_backup.py").read_text(encoding="utf-8")
         assert '"/api/backup/locations?path="+encodeURIComponent(relativePath)' in html
         assert 'if path=="/api/backup/locations":' in server_source
         assert 'def _backup_shared_directory(relative_path: str = "")' in server_source
