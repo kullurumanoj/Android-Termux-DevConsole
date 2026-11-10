@@ -114,38 +114,25 @@ Android deletes Termux's private app data on uninstall. Keep the local archive i
 After reinstalling Termux from the **same distribution source/signing identity** used previously:
 
 1. Open Termux and complete its first launch.
-2. Restore shared-storage access if you intend to use a local snapshot:
+2. Restore shared-storage access:
 
     termux-setup-storage
 
-3. Install only the bootstrap tools:
+3. Install the minimum local-restore tools:
 
-    pkg update && pkg upgrade -y
-    pkg install -y git gh gnupg python
+    pkg update && pkg install -y python gnupg
 
-4. Authenticate the GitHub CLI again. Its old local token was part of the encrypted snapshot, but the fresh Termux install does not yet have that credential:
+4. Run the standalone restore utility copied into Android shared storage by the backup operation:
 
-    gh auth login
-    gh auth status
+    python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local
 
-5. Clone and install DevConsole:
+This works without the cached dashboard, without cloning DevConsole first, and without signing in to GitHub. It uses the local encrypted snapshot. A GitHub backup also keeps a local encrypted copy, so the same local command is available as long as the phone's shared storage remains intact.
 
-    gh repo clone kullurumanoj/Android-Termux-DevConsole
-    cd ~/Android-Termux-DevConsole
-    bash install.sh
-
-6. Restore your latest GitHub snapshot:
-
-    android-devconsole restore github
-
-   Or restore the latest local snapshot instead:
-
-    android-devconsole restore local
-
-7. When restore completes, restart Termux and launch the dashboard:
+5. When restore completes, restart Termux and launch the restored dashboard:
 
     android-devconsole --web
 
+If the phone or shared-storage backup is lost and only the GitHub Release remains, install `python`, `gnupg`, and `gh`, sign in with `gh auth login`, clone/install the private DevConsole repository, then run `android-devconsole restore github`. The standalone helper is deliberately copied beside local snapshots to avoid this extra dependency during normal phone-level recovery.
 DevConsole will reinstall the saved manually installed packages (including Java/TUR packages where the saved repository is available), restore your projects, GitHub/SSH configuration, signing keys and profiles, and rerun the restored DevConsole installer. Check the restore output for any package names unavailable from current repositories.
 
 If the backup repository is not the default name, pass it explicitly:
