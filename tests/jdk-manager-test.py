@@ -208,6 +208,37 @@ class ProjectJdkTests(unittest.TestCase):
             self.assertNotIn("Old helper", destination.read_text(encoding="utf-8"))
             self.assertTrue(dashboard_server._jdk_manager_is_current(destination))
 
+    def test_backup_folder_browser_stays_inside_shared_storage(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = root / "termux-home"
+            shared = home / "storage" / "shared"
+            (shared / "Documents").mkdir(parents=True)
+            (shared / "Documents" / "Backups").mkdir()
+            outside = root / "outside"
+            outside.mkdir()
+            (shared / "outside-link").symlink_to(outside, target_is_directory=True)
+
+            with mock.patch.object(dashboard_server.Path, "home", return_value=home):
+                listing = dashboard_server._backup_shared_directory("")
+                nested = dashboard_server._backup_shared_directory("Documents")
+                self.assertEqual(listing["path"], str(shared.resolve()))
+                self.assertTrue(listing["is_root"])
+                self.assertEqual(
+                    [item["name"] for item in listing["folders"]],
+                    ["Documents"],
+                )
+                self.assertEqual(nested["relative_path"], "Documents")
+                self.assertEqual(nested["parent"], "")
+                self.assertEqual(
+                    [item["name"] for item in nested["folders"]],
+                    ["Backups"],
+                )
+                with self.assertRaisesRegex(ValueError, "invalid"):
+                    dashboard_server._backup_shared_directory("../outside")
+                with self.assertRaisesRegex(ValueError, "symbolic links"):
+                    dashboard_server._backup_shared_directory("outside-link")
+
     def test_termux_openjdk_package_discovery_and_project_selection(self):
         packages = manager._termux_openjdk_packages(
             "openjdk-17/stable 17.0.15 aarch64\n"
