@@ -1157,8 +1157,12 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <section class="card" aria-labelledby="backupRestoreHeading">
    <div class="card-title" id="backupRestoreHeading">Restore a snapshot</div>
    <p class="card-copy">Restore verifies the SHA-256 checksum and GPG authentication before writing files. The Android SDK is extracted to a staging directory and checked against its manifest and native-tool hashes before an atomic swap; the previous SDK is retained for rollback until validation passes. HOME files use safe, per-file replacement. Saved packages are reinstalled from current repositories, Gradle distributions are checksum-checked, and a toolchain doctor runs automatically. Package versions are not pinned to historical builds.</p>
-   <label class="section-label" for="backupLocalPath">Local snapshot path (optional)</label>
-   <input class="field" id="backupLocalPath" type="text" placeholder="Blank = newest snapshot in TermuxPortable" autocomplete="off" spellcheck="false">
+   <label class="section-label" for="backupLocalPath">Local snapshot file or folder (optional)</label>
+   <div class="backup-location-row">
+    <input class="field" id="backupLocalPath" type="text" placeholder="Blank = newest snapshot in TermuxPortable" autocomplete="off" spellcheck="false">
+    <button class="btn secondary" id="chooseRestoreFolder" type="button">Browse folder</button>
+   </div>
+   <p class="hint">Enter a snapshot file path or browse to a folder. When a folder is selected, DevConsole restores its newest snapshot.</p>
    <label class="section-label" for="backupGithubTag">GitHub Release tag (optional)</label>
    <input class="field" id="backupGithubTag" type="text" placeholder="Blank = newest published backup" autocomplete="off" spellcheck="false">
    <label class="section-label" for="backupRestorePassphrase">Snapshot encryption passphrase</label>
@@ -2774,7 +2778,7 @@ function formatBytes(bytes){
  }
  async function settingsAction(action,inputs){return await startAction(action,inputs||[],action);}
 
- let backupFolderRelative="",backupFolderCurrentPath="";
+ let backupFolderRelative="",backupFolderCurrentPath="",backupFolderTargetId="backupDestinationPath";
  async function loadBackupFolder(relativePath=""){
   const list=$("backupFolderList"),up=$("backupFolderUp"),choose=$("backupFolderChoose");
   list.replaceChildren();up.disabled=true;choose.disabled=true;
@@ -2797,7 +2801,8 @@ function formatBytes(bytes){
    });
   }
  }
- async function openBackupFolderPicker(){
+ async function openBackupFolderPicker(targetInput="backupDestinationPath"){
+  backupFolderTargetId=targetInput==="backupLocalPath"?"backupLocalPath":"backupDestinationPath";
   const dialog=$("backupFolderDialog");
   if(!dialog.open)dialog.showModal();
   try{await loadBackupFolder("");}
@@ -2810,8 +2815,12 @@ function formatBytes(bytes){
  }
  function chooseBackupFolder(){
   if(!backupFolderCurrentPath)return;
-  $("backupDestinationPath").value=backupFolderCurrentPath;
-  $("backupCreateFeedback").textContent="Local backup folder selected: "+backupFolderCurrentPath;
+  $(backupFolderTargetId).value=backupFolderCurrentPath;
+  if(backupFolderTargetId==="backupLocalPath"){
+   $("backupRestoreFeedback").textContent="Local restore folder selected: "+backupFolderCurrentPath;
+  }else{
+   $("backupCreateFeedback").textContent="Local backup folder selected: "+backupFolderCurrentPath;
+  }
   $("backupFolderDialog").close();
  }
  function useDefaultBackupFolder(){
@@ -2843,7 +2852,7 @@ function formatBytes(bytes){
   }else if(action==="restore-local"){
    label="Restore encrypted local Termux snapshot";
    inputs=[localPath,passphrase];
-   confirmationText="Restore the selected local snapshot (or newest snapshot when the path is blank)? Matching files in Termux HOME and PREFIX/etc will be replaced. Other files will remain. Saved packages will be reinstalled from current repositories. Verify that you selected the intended backup.";
+   confirmationText="Restore the selected local snapshot file, or the newest snapshot in the selected folder? Leave the path blank to use TermuxPortable. Matching files in Termux HOME and PREFIX/etc will be replaced. Other files will remain. Saved packages will be reinstalled from current repositories.";
   }else{
    label="Restore encrypted Termux snapshot from GitHub";
    inputs=[repoName,releaseTag,passphrase];
@@ -3179,7 +3188,8 @@ function formatBytes(bytes){
    }catch(error){feedback.textContent="Toolchain verification failed: "+error.message;notify(error.message,"error");}
    finally{button.disabled=false;}
   };
-  $("chooseBackupFolder").onclick=()=>openBackupFolderPicker().catch(error=>notify(error.message,"error"));
+  $("chooseBackupFolder").onclick=()=>openBackupFolderPicker("backupDestinationPath").catch(error=>notify(error.message,"error"));
+  $("chooseRestoreFolder").onclick=()=>openBackupFolderPicker("backupLocalPath").catch(error=>notify(error.message,"error"));
   $("backupDefaultFolder").onclick=useDefaultBackupFolder;
   $("backupFolderChoose").onclick=chooseBackupFolder;
   $("backupFolderCancel").onclick=()=>$("backupFolderDialog").close();
