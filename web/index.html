@@ -2177,11 +2177,11 @@ function formatBytes(bytes){
    if(!inspection.ok)$("jdkDetails").textContent+="\n"+(inspection.error||"No compatible JDK is available.");
   }
   const cannotAutoInstall=!!(project.gradle_agp_conflict);
-  const showInstaller=needsJdkInstall&&mode==="auto"&&!cannotAutoInstall&&!jdkManagerMissing;
+  const savedMode=(profile&&profile.jdk_selection)||"auto";
+  const showInstaller=needsJdkInstall&&mode==="auto"&&savedMode==="auto"&&!cannotAutoInstall&&!jdkManagerMissing;
   $("installCompatibleJdk").classList.toggle("hidden",!showInstaller);
   $("installCompatibleJdk").disabled=jdkLoading||jdkInstalling;
   $("installCompatibleJdk").textContent=jdkInstalling?"Installing compatible JDK…":"Install compatible JDK";
-  const savedMode=(profile&&profile.jdk_selection)||"auto";
   const changed=mode!==savedMode||(mode==="custom"&&homeSelect.value!==savedHome);
   $("saveJdkPreference").disabled=!changed||jdkLoading||(mode==="custom"&&!homeSelect.value);
   $("saveJdkPreference").textContent=changed?"Save JDK preference":"JDK preference saved";
