@@ -154,7 +154,7 @@ Use **Workspace tools → Backup & Restore** to manually create an encrypted sna
 
 To restore the newest local snapshot from an installed DevConsole, run `android-devconsole restore local`. To restore the newest private GitHub Release, run `android-devconsole restore github`. Both restores validate the SHA-256 checksum and GPG authentication before writing data. Files at matching paths are replaced; unrelated files remain. Packages are reinstalled from currently available repositories, so exact historical package versions are not pinned.
 
-For a fresh Termux install, use the same Termux distribution source/signing identity, install the bootstrap tools (`git`, `gh`, `gnupg`, `python`), authenticate `gh` again, clone/install DevConsole, then run `android-devconsole restore github` (or `android-devconsole restore local`). See [the full recovery guide](TERMUX-BACKUP-RESTORE.md) for the local paths, repository overrides, Release tags and recovery details.
+For a normal fresh reinstall, the backup folder also contains a standalone copy of the restore utility. Reinstall Termux, run `termux-setup-storage`, install `python` and `gnupg`, then run `python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local`. You do not need the cached page, a DevConsole clone, or GitHub login to restore the local snapshot. After recovery, the script reruns the installer from your restored DevConsole checkout. If the local phone copy is lost and only GitHub remains, install `gh`, authenticate again, then clone/install DevConsole and run `android-devconsole restore github`. See [the full recovery guide](TERMUX-BACKUP-RESTORE.md) for details.
 
 ### Advanced settings
 
