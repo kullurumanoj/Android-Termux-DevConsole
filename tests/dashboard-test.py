@@ -174,9 +174,10 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
                 assert health.status == 200
                 health_payload = json.loads(health.read().decode("utf-8"))
                 assert health_payload["api_version"] == 2
-                assert {"project_profile_removal", "configurable_project_concurrency"}.issubset(
-                    set(health_payload["capabilities"])
-                )
+                assert {
+                    "project_profile_removal", "configurable_project_concurrency",
+                    "jdk_manager_self_repair", "termux_jdk_auto_install",
+                }.issubset(set(health_payload["capabilities"]))
                 break
             except Exception:
                 time.sleep(0.1)
@@ -306,7 +307,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'if path=="/api/profile/jdk":' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         server_source = (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         launcher_source = (ROOT / "bin" / "android-devconsole").read_text(encoding="utf-8")
-        assert '"capabilities": ["project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk"]' in server_source
+        assert '"capabilities": ["project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk", "jdk_manager_self_repair", "termux_jdk_auto_install"]' in server_source
+        assert 'if path=="/api/jdk/repair":' in server_source
+        assert 'if path=="/api/jdk/install":' in server_source
+        assert 'id="repairJdkManager"' in html and 'id="installCompatibleJdk"' in html
+        assert 'async function repairJdkManager()' in html and 'async function installCompatibleJdk()' in html
         assert 'backup-local' in server_source and 'restore-github' in server_source
         assert 'id="backupView"' in html and 'id="openBackupTools"' in html
         assert 'id="backupGithubButton"' in html and 'id="restoreGithubButton"' in html
