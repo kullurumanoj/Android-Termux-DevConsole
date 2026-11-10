@@ -1019,11 +1019,20 @@ class Handler(BaseHTTPRequestHandler):
         # Admit the configured number of distinct project-scoped jobs; serialize per project.
         safe_context = _safe_job_context(context or {})
         requested_slug = safe_context.get("profile_slug", "")
+        global_operation = action == "jdk-install"
         with JOB_START_LOCK:
             with JOBS_LOCK:
                 active = [item for item in JOBS.values()
                           if item["status"] in ("queued", "running")]
-                if requested_slug:
+                if global_operation:
+                    if active:
+                        blocker = active[0]
+                        active_label = blocker.get("label") or blocker.get("action") or "Another operation"
+                        raise OperationBusyError(
+                            f"{active_label} is still {blocker['status']}. "
+                            "Finish or cancel all DevConsole operations before changing Termux packages."
+                        )
+                elif requested_slug:
                     conflicts = [
                         item for item in active
                         if not _safe_job_context(item.get("context", {})).get("profile_slug")
@@ -1546,7 +1555,7 @@ class Handler(BaseHTTPRequestHandler):
                     "jdk-install", "Install compatible Termux JDK",
                     self._guard_worker,
                     (self._run_jdk_install, str(project), state["slug"]),
-                    context={},
+                    context={"profile_slug": state["slug"], "profile_name": state["name"]},
                 )
                 self._json(202, {"job_id": job_id})
             except OperationBusyError as exc:
