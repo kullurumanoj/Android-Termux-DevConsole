@@ -13,6 +13,7 @@ import json
 import os
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -222,12 +223,12 @@ def _read_source_properties(path: Path) -> dict[str, str]:
 def _package_versions() -> list[dict[str, str]]:
     if not shutil.which("dpkg-query"):
         return []
-    result = capture(["dpkg-query", "-W", "-f=\${Package}\\t\${Version}\\n"], timeout=120)
+    result = capture(["dpkg-query", "-W", "-f=${Package}\t${Version}\n"], timeout=120)
     if result.returncode != 0:
         return []
     records = []
     for line in result.stdout.splitlines():
-        fields = line.split("\\t", 1)
+        fields = line.split("\t", 1)
         if len(fields) == 2 and PACKAGE_RE.fullmatch(fields[0]):
             records.append({"name": fields[0], "version": fields[1][:160]})
     return records
@@ -1297,10 +1298,14 @@ def restore_environment_configuration(manifest: dict) -> None:
         build_tools = sdk_root / "build-tools"
         if build_tools.is_dir():
             for version_dir in sorted((p for p in build_tools.iterdir() if p.is_dir() and not p.is_symlink()), key=lambda p: p.name):
+                if not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", version_dir.name):
+                    continue
                 lines.append('if [ -d "$ANDROID_HOME/build-tools/' + version_dir.name + '" ]; then PATH="$ANDROID_HOME/build-tools/' + version_dir.name + ':$PATH"; fi')
-        java_home = resolve_portable_path(development.get("java", {}).get("java_home"))
+        java_record = development.get("java", {})
+        java_home = resolve_portable_path(java_record.get("java_home") if isinstance(java_record, dict) else None)
         if java_home and java_home.is_dir():
-            lines.append('export JAVA_HOME="' + str(java_home).replace('"', '\\"') + '"')
+            lines.append("export JAVA_HOME=" + shlex.quote(str(java_home)))
+            lines.append('if [ -d "$JAVA_HOME/bin" ]; then PATH="$JAVA_HOME/bin:$PATH"; fi')
         lines.extend(['export PATH', ''])
         temporary = env_file.with_name(env_file.name + ".tmp")
         temporary.write_text("\n".join(lines), encoding="utf-8")
