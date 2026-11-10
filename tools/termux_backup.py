@@ -100,7 +100,8 @@ def require_tools(*names: str) -> None:
         )
 
 
-def backup_root() -> Path:
+def shared_storage_root() -> Path:
+    """Return Android shared storage, never Termux's private app-data directory."""
     shared = HOME / "storage" / "shared"
     if not shared.is_dir():
         raise BackupError(
@@ -108,13 +109,49 @@ def backup_root() -> Path:
             "termux-setup-storage, grant permission, then retry. Backups must "
             "be outside Termux private storage so uninstalling Termux does not erase them."
         )
-    if not os.access(shared, os.W_OK):
+    try:
+        resolved = shared.resolve(strict=True)
+    except OSError as exc:
+        raise BackupError("Android shared storage cannot be accessed. Re-run termux-setup-storage.") from exc
+    if not resolved.is_dir() or not os.access(resolved, os.W_OK):
         raise BackupError(
             "Termux cannot write to Android shared storage. Re-run termux-setup-storage "
             "and grant the requested permission."
         )
-    directory = shared / BACKUP_FOLDER
-    directory.mkdir(parents=True, exist_ok=True)
+    return resolved
+
+
+def backup_root(destination: str | Path | None = None) -> Path:
+    """Resolve or create a backup folder that remains inside Android shared storage."""
+    shared = shared_storage_root()
+    if destination is None or not str(destination).strip():
+        requested = shared / BACKUP_FOLDER
+    else:
+        raw = str(destination).strip()
+        if any(character in raw for character in ("\\x00", "\\n", "\\r")):
+            raise BackupError("The backup folder path contains an unsupported character.")
+        requested = Path(raw).expanduser()
+        if not requested.is_absolute():
+            requested = shared / requested
+
+    try:
+        directory = requested.resolve(strict=False)
+        if directory == shared or not directory.is_relative_to(shared):
+            raise BackupError(
+                "Choose a backup folder inside Android shared storage. "
+                "Termux private app storage is not safe for portable backups."
+            )
+        directory.mkdir(parents=True, exist_ok=True)
+        directory = directory.resolve(strict=True)
+    except BackupError:
+        raise
+    except OSError as exc:
+        raise BackupError("The selected backup folder could not be created. Check its path and storage permission.") from exc
+
+    if directory == shared or not directory.is_relative_to(shared) or not directory.is_dir():
+        raise BackupError("The selected backup folder must be a directory inside Android shared storage.")
+    if not os.access(directory, os.W_OK):
+        raise BackupError("Termux cannot write to the selected backup folder.")
     return directory
 
 
@@ -688,7 +725,8 @@ def write_portable_restore_helper(destination: Path) -> tuple[Path, Path]:
     os.chmod(script_target, 0o600)
 
     readme_target = destination / "RESTORE-AFTER-TERMUX-REINSTALL.txt"
-    instructions = """ANDROID TERMUX DEVCONSOLE - PORTABLE RESTORE
+    restore_script = shlex.quote(str(script_target))
+    instructions = f"""ANDROID TERMUX DEVCONSOLE - PORTABLE RESTORE
 
 This folder contains an encrypted backup, its SHA-256 checksum, and a copy
 of the restore utility. The restore utility contains no user credentials.
@@ -701,12 +739,12 @@ of the restore utility. The restore utility contains no user credentials.
      pkg update
      pkg install -y python gnupg
 4. Restore the newest local snapshot:
-     python $HOME/storage/shared/TermuxPortable/termux_backup.py restore local
+     python {restore_script} restore local
 
 For a GitHub-only restore, first install GitHub CLI and sign in:
      pkg install -y python gnupg gh
      gh auth login
-     python $HOME/storage/shared/TermuxPortable/termux_backup.py restore github
+     python {restore_script} restore github
 
 Use the SAME encryption passphrase that was entered when the backup was made.
 For GitHub restore, the CLI account must be able to read the private backup repo.
@@ -731,8 +769,12 @@ Keep the encryption passphrase separately. It is not saved in this folder.
     return script_target, readme_target
 
 
-def create_snapshot(password: str, include_dev_environment: bool = True) -> tuple[Path, Path]:
-    destination = backup_root()
+def create_snapshot(
+    password: str,
+    include_dev_environment: bool = True,
+    destination_path: str | Path | None = None,
+) -> tuple[Path, Path]:
+    destination = backup_root(destination_path)
     estimate = estimate_backup_size(include_dev_environment)
     ensure_backup_space(destination, estimate)
     helper_script, helper_readme = write_portable_restore_helper(destination)
@@ -867,13 +909,13 @@ def allowed_local_snapshot(value: str | None) -> Path:
     except OSError as exc:
         raise BackupError("The selected local snapshot does not exist or cannot be accessed.") from exc
     allowed = [
-        (HOME / "storage" / "shared" / BACKUP_FOLDER).resolve(),
+        shared_storage_root(),
         (HOME / "storage" / "downloads").resolve(),
     ]
     if not any(resolved.is_relative_to(root) for root in allowed):
         raise BackupError(
-            "For safety, local restore accepts snapshots only from Android shared TermuxPortable "
-            "or Downloads storage."
+            "For safety, local restore accepts snapshots only from Android shared storage "
+            "or Downloads. Termux private app storage is not supported."
         )
     if not resolved.is_file() or not resolved.name.endswith(ARCHIVE_SUFFIX):
         raise BackupError("Select a DevConsole encrypted .tar.gz.gpg snapshot.")
@@ -1795,8 +1837,14 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
     say("Disposable Gradle dependency caches, daemon state, build outputs and temporary files were intentionally excluded.")
 
 
-def backup_command(kind: str, repo: str | None, password: str, include_dev_environment: bool = True) -> None:
-    archive, checksum = create_snapshot(password, include_dev_environment)
+def backup_command(
+    kind: str,
+    repo: str | None,
+    password: str,
+    include_dev_environment: bool = True,
+    destination_path: str | Path | None = None,
+) -> None:
+    archive, checksum = create_snapshot(password, include_dev_environment, destination_path)
     if kind == "local":
         say("Local-only backup complete. No GitHub request was made.")
         return
@@ -1828,6 +1876,10 @@ def build_parser() -> argparse.ArgumentParser:
     backup = sub.add_parser("backup", help="Create an encrypted local or GitHub snapshot.")
     backup.add_argument("destination", choices=("local", "github", "both"))
     backup.add_argument("--repo", help="Private GitHub owner/repository.")
+    backup.add_argument(
+        "--path", "--directory", dest="path",
+        help="Backup folder inside Android shared storage. Blank uses TermuxPortable.",
+    )
     backup.add_argument("--lightweight", action="store_true",
                         help="Explicitly omit the Android SDK and Gradle distributions.")
     backup.add_argument("--passphrase-stdin", action="store_true", help=argparse.SUPPRESS)
@@ -1866,9 +1918,9 @@ def main(argv: list[str] | None = None) -> int:
             if not include_dev_environment:
                 say("LIGHTWEIGHT backup selected: Android SDK and Gradle distributions will be omitted.")
             if args.destination in ("github", "both"):
-                backup_command("github", args.repo, password, include_dev_environment)
+                backup_command("github", args.repo, password, include_dev_environment, args.path)
             else:
-                backup_command("local", None, password, include_dev_environment)
+                backup_command("local", None, password, include_dev_environment, args.path)
         elif args.source == "local":
             restore_local_command(args.path, password)
         else:
