@@ -986,7 +986,12 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
    <select id="jdkHomeSelect"><option value="">Choose a compatible JDK</option></select>
   </div>
   <div class="notice" id="jdkDetails" role="status" aria-live="polite">JDK compatibility will be checked when this step opens.</div>
-  <div class="actions"><button class="btn secondary small" id="saveJdkPreference" type="button">Save JDK preference</button><span class="hint" id="jdkFeedback" role="status" aria-live="polite">Manual override is optional. Existing projects default to Auto.</span></div>
+  <div class="actions">
+   <button class="btn secondary small hidden" id="repairJdkManager" type="button">Repair DevConsole JDK tools</button>
+   <button class="btn small hidden" id="installCompatibleJdk" type="button">Install compatible JDK</button>
+   <button class="btn secondary small" id="saveJdkPreference" type="button">Save JDK preference</button>
+   <span class="hint" id="jdkFeedback" role="status" aria-live="polite">Manual override is optional. Existing projects default to Auto. JDK packages are installed only when you start setup.</span>
+  </div>
  </section>
  
  <div id="workflowPanel" class="card hidden"><label class="section-label" for="workflowSelect">GitHub Actions workflow</label><select id="workflowSelect"><option value="">Loading workflows…</option></select><div class="workflow-file-inline"><span>Workflow file</span><code class="technical-value" id="workflowFilePath">Select a workflow to see its file path.</code></div><p class="hint" id="workflowHint">GitHub CLI must be installed and authenticated in Termux.</p><button class="btn secondary small" id="reloadWorkflows">Refresh workflows</button></div>
@@ -1395,7 +1400,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  let branchFetchInProgress=false,branchFetchRequired=false,branchFetchMessage="",sourceSyncInProgress=false;
  let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
  let githubRepositories=[],githubImportLoading=false;
- let jdkInspection=null,jdkLastLoadedSlug="",jdkLoading=false;
+ let jdkInspection=null,jdkLastLoadedSlug="",jdkLoading=false,jdkInstalling=false,jdkManagerMissing=false;
  const PROJECT_STORAGE_KEY="devconsole.selectedProjectSlug";
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
  let selectedProfileSlug="",projectSelectionPromise=null,projectSelectionSlug="";
@@ -2127,6 +2132,7 @@ function formatBytes(bytes){
   const inspection=jdkInspection;
   const mode=$("jdkSelection").value||((profile&&profile.jdk_selection)||"auto");
   $("jdkOverrideBlock").classList.toggle("hidden",mode!=="custom");
+  $("repairJdkManager").classList.toggle("hidden",!jdkManagerMissing);
   const homeSelect=$("jdkHomeSelect");
   const savedHome=(profile&&profile.jdk_home)||"";
   const currentHome=homeSelect.value||savedHome;
@@ -2142,8 +2148,11 @@ function formatBytes(bytes){
   syncCustomSelect(homeSelect);syncCustomSelect($("jdkSelection"));
   if(!inspection){
    $("jdkStatus").textContent=jdkLoading?"Checking…":"Not checked";
-   $("jdkDetails").textContent="JDK compatibility will be checked when this step opens.";
+   $("jdkDetails").textContent=jdkManagerMissing
+    ?"The JDK manager is missing. Use Repair DevConsole JDK tools to restore it from your source checkout."
+    :"JDK compatibility will be checked when this step opens.";
    $("saveJdkPreference").disabled=true;
+   $("installCompatibleJdk").classList.add("hidden");
    return;
   }
   const project=inspection.project||{};
@@ -2157,14 +2166,21 @@ function formatBytes(bytes){
   $("jdkDetails").style.whiteSpace="pre-line";
   const warnings=inspection.warnings||[];
   if(warnings.length)$("jdkDetails").textContent+="\n"+warnings.join("\n");
-  if(inspection.ok){
+  const missingToolchain=(inspection.warnings||[]).some(item=>String(item).startsWith("Project toolchain JDK(s) not currently installed:"));
+  const needsJdkInstall=!inspection.ok||missingToolchain;
+  if(inspection.ok&&!missingToolchain){
    $("jdkStatus").textContent=mode==="custom"?"Manual override":"Auto · Java "+selected.version;
    $("jdkStatus").className="pill";
   }else{
-   $("jdkStatus").textContent="JDK unavailable";
+   $("jdkStatus").textContent=missingToolchain&&inspection.ok?"Java toolchain missing":"JDK unavailable";
    $("jdkStatus").className="pill status-result-warning";
-   $("jdkDetails").textContent+="\n"+(inspection.error||"No compatible JDK is available.");
+   if(!inspection.ok)$("jdkDetails").textContent+="\n"+(inspection.error||"No compatible JDK is available.");
   }
+  const cannotAutoInstall=!!(project.gradle_agp_conflict);
+  const showInstaller=needsJdkInstall&&mode==="auto"&&!cannotAutoInstall&&!jdkManagerMissing;
+  $("installCompatibleJdk").classList.toggle("hidden",!showInstaller);
+  $("installCompatibleJdk").disabled=jdkLoading||jdkInstalling;
+  $("installCompatibleJdk").textContent=jdkInstalling?"Installing compatible JDK…":"Install compatible JDK";
   const savedMode=(profile&&profile.jdk_selection)||"auto";
   const changed=mode!==savedMode||(mode==="custom"&&homeSelect.value!==savedHome);
   $("saveJdkPreference").disabled=!changed||jdkLoading||(mode==="custom"&&!homeSelect.value);
@@ -2180,21 +2196,70 @@ function formatBytes(bytes){
   try{
    const data=await api("/api/jdk");
    if(expected!==selectedProfileSlug)return null;
-   jdkInspection=data;jdkLastLoadedSlug=expected;
+   jdkInspection=data;jdkLastLoadedSlug=expected;jdkManagerMissing=false;
    $("jdkSelection").value=(profile&&profile.jdk_selection)||"auto";
    renderJdkSettings();
    $("jdkFeedback").textContent=data.ok?"Project-compatible JDK detected.":"Review the JDK details before starting a local build.";
    return data;
   }catch(error){
    if(expected===selectedProfileSlug){
-    jdkInspection=null;jdkLastLoadedSlug=expected;
-    $("jdkStatus").textContent="Check failed";$("jdkDetails").textContent=error.message;
-    $("jdkFeedback").textContent=error.message;
+    jdkInspection=null;jdkLastLoadedSlug=expected;jdkManagerMissing=error.status===503;
+    $("jdkStatus").textContent=jdkManagerMissing?"JDK manager missing":"Check failed";
+    $("jdkDetails").textContent=error.message;
+    $("jdkFeedback").textContent=jdkManagerMissing
+     ?"DevConsole can try to restore the missing JDK manager.":"Could not inspect this project's JDK.";
    }
    return null;
   }finally{
    jdkLoading=false;
    if(expected===selectedProfileSlug)renderJdkSettings();
+  }
+ }
+ async function repairJdkManager(){
+  const button=$("repairJdkManager");button.disabled=true;button.textContent="Repairing…";
+  $("jdkFeedback").textContent="Restoring the JDK manager from the recorded DevConsole source checkout…";
+  try{
+   const result=await api("/api/jdk/repair",{method:"POST",body:"{}"});
+   jdkInspection=result;jdkLastLoadedSlug=selectedProfileSlug;jdkManagerMissing=false;
+   $("jdkSelection").value=(profile&&profile.jdk_selection)||"auto";
+   renderJdkSettings();
+   $("jdkFeedback").textContent=result.ok?"DevConsole JDK tools repaired. A compatible JDK is ready.":"DevConsole JDK tools repaired. Install the compatible JDK to continue.";
+  }catch(error){
+   jdkManagerMissing=error.status===503;
+   $("jdkDetails").textContent=error.message;
+   $("jdkFeedback").textContent=error.message;
+   renderJdkSettings();
+  }finally{
+   button.disabled=false;button.textContent="Repair DevConsole JDK tools";
+   renderJdkSettings();
+  }
+ }
+ async function installCompatibleJdk(){
+  if(($("jdkSelection").value||"auto")!=="auto")
+   throw new Error("Switch this project's JDK selection to Auto before installing a compatible JDK.");
+  const accepted=await confirmAction(
+   "DevConsole will refresh Termux package indexes and install only the OpenJDK version(s) required by this project's Gradle and Java toolchain settings. This needs an internet connection and device storage. Project source files will not be changed. Continue?",
+   "Install compatible JDK","Install JDK"
+  );
+  if(!accepted)return;
+  jdkInstalling=true;$("installCompatibleJdk").disabled=true;
+  $("jdkFeedback").textContent="Installing the project-compatible Termux OpenJDK package(s)…";
+  try{
+   const job=await runJobRequest("/api/jdk/install",{},"jdk-install");
+   if(job.status!=="completed")
+    throw new Error((job.output||"Termux could not install a compatible JDK.").slice(-1200));
+   jdkInspection=null;jdkLastLoadedSlug="";
+   const refreshed=await loadJdkSettings(true);
+   const missingToolchain=refreshed&&(refreshed.warnings||[]).some(item=>String(item).startsWith("Project toolchain JDK(s) not currently installed:"));
+   if(!refreshed||!refreshed.ok||missingToolchain)
+    throw new Error((refreshed&&refreshed.error)||"Installation finished, but DevConsole could not verify every required JDK.");
+   $("jdkFeedback").textContent="Compatible JDK installed and verified. Local builds are ready.";
+   notify("Compatible JDK installed and verified.","success");
+  }catch(error){
+   $("jdkFeedback").textContent=error.message;
+   throw error;
+  }finally{
+   jdkInstalling=false;renderJdkSettings();
   }
  }
  async function saveJdkPreference(){
@@ -2914,6 +2979,8 @@ function formatBytes(bytes){
   $("buildKind").onchange=renderExecution;
   $("jdkSelection").onchange=renderJdkSettings;
   $("jdkHomeSelect").onchange=renderJdkSettings;
+  $("repairJdkManager").onclick=()=>repairJdkManager().catch(error=>notify(error.message));
+  $("installCompatibleJdk").onclick=()=>installCompatibleJdk().catch(error=>notify(error.message));
   $("saveJdkPreference").onclick=()=>saveJdkPreference().catch(error=>notify(error.message));
   $("configureReleaseKey").onclick=()=>configureKeystore().catch(e=>{$("releaseSigningFeedback").textContent=e.message;notify(e.message);});
   $("useLocalReleaseSigning").onclick=()=>enableLocalReleaseSigning().catch(e=>notify(e.message));
