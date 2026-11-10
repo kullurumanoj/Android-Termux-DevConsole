@@ -1,0 +1,818 @@
+#!/usr/bin/env python3
+"""Manual, encrypted Termux snapshots for Android Termux DevConsole.
+
+Only user-triggered operations are supported. Snapshot assets are AES-256
+GPG-encrypted before they are written to shared storage or uploaded to GitHub.
+"""
+from __future__ import annotations
+
+import argparse
+import getpass
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path, PurePosixPath
+
+HOME = Path.home()
+PREFIX = Path(os.environ.get("PREFIX", "/data/data/com.termux/files/usr"))
+DEFAULT_REPO_NAME = "termux-devconsole-backups"
+BACKUP_FOLDER = "TermuxPortable"
+ARCHIVE_SUFFIX = ".tar.gz.gpg"
+FORMAT_VERSION = 1
+MIN_PASSPHRASE_LENGTH = 12
+MAX_GITHUB_ASSET_BYTES = 1_900_000_000
+REPO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$")
+PACKAGE_RE = re.compile(r"^[A-Za-z0-9+_.:-]+$")
+TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$")
+
+EXCLUDED_DIRECTORY_NAMES = {
+    ".cache", ".npm", "node_modules", "__pycache__", "build", ".pytest_cache",
+    ".mypy_cache", ".ruff_cache", ".tox", ".venv-cache",
+}
+EXCLUDED_GRADLE_PATHS = {
+    (".gradle", "caches"),
+    (".gradle", "daemon"),
+    (".gradle", "native"),
+    (".gradle", "notifications"),
+    (".gradle", "wrapper", "dists"),
+    (".gradle", "wrapper", ".tmp"),
+}
+EXCLUDED_HOME_PREFIXES = {
+    (".local", "state", "android-devconsole", "logs"),
+    (".local", "share", "pip", "cache"),
+    ("tmp",),
+    (".tmp",),
+}
+PREFIX_ETC_EXCLUDED = {("apt", "lists"), ("apt", "archives"), ("dpkg",)}
+
+
+class BackupError(RuntimeError):
+    pass
+
+
+def say(message: str) -> None:
+    print(message, flush=True)
+
+
+def capture(command: list[str], timeout: int = 60) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            command, text=True, encoding="utf-8", errors="replace",
+            capture_output=True, timeout=timeout, check=False,
+        )
+    except FileNotFoundError as exc:
+        raise BackupError(f"Required command not found: {command[0]}") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise BackupError(f"Command timed out: {command[0]}") from exc
+
+
+def run_live(command: list[str], timeout: int = 3600) -> int:
+    try:
+        result = subprocess.run(command, timeout=timeout, check=False)
+        return result.returncode
+    except FileNotFoundError as exc:
+        say(f"Command not found: {command[0]}")
+        return 127
+    except subprocess.TimeoutExpired:
+        say(f"Command timed out: {command[0]}")
+        return 124
+
+
+def require_tools(*names: str) -> None:
+    missing = [name for name in names if shutil.which(name) is None]
+    if missing:
+        install = " ".join(missing)
+        raise BackupError(
+            "Missing required tools: " + ", ".join(missing)
+            + ". Install them with: pkg install " + install
+        )
+
+
+def backup_root() -> Path:
+    shared = HOME / "storage" / "shared"
+    if not shared.is_dir():
+        raise BackupError(
+            "Android shared storage is not ready. Open Termux and run "
+            "termux-setup-storage, grant permission, then retry. Backups must "
+            "be outside Termux private storage so uninstalling Termux does not erase them."
+        )
+    if not os.access(shared, os.W_OK):
+        raise BackupError(
+            "Termux cannot write to Android shared storage. Re-run termux-setup-storage "
+            "and grant the requested permission."
+        )
+    directory = shared / BACKUP_FOLDER
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
+def read_manual_packages() -> list[str]:
+    result = capture(["apt-mark", "showmanual"])
+    values = []
+    for line in result.stdout.splitlines():
+        name = line.strip()
+        if name and PACKAGE_RE.fullmatch(name):
+            values.append(name)
+    return sorted(set(values))
+
+
+def selected_java_path() -> str:
+    java = shutil.which("java")
+    if not java:
+        return ""
+    result = capture(["readlink", "-f", java])
+    return result.stdout.strip() if result.returncode == 0 else java
+
+
+def selected_java_version() -> str:
+    java = shutil.which("java")
+    if not java:
+        return ""
+    result = capture([java, "-version"])
+    return (result.stderr or result.stdout).strip()[:800]
+
+
+def collect_manifest(packages: list[str]) -> dict:
+    return {
+        "format": "android-termux-devconsole-backup",
+        "format_version": FORMAT_VERSION,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "termux_version": os.environ.get("TERMUX_VERSION", ""),
+        "home_path": str(HOME),
+        "prefix_path": str(PREFIX),
+        "python_version": sys.version,
+        "manual_packages": packages,
+        "java_path": selected_java_path(),
+        "java_version": selected_java_version(),
+        "excluded_generated_data": [
+            "Gradle caches and wrapper distributions",
+            "Android/Gradle build output directories named build",
+            "node_modules, npm/pip caches and Python bytecode caches",
+            "DevConsole operation log files",
+        ],
+        "included_user_data": [
+            "Termux HOME, projects and Git history",
+            "shell and application configuration",
+            "GitHub CLI authentication, SSH keys and local signing keystores",
+            "Termux package inventory and selected Java executable",
+            "Termux PREFIX/etc configuration (excluding apt package lists and dpkg state)",
+        ],
+        "encryption": "GnuPG symmetric encryption, AES-256, SHA-512 S2K",
+    }
+
+
+def excluded_home_path(relative: tuple[str, ...]) -> bool:
+    if not relative:
+        return False
+    if any(part in EXCLUDED_DIRECTORY_NAMES for part in relative):
+        return True
+    if len(relative) >= 2 and relative[:2] in EXCLUDED_GRADLE_PATHS:
+        return True
+    if any(relative[:len(prefix)] == prefix for prefix in EXCLUDED_HOME_PREFIXES):
+        return True
+    return False
+
+
+def excluded_prefix_etc_path(relative: tuple[str, ...]) -> bool:
+    return any(relative[:len(prefix)] == prefix for prefix in PREFIX_ETC_EXCLUDED)
+
+
+def add_tree(tar: tarfile.TarFile, source: Path, archive_name: str,
+             relative: tuple[str, ...], exclude) -> None:
+    """Add files one at a time; never follow symlinks while walking."""
+    if relative and exclude(relative):
+        return
+    try:
+        info = tar.gettarinfo(str(source), arcname=archive_name)
+    except OSError as exc:
+        say(f"Skipping unreadable path: {archive_name} ({exc})")
+        return
+
+    if info.isdir():
+        tar.addfile(info)
+        try:
+            children = sorted(os.scandir(source), key=lambda entry: entry.name.casefold())
+        except OSError as exc:
+            say(f"Could not read directory: {archive_name} ({exc})")
+            return
+        for child in children:
+            child_path = source / child.name
+            child_relative = relative + (child.name,)
+            add_tree(tar, child_path, archive_name + "/" + child.name, child_relative, exclude)
+        return
+
+    if info.isfile():
+        try:
+            with source.open("rb") as stream:
+                tar.addfile(info, stream)
+        except OSError as exc:
+            say(f"Skipping unreadable file: {archive_name} ({exc})")
+        return
+
+    if info.issym():
+        tar.addfile(info)
+        return
+
+    # Sockets, devices, FIFOs and other special files are not portable.
+    say(f"Skipping unsupported file type: {archive_name}")
+
+
+def add_metadata(tar: tarfile.TarFile, name: str, payload: bytes) -> None:
+    info = tarfile.TarInfo(name)
+    info.size = len(payload)
+    info.mode = 0o600
+    info.mtime = int(datetime.now(timezone.utc).timestamp())
+    tar.addfile(info, __import__("io").BytesIO(payload))
+
+
+def create_plain_archive(path: Path) -> dict:
+    packages = read_manual_packages()
+    manifest = collect_manifest(packages)
+    say("Creating inventory of installed Termux packages…")
+
+    with tarfile.open(path, mode="w:gz", compresslevel=6, format=tarfile.PAX_FORMAT) as tar:
+        say("Archiving Termux HOME and project repositories…")
+        add_tree(tar, HOME, "home", (), excluded_home_path)
+        etc = PREFIX / "etc"
+        if etc.is_dir():
+            say("Archiving Termux configuration under PREFIX/etc…")
+            add_tree(tar, etc, "prefix-etc", (), excluded_prefix_etc_path)
+
+        add_metadata(
+            tar, "metadata/manifest.json",
+            (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8"),
+        )
+        add_metadata(
+            tar, "metadata/packages-manual.txt",
+            ("\n".join(packages) + ("\n" if packages else "")).encode("utf-8"),
+        )
+
+        pip = shutil.which("python")
+        if pip:
+            result = capture([pip, "-m", "pip", "freeze"], timeout=120)
+            if result.returncode == 0:
+                add_metadata(tar, "metadata/pip-default.txt", result.stdout.encode("utf-8"))
+
+    return manifest
+
+
+def read_passphrase(from_stdin: bool, confirm: bool = False) -> str:
+    if from_stdin:
+        value = sys.stdin.readline()
+        if value == "":
+            raise BackupError("No encryption passphrase was received.")
+        password = value.rstrip("\r\n")
+    else:
+        password = getpass.getpass("Encryption passphrase (minimum 12 characters): ")
+        if confirm:
+            second = getpass.getpass("Confirm encryption passphrase: ")
+            if password != second:
+                raise BackupError("The passphrases do not match.")
+    if len(password) < MIN_PASSPHRASE_LENGTH:
+        raise BackupError("Use an encryption passphrase with at least 12 characters.")
+    if len(password) > 1024 or "\n" in password or "\r" in password:
+        raise BackupError("The encryption passphrase is too long or contains a line break.")
+    return password
+
+
+def encrypt_archive(plain: Path, encrypted: Path, password: str) -> None:
+    require_tools("gpg")
+    say("Encrypting the snapshot with GPG AES-256…")
+    command = [
+        "gpg", "--batch", "--yes", "--no-tty", "--pinentry-mode", "loopback",
+        "--passphrase-fd", "0", "--symmetric", "--cipher-algo", "AES256",
+        "--s2k-digest-algo", "SHA512", "--output", str(encrypted), str(plain),
+    ]
+    result = subprocess.run(
+        command, input=(password + "\n").encode("utf-8"),
+        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=False,
+    )
+    if result.returncode != 0:
+        detail = result.stderr.decode("utf-8", errors="replace").strip()
+        encrypted.unlink(missing_ok=True)
+        raise BackupError("GPG encryption failed. " + detail[-700:])
+    os.chmod(encrypted, 0o600)
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def write_checksum(archive: Path) -> Path:
+    checksum = archive.with_name(archive.name + ".sha256")
+    data = f"{sha256_file(archive)}  {archive.name}\n"
+    temporary = checksum.with_name(checksum.name + ".tmp")
+    temporary.write_text(data, encoding="ascii")
+    os.chmod(temporary, 0o600)
+    os.replace(temporary, checksum)
+    return checksum
+
+
+def create_snapshot(password: str) -> tuple[Path, Path]:
+    destination = backup_root()
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    name = f"termux-devconsole-{stamp}{ARCHIVE_SUFFIX}"
+    target = destination / name
+    if target.exists():
+        raise BackupError("A snapshot with this timestamp already exists. Retry in a few seconds.")
+
+    with tempfile.TemporaryDirectory(prefix="devconsole-backup-") as temporary:
+        work = Path(temporary)
+        plain = work / "snapshot.tar.gz"
+        encrypted_tmp = work / (name + ".partial")
+        create_plain_archive(plain)
+        encrypt_archive(plain, encrypted_tmp, password)
+
+        if encrypted_tmp.stat().st_size > MAX_GITHUB_ASSET_BYTES:
+            encrypted_tmp.unlink(missing_ok=True)
+            raise BackupError(
+                "The encrypted snapshot exceeds the current single-file GitHub Release upload limit "
+                "configured by DevConsole. The archive was not copied to GitHub; reduce generated data "
+                "or use the local encrypted snapshot route."
+            )
+
+        final_tmp = destination / (name + ".partial")
+        try:
+            shutil.copyfile(encrypted_tmp, final_tmp)
+            os.chmod(final_tmp, 0o600)
+            os.replace(final_tmp, target)
+            checksum = write_checksum(target)
+        except OSError:
+            final_tmp.unlink(missing_ok=True)
+            target.unlink(missing_ok=True)
+            raise
+
+    say(f"Encrypted local snapshot: {target}")
+    say(f"SHA-256 checksum: {target.name}.sha256")
+    return target, checksum
+
+
+def validate_repository(value: str | None) -> str:
+    repo = (value or "").strip()
+    if not repo:
+        result = capture(["gh", "api", "user", "--jq", ".login"])
+        owner = result.stdout.strip()
+        if result.returncode != 0 or not re.fullmatch(r"[A-Za-z0-9-]{1,39}", owner):
+            raise BackupError("Could not determine the GitHub account. Run gh auth login first.")
+        repo = f"{owner}/{DEFAULT_REPO_NAME}"
+    if not REPO_RE.fullmatch(repo):
+        raise BackupError("Repository must be in owner/name format using a valid GitHub name.")
+    return repo
+
+
+def ensure_private_repository(repo: str) -> None:
+    require_tools("gh")
+    auth = capture(["gh", "auth", "status", "--hostname", "github.com"])
+    if auth.returncode != 0:
+        raise BackupError("GitHub CLI is not authenticated. Run gh auth login and retry.")
+
+    view = capture(["gh", "repo", "view", repo, "--json", "isPrivate", "--jq", ".isPrivate"])
+    if view.returncode != 0:
+        say(f"Creating private GitHub backup repository: {repo}")
+        created = capture([
+            "gh", "repo", "create", repo, "--private", "--add-readme",
+            "--description", "Private repository for client-side encrypted Termux DevConsole backups.",
+        ], timeout=180)
+        if created.returncode != 0:
+            raise BackupError("Could not create the private backup repository. " + created.stderr.strip()[-700:])
+        view = capture(["gh", "repo", "view", repo, "--json", "isPrivate", "--jq", ".isPrivate"])
+
+    if view.returncode != 0 or view.stdout.strip().lower() != "true":
+        raise BackupError(
+            f"Refusing to upload: {repo} is not confirmed private. "
+            "Choose a private GitHub repository; DevConsole never uploads snapshots to public repositories."
+        )
+
+
+def upload_snapshot(archive: Path, checksum: Path, repo_value: str | None) -> str:
+    repo = validate_repository(repo_value)
+    ensure_private_repository(repo)
+    tag = "termux-backup-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    title = "Termux encrypted backup " + datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    notes = (
+        "Client-side GPG AES-256 encrypted Termux DevConsole snapshot. "
+        "The release contains only an encrypted archive and SHA-256 checksum; "
+        "no plaintext home directory, credentials, SSH keys or keystores are committed."
+    )
+    say(f"Uploading encrypted snapshot to private repository {repo}…")
+    result = capture([
+        "gh", "release", "create", tag, str(archive), str(checksum),
+        "--repo", repo, "--title", title, "--notes", notes,
+    ], timeout=1800)
+    if result.returncode != 0:
+        raise BackupError(
+            "GitHub upload failed. The encrypted local copy is still available at "
+            + str(archive) + ". " + result.stderr.strip()[-900:]
+        )
+    say(f"GitHub backup published: {repo} · {tag}")
+    return tag
+
+
+def verify_checksum(archive: Path, checksum: Path) -> None:
+    if not checksum.is_file():
+        raise BackupError(f"Checksum file is missing: {checksum}")
+    try:
+        fields = checksum.read_text(encoding="ascii").strip().split()
+    except (OSError, UnicodeError) as exc:
+        raise BackupError("Could not read the SHA-256 checksum file.") from exc
+    if len(fields) < 1 or not re.fullmatch(r"[0-9a-fA-F]{64}", fields[0]):
+        raise BackupError("The SHA-256 checksum file is malformed.")
+    actual = sha256_file(archive)
+    if actual.lower() != fields[0].lower():
+        raise BackupError("SHA-256 verification failed. The encrypted snapshot may be incomplete or modified.")
+
+
+def latest_local_snapshot() -> Path:
+    directory = backup_root()
+    candidates = sorted(
+        (path for path in directory.glob("*" + ARCHIVE_SUFFIX) if path.is_file()),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+    if not candidates:
+        raise BackupError(f"No local encrypted snapshots were found in {directory}.")
+    return candidates[0]
+
+
+def allowed_local_snapshot(value: str | None) -> Path:
+    path = Path(value).expanduser() if value else latest_local_snapshot()
+    try:
+        resolved = path.resolve(strict=True)
+    except OSError as exc:
+        raise BackupError("The selected local snapshot does not exist or cannot be accessed.") from exc
+    allowed = [
+        (HOME / "storage" / "shared" / BACKUP_FOLDER).resolve(),
+        (HOME / "storage" / "downloads").resolve(),
+    ]
+    if not any(resolved.is_relative_to(root) for root in allowed):
+        raise BackupError(
+            "For safety, local restore accepts snapshots only from Android shared TermuxPortable "
+            "or Downloads storage."
+        )
+    if not resolved.is_file() or not resolved.name.endswith(ARCHIVE_SUFFIX):
+        raise BackupError("Select a DevConsole encrypted .tar.gz.gpg snapshot.")
+    return resolved
+
+
+def github_release_tag(repo: str, requested_tag: str | None) -> str:
+    if requested_tag:
+        if not TAG_RE.fullmatch(requested_tag):
+            raise BackupError("The GitHub release tag contains unsupported characters.")
+        return requested_tag
+    result = capture([
+        "gh", "release", "list", "--repo", repo, "--limit", "100",
+        "--json", "tagName,isDraft,isPrerelease,createdAt",
+    ], timeout=60)
+    if result.returncode != 0:
+        raise BackupError("Could not list GitHub backup releases. " + result.stderr.strip()[-700:])
+    try:
+        releases = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise BackupError("GitHub returned an invalid release list.") from exc
+    available = [
+        item for item in releases
+        if isinstance(item, dict) and not item.get("isDraft") and not item.get("isPrerelease")
+        and isinstance(item.get("tagName"), str)
+    ]
+    available.sort(key=lambda item: str(item.get("createdAt", "")), reverse=True)
+    if not available:
+        raise BackupError(f"No published backup releases were found in {repo}.")
+    return available[0]["tagName"]
+
+
+def download_github_snapshot(repo_value: str | None, requested_tag: str | None,
+                             directory: Path) -> tuple[Path, Path, str]:
+    repo = validate_repository(repo_value)
+    ensure_private_repository(repo)
+    tag = github_release_tag(repo, requested_tag)
+    say(f"Downloading encrypted backup {repo} · {tag}…")
+    result = capture([
+        "gh", "release", "download", tag, "--repo", repo, "--dir", str(directory),
+        "--pattern", "*" + ARCHIVE_SUFFIX, "--pattern", "*.sha256",
+    ], timeout=1800)
+    if result.returncode != 0:
+        raise BackupError("Could not download the selected encrypted release. " + result.stderr.strip()[-700:])
+    archives = list(directory.glob("*" + ARCHIVE_SUFFIX))
+    checksums = list(directory.glob("*.sha256"))
+    if len(archives) != 1 or len(checksums) != 1:
+        raise BackupError("The GitHub release must contain exactly one encrypted snapshot and one checksum.")
+    return archives[0], checksums[0], repo
+
+
+def decrypt_archive(encrypted: Path, plain: Path, password: str) -> None:
+    require_tools("gpg")
+    command = [
+        "gpg", "--batch", "--yes", "--no-tty", "--pinentry-mode", "loopback",
+        "--passphrase-fd", "0", "--decrypt", "--output", str(plain), str(encrypted),
+    ]
+    result = subprocess.run(
+        command, input=(password + "\n").encode("utf-8"),
+        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=False,
+    )
+    if result.returncode != 0:
+        plain.unlink(missing_ok=True)
+        raise BackupError(
+            "GPG could not decrypt this snapshot. Check the passphrase and confirm that the archive "
+            "is the matching DevConsole backup. " + result.stderr.decode("utf-8", errors="replace").strip()[-500:]
+        )
+
+
+def safe_member_path(name: str) -> PurePosixPath:
+    if not name or "\x00" in name or "\\" in name:
+        raise BackupError("The snapshot contains an invalid archive path.")
+    path = PurePosixPath(name)
+    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+        raise BackupError("The snapshot contains a path that could escape its restore directory.")
+    if not path.parts or path.parts[0] not in ("home", "prefix-etc", "metadata"):
+        raise BackupError("The snapshot contains an unexpected top-level archive path.")
+    return path
+
+
+def read_archive_metadata(archive_path: Path) -> tuple[dict, list[str]]:
+    try:
+        with tarfile.open(archive_path, "r:gz") as tar:
+            manifest_member = tar.getmember("metadata/manifest.json")
+            packages_member = tar.getmember("metadata/packages-manual.txt")
+            manifest_stream = tar.extractfile(manifest_member)
+            packages_stream = tar.extractfile(packages_member)
+            if manifest_stream is None or packages_stream is None:
+                raise BackupError("The snapshot metadata is incomplete.")
+            manifest = json.loads(manifest_stream.read().decode("utf-8"))
+            package_text = packages_stream.read().decode("utf-8")
+    except (OSError, tarfile.TarError, KeyError, UnicodeError, json.JSONDecodeError) as exc:
+        if isinstance(exc, BackupError):
+            raise
+        raise BackupError("The decrypted file is not a valid DevConsole snapshot.") from exc
+
+    if not isinstance(manifest, dict) or manifest.get("format") != "android-termux-devconsole-backup":
+        raise BackupError("This is not a DevConsole Termux backup.")
+    if manifest.get("format_version") != FORMAT_VERSION:
+        raise BackupError("This backup format is not supported by this DevConsole version.")
+    packages = sorted({
+        line.strip() for line in package_text.splitlines()
+        if line.strip() and PACKAGE_RE.fullmatch(line.strip())
+    })
+    return manifest, packages
+
+
+def install_saved_packages(packages: list[str]) -> list[str]:
+    skipped: list[str] = []
+    if not packages:
+        say("The snapshot contains no manual package inventory.")
+        return skipped
+    if shutil.which("pkg") is None:
+        say("Termux pkg command is unavailable; restore package installation was skipped.")
+        return packages
+
+    say("Refreshing Termux package indexes…")
+    update_status = run_live(["pkg", "update", "-y"], timeout=900)
+    if update_status != 0:
+        say("Package index refresh failed; attempting package installation with the current index.")
+
+    # Try batches first, then retry packages one at a time so a removed package
+    # cannot prevent all the other saved development tools from being installed.
+    for offset in range(0, len(packages), 20):
+        batch = packages[offset:offset + 20]
+        status = run_live(["pkg", "install", "-y", *batch], timeout=1800)
+        if status != 0:
+            for package in batch:
+                if run_live(["pkg", "install", "-y", package], timeout=600) != 0:
+                    skipped.append(package)
+    return skipped
+
+
+def ensure_parent_inside(root: Path, relative_parts: tuple[str, ...]) -> Path:
+    root = root.resolve()
+    current = root
+    for part in relative_parts:
+        current = current / part
+        if current.is_symlink():
+            raise BackupError(f"Refusing to write through an existing symlink: {current}")
+        if current.exists() and not current.is_dir():
+            raise BackupError(f"Restore path is occupied by a non-directory: {current}")
+        current.mkdir(exist_ok=True)
+        if not current.resolve().is_relative_to(root):
+            raise BackupError("A restore path resolves outside its intended Termux directory.")
+    return current
+
+
+def extract_snapshot(archive_path: Path) -> tuple[int, int]:
+    """Restore HOME and PREFIX/etc without following archive-created symlinks."""
+    extracted_files = 0
+    skipped_files = 0
+    directory_modes: list[tuple[Path, int, float]] = []
+
+    with tarfile.open(archive_path, "r:gz") as tar:
+        members = tar.getmembers()
+        validated: list[tuple[tarfile.TarInfo, PurePosixPath]] = []
+        symlink_names: set[PurePosixPath] = set()
+        for member in members:
+            path = safe_member_path(member.name)
+            if member.issym():
+                symlink_names.add(path)
+            elif not (member.isdir() or member.isfile()):
+                if path.parts[0] != "metadata":
+                    raise BackupError("The snapshot contains a special file type that cannot be restored.")
+            validated.append((member, path))
+
+        for member, path in validated:
+            if path.parts[0] == "metadata":
+                continue
+            if member.issym():
+                continue
+            for symlink in symlink_names:
+                if len(path.parts) > len(symlink.parts) and path.parts[:len(symlink.parts)] == symlink.parts:
+                    raise BackupError("The snapshot contains files nested beneath a symlink; restore was stopped.")
+
+        roots = {"home": HOME, "prefix-etc": PREFIX / "etc"}
+        for member, path in validated:
+            root_name = path.parts[0]
+            if root_name == "metadata":
+                continue
+            root = roots[root_name]
+            relative = tuple(path.parts[1:])
+            if not relative:
+                continue
+            parent = ensure_parent_inside(root, relative[:-1])
+            destination = parent / relative[-1]
+
+            if member.isdir():
+                if destination.is_symlink():
+                    raise BackupError(f"Refusing to replace a symlink during restore: {destination}")
+                if destination.exists() and not destination.is_dir():
+                    destination.unlink()
+                destination.mkdir(exist_ok=True)
+                directory_modes.append((destination, member.mode & 0o777, member.mtime))
+                continue
+
+            if member.issym():
+                if destination.exists() or destination.is_symlink():
+                    if destination.is_dir() and not destination.is_symlink():
+                        shutil.rmtree(destination)
+                    else:
+                        destination.unlink()
+                os.symlink(member.linkname, destination)
+                continue
+
+            if member.isfile():
+                if destination.is_symlink():
+                    destination.unlink()
+                stream = tar.extractfile(member)
+                if stream is None:
+                    skipped_files += 1
+                    continue
+                temporary = destination.with_name(destination.name + ".devconsole-restore-tmp")
+                try:
+                    with temporary.open("wb") as output:
+                        shutil.copyfileobj(stream, output, length=1024 * 1024)
+                    os.chmod(temporary, member.mode & 0o777)
+                    os.replace(temporary, destination)
+                    os.utime(destination, (member.mtime, member.mtime), follow_symlinks=False)
+                    extracted_files += 1
+                finally:
+                    temporary.unlink(missing_ok=True)
+
+        for directory, mode, mtime in reversed(directory_modes):
+            if directory.exists() and not directory.is_symlink():
+                try:
+                    os.chmod(directory, mode)
+                    os.utime(directory, (mtime, mtime), follow_symlinks=False)
+                except OSError:
+                    pass
+
+    return extracted_files, skipped_files
+
+
+def restore_java_selection(manifest: dict) -> None:
+    path = manifest.get("java_path", "")
+    if not isinstance(path, str) or not path or not Path(path).is_file():
+        say("Saved Java selection is not available; keep the current Java alternative.")
+        return
+    if shutil.which("update-alternatives") is None:
+        return
+    result = capture(["update-alternatives", "--set", "java", path])
+    if result.returncode == 0:
+        say("Restored Java selection: " + path)
+    else:
+        say("Could not restore the saved Java alternative; select it manually if needed.")
+
+
+def rerun_devconsole_installer() -> None:
+    installer = HOME / "Android-Termux-DevConsole" / "install.sh"
+    if installer.is_file() and shutil.which("bash"):
+        say("Refreshing the installed DevConsole runtime from the restored source checkout…")
+        status = run_live(["bash", str(installer)], timeout=900)
+        if status != 0:
+            say("DevConsole installer did not complete successfully. The restored source checkout is preserved.")
+    else:
+        say("DevConsole source checkout was not found; install it again from GitHub after restore.")
+
+
+def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) -> None:
+    verify_checksum(encrypted, checksum)
+    say("SHA-256 check passed.")
+    with tempfile.TemporaryDirectory(prefix="devconsole-restore-") as temporary:
+        plain = Path(temporary) / "snapshot.tar.gz"
+        decrypt_archive(encrypted, plain, password)
+        manifest, packages = read_archive_metadata(plain)
+
+        say(f"Snapshot created: {manifest.get('created_at', 'unknown time')}")
+        say(f"Saved manual package count: {len(packages)}")
+        say("Package versions are restored from current repositories, not pinned to historical builds.")
+        say("Restoring saved Termux packages…")
+        skipped = install_saved_packages(packages)
+
+        say("Restoring Termux HOME and configuration…")
+        files, skipped_files = extract_snapshot(plain)
+        restore_java_selection(manifest)
+        rerun_devconsole_installer()
+
+    say(f"Restored files: {files}")
+    if skipped_files:
+        say(f"Skipped unsupported file entries: {skipped_files}")
+    if skipped:
+        say("Packages unavailable from current repositories: " + ", ".join(skipped))
+    say("Restore finished. Restart Termux, then open DevConsole with: android-devconsole --web")
+    say("Generated build/cache directories were intentionally excluded and will be recreated by Gradle/npm/pip as needed.")
+
+
+def backup_command(kind: str, repo: str | None, password: str) -> None:
+    archive, checksum = create_snapshot(password)
+    if kind == "local":
+        say("Local-only backup complete. No GitHub request was made.")
+        return
+    upload_snapshot(archive, checksum, repo)
+    say("GitHub backup complete. The same encrypted snapshot is retained in Android shared storage.")
+
+
+def restore_local_command(value: str | None, password: str) -> None:
+    archive = allowed_local_snapshot(value)
+    checksum = archive.with_name(archive.name + ".sha256")
+    say("Selected local snapshot: " + str(archive))
+    restore_decrypted_archive(archive, checksum, password)
+
+
+def restore_github_command(repo_value: str | None, tag: str | None, password: str) -> None:
+    require_tools("gh")
+    with tempfile.TemporaryDirectory(prefix="devconsole-github-restore-") as temporary:
+        archive, checksum, repo = download_github_snapshot(repo_value, tag, Path(temporary))
+        say(f"Selected private GitHub backup: {repo} · {archive.name}")
+        restore_decrypted_archive(archive, checksum, password)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="android-devconsole",
+        description="Create and restore manual encrypted Termux snapshots.",
+    )
+    sub = parser.add_subparsers(dest="operation", required=True)
+    backup = sub.add_parser("backup", help="Create an encrypted local or GitHub snapshot.")
+    backup.add_argument("destination", choices=("local", "github", "both"))
+    backup.add_argument("--repo", help="Private GitHub repository owner/name. Defaults to <account>/termux-devconsole-backups.")
+    backup.add_argument("--passphrase-stdin", action="store_true", help=argparse.SUPPRESS)
+
+    restore = sub.add_parser("restore", help="Restore the latest or a selected encrypted snapshot.")
+    restore.add_argument("source", choices=("local", "github"))
+    restore.add_argument("path", nargs="?", help="Local encrypted snapshot path; omitted means newest local snapshot.")
+    restore.add_argument("--repo", help="Private GitHub repository owner/name.")
+    restore.add_argument("--tag", help="GitHub Release tag; omitted means the newest published backup.")
+    restore.add_argument("--passphrase-stdin", action="store_true", help=argparse.SUPPRESS)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        require_tools("python")
+        password = read_passphrase(args.passphrase_stdin, confirm=args.operation == "backup" and not args.passphrase_stdin)
+        if args.operation == "backup":
+            if args.destination in ("github", "both"):
+                backup_command("github", args.repo, password)
+            else:
+                backup_command("local", None, password)
+        elif args.source == "local":
+            restore_local_command(args.path, password)
+        else:
+            if args.path:
+                raise BackupError("For GitHub restore, use --tag TAG; a positional path is only valid for local restore.")
+            restore_github_command(args.repo, args.tag, password)
+        return 0
+    except (BackupError, OSError, tarfile.TarError, json.JSONDecodeError, ValueError) as exc:
+        say("Backup/restore failed: " + str(exc))
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
