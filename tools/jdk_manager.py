@@ -15,6 +15,10 @@ from pathlib import Path
 from typing import Any
 
 
+# Bump whenever the installed helper's CLI/API contract changes.
+JDK_MANAGER_API_VERSION = 2
+
+
 MIN_GRADLE_FOR_JAVA = {
     8: (2, 0), 9: (4, 3), 10: (4, 7), 11: (5, 0), 12: (5, 4),
     13: (6, 0), 14: (6, 3), 15: (6, 7), 16: (7, 0), 17: (7, 3),
