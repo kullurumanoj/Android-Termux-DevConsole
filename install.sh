@@ -51,6 +51,7 @@ if command -v pkg >/dev/null 2>&1; then
   done
   optional_missing=()
   command -v ssh-keygen >/dev/null 2>&1 || optional_missing+=("openssh · SSH authentication")
+  command -v gpg >/dev/null 2>&1 || optional_missing+=("gnupg · encrypted backup and restore")
   command -v termux-open >/dev/null 2>&1 || optional_missing+=("termux-tools · direct APK hand-off")
   if (("${#optional_missing[@]}")); then
     printf 'Optional integrations not installed (dashboard, builds and APK export still work): %s\n' "${optional_missing[*]}"
