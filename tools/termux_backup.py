@@ -462,14 +462,15 @@ def collect_manifest(packages: list[str], include_dev_environment: bool = True) 
         "format_version": FORMAT_VERSION,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "termux_version": os.environ.get("TERMUX_VERSION", ""),
-        "home_path": str(HOME),
-        "prefix_path": str(PREFIX),
+        "home_path": "$HOME",
+        "prefix_path": "$PREFIX",
         "python_version": sys.version,
         "manual_packages": packages,
-        "java_path": selected_java_path(),
+        "java_path": portable_path(selected_java_path()),
         "java_version": selected_java_version(),
+        "android_development": collect_android_dev_environment(packages) if include_dev_environment else {"included": False},
         "excluded_generated_data": [
-            "Gradle caches and wrapper distributions",
+            "Gradle dependency caches, daemon state, native transform caches and temporary files",
             "Android/Gradle build output directories named build",
             "node_modules, npm/pip caches and Python bytecode caches",
             "DevConsole operation log files",
@@ -479,13 +480,15 @@ def collect_manifest(packages: list[str], include_dev_environment: bool = True) 
             "shell and application configuration",
             "GitHub CLI authentication, SSH keys and local signing keystores",
             "Termux package inventory and selected Java executable",
-            "Termux PREFIX/etc configuration (excluding apt package lists and dpkg state)",
+            "Android SDK under PREFIX/opt/android-sdk, including installed platforms, Build Tools, command-line tools and custom ARM64 utilities",
+            "Verified Gradle distribution archives and extracted Gradle installations, excluding dependency caches and daemon state",
+            "Termux PREFIX/opt Android SDK and PREFIX/etc configuration (excluding apt package lists and dpkg state)",
         ],
         "encryption": "GnuPG symmetric encryption, AES-256, SHA-512 S2K",
     }
 
 
-def excluded_home_path(relative: tuple[str, ...]) -> bool:
+def excluded_home_path(relative: tuple[str, ...], include_dev_environment: bool = True) -> bool:
     if not relative:
         return False
     if any(part in EXCLUDED_DIRECTORY_NAMES for part in relative):
@@ -493,6 +496,10 @@ def excluded_home_path(relative: tuple[str, ...]) -> bool:
     if any(relative[:len(prefix)] == prefix for prefix in EXCLUDED_GRADLE_PATHS):
         return True
     if any(relative[:len(prefix)] == prefix for prefix in EXCLUDED_HOME_PREFIXES):
+        return True
+    if relative[-1].endswith(SDK_EXCLUDED_SUFFIXES):
+        return True
+    if not include_dev_environment and any(relative[:len(prefix)] == prefix for prefix in GRADLE_DISTRIBUTION_ROOTS):
         return True
     return False
 
@@ -563,18 +570,28 @@ def add_metadata(tar: tarfile.TarFile, name: str, payload: bytes) -> None:
     tar.addfile(info, __import__("io").BytesIO(payload))
 
 
-def create_plain_archive(path: Path) -> dict:
+def create_plain_archive(path: Path, include_dev_environment: bool = True) -> dict:
     packages = read_manual_packages()
-    manifest = collect_manifest(packages)
+    manifest = collect_manifest(packages, include_dev_environment)
     say("Creating inventory of installed Termux packages…")
 
     with tarfile.open(path, mode="w:gz", compresslevel=6, format=tarfile.PAX_FORMAT) as tar:
-        say("Archiving Termux HOME and project repositories…")
-        add_tree(tar, HOME, "home", (), excluded_home_path)
+        say("Archiving Termux HOME, project repositories and selected Gradle distributions…")
+        add_tree(
+            tar, HOME, "home", (),
+            lambda relative: excluded_home_path(relative, include_dev_environment),
+        )
         etc = PREFIX / "etc"
         if etc.is_dir():
             say("Archiving Termux configuration under PREFIX/etc…")
             add_tree(tar, etc, "prefix-etc", (), excluded_prefix_etc_path)
+
+        sdk = PREFIX / "opt" / "android-sdk"
+        if include_dev_environment and sdk.is_dir():
+            say("Archiving the complete installed Android SDK and custom native tools…")
+            add_tree(tar, sdk, "prefix-opt/android-sdk", (), excluded_sdk_path)
+        elif include_dev_environment:
+            say("Android SDK directory is absent; the manifest records that no SDK was available.")
 
         add_metadata(
             tar, "metadata/manifest.json",
@@ -681,14 +698,16 @@ For a GitHub-only restore, first install GitHub CLI and sign in:
 Use the SAME encryption passphrase that was entered when the backup was made.
 For GitHub restore, the CLI account must be able to read the private backup repo.
 The restore script verifies the SHA-256 checksum and GPG authentication before
-writing data. It then restores Termux HOME and configuration, reinstalls the
-saved Termux package inventory from currently available repositories, and
-reruns the DevConsole installer from the restored source checkout.
+writing data. It then restores Termux configuration and packages, projects,
+the Android SDK (including custom ARM64 tools), verified Gradle distributions,
+Java selection and shell environment paths, and reruns the DevConsole installer.
+Run the post-restore check with:
+     python $HOME/storage/shared/TermuxPortable/termux_backup.py doctor --toolchain
 
 The Termux Android app itself, Termux add-on APKs, Android Studio and other
 Android/desktop applications are not included. Install those separately.
-Generated build outputs, Gradle caches, node_modules and other caches are
-excluded and will be recreated as needed.
+Disposable Gradle dependency caches, daemon state, build outputs, node_modules
+and other temporary caches are excluded and will be recreated as needed.
 
 Keep the encryption passphrase separately. It is not saved in this folder.
 """
@@ -699,36 +718,39 @@ Keep the encryption passphrase separately. It is not saved in this folder.
     return script_target, readme_target
 
 
-def create_snapshot(password: str) -> tuple[Path, Path]:
+def create_snapshot(password: str, include_dev_environment: bool = True) -> tuple[Path, Path]:
     destination = backup_root()
+    estimate = estimate_backup_size(include_dev_environment)
+    ensure_backup_space(destination, estimate)
     helper_script, helper_readme = write_portable_restore_helper(destination)
     say(f"Portable restore utility: {helper_script}")
     say(f"Recovery instructions: {helper_readme}")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     name = f"termux-devconsole-{stamp}{ARCHIVE_SUFFIX}"
     target = destination / name
-    if target.exists():
+    encrypted_tmp = destination / (name + ".partial")
+    if target.exists() or encrypted_tmp.exists():
         raise BackupError("A snapshot with this timestamp already exists. Retry in a few seconds.")
 
-    with tempfile.TemporaryDirectory(prefix="devconsole-backup-") as temporary:
-        work = Path(temporary)
-        plain = work / "snapshot.tar.gz"
-        encrypted_tmp = work / (name + ".partial")
-        create_plain_archive(plain)
-        encrypt_archive(plain, encrypted_tmp, password)
-
-        final_tmp = destination / (name + ".partial")
-        try:
-            shutil.copyfile(encrypted_tmp, final_tmp)
-            os.chmod(final_tmp, 0o600)
-            os.replace(final_tmp, target)
-            checksum = write_checksum(target)
-        except OSError:
-            final_tmp.unlink(missing_ok=True)
-            target.unlink(missing_ok=True)
-            raise
+    try:
+        with tempfile.TemporaryDirectory(prefix="devconsole-backup-") as temporary:
+            plain = Path(temporary) / "snapshot.tar.gz"
+            create_plain_archive(plain, include_dev_environment)
+            # Keep plaintext only in Termux-private temporary storage. GPG writes
+            # the encrypted partial directly to shared storage, avoiding another
+            # large encrypted copy in private storage.
+            encrypt_archive(plain, encrypted_tmp, password)
+        os.chmod(encrypted_tmp, 0o600)
+        os.replace(encrypted_tmp, target)
+        checksum = write_checksum(target)
+    except Exception:
+        encrypted_tmp.unlink(missing_ok=True)
+        target.unlink(missing_ok=True)
+        target.with_name(target.name + ".sha256").unlink(missing_ok=True)
+        raise
 
     say(f"Encrypted local snapshot: {target}")
+    say(f"Encrypted archive size: {format_bytes(target.stat().st_size)}")
     say(f"SHA-256 checksum: {target.name}.sha256")
     return target, checksum
 
