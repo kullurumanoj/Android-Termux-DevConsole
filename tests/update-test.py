@@ -293,7 +293,12 @@ class UpdateSupportTests(unittest.TestCase):
             manifest.write_text("OLD_MANIFEST = True\n")
             app_icon.write_text("OLD_ICON = True\n")
             state.parent.mkdir(parents=True)
-            state.write_text("UPDATE_BRANCH=main\nINSTALLED_SHA=" + "b" * 40 + "\n")
+            source_root = root / "source-checkout"
+            source_root.mkdir()
+            state.write_text(
+                "UPDATE_BRANCH=main\nINSTALLED_SHA=" + "b" * 40
+                + "\nSOURCE_ROOT=" + str(source_root) + "\n"
+            )
             log_lines = []
             latest = {"sha": SHA, "date": "", "message": "Update", "url": ""}
             with patch.object(updater, "_latest_commit", return_value=latest), patch.object(updater, "_request", return_value=make_archive()):
