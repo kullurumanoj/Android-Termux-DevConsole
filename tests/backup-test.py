@@ -148,6 +148,26 @@ class BackupIntegrityTests(unittest.TestCase):
             self.assertEqual(packages, ["git", "python"])
 
 
+class PortableBootstrapTests(unittest.TestCase):
+    def test_backup_copies_standalone_restore_helper_and_instructions(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "installed-backup-tool.py"
+            source.write_text("# portable helper test\n", encoding="utf-8")
+            destination = root / "TermuxPortable"
+            destination.mkdir()
+            with patch.object(backup, "__file__", str(source)):
+                script, readme = backup.write_portable_restore_helper(destination)
+            self.assertEqual(script.read_text(encoding="utf-8"), "# portable helper test\n")
+            self.assertEqual(script.stat().st_mode & 0o777, 0o600)
+            instructions = readme.read_text(encoding="utf-8")
+            self.assertIn("termux-setup-storage", instructions)
+            self.assertIn("restore local", instructions)
+            self.assertIn("restore github", instructions)
+            self.assertIn("The Termux Android app itself", instructions)
+
+
 class BackupRestoreTests(unittest.TestCase):
     def test_extract_restores_home_and_prefix_etc(self):
         with tempfile.TemporaryDirectory() as temp:
