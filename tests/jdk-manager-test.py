@@ -11,7 +11,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "web"))
 import jdk_manager as manager  # noqa: E402
+import server as dashboard_server  # noqa: E402
 
 
 def fake_jdk(parent: Path, major: int, broken_compile: bool = False) -> Path:
@@ -140,6 +142,31 @@ class ProjectJdkTests(unittest.TestCase):
             self.assertFalse(result["ok"])
             self.assertIn("javac compile probe failed", result["candidates"][0]["reason"])
 
+
+
+    def test_server_restores_missing_jdk_manager_from_recorded_source_checkout(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source_root = root / "source"
+            source_tools = source_root / "tools"
+            source_tools.mkdir(parents=True)
+            source_file = source_tools / "jdk_manager.py"
+            source_file.write_text("# repaired JDK helper\\n", encoding="utf-8")
+            config_root = root / "config"
+            config_root.mkdir()
+            (config_root / "install-state").write_text(
+                "UPDATE_BRANCH=feat/automatic-jdk-repair\\n"
+                "SOURCE_ROOT=" + str(source_root) + "\\n",
+                encoding="utf-8",
+            )
+            installed_root = root / "installed" / "web"
+            installed_root.mkdir(parents=True)
+            repaired = dashboard_server._jdk_manager_path(
+                config_root, install_root=installed_root
+            )
+            self.assertEqual(repaired, installed_root / "tools" / "jdk_manager.py")
+            self.assertEqual(repaired.read_text(encoding="utf-8"), "# repaired JDK helper\\n")
+            self.assertEqual(repaired.stat().st_mode & 0o777, 0o644)
 
     def test_termux_openjdk_package_discovery_and_project_selection(self):
         packages = manager._termux_openjdk_packages(
