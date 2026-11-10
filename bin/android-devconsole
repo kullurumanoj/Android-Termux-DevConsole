@@ -1431,6 +1431,7 @@ select_action() {
     install) install_apk debug ;;
     installrelease) install_apk release ;;
     sshsetup) setup_ssh ;;
+    doctor-toolchain) python3 "$WEB_SHARE_DIR/tools/termux_backup.py" doctor --toolchain ;;
     sshtest) test_ssh ;;
     remotessh) configure_remote_ssh ;;
     profile) choose_profile ;;
@@ -1442,7 +1443,7 @@ select_action() {
 }
 
 case "${1:-}" in
-  backup|restore)
+  backup|restore|doctor)
     [[ -f "$WEB_SHARE_DIR/tools/termux_backup.py" ]] || {
       printf 'Backup/restore tools are not installed. Update DevConsole and run bash install.sh.\n' >&2
       exit 1
@@ -1457,6 +1458,7 @@ Usage: android-devconsole [--web|--terminal|--web-stop|--help|--self-check]
        android-devconsole backup local|github
        android-devconsole restore local [snapshot-path]
        android-devconsole restore github [--repo owner/name] [--tag tag]
+       android-devconsole doctor --toolchain [--project PATH] [--build-test]
 
 Starts the mobile browser dashboard by default. Use --terminal for the legacy dialog menu.
 Profiles: $PROFILE_DIR/*.conf
