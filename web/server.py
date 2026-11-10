@@ -1562,7 +1562,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400,{"error":"Select a valid signing mode."}); return
         if action=="profile" and (len(inputs)!=1 or not PROFILE_SLUG_RE.fullmatch(inputs[0])):
             self._json(400,{"error":"Select a valid project profile."}); return
-        backup_repo_pattern = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9_.-]{1,100}$")
+        backup_repo_pattern = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
         backup_tag_pattern = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$")
         backup_actions = {"backup-local", "backup-github", "restore-local", "restore-github"}
         if action == "backup-local" and (len(inputs) != 1 or len(inputs[0]) < 12):
