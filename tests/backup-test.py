@@ -153,6 +153,34 @@ class BackupDestinationTests(unittest.TestCase):
             with patch.object(backup, "HOME", home):
                 self.assertEqual(backup.allowed_local_snapshot(str(archive)), archive.resolve())
 
+    def test_local_restore_folder_uses_newest_snapshot_from_custom_location(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp) / "termux-home"
+            shared = home / "storage" / "shared"
+            custom = shared / "Documents" / "DevConsole"
+            custom.mkdir(parents=True)
+            older = custom / ("older" + backup.ARCHIVE_SUFFIX)
+            newer = custom / ("newer" + backup.ARCHIVE_SUFFIX)
+            older.write_bytes(b"older")
+            newer.write_bytes(b"newer")
+            os.utime(older, (100, 100))
+            os.utime(newer, (200, 200))
+            with patch.object(backup, "HOME", home):
+                self.assertEqual(backup.allowed_local_snapshot(str(custom)), newer.resolve())
+
+    def test_portable_recovery_note_selects_its_own_custom_folder(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "termux_backup.py"
+            source.write_text("# helper", encoding="utf-8")
+            destination = root / "Documents" / "TermuxBackups"
+            destination.mkdir(parents=True)
+            with patch.object(backup, "__file__", str(source)):
+                _, readme = backup.write_portable_restore_helper(destination)
+            instructions = readme.read_text(encoding="utf-8")
+            self.assertIn("restore local " + str(destination), instructions)
 
 class BackupIntegrityTests(unittest.TestCase):
     def test_passphrase_minimum_length(self):
