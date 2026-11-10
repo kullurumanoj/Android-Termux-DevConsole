@@ -983,17 +983,19 @@ def read_archive_metadata(archive_path: Path) -> tuple[dict, list[str]]:
     return manifest, packages
 
 
-def install_saved_packages(packages: list[str]) -> list[str]:
+def install_saved_packages(
+    packages: list[str],
+    package_versions: list[dict[str, str]] | None = None,
+) -> list[str]:
     skipped: list[str] = []
     if not packages:
         say("The snapshot contains no manual package inventory.")
         return skipped
     if shutil.which("pkg") is None:
-        say("Termux pkg command is unavailable; restore package installation was skipped.")
+        say("Termux pkg command is unavailable; package installation was skipped.")
         return packages
 
-    # Enable saved third-party repository packages before installing their
-    # consumers (for example tur-repo before openjdk-26).
+    # Enable third-party repositories before installing their consumers.
     repository_packages = [name for name in packages if name.endswith("-repo")]
     remaining = [name for name in packages if name not in repository_packages]
     if repository_packages:
@@ -1005,10 +1007,32 @@ def install_saved_packages(packages: list[str]) -> list[str]:
     say("Refreshing Termux package indexes…")
     update_status = run_live(["pkg", "update", "-y"], timeout=900)
     if update_status != 0:
-        say("Package index refresh failed; attempting package installation with the current index.")
+        say("Package index refresh failed; attempting installation with the current index.")
 
-    # Try batches first, then retry packages one at a time so a removed package
-    # cannot prevent all the other saved development tools from being installed.
+    version_map = {
+        record.get("name"): record.get("version")
+        for record in (package_versions or [])
+        if isinstance(record, dict)
+        and isinstance(record.get("name"), str)
+        and isinstance(record.get("version"), str)
+        and PACKAGE_RE.fullmatch(record["name"])
+        and len(record["version"]) <= 160
+    }
+    # Retain exact JDK package versions when the current repository still
+    # publishes them. Fall back to the current available build only if pinning
+    # fails; report the package as missing only after both attempts fail.
+    jdk_packages = [name for name in remaining if name.startswith("openjdk-") and version_map.get(name)]
+    for package in jdk_packages:
+        version = version_map[package]
+        say("Attempting saved JDK package version: " + package + " " + version)
+        if run_live(["pkg", "install", "-y", package + "=" + version], timeout=900) != 0:
+            say("Saved JDK package version is unavailable; trying the current repository version for " + package + ".")
+            if run_live(["pkg", "install", "-y", package], timeout=900) != 0:
+                skipped.append(package)
+    remaining = [name for name in remaining if name not in jdk_packages]
+
+    # Try batches first, then retry packages individually so one removed package
+    # cannot block installation of the rest of the saved toolchain.
     for offset in range(0, len(remaining), 20):
         batch = remaining[offset:offset + 20]
         status = run_live(["pkg", "install", "-y", *batch], timeout=1800)
@@ -1016,7 +1040,7 @@ def install_saved_packages(packages: list[str]) -> list[str]:
             for package in batch:
                 if run_live(["pkg", "install", "-y", package], timeout=600) != 0:
                     skipped.append(package)
-    return skipped
+    return sorted(set(skipped))
 
 
 def ensure_parent_inside(root: Path, relative_parts: tuple[str, ...]) -> Path:
@@ -1694,7 +1718,9 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
         say("Restoring repository configuration first…")
         extract_snapshot(plain, {"prefix-etc"})
         say("Restoring saved Termux packages…")
-        skipped = install_saved_packages(packages)
+        development_inventory = manifest.get("android_development", {})
+        saved_versions = development_inventory.get("installed_package_versions", []) if isinstance(development_inventory, dict) else []
+        skipped = install_saved_packages(packages, saved_versions)
 
         say("Restoring HOME projects, profiles, credentials and Gradle distributions…")
         files, skipped_files = extract_snapshot(plain, {"home"})
