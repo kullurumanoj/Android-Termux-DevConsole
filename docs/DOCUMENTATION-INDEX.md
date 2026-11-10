@@ -16,12 +16,13 @@ Android Termux DevConsole is a reusable Termux tool for managing Android/Gradle 
 - [Branch protection guide](BRANCH-PROTECTION.md) — recommended GitHub rules for the canonical `main` branch; the document does not itself enable protection.
 - [Android device acceptance checklist](DEVICE-ACCEPTANCE.md) — manual Termux, browser, TalkBack, appearance, offline recovery, Downloads and Package Installer checks.
 - [Studio usage guide](USAGE-GUIDE.md) — complete standalone guide mirrored in the dashboard's Workspace tools.
+- [Encrypted Termux backup and restore](TERMUX-BACKUP-RESTORE.md) — manual GPG AES-256 local/GitHub snapshots and recovery after uninstall/reinstall.
 
 ## Documentation presented by the application
 
 The Android-facing product here is a local Termux/browser tool, not an APK. Its user help is shipped as static web content:
 
-- **In-dashboard help:** [`web/index.html`](../web/index.html), under **Workspace tools → How to use Studio**. It covers setup, the five-step flow, signing, results, workspace tools, source updates and offline recovery. Keep its content synchronized with [`docs/USAGE-GUIDE.md`](USAGE-GUIDE.md).
+- **In-dashboard help:** [`web/index.html`](../web/index.html), under **Workspace tools → How to use Studio**. It covers setup, the five-step flow, signing, results, workspace tools, encrypted backup/restore, source updates and offline recovery. Keep its content synchronized with [`docs/USAGE-GUIDE.md`](USAGE-GUIDE.md).
 - **Offline recovery page:** [`web/offline.html`](../web/offline.html). The service worker caches this page, manifest and icon only. It shows the red/orange **OFFLINE · DEVCONSOLE UNAVAILABLE** banner, a copyable `android-devconsole --web` launch command, and a copyable update/reinstall sequence. It does not cache project data or wake Termux.
 - **CLI help:** [`bin/android-devconsole`](../bin/android-devconsole), the `--help` / `-h` output. Keep command names and safety statements aligned with the README and usage guide.
 - **Installer output:** [`install.sh`](../install.sh), which prints the installed commands, Widget shortcut, profile directory and loopback-only reminder.

@@ -51,7 +51,7 @@ files = [
     "tests/dashboard-test.py", "tests/dashboard-browser-test.py",
     "tests/project-import-test.py", "tests/operation-progress-test.py", "tests/update-test.py",
     "tests/github-run-correlation-test.py", "tests/job-history-test.py",
-    "tools/gradle_distribution.py", "tests/gradle-distribution-test.py",
+    "tools/gradle_distribution.py", "tools/termux_backup.py", "tests/backup-test.py", "tests/gradle-distribution-test.py",
 ]
 for name in files:
     compile(Path(name).read_text(encoding="utf-8"), name, "exec")
@@ -74,6 +74,7 @@ else
   skip_check "JavaScript syntax check (install Node.js locally with pkg install nodejs-lts)"
 fi
 
+run_check "Encrypted Termux backup/restore safety tests" python3 tests/backup-test.py
 run_check "AAPT2 compatibility wrapper" bash tests/aapt2-compat-test.sh
 run_check "Installer, dashboard startup/shutdown and signing-profile smoke tests" bash tests/smoke-test.sh
 run_check "Local signing safety integration" bash tests/signing-integration-test.sh

@@ -1055,8 +1055,46 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
    <button class="utility-option" id="openDeviceTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-shield"></use></svg></span><span><strong>Pre-build checks</strong><small>Termux tools, Java, storage access and APK hand-off readiness.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
    <button class="utility-option" id="openHistoryTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-history"></use></svg></span><span><strong>Build history</strong><small>Browse previous builds, download APK/AAB files and inspect saved logs.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
    <button class="utility-option" id="openAdvancedTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-sliders"></use></svg></span><span><strong>Advanced settings</strong><small>GitHub signing secrets, SSH and optional remote connectivity.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
+   <button class="utility-option" id="openBackupTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-shield"></use></svg></span><span><strong>Backup &amp; Restore</strong><small>Manually create encrypted local snapshots or upload them to your private GitHub backup repository.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
   </div>
   <div class="navrow"><button class="btn secondary" id="returnToWorkflow">Back to workflow</button></div>
+ </section>
+ <section class="utility-view hidden" id="backupView">
+  <div class="kicker">Workspace tools · Data protection</div><h1 class="heading" tabindex="-1">Backup &amp; Restore</h1>
+  <p class="lead">Create a portable encrypted snapshot manually before uninstalling Termux. Backups are never scheduled or uploaded automatically.</p>
+  <div class="notice warn"><strong>Included:</strong> projects and Git history, Termux configuration, package inventory, Python/Node project files, GitHub CLI credentials, SSH keys and local signing keystores. The archive is encrypted locally with GPG AES-256 before it is saved or uploaded. Keep the passphrase somewhere safe; it cannot be recovered.</div>
+  <section class="card" aria-labelledby="backupCreateHeading">
+   <div class="card-title" id="backupCreateHeading">Create a snapshot</div>
+   <p class="card-copy">Local snapshots are stored in Android shared storage at <code>TermuxPortable</code>, outside Termux private app data. A GitHub backup also keeps a local encrypted copy and uploads the same encrypted file as a Release asset in a private repository.</p>
+   <label class="section-label" for="backupRepo">Private GitHub backup repository (owner/name)</label>
+   <input class="field" id="backupRepo" type="text" placeholder="Default: your-account/termux-devconsole-backups" autocomplete="off" spellcheck="false">
+   <label class="section-label" for="backupPassphrase">Encryption passphrase</label>
+   <input class="field" id="backupPassphrase" type="password" autocomplete="new-password" placeholder="At least 12 characters">
+   <label class="section-label" for="backupPassphraseConfirm">Confirm encryption passphrase</label>
+   <input class="field" id="backupPassphraseConfirm" type="password" autocomplete="new-password" placeholder="Enter the same passphrase again">
+   <div class="actions">
+    <button class="btn secondary" id="backupLocalButton" type="button">Create local backup</button>
+    <button class="btn green" id="backupGithubButton" type="button">Back up to private GitHub</button>
+   </div>
+   <p class="hint" id="backupCreateFeedback" role="status" aria-live="polite">Both backup actions are manual. GitHub backup creates a private repository when needed and refuses to upload if it is public.</p>
+  </section>
+  <section class="card" aria-labelledby="backupRestoreHeading">
+   <div class="card-title" id="backupRestoreHeading">Restore a snapshot</div>
+   <p class="card-copy">Restore verifies the SHA-256 checksum and GPG authentication before it writes files. Existing files at matching paths are replaced; files not present in the snapshot are left alone. Saved packages are reinstalled from currently available repositories, so exact historical package versions are not guaranteed.</p>
+   <label class="section-label" for="backupLocalPath">Local snapshot path (optional)</label>
+   <input class="field" id="backupLocalPath" type="text" placeholder="Blank = newest snapshot in TermuxPortable" autocomplete="off" spellcheck="false">
+   <label class="section-label" for="backupGithubTag">GitHub Release tag (optional)</label>
+   <input class="field" id="backupGithubTag" type="text" placeholder="Blank = newest published backup" autocomplete="off" spellcheck="false">
+   <label class="section-label" for="backupRestorePassphrase">Snapshot encryption passphrase</label>
+   <input class="field" id="backupRestorePassphrase" type="password" autocomplete="current-password" placeholder="Enter the passphrase used when backing up">
+   <div class="actions">
+    <button class="btn secondary" id="restoreLocalButton" type="button">Restore local snapshot</button>
+    <button class="btn amber" id="restoreGithubButton" type="button">Restore from GitHub</button>
+   </div>
+   <p class="hint" id="backupRestoreFeedback" role="status" aria-live="polite">For GitHub restore, authenticate with <code>gh auth login</code> first. You can also use <code>android-devconsole restore github</code> from a fresh Termux install.</p>
+  </section>
+  <div class="notice">Before uninstalling Termux, confirm that the local encrypted archive exists and, for GitHub backup, that the new Release is visible in your private repository. After reinstalling, install Git, Python, GPG and GitHub CLI, authenticate with GitHub, clone DevConsole and run <code>android-devconsole restore github</code>.</div>
+  <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
  </section>
  <section class="utility-view hidden" id="guideView">
   <div class="kicker">Workspace tools · Help</div><h1 class="heading" tabindex="-1">How to use Studio</h1>
@@ -1119,6 +1157,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
    <h2>5. Workspace tools</h2>
    <h3>Pre-build checks</h3><p>Shows Java, keytool, GitHub CLI, SSH, Termux file-sharing and Downloads readiness. <strong>Enable APK hand-off</strong> is optional and changes the Termux <code>allow-external-apps</code> setting only after confirmation; consider its security implications.</p>
    <h3>Build history</h3><p>Keeps the latest 60 local and GitHub build records across Studio restarts. Local APK/AAB artifacts can be downloaded from their recorded worktree. GitHub records link to the exact matched Actions run; remote artifacts remain on GitHub. Clear history removes build records and matching logs only; other operation logs and APK/AAB build outputs are preserved.</p>
+   <h3>Backup &amp; Restore</h3><p>Use Workspace tools → Backup &amp; Restore to manually create a GPG AES-256 encrypted snapshot in Android shared storage or upload the same encrypted archive to a private GitHub Release. Snapshots include projects, Git history, Termux configuration, manual package inventory, GitHub CLI credentials, SSH keys and signing keystores; generated build outputs and caches are excluded. SHA-256 and GPG checks run before restore. Backups are never automatic. Keep the passphrase safe because it is not saved or recoverable. After reinstalling Termux, install git, gh, gnupg and python, authenticate gh again, clone/install DevConsole and run <code>android-devconsole restore github</code> (or <code>android-devconsole restore local</code>). See the separate Termux backup guide for the full recovery sequence.</p>
    <h3>Advanced settings</h3><p>Contains optional GitHub secrets and SSH operations. You can upload signing secrets after validating a local key, test the dedicated GitHub SSH key, change a source remote to the DevConsole SSH alias after confirmation, and check release workflow status. Generating the SSH key is available from <code>android-devconsole --terminal</code>; add only its public <code>.pub</code> key to GitHub.</p>
   </section>
   <section class="card guide-section" id="guide-updates">
@@ -1430,7 +1469,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   function showToolsView(viewId="utilityHome"){
    closeAllCustomSelects(false);
    setAppView("tools");
-   const allowedViews=new Set(["utilityHome","guideView","deviceChecksView","historyView","advancedView"]);
+   const allowedViews=new Set(["utilityHome","guideView","deviceChecksView","historyView","advancedView","backupView"]);
    const target=allowedViews.has(viewId)?viewId:"utilityHome";
    $("studioUpdates").classList.add("hidden");$("studioUpdates").setAttribute("aria-hidden","true");
    closeSourceBranchMenu(false);
@@ -2471,6 +2510,52 @@ function formatBytes(bytes){
  }
  async function settingsAction(action,inputs){return await startAction(action,inputs||[],action);}
 
+ async function submitBackupAction(action,buttonId){
+  const button=$(buttonId),isBackup=action.startsWith("backup-");
+  const passphrase=isBackup?$("backupPassphrase").value:$("backupRestorePassphrase").value;
+  const confirmation=$("backupPassphraseConfirm").value;
+  const repoName=$("backupRepo").value.trim();
+  const localPath=$("backupLocalPath").value.trim();
+  const releaseTag=$("backupGithubTag").value.trim();
+  const feedback=$(isBackup?"backupCreateFeedback":"backupRestoreFeedback");
+  if(passphrase.length<12){feedback.textContent="Use an encryption passphrase with at least 12 characters.";notify("Encryption passphrase must be at least 12 characters.","error");return;}
+  if(isBackup&&passphrase!==confirmation){feedback.textContent="The confirmation does not match the encryption passphrase.";notify("The passphrases do not match.","error");return;}
+  let inputs=[],label="",confirmationText="";
+  if(action==="backup-local"){
+   label="Create encrypted local Termux snapshot";
+   inputs=[passphrase];
+   confirmationText="Create an encrypted snapshot in Android shared storage? It includes your projects, shell settings, GitHub CLI credentials, SSH keys, local signing keys and package inventory. It excludes generated build output and caches. Nothing will be uploaded to GitHub.";
+  }else if(action==="backup-github"){
+   label="Create and upload encrypted Termux snapshot";
+   inputs=[repoName,passphrase];
+   confirmationText="Create a local encrypted snapshot and upload that same encrypted file to a GitHub Release? DevConsole will create the requested repository if missing, verify that it is private, and refuse to upload to a public repository. Your plaintext data and passphrase are never committed to Git.";
+  }else if(action==="restore-local"){
+   label="Restore encrypted local Termux snapshot";
+   inputs=[localPath,passphrase];
+   confirmationText="Restore the selected local snapshot (or newest snapshot when the path is blank)? Matching files in Termux HOME and PREFIX/etc will be replaced. Other files will remain. Saved packages will be reinstalled from current repositories. Verify that you selected the intended backup.";
+  }else{
+   label="Restore encrypted Termux snapshot from GitHub";
+   inputs=[repoName,releaseTag,passphrase];
+   confirmationText="Download and restore the newest published backup (or the specified Release tag) from the private GitHub repository? Matching files will be replaced; files absent from the snapshot will remain. The archive will be checksum-verified and GPG-authenticated before extraction.";
+  }
+  if(action==="restore-local"||action==="restore-github"){
+   if(!(await confirmAction(confirmationText,"Confirm Termux restore","Verify and restore")))return;
+  }else if(!(await confirmAction(confirmationText,"Confirm encrypted backup","Create backup")))return;
+  button.disabled=true;feedback.textContent=label+"…";
+  try{
+   const result=await startAction(action,inputs,label,false,"backup");
+   const output=String(result&&result.job&&result.job.output||"").trim();
+   feedback.textContent=(label+" completed.")+(output?"\n"+output.slice(-1800):"");
+   notify(label+" completed.","success");
+  }catch(error){
+   feedback.textContent=label+" failed: "+error.message;
+   notify(error.message,"error");
+  }finally{
+   $("backupPassphrase").value="";$("backupPassphraseConfirm").value="";$("backupRestorePassphrase").value="";
+   button.disabled=false;
+  }
+ }
+
  let studioSelectGlobalEventsBound=false;
  function syncCustomSelect(select){
   const picker=select&&select._studioPicker;if(!picker)return;
@@ -2666,6 +2751,7 @@ function formatBytes(bytes){
   $("openDeviceTools").onclick=()=>showToolsView("deviceChecksView");
   $("openHistoryTools").onclick=()=>showToolsView("historyView");
   $("openAdvancedTools").onclick=()=>showToolsView("advancedView");
+  $("openBackupTools").onclick=()=>showToolsView("backupView");
   $("returnToWorkflow").onclick=()=>showStep(activeStep);
   document.querySelectorAll("[data-tool-home]").forEach(button=>button.onclick=()=>showToolsView("utilityHome"));
   document.querySelectorAll("[data-workflow-return]").forEach(button=>button.onclick=()=>showStep(activeStep));
@@ -2766,6 +2852,10 @@ function formatBytes(bytes){
   $("testSsh").onclick=()=>settingsAction("sshtest",[]).catch(e=>notify(e.message));
   $("switchSsh").onclick=()=>settingsAction("remotessh",[]).catch(e=>notify(e.message));
   $("checkGithubRuns").onclick=()=>settingsAction("ghstatus",[]).catch(e=>notify(e.message));
+  $("backupLocalButton").onclick=()=>submitBackupAction("backup-local","backupLocalButton");
+  $("backupGithubButton").onclick=()=>submitBackupAction("backup-github","backupGithubButton");
+  $("restoreLocalButton").onclick=()=>submitBackupAction("restore-local","restoreLocalButton");
+  $("restoreGithubButton").onclick=()=>submitBackupAction("restore-github","restoreGithubButton");
   $("saveConcurrencySettings").onclick=()=>saveConcurrencySettings();
   $("operationDetailsToggle").onclick=toggleOperationDetails;
   $("operationCopyLog").onclick=()=>copyOperationLogs().catch(error=>notify(error.message,"error"));

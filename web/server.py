@@ -44,7 +44,7 @@ JOBS_LOCK = threading.Lock()
 JOB_START_LOCK = threading.Lock()
 JOB_INDEX_LOCK = threading.Lock()
 SETTINGS_LOCK = threading.Lock()
-ALLOWED_ACTIONS = {"status","sync","build","validate","release","signmode","localkey","ghsecrets","ghstatus","install","installrelease","fileshare","copydebug","copyrelease","sshtest","remotessh","profile"}
+ALLOWED_ACTIONS = {"status","sync","build","validate","release","signmode","localkey","ghsecrets","ghstatus","install","installrelease","fileshare","copydebug","copyrelease","sshtest","remotessh","profile","backup-local","backup-github","restore-local","restore-github"}
 MAX_BODY = 32 * 1024
 MAX_KEYSTORE_BYTES = 20 * 1024 * 1024
 MAX_OUTPUT_LINES = 4000
@@ -1148,7 +1148,7 @@ class Handler(BaseHTTPRequestHandler):
                 "ok": True,
                 "app": "DevConsole Studio",
                 "api_version": 2,
-                "capabilities": ["project_profile_removal", "configurable_project_concurrency"],
+                "capabilities": ["project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore"],
                 "active_project_jobs": active_jobs,
             }); return
         if path=="/":
@@ -1562,11 +1562,31 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400,{"error":"Select a valid signing mode."}); return
         if action=="profile" and (len(inputs)!=1 or not PROFILE_SLUG_RE.fullmatch(inputs[0])):
             self._json(400,{"error":"Select a valid project profile."}); return
+        backup_repo_pattern = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
+        backup_tag_pattern = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$")
+        backup_actions = {"backup-local", "backup-github", "restore-local", "restore-github"}
+        if action == "backup-local" and (len(inputs) != 1 or len(inputs[0]) < 12):
+            self._json(400, {"error":"Use an encryption passphrase with at least 12 characters."}); return
+        if action == "backup-github" and (
+            len(inputs) != 2 or len(inputs[1]) < 12
+            or (inputs[0] and not backup_repo_pattern.fullmatch(inputs[0]))
+        ):
+            self._json(400, {"error":"Enter an optional GitHub owner/repository and an encryption passphrase of at least 12 characters."}); return
+        if action == "restore-local" and (
+            len(inputs) != 2 or len(inputs[1]) < 12
+        ):
+            self._json(400, {"error":"Choose a local snapshot (or leave it blank for latest) and enter its encryption passphrase."}); return
+        if action == "restore-github" and (
+            len(inputs) != 3 or len(inputs[2]) < 12
+            or (inputs[0] and not backup_repo_pattern.fullmatch(inputs[0]))
+            or (inputs[1] and not backup_tag_pattern.fullmatch(inputs[1]))
+        ):
+            self._json(400, {"error":"Enter an optional GitHub owner/repository, optional release tag and encryption passphrase of at least 12 characters."}); return
         network_mode=payload.get("network_mode","online")
         if network_mode not in ("offline","online"): self._json(400,{"error":"Invalid local Gradle network mode."}); return
         input_blob="".join(v+"\n" for v in inputs)
         context = None
-        if action not in ("fileshare", "profile"):
+        if action not in ("fileshare", "profile", "backup-local", "backup-github", "restore-local", "restore-github"):
             try:
                 state, _, _ = self._profile_or_error(profile_slug)
             except ValueError as exc:

@@ -51,6 +51,7 @@ if command -v pkg >/dev/null 2>&1; then
   done
   optional_missing=()
   command -v ssh-keygen >/dev/null 2>&1 || optional_missing+=("openssh · SSH authentication")
+  command -v gpg >/dev/null 2>&1 || optional_missing+=("gnupg · encrypted backup and restore")
   command -v termux-open >/dev/null 2>&1 || optional_missing+=("termux-tools · direct APK hand-off")
   if (("${#optional_missing[@]}")); then
     printf 'Optional integrations not installed (dashboard, builds and APK export still work): %s\n' "${optional_missing[*]}"
@@ -158,6 +159,7 @@ stage_install_copy "$ROOT/web/project_import.py" "$SHARE_DIR/project_import.py" 
 stage_install_copy "$ROOT/tools/aapt2-compat" "$SHARE_DIR/tools/aapt2-compat" 755
 stage_install_copy "$ROOT/tools/setup-aapt2-compat.sh" "$SHARE_DIR/tools/setup-aapt2-compat.sh" 755
 stage_install_copy "$ROOT/tools/gradle_distribution.py" "$SHARE_DIR/tools/gradle_distribution.py" 644
+stage_install_copy "$ROOT/tools/termux_backup.py" "$SHARE_DIR/tools/termux_backup.py" 644
 stage_install_text "$BIN_DIR/android-devconsole-aapt2-compat" 755 "$compat_wrapper"
 stage_install_text "$SHORTCUT_DIR/Android Dev Console" 700 "$shortcut_content"
 stage_install_text "$CONFIG_ROOT/install-state" 600 "$state_content"
