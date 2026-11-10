@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — Self-repairing JDK toolchain
+
+- The self-updater now validates and installs `tools/jdk_manager.py`, and the full installer records its source checkout so an accidentally missing helper can be restored atomically.
+- Step 4 can install only the Termux OpenJDK package versions required by the selected project's Gradle runtime and declared Java toolchains after explicit confirmation; pinned daemon JVM requirements are respected.
+- The installer discovers packages from the configured Termux repositories at runtime, does not run `pkg upgrade`, does not rewrite project Gradle/AGP versions, and blocks local builds until every declared Java toolchain is available.
+- Added coverage for package discovery/selection, helper self-repair, updater rollback and dashboard maintenance actions. Physical Termux installation and local PodLink build verification are still required.
+
 ## Unreleased — Project-aware JDK management
 
 - Added a shared JDK manager that discovers installed JDKs and verifies `java`, `javac`, a real compile/run probe and `jlink` when available.
