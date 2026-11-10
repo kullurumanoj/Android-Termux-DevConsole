@@ -2509,6 +2509,52 @@ function formatBytes(bytes){
  }
  async function settingsAction(action,inputs){return await startAction(action,inputs||[],action);}
 
+ async function submitBackupAction(action,buttonId){
+  const button=$(buttonId),isBackup=action.startsWith("backup-");
+  const passphrase=isBackup?$("backupPassphrase").value:$("backupRestorePassphrase").value;
+  const confirmation=$("backupPassphraseConfirm").value;
+  const repoName=$("backupRepo").value.trim();
+  const localPath=$("backupLocalPath").value.trim();
+  const releaseTag=$("backupGithubTag").value.trim();
+  const feedback=$(isBackup?"backupCreateFeedback":"backupRestoreFeedback");
+  if(passphrase.length<12){feedback.textContent="Use an encryption passphrase with at least 12 characters.";notify("Encryption passphrase must be at least 12 characters.","error");return;}
+  if(isBackup&&passphrase!==confirmation){feedback.textContent="The confirmation does not match the encryption passphrase.";notify("The passphrases do not match.","error");return;}
+  let inputs=[],label="",confirmationText="";
+  if(action==="backup-local"){
+   label="Create encrypted local Termux snapshot";
+   inputs=[passphrase];
+   confirmationText="Create an encrypted snapshot in Android shared storage? It includes your projects, shell settings, GitHub CLI credentials, SSH keys, local signing keys and package inventory. It excludes generated build output and caches. Nothing will be uploaded to GitHub.";
+  }else if(action==="backup-github"){
+   label="Create and upload encrypted Termux snapshot";
+   inputs=[repoName,passphrase];
+   confirmationText="Create a local encrypted snapshot and upload that same encrypted file to a GitHub Release? DevConsole will create the requested repository if missing, verify that it is private, and refuse to upload to a public repository. Your plaintext data and passphrase are never committed to Git.";
+  }else if(action==="restore-local"){
+   label="Restore encrypted local Termux snapshot";
+   inputs=[localPath,passphrase];
+   confirmationText="Restore the selected local snapshot (or newest snapshot when the path is blank)? Matching files in Termux HOME and PREFIX/etc will be replaced. Other files will remain. Saved packages will be reinstalled from current repositories. Verify that you selected the intended backup.";
+  }else{
+   label="Restore encrypted Termux snapshot from GitHub";
+   inputs=[repoName,releaseTag,passphrase];
+   confirmationText="Download and restore the newest published backup (or the specified Release tag) from the private GitHub repository? Matching files will be replaced; files absent from the snapshot will remain. The archive will be checksum-verified and GPG-authenticated before extraction.";
+  }
+  if(action==="restore-local"||action==="restore-github"){
+   if(!(await confirmAction(confirmationText,"Confirm Termux restore","Verify and restore")))return;
+  }else if(!(await confirmAction(confirmationText,"Confirm encrypted backup","Create backup")))return;
+  button.disabled=true;feedback.textContent=label+"…";
+  try{
+   const result=await startAction(action,inputs,label,false,"backup");
+   const output=String(result&&result.job&&result.job.output||"").trim();
+   feedback.textContent=(label+" completed.")+(output?"\n"+output.slice(-1800):"");
+   notify(label+" completed.","success");
+  }catch(error){
+   feedback.textContent=label+" failed: "+error.message;
+   notify(error.message,"error");
+  }finally{
+   $("backupPassphrase").value="";$("backupPassphraseConfirm").value="";$("backupRestorePassphrase").value="";
+   button.disabled=false;
+  }
+ }
+
  let studioSelectGlobalEventsBound=false;
  function syncCustomSelect(select){
   const picker=select&&select._studioPicker;if(!picker)return;
@@ -2805,6 +2851,10 @@ function formatBytes(bytes){
   $("testSsh").onclick=()=>settingsAction("sshtest",[]).catch(e=>notify(e.message));
   $("switchSsh").onclick=()=>settingsAction("remotessh",[]).catch(e=>notify(e.message));
   $("checkGithubRuns").onclick=()=>settingsAction("ghstatus",[]).catch(e=>notify(e.message));
+  $("backupLocalButton").onclick=()=>submitBackupAction("backup-local","backupLocalButton");
+  $("backupGithubButton").onclick=()=>submitBackupAction("backup-github","backupGithubButton");
+  $("restoreLocalButton").onclick=()=>submitBackupAction("restore-local","restoreLocalButton");
+  $("restoreGithubButton").onclick=()=>submitBackupAction("restore-github","restoreGithubButton");
   $("saveConcurrencySettings").onclick=()=>saveConcurrencySettings();
   $("operationDetailsToggle").onclick=toggleOperationDetails;
   $("operationCopyLog").onclick=()=>copyOperationLogs().catch(error=>notify(error.message,"error"));
