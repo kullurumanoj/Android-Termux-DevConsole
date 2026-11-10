@@ -140,6 +140,62 @@ class ProjectJdkTests(unittest.TestCase):
             self.assertFalse(result["ok"])
             self.assertIn("javac compile probe failed", result["candidates"][0]["reason"])
 
+
+    def test_termux_openjdk_package_discovery_and_project_selection(self):
+        packages = manager._termux_openjdk_packages(
+            "openjdk-17/stable 17.0.15 aarch64\\n"
+            "openjdk-21/stable 21.0.7 aarch64\\n"
+            "openjdk-25/stable 25.0.1 aarch64\\n"
+        )
+        self.assertEqual(packages, {
+            17: "openjdk-17", 21: "openjdk-21", 25: "openjdk-25",
+        })
+        project = {
+            "minimum_java": 17, "gradle_version": "8.5.0",
+            "gradle_agp_conflict": False, "daemon_java": None,
+            "java_toolchains": [],
+        }
+        self.assertEqual(
+            manager._select_termux_openjdk_packages(project, packages),
+            ["openjdk-21"],
+        )
+
+    def test_termux_installer_includes_explicit_java_toolchains(self):
+        project = {
+            "minimum_java": 17, "gradle_version": "9.3.1",
+            "gradle_agp_conflict": False, "daemon_java": None,
+            "java_toolchains": [17],
+        }
+        packages = {17: "openjdk-17", 21: "openjdk-21", 25: "openjdk-25"}
+        self.assertEqual(
+            manager._select_termux_openjdk_packages(project, packages),
+            ["openjdk-17", "openjdk-25"],
+        )
+
+    def test_termux_installer_respects_pinned_gradle_daemon_jdk(self):
+        project = {
+            "minimum_java": 17, "gradle_version": "9.3.1",
+            "gradle_agp_conflict": False, "daemon_java": 17,
+            "java_toolchains": [],
+        }
+        packages = {17: "openjdk-17", 21: "openjdk-21", 25: "openjdk-25"}
+        self.assertEqual(
+            manager._select_termux_openjdk_packages(project, packages),
+            ["openjdk-17"],
+        )
+
+    def test_termux_installer_refuses_agp_wrapper_conflict_and_unavailable_versions(self):
+        project = {
+            "minimum_java": 17, "gradle_version": "9.3.1",
+            "gradle_agp_conflict": False, "daemon_java": None,
+            "java_toolchains": [],
+        }
+        with self.assertRaisesRegex(ValueError, "No Termux OpenJDK package"):
+            manager._select_termux_openjdk_packages(project, {8: "openjdk-8", 11: "openjdk-11"})
+        project["gradle_agp_conflict"] = True
+        with self.assertRaisesRegex(ValueError, "mismatch"):
+            manager._select_termux_openjdk_packages(project, {17: "openjdk-17"})
+
     def test_gradle_java_arguments_reach_distribution_helper(self):
         command = [
             "python3", "/tmp/gradle_distribution.py", "run", "--gradle-dir", "/tmp/app",
