@@ -1344,7 +1344,7 @@ def restore_environment_configuration(manifest: dict, java_restored: bool = Fals
         if cmdline_tools.is_dir():
             for command_dir in sorted((p for p in cmdline_tools.iterdir() if p.is_dir() and not p.is_symlink()), key=lambda p: p.name):
                 if re.fullmatch(r"[A-Za-z0-9._-]{1,80}", command_dir.name):
-                    lines.append('if [ -d "$ANDROID_HOME/cmdline-tools/' + command_dir.name + '/bin" ]; then PATH="$ANDROID_HOME/cmdline-tools/' + ' + command_dir.name + '/bin:$PATH"; fi')
+                    lines.append('if [ -d "$ANDROID_HOME/cmdline-tools/' + command_dir.name + '/bin" ]; then PATH="$ANDROID_HOME/cmdline-tools/' + command_dir.name + '/bin:$PATH"; fi')
         java_record = development.get("java", {})
         java_home = resolve_portable_path(java_record.get("java_home") if isinstance(java_record, dict) else None)
         if java_home and java_home.is_dir():
