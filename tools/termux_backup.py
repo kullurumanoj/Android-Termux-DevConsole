@@ -292,6 +292,8 @@ def _gradle_inventory() -> dict:
             gradle_executable = current_path / "bin" / "gradle"
             if gradle_executable.is_file() and os.access(gradle_executable, os.X_OK):
                 extracted.append({
+                    "size": gradle_executable.stat().st_size,
+                    "sha256": sha256_file(gradle_executable),
                     "path": "home/" + gradle_executable.relative_to(HOME).as_posix(),
                     "version_dir": current_path.name,
                 })
@@ -1284,6 +1286,16 @@ def verify_gradle_distributions(development: dict) -> list[str]:
                 problems.append("Gradle distribution ZIP is unreadable: " + str(record.get("path")))
         else:
             problems.append("Gradle distribution ZIP was not valid when backed up: " + str(record.get("path")))
+    for record in gradle.get("extracted_installations", []):
+        if not isinstance(record, dict):
+            problems.append("Malformed extracted Gradle installation record")
+            continue
+        executable = resolve_portable_path(record.get("path"))
+        if executable is None or not executable.is_file() or not os.access(executable, os.X_OK):
+            problems.append("Missing extracted Gradle executable: " + str(record.get("path", "(unknown)")))
+            continue
+        if executable.stat().st_size != record.get("size") or sha256_file(executable) != record.get("sha256"):
+            problems.append("Extracted Gradle executable checksum mismatch: " + str(record.get("path")))
     return problems
 
 
@@ -1294,25 +1306,40 @@ def restore_java_selection(manifest: dict) -> bool:
     javac_path = resolve_portable_path(java_record.get("javac_path"))
     java_home = resolve_portable_path(java_record.get("java_home"))
     if not java_path or not javac_path or not java_path.is_file() or not javac_path.is_file():
-        say("Saved JDK is incomplete (java and javac are both required); no Java alternative was changed.")
+        say("Saved JDK is incomplete (both java and javac are required); current Java selection was left unchanged.")
         return False
     if not os.access(java_path, os.X_OK) or not os.access(javac_path, os.X_OK):
-        say("Saved JDK executables are not executable; no Java alternative was changed.")
+        say("Saved JDK executables are not executable; current Java selection was left unchanged.")
         return False
     java_result = capture([str(java_path), "-version"], timeout=30)
     javac_result = capture([str(javac_path), "-version"], timeout=30)
     if java_result.returncode != 0 or javac_result.returncode != 0:
-        say("Saved JDK failed runtime/compiler execution checks; no Java alternative was changed.")
+        say("Saved JDK failed runtime/compiler execution checks; current Java selection was left unchanged.")
         return False
+
     alternatives = shutil.which("update-alternatives")
     if alternatives:
+        old_paths: dict[str, str] = {}
+        for name in ("java", "javac"):
+            current = shutil.which(name)
+            if current:
+                resolved = capture(["readlink", "-f", current])
+                old_paths[name] = resolved.stdout.strip() if resolved.returncode == 0 else current
+        failures = []
         for name, candidate in (("java", java_path), ("javac", javac_path)):
             result = capture([alternatives, "--set", name, str(candidate)])
             if result.returncode != 0:
-                say("Could not set the saved " + name + " alternative; verify it manually.")
-                return False
-        if java_restored and java_home and java_home.is_dir():
+                failures.append(name)
+                break
+        if failures:
+            # Do not leave a half-switched JDK if one alternatives group is absent.
+            for name, old_path in old_paths.items():
+                capture([alternatives, "--set", name, old_path])
+            say("update-alternatives could not select the complete saved JDK; using the verified JAVA_HOME/PATH selection instead.")
+    if java_home and java_home.is_dir():
         os.environ["JAVA_HOME"] = str(java_home)
+    else:
+        os.environ.pop("JAVA_HOME", None)
     os.environ["PATH"] = str(java_path.parent) + os.pathsep + os.environ.get("PATH", "")
     say("Saved JDK selection restored after both java and javac passed execution checks.")
     return True
@@ -1325,32 +1352,40 @@ def restore_environment_configuration(manifest: dict, java_restored: bool = Fals
     sdk_root = PREFIX / "opt" / "android-sdk"
     if sdk_root.is_dir():
         config_dir = HOME / ".config" / "android-devconsole"
+        if config_dir.is_symlink():
+            say("DevConsole config directory is a symlink; toolchain shell configuration was not written.")
+            return
         config_dir.mkdir(parents=True, exist_ok=True)
         env_file = config_dir / "android-sdk-env.sh"
+        if env_file.is_symlink():
+            say("Toolchain environment file is a symlink; it was not overwritten.")
+            return
         lines = [
             '# Generated by Android Termux DevConsole backup restore.',
             'export ANDROID_HOME="$PREFIX/opt/android-sdk"',
             'export ANDROID_SDK_ROOT="$ANDROID_HOME"',
-            'if [ -d "$ANDROID_HOME/cmdline-tools/latest/bin" ]; then PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"; fi',
             'if [ -d "$ANDROID_HOME/native-tools" ]; then PATH="$ANDROID_HOME/native-tools:$PATH"; fi',
         ]
-        build_tools = sdk_root / "build-tools"
-        if build_tools.is_dir():
-            for version_dir in sorted((p for p in build_tools.iterdir() if p.is_dir() and not p.is_symlink()), key=lambda p: p.name):
-                if not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", version_dir.name):
-                    continue
-                lines.append('if [ -d "$ANDROID_HOME/build-tools/' + version_dir.name + '" ]; then PATH="$ANDROID_HOME/build-tools/' + version_dir.name + ':$PATH"; fi')
-        cmdline_tools = sdk_root / "cmdline-tools"
-        if cmdline_tools.is_dir():
-            for command_dir in sorted((p for p in cmdline_tools.iterdir() if p.is_dir() and not p.is_symlink()), key=lambda p: p.name):
-                if re.fullmatch(r"[A-Za-z0-9._-]{1,80}", command_dir.name):
-                    lines.append('if [ -d "$ANDROID_HOME/cmdline-tools/' + command_dir.name + '/bin" ]; then PATH="$ANDROID_HOME/cmdline-tools/' + command_dir.name + '/bin:$PATH"; fi')
+        for parent, folder, child in (
+            (sdk_root, "cmdline-tools", "bin"),
+            (sdk_root, "build-tools", ""),
+        ):
+            base = parent / folder
+            if base.is_dir():
+                for entry in sorted((p for p in base.iterdir() if p.is_dir() and not p.is_symlink()), key=lambda p: p.name):
+                    if not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", entry.name):
+                        continue
+                    suffix = "/" + child if child else ""
+                    lines.append(
+                        'if [ -d "$ANDROID_HOME/' + folder + "/" + entry.name + suffix +
+                        '" ]; then PATH="$ANDROID_HOME/' + folder + "/" + entry.name + suffix + ':$PATH"; fi'
+                    )
         java_record = development.get("java", {})
         java_home = resolve_portable_path(java_record.get("java_home") if isinstance(java_record, dict) else None)
-        if java_home and java_home.is_dir():
+        if java_restored and java_home and java_home.is_dir():
             lines.append("export JAVA_HOME=" + shlex.quote(str(java_home)))
             lines.append('if [ -d "$JAVA_HOME/bin" ]; then PATH="$JAVA_HOME/bin:$PATH"; fi')
-        lines.extend(['export PATH', ''])
+        lines.extend(["export PATH", ""])
         temporary = env_file.with_name(env_file.name + ".tmp")
         temporary.write_text("\n".join(lines), encoding="utf-8")
         os.chmod(temporary, 0o600)
@@ -1358,36 +1393,38 @@ def restore_environment_configuration(manifest: dict, java_restored: bool = Fals
 
         bashrc = HOME / ".bashrc"
         marker = "# Android DevConsole restored toolchain environment"
-        if not bashrc.is_symlink():
+        hook = '[ -r "$HOME/.config/android-devconsole/android-sdk-env.sh" ] && . "$HOME/.config/android-devconsole/android-sdk-env.sh"'
+        if bashrc.is_symlink():
+            say("Termux .bashrc is a symlink; toolchain shell hook was not appended.")
+        else:
             old = bashrc.read_text(encoding="utf-8", errors="replace") if bashrc.is_file() else ""
             if marker not in old:
-                updated = old.rstrip() + ("\n\n" if old.strip() else "") + marker + '\n[ -r "$HOME/.config/android-devconsole/android-sdk-env.sh" ] && . "$HOME/.config/android-devconsole/android-sdk-env.sh"\n'
+                updated = old.rstrip() + ("\n\n" if old.strip() else "") + marker + "\n" + hook + "\n"
                 temporary = bashrc.with_name(bashrc.name + ".devconsole-restore-tmp")
                 temporary.write_text(updated, encoding="utf-8")
                 os.chmod(temporary, 0o600)
                 os.replace(temporary, bashrc)
-            else:
-                say("Existing DevConsole toolchain shell hook was preserved.")
 
     gradle = development.get("gradle", {})
-    override = resolve_portable_path(gradle.get("aapt2_override"))
+    override = resolve_portable_path(gradle.get("aapt2_override") if isinstance(gradle, dict) else None)
     if override and override.is_file():
         properties = HOME / ".gradle" / "gradle.properties"
-        if properties.is_symlink():
-            say("Gradle properties is a symlink; AAPT2 override was not rewritten.")
+        gradle_home = HOME / ".gradle"
+        if gradle_home.is_symlink() or properties.is_symlink():
+            say("Gradle configuration path is a symlink; AAPT2 override was not rewritten.")
         else:
-            properties.parent.mkdir(parents=True, exist_ok=True)
+            gradle_home.mkdir(parents=True, exist_ok=True)
             original = properties.read_text(encoding="utf-8", errors="replace") if properties.is_file() else ""
             key = "android.aapt2FromMavenOverride"
             new_line = key + "=" + str(override)
-            lines = [line for line in original.splitlines() if not line.lstrip().startswith(key + "=")]
-            lines.append(new_line)
+            preserved = [line for line in original.splitlines() if not line.lstrip().startswith(key + "=")]
+            preserved.append(new_line)
             temporary = properties.with_name(properties.name + ".devconsole-restore-tmp")
-            temporary.write_text("\n".join(lines).strip() + "\n", encoding="utf-8")
+            temporary.write_text("\n".join(preserved).strip() + "\n", encoding="utf-8")
             os.chmod(temporary, 0o600)
             os.replace(temporary, properties)
             say("Gradle AAPT2 compatibility override was rebased to the current Termux PREFIX.")
-    elif gradle.get("aapt2_override"):
+    elif isinstance(gradle, dict) and gradle.get("aapt2_override"):
         say("Saved AAPT2 override target is unavailable; the original Gradle property was left unchanged.")
 
 
