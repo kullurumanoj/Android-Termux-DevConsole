@@ -1611,8 +1611,12 @@ run_web_action() {
       IFS= read -r path || return 1
       IFS= read -r passphrase || return 1
       set +e
-      printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" restore local "$path" --passphrase-stdin
-      status=${PIPESTATUS[1]}
+      if [[ -n "$path" ]]; then
+        printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" restore local "$path" --passphrase-stdin
+      else
+        printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" restore local --passphrase-stdin
+      fi
+      status=\${PIPESTATUS[1]}
       set -e
       unset passphrase
       return "$status"
