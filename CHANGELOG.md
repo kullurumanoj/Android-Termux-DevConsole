@@ -9,6 +9,13 @@
 - The DevConsole self-updater now validates and installs the updated portable backup utility together with the dashboard and CLI.
 - Added tests for custom destinations, private-path rejection, restore-path validation, folder browsing, updater packaging and dashboard controls. Device-level visual and restore verification remains outstanding.
 
+## Unreleased — Step 4 JDK layout and custom backup locations
+
+- Reworked the Project JDK card into a responsive status/settings/details/actions layout. Manual override fields, repair/install actions and feedback now stack cleanly on narrow screens and remain aligned on wider screens.
+- Added a shared-storage folder browser for both backup destination and local restore selection. Custom backup destinations are accepted only inside Android shared storage; relative paths resolve from shared storage and new folders are created as needed.
+- Local and GitHub backups write the encrypted archive, checksum, standalone restore utility and recovery note into the selected folder. The recovery note includes the exact selected path; local restore can select the newest archive in a chosen folder.
+- Added dashboard layout assertions and retained regression coverage for default/custom paths, path traversal, symlink escapes, folder restore selection and portable recovery notes.
+
 ## Unreleased — Self-repairing JDK toolchain
 
 - The self-updater now validates and installs `tools/jdk_manager.py`, and the full installer records its source checkout so missing or outdated helper copies can be restored atomically using an explicit manager API version.
