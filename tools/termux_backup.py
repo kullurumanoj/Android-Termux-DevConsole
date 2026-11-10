@@ -173,11 +173,21 @@ def excluded_home_path(relative: tuple[str, ...]) -> bool:
         return False
     if any(part in EXCLUDED_DIRECTORY_NAMES for part in relative):
         return True
-    if len(relative) >= 2 and relative[:2] in EXCLUDED_GRADLE_PATHS:
+    if any(relative[:len(prefix)] == prefix for prefix in EXCLUDED_GRADLE_PATHS):
         return True
     if any(relative[:len(prefix)] == prefix for prefix in EXCLUDED_HOME_PREFIXES):
         return True
     return False
+
+
+def safe_relative_symlink(relative: tuple[str, ...], linkname: str) -> bool:
+    """Permit only relative links whose lexical target remains inside their tree."""
+    if not linkname or linkname.startswith("/") or "\\x00" in linkname or "\\\\" in linkname:
+        return False
+    import posixpath
+    parent = "/".join(relative[:-1])
+    normalized = posixpath.normpath(posixpath.join(parent, linkname))
+    return normalized not in ("..", ".") and not normalized.startswith("../")
 
 
 def excluded_prefix_etc_path(relative: tuple[str, ...]) -> bool:
@@ -217,7 +227,10 @@ def add_tree(tar: tarfile.TarFile, source: Path, archive_name: str,
         return
 
     if info.issym():
-        tar.addfile(info)
+        if safe_relative_symlink(relative, info.linkname):
+            tar.addfile(info)
+        else:
+            say(f"Skipping non-portable or external symlink: {archive_name}")
         return
 
     # Sockets, devices, FIFOs and other special files are not portable.
@@ -531,6 +544,9 @@ def decrypt_archive(encrypted: Path, plain: Path, password: str) -> None:
 def safe_member_path(name: str) -> PurePosixPath:
     if not name or "\x00" in name or "\\" in name:
         raise BackupError("The snapshot contains an invalid archive path.")
+    raw_parts = name.split("/")
+    if any(part in ("", ".", "..") for part in raw_parts):
+        raise BackupError("The snapshot contains a path that could escape its restore directory.")
     path = PurePosixPath(name)
     if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
         raise BackupError("The snapshot contains a path that could escape its restore directory.")
@@ -575,6 +591,16 @@ def install_saved_packages(packages: list[str]) -> list[str]:
         say("Termux pkg command is unavailable; restore package installation was skipped.")
         return packages
 
+    # Enable saved third-party repository packages before installing their
+    # consumers (for example tur-repo before openjdk-26).
+    repository_packages = [name for name in packages if name.endswith("-repo")]
+    remaining = [name for name in packages if name not in repository_packages]
+    if repository_packages:
+        say("Restoring third-party repository packages first…")
+        for package in repository_packages:
+            if run_live(["pkg", "install", "-y", package], timeout=900) != 0:
+                skipped.append(package)
+
     say("Refreshing Termux package indexes…")
     update_status = run_live(["pkg", "update", "-y"], timeout=900)
     if update_status != 0:
@@ -582,8 +608,8 @@ def install_saved_packages(packages: list[str]) -> list[str]:
 
     # Try batches first, then retry packages one at a time so a removed package
     # cannot prevent all the other saved development tools from being installed.
-    for offset in range(0, len(packages), 20):
-        batch = packages[offset:offset + 20]
+    for offset in range(0, len(remaining), 20):
+        batch = remaining[offset:offset + 20]
         status = run_live(["pkg", "install", "-y", *batch], timeout=1800)
         if status != 0:
             for package in batch:
@@ -621,6 +647,8 @@ def extract_snapshot(archive_path: Path) -> tuple[int, int]:
             path = safe_member_path(member.name)
             if member.issym():
                 symlink_names.add(path)
+                if not safe_relative_symlink(tuple(path.parts), member.linkname):
+                    raise BackupError("The snapshot contains an absolute or escaping symbolic link.")
             elif not (member.isdir() or member.isfile()):
                 if path.parts[0] != "metadata":
                     raise BackupError("The snapshot contains a special file type that cannot be restored.")
@@ -638,7 +666,7 @@ def extract_snapshot(archive_path: Path) -> tuple[int, int]:
         roots = {"home": HOME, "prefix-etc": PREFIX / "etc"}
         for member, path in validated:
             root_name = path.parts[0]
-            if root_name == "metadata":
+            if root_name == "metadata" or root_name not in roots_to_restore:
                 continue
             root = roots[root_name]
             relative = tuple(path.parts[1:])
@@ -730,6 +758,8 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
         say(f"Snapshot created: {manifest.get('created_at', 'unknown time')}")
         say(f"Saved manual package count: {len(packages)}")
         say("Package versions are restored from current repositories, not pinned to historical builds.")
+        say("Restoring Termux repository configuration first…")
+        extract_snapshot(plain, {"prefix-etc"})
         say("Restoring saved Termux packages…")
         skipped = install_saved_packages(packages)
 
