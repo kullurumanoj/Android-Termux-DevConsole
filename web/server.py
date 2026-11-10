@@ -762,14 +762,37 @@ def _write_profile_values(profile_path: Path, updates: dict[str, str]) -> None:
         raise
 
 
+JDK_MANAGER_API_VERSION = 2
+
+
+def _jdk_manager_is_current(candidate: Path) -> bool:
+    """Reject stale helpers whose CLI does not implement the current dashboard contract."""
+    if candidate.is_symlink() or not candidate.is_file():
+        return False
+    try:
+        with candidate.open("r", encoding="utf-8") as source:
+            for _ in range(80):
+                line = source.readline()
+                if not line:
+                    break
+                if re.fullmatch(
+                    rf"JDK_MANAGER_API_VERSION\\s*=\\s*{JDK_MANAGER_API_VERSION}\\s*\\n?",
+                    line,
+                ):
+                    return True
+    except (OSError, UnicodeError):
+        return False
+    return False
+
+
 def _jdk_manager_path(
     config_root: Path | None = None, install_root: Path | None = None
 ) -> Path | None:
-    """Find the installed manager, or atomically restore it from the recorded source checkout."""
+    """Find a current manager, or atomically refresh a missing/stale helper from source."""
     root = install_root or ROOT
     installed = (root / "tools" / "jdk_manager.py", root.parent / "tools" / "jdk_manager.py")
     for candidate in installed:
-        if candidate.is_file() and not candidate.is_symlink():
+        if _jdk_manager_is_current(candidate):
             return candidate
 
     source_roots: list[Path] = []
@@ -786,12 +809,12 @@ def _jdk_manager_path(
         if not source_root.is_absolute() or source_root.is_symlink() or not source_root.is_dir():
             continue
         source = source_root / "tools" / "jdk_manager.py"
-        if not source.is_file() or source.is_symlink():
+        if not _jdk_manager_is_current(source):
             continue
         try:
             with JDK_MANAGER_REPAIR_LOCK:
                 for candidate in installed:
-                    if candidate.is_file() and not candidate.is_symlink():
+                    if _jdk_manager_is_current(candidate):
                         return candidate
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 if destination.is_symlink() or (destination.exists() and not destination.is_file()):
@@ -812,7 +835,7 @@ def _jdk_manager_path(
                     except OSError:
                         pass
                     raise
-                if destination.is_file() and not destination.is_symlink():
+                if _jdk_manager_is_current(destination):
                     return destination
         except OSError:
             continue
