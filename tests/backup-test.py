@@ -42,6 +42,7 @@ class BackupPathTests(unittest.TestCase):
         self.assertTrue(backup.safe_relative_symlink(("home", "repo", "link"), "../other"))
         self.assertFalse(backup.safe_relative_symlink(("home", "repo", "link"), "../../outside"))
         self.assertFalse(backup.safe_relative_symlink(("home", "repo", "link"), "../../outside", archive_path=True))
+        self.assertFalse(backup.safe_relative_symlink(("home", "link"), "../outside", archive_path=True))
         self.assertFalse(backup.safe_relative_symlink(("home", "repo", "link"), "/storage/emulated/0"))
         self.assertFalse(backup.safe_relative_symlink(("home", "repo", "link"), "bad\\target"))
         self.assertFalse(backup.safe_relative_symlink(("home", "repo", "link"), "bad\x00target"))
