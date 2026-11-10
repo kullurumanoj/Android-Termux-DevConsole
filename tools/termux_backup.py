@@ -28,7 +28,7 @@ ARCHIVE_SUFFIX = ".tar.gz.gpg"
 FORMAT_VERSION = 1
 MIN_PASSPHRASE_LENGTH = 12
 MAX_GITHUB_ASSET_BYTES = 1_900_000_000
-REPO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$")
+REPO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
 PACKAGE_RE = re.compile(r"^[A-Za-z0-9+_.:-]+$")
 TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$")
 
