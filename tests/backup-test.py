@@ -56,7 +56,7 @@ class BackupSelectionTests(unittest.TestCase):
             (".gradle", "caches", "modules-2"),
             (".gradle", "wrapper", "dists", "gradle-9"),
             (".local", "state", "android-devconsole", "logs", "build.log"),
-            ("venvs", "automation", "lib", "python3.13", "site-packages", "requests"),
+            (".local", "state", "android-devconsole", "gradle-distributions", "gradle-9.zip"),
         ]
         for path in excluded:
             with self.subTest(path=path):
@@ -70,6 +70,7 @@ class BackupSelectionTests(unittest.TestCase):
             ("projects", "tool.py"),
             ("Android-Termux-DevConsole", ".git", "config"),
             ("venvs", "automation", "bin", "python"),
+            ("venvs", "automation", "lib", "python3.13", "site-packages", "requests"),
         ]
         for path in kept:
             with self.subTest(path=path):
