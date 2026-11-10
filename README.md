@@ -65,16 +65,15 @@ Open **Workspace tools → Backup & Restore** to manually create an encrypted lo
 
 Snapshots use GPG AES-256 and a SHA-256 checksum. GitHub uploads are refused unless the destination repository is confirmed private. Keep the encryption passphrase safe and separate: it is not stored or recoverable.
 
-For command-line backups and first-run recovery after reinstalling Termux, see [Encrypted Termux backup and restore](docs/TERMUX-BACKUP-RESTORE.md). The quick recovery sequence is:
+For command-line backups and first-run recovery after reinstalling Termux, see [Encrypted Termux backup and restore](docs/TERMUX-BACKUP-RESTORE.md). Each backup also copies a standalone, non-secret restore utility into Android shared storage. After reinstalling Termux, the usual local restore sequence is:
 
 ```bash
-pkg update && pkg upgrade -y
-pkg install -y git gh gnupg python
-gh auth login
-gh repo clone kullurumanoj/Android-Termux-DevConsole
-cd ~/Android-Termux-DevConsole && bash install.sh
-android-devconsole restore github
+termux-setup-storage
+pkg update && pkg install -y python gnupg
+python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local
 ```
+
+This does not depend on the cached dashboard or a fresh DevConsole clone. A GitHub-only recovery after loss of the phone's shared storage still requires `gh auth login` and a DevConsole clone before running `android-devconsole restore github`.
 
 ### Resilient Gradle distribution downloads
 
