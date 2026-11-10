@@ -21,6 +21,7 @@ import tarfile
 import time
 import tempfile
 import zipfile
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
@@ -360,10 +361,12 @@ def _sdk_inventory() -> dict:
         for name in sorted(files):
             candidate = current_path / name
             relative = candidate.relative_to(sdk).as_posix()
+            sdk_relative_parts = current_path.relative_to(sdk).parts
             should_hash = (
                 name in ANDROID_NATIVE_TOOL_NAMES
                 or name.startswith(("aapt2.", "zipalign."))
-                or name in {"aapt2.google-x86_64", "zipalign.google-x86_64"}
+                or name in {"android.jar", "source.properties", "packages.xml"}
+                or "licenses" in sdk_relative_parts
             )
             if not should_hash or candidate.is_symlink() or not candidate.is_file():
                 continue
@@ -1453,6 +1456,39 @@ def restore_environment_configuration(manifest: dict, java_restored: bool = Fals
         say("Saved AAPT2 override target is unavailable; the original Gradle property was left unchanged.")
 
 
+def verify_sdk_metadata_consistency(sdk_root: Path) -> tuple[bool, str]:
+    metadata = sdk_root / "packages.xml"
+    if not metadata.is_file():
+        return False, "packages.xml is missing"
+    try:
+        document = ET.parse(metadata)
+    except (ET.ParseError, OSError) as exc:
+        return False, "packages.xml is unreadable: " + str(exc)
+    installed = {
+        element.attrib.get("path", "")
+        for element in document.findall(".//localPackage")
+        if element.attrib.get("path")
+    }
+    expected: set[str] = set()
+    for collection in ("platforms", "build-tools", "cmdline-tools"):
+        base = sdk_root / collection
+        if not base.is_dir():
+            continue
+        for directory in base.iterdir():
+            if directory.is_symlink() or not directory.is_dir():
+                continue
+            properties = _read_source_properties(directory / "source.properties")
+            package_path = properties.get("Pkg.Path")
+            if package_path:
+                expected.add(package_path)
+    missing = sorted(expected - installed)
+    if missing:
+        return False, "packages.xml does not list: " + ", ".join(missing[:8])
+    if not installed:
+        return False, "packages.xml contains no localPackage entries"
+    return True, f"{len(installed)} installed SDK package record(s) are present"
+
+
 def _tool_result(label: str, ok: bool, detail: str = "", severity: str = "fail") -> bool:
     status = "PASS" if ok else ("WARN" if severity == "warn" else "FAIL")
     say(f"[{status}] {label}" + (": " + detail if detail else ""))
@@ -1621,9 +1657,12 @@ def doctor_toolchain(project: str | None = None, build_test: bool = False) -> in
         else:
             _tool_result("SDK Manager execution", False, "cmdline-tools/*/bin/sdkmanager missing or failed")
             failures += 1
-        if not _tool_result("SDK licenses", (sdk / "licenses").is_dir(), "licenses directory"):
+        license_dir = sdk / "licenses"
+        license_files = [item for item in license_dir.iterdir() if item.is_file()] if license_dir.is_dir() else []
+        if not _tool_result("SDK licenses", bool(license_files), f"{len(license_files)} license file(s)"):
             failures += 1
-        _tool_result("SDK package metadata", (sdk / "packages.xml").is_file(), "packages.xml", severity="warn")
+        metadata_ok, metadata_detail = verify_sdk_metadata_consistency(sdk)
+        _tool_result("SDK package metadata consistency", metadata_ok, metadata_detail, severity="warn")
 
         zipalign = build / "zipalign"
         if zipalign.is_file() and os.access(zipalign, os.X_OK):
