@@ -95,6 +95,12 @@ Restore a specific local snapshot:
 
     android-devconsole restore local "$HOME/storage/shared/TermuxPortable/termux-devconsole-YYYYMMDDTHHMMSSZ.tar.gz.gpg"
 
+Restore the newest snapshot from a custom backup folder:
+
+    android-devconsole restore local "$HOME/storage/shared/Documents/TermuxBackups"
+
+A folder path selects the newest encrypted snapshot in that folder. You can also enter a full archive path.
+
 Restore the newest published GitHub backup:
 
     android-devconsole restore github
@@ -146,6 +152,8 @@ This works without the cached dashboard, without cloning DevConsole first, and w
 5. Restart Termux so the reconstructed environment is loaded, then run the standalone doctor:
 
     python "$HOME/storage/shared/TermuxPortable/termux_backup.py" doctor --toolchain
+
+For a custom backup location, use the helper path written in that folder's recovery note for the restore and doctor commands.
 
 6. Launch the restored dashboard:
 
