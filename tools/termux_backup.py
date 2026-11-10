@@ -272,7 +272,7 @@ def _gradle_inventory() -> dict:
                 candidate = current_path / name
                 if name.lower().endswith(".zip") and not name.endswith(SDK_EXCLUDED_SUFFIXES):
                     try:
-                        match = re.search(r"gradle-([0-9][A-Za-z0-9.+-]*)", name)
+    match = re.search(r"gradle-([0-9][A-Za-z0-9.+-]*)-(?:bin|all)\.zip", url)
                         valid_zip = False
                         if zipfile.is_zipfile(candidate):
                             try:
@@ -1176,13 +1176,47 @@ def restore_android_sdk(archive_path: Path, manifest: dict) -> bool:
     if opt.is_symlink():
         raise BackupError("Refusing to restore Android SDK through a symlinked PREFIX/opt.")
     opt.mkdir(parents=True, exist_ok=True)
-    stage_parent = opt / (".android-sdk.restore-" + str(os.getpid()))
-    staged_sdk = stage_parent / "android-sdk"
     target_sdk = opt / "android-sdk"
-    rollback_sdk = opt / (".android-sdk.rollback-" + str(os.getpid()))
-    if stage_parent.exists() or rollback_sdk.exists():
-        raise BackupError("A previous interrupted SDK restore needs manual inspection: " + str(stage_parent))
-    stage_parent.mkdir(mode=0o700)
+    rollback_dirs = sorted(
+        (p for p in opt.glob(".android-sdk.rollback-*") if p.is_dir() and not p.is_symlink()),
+        key=lambda p: p.name,
+    )
+    if not target_sdk.exists() and rollback_dirs:
+        if len(rollback_dirs) != 1:
+            raise BackupError("Multiple interrupted SDK rollback copies found; inspect PREFIX/opt before retrying.")
+        os.replace(rollback_dirs[0], target_sdk)
+        rollback_dirs = []
+        say("Recovered the previous Android SDK from an interrupted restore.")
+    elif target_sdk.exists() and rollback_dirs:
+        if target_sdk.is_symlink() or not target_sdk.is_dir():
+            raise BackupError("Existing Android SDK path is not a normal directory; left untouched.")
+        target_problems = verify_sdk_tree(target_sdk, sdk_manifest)
+        if target_problems and len(rollback_dirs) == 1:
+            quarantine = opt / (".android-sdk.failed-" + str(time.time_ns()))
+            os.replace(target_sdk, quarantine)
+            try:
+                os.replace(rollback_dirs[0], target_sdk)
+            except Exception:
+                os.replace(quarantine, target_sdk)
+                raise
+            shutil.rmtree(quarantine, ignore_errors=True)
+            rollback_dirs = []
+            say("Recovered the previous SDK after detecting an interrupted, invalid replacement.")
+        elif target_problems:
+            raise BackupError("Existing SDK failed validation and rollback is ambiguous; no SDK was changed.")
+        else:
+            for old_sdk in rollback_dirs:
+                shutil.rmtree(old_sdk)
+            rollback_dirs = []
+            say("Cleaned up a verified SDK restore interrupted after its atomic swap.")
+
+    for stale_stage in opt.glob(".android-sdk.restore-*"):
+        if stale_stage.is_dir() and not stale_stage.is_symlink():
+            shutil.rmtree(stale_stage, ignore_errors=True)
+
+    stage_parent = Path(tempfile.mkdtemp(prefix=".android-sdk.restore-", dir=opt))
+    staged_sdk = stage_parent / "android-sdk"
+    rollback_sdk = opt / (".android-sdk.rollback-" + str(time.time_ns()))
     moved_old = False
     installed_new = False
     try:
@@ -1482,12 +1516,12 @@ def doctor_toolchain(project: str | None = None, build_test: bool = False) -> in
             failures += 1
 
         sdk_aapt2 = build / "aapt2"
-        if not _run_tool("Build Tools AAPT2 execution", [str(sdk_aapt2), "version"]) if sdk_aapt2.is_file() else False:
-            _tool_result("Build Tools AAPT2 execution", False, "not found")
+        aapt2_exec_ok = sdk_aapt2.is_file() and _run_tool("Build Tools AAPT2 execution", [str(sdk_aapt2), "version"])
+        if not aapt2_exec_ok:
+            _tool_result("Build Tools AAPT2 execution", False, "not found or failed")
             failures += 1
         if not _aapt2_resource_probe(sdk_aapt2, "Build Tools AAPT2 resource compilation"):
             failures += 1
-
         native_aapt2 = sdk / "native-tools" / "aapt2"
         if native_aapt2.is_file():
             if not _run_tool("Native-tools AAPT2 execution", [str(native_aapt2), "version"]):
