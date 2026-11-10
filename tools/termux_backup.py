@@ -272,7 +272,7 @@ def _gradle_inventory() -> dict:
                 candidate = current_path / name
                 if name.lower().endswith(".zip") and not name.endswith(SDK_EXCLUDED_SUFFIXES):
                     try:
-    match = re.search(r"gradle-([0-9][A-Za-z0-9.+-]*)-(?:bin|all)\.zip", url)
+                        match = re.search(r"gradle-([0-9]+(?:\.[0-9]+)*)", name)
                         valid_zip = False
                         if zipfile.is_zipfile(candidate):
                             try:
@@ -1509,7 +1509,7 @@ def _wrapper_distribution_is_cached(project_dir: Path) -> bool:
     properties = project_dir / "gradle" / "wrapper" / "gradle-wrapper.properties"
     values = parse_properties_file(properties)
     url = values.get("distributionUrl", "")
-    match = re.search(r"gradle-([0-9][A-Za-z0-9.+-]*)-(?:bin|all)\\.zip", url)
+    match = re.search(r"gradle-([0-9][A-Za-z0-9.+-]*)-(?:bin|all)\.zip", url)
     if not match:
         return False
     version = match.group(1)
