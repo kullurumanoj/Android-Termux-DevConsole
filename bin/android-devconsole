@@ -4,6 +4,7 @@ set -Eeuo pipefail
 
 APP_NAME="Android Termux DevConsole"
 BIN_DIR="${PREFIX:-$HOME/.local}/bin"
+WEB_SHARE_DIR="${PREFIX:-/data/data/com.termux/files/usr}/share/android-devconsole/web"
 CONFIG_ROOT="${ANDROID_DEVCONSOLE_CONFIG_ROOT:-${XDG_CONFIG_HOME:-$HOME/.config}/android-devconsole}"
 PROFILE_DIR="$CONFIG_ROOT/profiles"
 SIGNING_DIR="$CONFIG_ROOT/signing"
@@ -1441,11 +1442,21 @@ select_action() {
 }
 
 case "${1:-}" in
+  backup|restore)
+    [[ -f "$WEB_SHARE_DIR/tools/termux_backup.py" ]] || {
+      printf 'Backup/restore tools are not installed. Update DevConsole and run bash install.sh.\\n' >&2
+      exit 1
+    }
+    exec python3 "$WEB_SHARE_DIR/tools/termux_backup.py" "$@"
+    ;;
   --help|-h)
     cat <<HELP
 $APP_NAME
 
 Usage: android-devconsole [--web|--terminal|--web-stop|--help|--self-check]
+       android-devconsole backup local|github
+       android-devconsole restore local [snapshot-path]
+       android-devconsole restore github [--repo owner/name] [--tag tag]
 
 Starts the mobile browser dashboard by default. Use --terminal for the legacy dialog menu.
 Profiles: $PROFILE_DIR/*.conf
@@ -1574,6 +1585,50 @@ run_web_action() {
     fileshare) enable_termux_file_sharing ;;
     copydebug) copy_apk_to_downloads debug ;;
     copyrelease) copy_apk_to_downloads release ;;
+    backup-local)
+      local passphrase status
+      IFS= read -r passphrase || return 1
+      set +e
+      printf '%s\\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup local --passphrase-stdin
+      status=${PIPESTATUS[1]}
+      set -e
+      unset passphrase
+      return "$status"
+      ;;
+    backup-github)
+      local repo passphrase status
+      IFS= read -r repo || return 1
+      IFS= read -r passphrase || return 1
+      set +e
+      printf '%s\\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup github --repo "$repo" --passphrase-stdin
+      status=${PIPESTATUS[1]}
+      set -e
+      unset passphrase
+      return "$status"
+      ;;
+    restore-local)
+      local path passphrase status
+      IFS= read -r path || return 1
+      IFS= read -r passphrase || return 1
+      set +e
+      printf '%s\\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" restore local "$path" --passphrase-stdin
+      status=${PIPESTATUS[1]}
+      set -e
+      unset passphrase
+      return "$status"
+      ;;
+    restore-github)
+      local repo tag passphrase status
+      IFS= read -r repo || return 1
+      IFS= read -r tag || return 1
+      IFS= read -r passphrase || return 1
+      set +e
+      printf '%s\\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" restore github --repo "$repo" --tag "$tag" --passphrase-stdin
+      status=${PIPESTATUS[1]}
+      set -e
+      unset passphrase
+      return "$status"
+      ;;
     sshtest) test_ssh ;;
     remotessh) configure_remote_ssh ;;
     *) printf 'Unsupported dashboard action: %s\n' "$action" >&2; return 2 ;;
