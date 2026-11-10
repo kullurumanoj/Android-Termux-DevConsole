@@ -8,6 +8,7 @@ import os
 import sys
 import tarfile
 import tempfile
+import zipfile
 import unittest
 from pathlib import Path
 
@@ -432,6 +433,8 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
             javac.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             java.chmod(0o755)
             javac.chmod(0o755)
+            old_path = os.environ.get("PATH", "")
+            old_java_home = os.environ.get("JAVA_HOME")
             old_prefix = backup.PREFIX
             try:
                 backup.PREFIX = prefix
@@ -452,7 +455,11 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
                     self.assertFalse(backup.restore_java_selection(bad))
             finally:
                 backup.PREFIX = old_prefix
-                os.environ.pop("JAVA_HOME", None)
+                os.environ["PATH"] = old_path
+                if old_java_home is None:
+                    os.environ.pop("JAVA_HOME", None)
+                else:
+                    os.environ["JAVA_HOME"] = old_java_home
 
     def test_gradle_distribution_checksums_and_crc_are_verified(self):
         with tempfile.TemporaryDirectory() as temp:
