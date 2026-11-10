@@ -479,8 +479,12 @@ def install_compatible_jdks(project_dir: str) -> int:
         raise ValueError("The project's Gradle wrapper and Android Gradle Plugin versions conflict. Fix that mismatch first.")
 
     current = resolve(project_dir, "auto", "")
-    if current.get("ok"):
-        print("A compatible, healthy JDK is already installed. No package changes are needed.", flush=True)
+    missing_toolchains = [
+        warning for warning in current.get("warnings", [])
+        if warning.startswith("Project toolchain JDK(s) not currently installed:")
+    ]
+    if current.get("ok") and not missing_toolchains:
+        print("A compatible, healthy JDK and all requested Java toolchains are already installed. No package changes are needed.", flush=True)
         return 0
 
     print("Refreshing Termux package indexes…", flush=True)
