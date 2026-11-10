@@ -182,7 +182,7 @@ def excluded_home_path(relative: tuple[str, ...]) -> bool:
 
 def safe_relative_symlink(relative: tuple[str, ...], linkname: str) -> bool:
     """Permit only relative links whose lexical target remains inside their tree."""
-    if not linkname or linkname.startswith("/") or "\\x00" in linkname or "\\\\" in linkname:
+    if not linkname or linkname.startswith("/") or "\x00" in linkname or "\\\\" in linkname:
         return False
     import posixpath
     parent = "/".join(relative[:-1])
@@ -633,11 +633,12 @@ def ensure_parent_inside(root: Path, relative_parts: tuple[str, ...]) -> Path:
     return current
 
 
-def extract_snapshot(archive_path: Path) -> tuple[int, int]:
-    """Restore HOME and PREFIX/etc without following archive-created symlinks."""
+def extract_snapshot(archive_path: Path, roots_to_restore: set[str] | None = None) -> tuple[int, int]:
+    """Restore selected trees without following archive-created symlinks."""
     extracted_files = 0
     skipped_files = 0
     directory_modes: list[tuple[Path, int, float]] = []
+    roots_to_restore = roots_to_restore or {"home", "prefix-etc"}
 
     with tarfile.open(archive_path, "r:gz") as tar:
         members = tar.getmembers()
