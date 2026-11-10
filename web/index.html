@@ -1062,7 +1062,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  <section class="utility-view hidden" id="backupView">
   <div class="kicker">Workspace tools · Data protection</div><h1 class="heading" tabindex="-1">Backup &amp; Restore</h1>
   <p class="lead">Create a portable encrypted snapshot manually before uninstalling Termux. Backups are never scheduled or uploaded automatically.</p>
-  <div class="notice warn"><strong>Included:</strong> projects and Git history, Termux configuration, package inventory, Python/Node project files, GitHub CLI credentials, SSH keys and local signing keystores. The archive is encrypted locally with GPG AES-256 before it is saved or uploaded. Keep the passphrase somewhere safe; it cannot be recovered.</div>
+  <div class="notice warn"><strong>Included by default:</strong> projects and Git history, Termux configuration and package inventory, Android SDK platforms/Build Tools/command-line tools, custom ARM64 AAPT2 and zipalign alternatives, original Google binaries, verified Gradle distribution ZIPs and extracted distributions, Java/Javac selection, GitHub CLI credentials, SSH keys and signing keystores. Dependency caches, daemon state and generated build outputs remain excluded. The archive is encrypted locally with GPG AES-256. Keep the passphrase somewhere safe; it cannot be recovered.</div>
   <section class="card" aria-labelledby="backupCreateHeading">
    <div class="card-title" id="backupCreateHeading">Create a snapshot</div>
    <p class="card-copy">Local snapshots are stored in Android shared storage at <code>TermuxPortable</code>, outside Termux private app data. A GitHub backup also keeps a local encrypted copy and uploads the same encrypted file as a Release asset in a private repository.</p>
@@ -1080,7 +1080,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   </section>
   <section class="card" aria-labelledby="backupRestoreHeading">
    <div class="card-title" id="backupRestoreHeading">Restore a snapshot</div>
-   <p class="card-copy">Restore verifies the SHA-256 checksum and GPG authentication before it writes files. Existing files at matching paths are replaced; files not present in the snapshot are left alone. Saved packages are reinstalled from currently available repositories, so exact historical package versions are not guaranteed.</p>
+   <p class="card-copy">Restore verifies the SHA-256 checksum and GPG authentication before writing files. The Android SDK is extracted to a staging directory and checked against its manifest and native-tool hashes before an atomic swap; the previous SDK is retained for rollback until validation passes. HOME files use safe, per-file replacement. Saved packages are reinstalled from current repositories, Gradle distributions are checksum-checked, and a toolchain doctor runs automatically. Package versions are not pinned to historical builds.</p>
    <label class="section-label" for="backupLocalPath">Local snapshot path (optional)</label>
    <input class="field" id="backupLocalPath" type="text" placeholder="Blank = newest snapshot in TermuxPortable" autocomplete="off" spellcheck="false">
    <label class="section-label" for="backupGithubTag">GitHub Release tag (optional)</label>
@@ -1092,6 +1092,12 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
     <button class="btn amber" id="restoreGithubButton" type="button">Restore from GitHub</button>
    </div>
    <p class="hint" id="backupRestoreFeedback" role="status" aria-live="polite">For GitHub restore, authenticate with <code>gh auth login</code> first. You can also use <code>android-devconsole restore github</code> from a fresh Termux install.</p>
+  </section>
+  <section class="card" aria-labelledby="toolchainDoctorHeading">
+   <div class="card-title" id="toolchainDoctorHeading">Post-restore toolchain verification</div>
+   <p class="card-copy">Checks ARM64 architecture, Java and Javac, Android 36, Build Tools 36.0.0, SDK Manager, AAPT2 resource compilation, zipalign alignment, apksigner, D8, SDK metadata, the Gradle AAPT2 override and cached Gradle distributions. It never downloads a Gradle distribution automatically.</p>
+   <div class="actions"><button class="btn secondary" id="doctorToolchainButton" type="button">Run toolchain doctor</button></div>
+   <p class="hint" id="doctorToolchainFeedback" role="status" aria-live="polite">For a real app build test, use <code>android-devconsole doctor --toolchain --project PATH --build-test</code> in Termux.</p>
   </section>
   <div class="notice">Before uninstalling Termux, confirm the encrypted archive and the copied <code>termux_backup.py</code> restore utility are both present in Android shared storage. Reinstall Termux, run <code>termux-setup-storage</code>, install <code>python</code> and <code>gnupg</code>, then run <code>python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local</code>. This works without the cached page, a DevConsole clone or GitHub login. Also verify the GitHub Release when using GitHub backup.</div>
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
@@ -1157,7 +1163,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
    <h2>5. Workspace tools</h2>
    <h3>Pre-build checks</h3><p>Shows Java, keytool, GitHub CLI, SSH, Termux file-sharing and Downloads readiness. <strong>Enable APK hand-off</strong> is optional and changes the Termux <code>allow-external-apps</code> setting only after confirmation; consider its security implications.</p>
    <h3>Build history</h3><p>Keeps the latest 60 local and GitHub build records across Studio restarts. Local APK/AAB artifacts can be downloaded from their recorded worktree. GitHub records link to the exact matched Actions run; remote artifacts remain on GitHub. Clear history removes build records and matching logs only; other operation logs and APK/AAB build outputs are preserved.</p>
-   <h3>Backup &amp; Restore</h3><p>Use Workspace tools → Backup &amp; Restore to manually create a GPG AES-256 encrypted snapshot in Android shared storage or upload the same encrypted archive to a private GitHub Release. Snapshots include projects, Git history, Termux configuration, manual package inventory, GitHub CLI credentials, SSH keys and signing keystores; generated build outputs and caches are excluded. SHA-256 and GPG checks run before restore. Backups are never automatic. Each backup also copies a standalone restore script and first-run instructions into Android shared storage. After reinstalling Termux, run <code>termux-setup-storage</code>, install <code>python</code> and <code>gnupg</code>, then run <code>python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local</code>. This does not depend on the cached dashboard, a DevConsole clone or GitHub login. See the separate Termux backup guide for the full recovery sequence.</p>
+   <h3>Backup &amp; Restore</h3><p>Use Workspace tools → Backup &amp; Restore to manually create a GPG AES-256 encrypted snapshot in Android shared storage or upload the same encrypted archive to a private GitHub Release. Full backup is the default and includes projects, Git history, Termux configuration and package inventory, the complete installed Android SDK under <code>$PREFIX/opt/android-sdk</code> (including custom ARM64 binaries and original preserved Google binaries), verified Gradle distribution ZIPs and extracted distributions, Java/Javac selection, GitHub CLI credentials, SSH keys and signing keystores. Gradle dependency caches, daemon state, build outputs and temporary data remain excluded. Backup estimates the input size and checks free space before starting. SHA-256/GPG checks, SDK staging and rollback run during restore, followed by the automatic toolchain doctor. Each backup copies a standalone restore utility into Android shared storage. After reinstalling Termux, run <code>termux-setup-storage</code>, install <code>python</code> and <code>gnupg</code>, then run <code>python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local</code>. Use <code>python "$HOME/storage/shared/TermuxPortable/termux_backup.py" doctor --toolchain</code> after recovery. The Termux Android app and other Android APK applications are not included. See the separate Termux backup guide for details.</p>
    <h3>Advanced settings</h3><p>Contains optional GitHub secrets and SSH operations. You can upload signing secrets after validating a local key, test the dedicated GitHub SSH key, change a source remote to the DevConsole SSH alias after confirmation, and check release workflow status. Generating the SSH key is available from <code>android-devconsole --terminal</code>; add only its public <code>.pub</code> key to GitHub.</p>
   </section>
   <section class="card guide-section" id="guide-updates">
@@ -2852,6 +2858,17 @@ function formatBytes(bytes){
   $("testSsh").onclick=()=>settingsAction("sshtest",[]).catch(e=>notify(e.message));
   $("switchSsh").onclick=()=>settingsAction("remotessh",[]).catch(e=>notify(e.message));
   $("checkGithubRuns").onclick=()=>settingsAction("ghstatus",[]).catch(e=>notify(e.message));
+  $("doctorToolchainButton").onclick=async()=>{
+   const button=$("doctorToolchainButton"),feedback=$("doctorToolchainFeedback");
+   button.disabled=true;feedback.textContent="Running Android toolchain verification…";
+   try{
+    const result=await startAction("doctor-toolchain",[],"Android toolchain verification",false,"backup");
+    const output=String(result&&result.job&&result.job.output||"").trim();
+    feedback.textContent=output||"Toolchain verification finished. Review the operation output for individual checks.";
+    notify("Android toolchain verification finished.","success");
+   }catch(error){feedback.textContent="Toolchain verification failed: "+error.message;notify(error.message,"error");}
+   finally{button.disabled=false;}
+  };
   $("backupLocalButton").onclick=()=>submitBackupAction("backup-local","backupLocalButton");
   $("backupGithubButton").onclick=()=>submitBackupAction("backup-github","backupGithubButton");
   $("restoreLocalButton").onclick=()=>submitBackupAction("restore-local","restoreLocalButton");
