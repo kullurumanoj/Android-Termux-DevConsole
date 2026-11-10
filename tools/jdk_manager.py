@@ -415,6 +415,111 @@ def _candidate_compatible(candidate: dict[str, Any], project: dict[str, Any]) ->
     return True, "Compatible and healthy."
 
 
+
+def _termux_openjdk_packages(search_output: str) -> dict[int, str]:
+    """Return package names actually published by the configured Termux repositories."""
+    packages: dict[int, str] = {}
+    for line in search_output.splitlines():
+        match = re.search(r"\b(openjdk-(\d+))(?=[/\s]|$)", line, re.I)
+        if match:
+            packages[int(match.group(2))] = match.group(1)
+    return packages
+
+
+def _select_termux_openjdk_packages(project: dict[str, Any], packages: dict[int, str]) -> list[str]:
+    """Choose a runtime JDK and any explicitly requested Java toolchains."""
+    if project.get("gradle_agp_conflict"):
+        raise ValueError("Fix the project's Android Gradle Plugin and Gradle wrapper mismatch before installing a JDK.")
+
+    minimum = int(project.get("minimum_java") or 8)
+    maximum = _max_java_for_gradle(_version_tuple(project.get("gradle_version")))
+    daemon_java = project.get("daemon_java")
+    if daemon_java:
+        if int(daemon_java) < minimum or (maximum is not None and int(daemon_java) > maximum):
+            raise ValueError("The project's pinned Gradle daemon JDK is outside its supported Java range.")
+        runtime_options = [int(daemon_java)] if int(daemon_java) in packages else []
+    else:
+        runtime_options = [
+            major for major in packages
+            if major >= minimum and (maximum is None or major <= maximum)
+        ]
+    if not runtime_options:
+        upper = f" through Java {maximum}" if maximum is not None else " or newer"
+        raise ValueError(
+            f"No Termux OpenJDK package satisfies this project's Java {minimum}+ requirement{upper}. "
+            "Check the Termux repositories or use a compatible manually installed JDK."
+        )
+
+    required = {max(runtime_options)}
+    toolchains = {int(value) for value in project.get("java_toolchains", []) if int(value) > 0}
+    required.update(toolchains)
+    missing = sorted(required.difference(packages))
+    if missing:
+        raise ValueError(
+            "Termux does not currently publish OpenJDK package(s) for required Java version(s): "
+            + ", ".join(map(str, missing))
+            + ". Install those toolchains manually or update the project requirements."
+        )
+    return [packages[major] for major in sorted(required)]
+
+
+def install_compatible_jdks(project_dir: str) -> int:
+    """Install only the Termux OpenJDK package versions required by this project."""
+    prefix = Path(os.environ.get("PREFIX", "/data/data/com.termux/files/usr"))
+    if "com.termux" not in str(prefix).lower() and not os.environ.get("TERMUX_VERSION"):
+        raise ValueError("Automatic JDK installation is supported only inside the Termux app.")
+    pkg = shutil.which("pkg")
+    if not pkg:
+        raise ValueError("Termux package manager 'pkg' is unavailable. Open the Termux app and retry.")
+
+    project = inspect_project(project_dir)
+    if not project.get("wrapper_present") or not project.get("gradle_version"):
+        raise ValueError("Sync this project and make sure its Gradle wrapper is present before installing a JDK.")
+    if project.get("gradle_agp_conflict"):
+        raise ValueError("The project's Gradle wrapper and Android Gradle Plugin versions conflict. Fix that mismatch first.")
+
+    current = resolve(project_dir, "auto", "")
+    if current.get("ok"):
+        print("A compatible, healthy JDK is already installed. No package changes are needed.", flush=True)
+        return 0
+
+    print("Refreshing Termux package indexes…", flush=True)
+    updated = subprocess.run([pkg, "update", "-y"], check=False, timeout=600)
+    if updated.returncode:
+        raise RuntimeError("Termux package index refresh failed. Check the network and Termux repository configuration.")
+
+    print("Finding OpenJDK versions available for this project…", flush=True)
+    searched = subprocess.run(
+        [pkg, "search", "openjdk"], capture_output=True, text=True,
+        encoding="utf-8", errors="replace", timeout=120, check=False,
+    )
+    package_map = _termux_openjdk_packages((searched.stdout or "") + "\n" + (searched.stderr or ""))
+    if searched.returncode and not package_map:
+        detail = ((searched.stderr or searched.stdout or "").strip().splitlines() or [""])[-1][:300]
+        raise RuntimeError("Could not query Termux OpenJDK packages. " + detail)
+    selected_packages = _select_termux_openjdk_packages(project, package_map)
+    print("Installing only the project-compatible JDK package(s): " + ", ".join(selected_packages), flush=True)
+    installed = subprocess.run(
+        [pkg, "install", "-y", *selected_packages], check=False, timeout=1800,
+    )
+    if installed.returncode:
+        raise RuntimeError("Termux could not install the selected OpenJDK package(s). Review the package-manager output above.")
+
+    print("Verifying the installed JDK(s) with a compile-and-run health check…", flush=True)
+    result = resolve(project_dir, "auto", "")
+    if not result.get("ok"):
+        raise RuntimeError(result.get("error") or "The installed JDK did not pass compatibility checks.")
+    missing_toolchains = [
+        warning for warning in result.get("warnings", [])
+        if warning.startswith("Project toolchain JDK(s) not currently installed:")
+    ]
+    if missing_toolchains:
+        raise RuntimeError("The runtime JDK is ready, but a requested Java toolchain is still missing: " + " ".join(missing_toolchains))
+    selected = result["selected"]
+    print(f"Verified compatible JDK {selected['version']} at {selected['home']}.", flush=True)
+    return 0
+
+
 def resolve(project_dir: str, selection: str = "auto", jdk_home: str = "") -> dict[str, Any]:
     if selection not in ("auto", "custom"):
         raise ValueError("JDK selection must be 'auto' or 'custom'.")
@@ -520,12 +625,13 @@ def _emit_summary(result: dict[str, Any]) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
-    for name in ("inspect", "exec"):
+    for name in ("inspect", "exec", "install"):
         item = subparsers.add_parser(name)
         item.add_argument("--project", required=True)
-        item.add_argument("--selection", choices=("auto", "custom"), default="auto")
-        item.add_argument("--jdk-home", default="")
-        item.add_argument("--json", action="store_true")
+        if name != "install":
+            item.add_argument("--selection", choices=("auto", "custom"), default="auto")
+            item.add_argument("--jdk-home", default="")
+            item.add_argument("--json", action="store_true")
         if name == "exec":
             item.add_argument("gradle_command", nargs=argparse.REMAINDER)
     return parser
@@ -534,6 +640,12 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "install":
+        try:
+            return install_compatible_jdks(args.project)
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            print("JDK installation failed: " + str(exc), file=sys.stderr, flush=True)
+            return 1
     try:
         result = resolve(args.project, args.selection, args.jdk_home)
     except (OSError, ValueError) as exc:
