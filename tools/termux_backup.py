@@ -186,9 +186,13 @@ def safe_relative_symlink(relative: tuple[str, ...], linkname: str) -> bool:
     if not linkname or linkname.startswith("/") or "\x00" in linkname or "\\\\" in linkname:
         return False
     import posixpath
-    parent = "/".join(relative[:-1])
+    # Archive validation passes the top-level tree name as the first component;
+    # filesystem traversal passes paths relative to the tree root.
+    rooted = bool(relative and relative[0] in ("home", "prefix-etc", "metadata"))
+    parent_parts = relative[1:-1] if rooted else relative[:-1]
+    parent = "/".join(parent_parts)
     normalized = posixpath.normpath(posixpath.join(parent, linkname))
-    return normalized not in ("..", ".") and not normalized.startswith("../")
+    return normalized == "." or (normalized != ".." and not normalized.startswith("../") and not normalized.startswith("/"))
 
 
 def excluded_prefix_etc_path(relative: tuple[str, ...]) -> bool:
@@ -618,6 +622,7 @@ def install_saved_packages(packages: list[str]) -> list[str]:
 
 def ensure_parent_inside(root: Path, relative_parts: tuple[str, ...]) -> Path:
     root = root.resolve()
+    root.mkdir(parents=True, exist_ok=True)
     current = root
     for part in relative_parts:
         current = current / part
