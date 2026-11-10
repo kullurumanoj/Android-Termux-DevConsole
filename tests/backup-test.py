@@ -169,6 +169,21 @@ class BackupDestinationTests(unittest.TestCase):
             with patch.object(backup, "HOME", home):
                 self.assertEqual(backup.allowed_local_snapshot(str(custom)), newer.resolve())
 
+    def test_local_restore_resolves_relative_custom_folder_from_shared_storage(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp) / "termux-home"
+            shared = home / "storage" / "shared"
+            custom = shared / "Documents" / "DevConsole"
+            custom.mkdir(parents=True)
+            archive = custom / ("newest" + backup.ARCHIVE_SUFFIX)
+            archive.write_bytes(b"encrypted-test")
+            with patch.object(backup, "HOME", home):
+                self.assertEqual(
+                    backup.allowed_local_snapshot("Documents/DevConsole"),
+                    archive.resolve(),
+                )
+
     def test_portable_recovery_note_selects_its_own_custom_folder(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as temp:
