@@ -1714,7 +1714,7 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
 
         say(f"Snapshot created: {manifest.get('created_at', 'unknown time')}")
         say(f"Saved manual package count: {len(packages)}")
-        say("Termux package versions are resolved from current repositories; package-manager state is never copied.")
+        say("Termux package-manager state is never copied. Saved OpenJDK versions are attempted first when still published; other packages use current repository versions.")
         say("Restoring repository configuration first…")
         extract_snapshot(plain, {"prefix-etc"})
         say("Restoring saved Termux packages…")
