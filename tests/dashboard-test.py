@@ -307,7 +307,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'if path=="/api/profile/jdk":' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         server_source = (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         launcher_source = (ROOT / "bin" / "android-devconsole").read_text(encoding="utf-8")
-        assert '"capabilities": ["project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk", "jdk_manager_self_repair", "termux_jdk_auto_install"]' in server_source
+        assert '"capabilities": ["project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk", "jdk_manager_self_repair", "termux_jdk_auto_install", "shared_storage_backup_locations"]' in server_source
         assert 'if path=="/api/jdk/repair":' in server_source
         assert 'if path=="/api/jdk/install":' in server_source
         assert 'id="repairJdkManager"' in html and 'id="installCompatibleJdk"' in html
