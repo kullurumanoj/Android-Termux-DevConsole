@@ -229,6 +229,15 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert ".style.color" not in html and ".style.minWidth" not in html
         assert 'id="deviceSetupCard"' in html and 'id="enableTermuxFileSharing"' in html
         assert 'id="jdkPanel"' in html and 'id="jdkSelection"' in html
+        assert 'Java compatibility details' in html and 'class="technical-disclosure jdk-technical"' in html
+        assert 'id="studioUpdates"' in html and '<details class="update-controls">' in html
+        assert 'id="removeProject"' in html and 'class="project-management-details"' in html
+        assert 'id="backupCreateDetails"' in html and 'id="backupRestoreDetails"' in html
+        assert 'id="toolchainDoctorDetails"' in html and 'class="backup-inventory"' in html
+        assert 'id="backupDestinationPath"' in html and 'id="backupRestorePassphrase"' in html
+        assert 'studio-ux-overhaul' in html and '--dc-accent:#087b65' in html
+        assert '$("jdkPanel").classList.toggle("hidden",executionMode==="github")' in html
+        assert '$("stepper").style.setProperty("--step-progress"' in html
         assert 'async function loadJdkSettings(force=false)' in html
         assert 'async function saveJdkPreference()' in html
         assert 'id="releaseSigningPanel"' in html and 'id="configureReleaseKey"' in html
@@ -342,7 +351,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'dashboard_api_compatible() {' in launcher_source
         assert 'dashboard_api_compatible "$url"' in launcher_source
         assert "older than the installed dashboard files" in launcher_source
-        assert 'id="utilityModeBar"' in html and 'TOOLS MODE' in html
+        assert 'id="utilityModeBar"' in html and 'WORKSPACE' in html
         assert 'id="toolsHeaderBack"' in html and 'function setAppView(view)' in html
         assert 'data-app-view="tools"' in html and 'Back to build workflow' in html
         assert '#projectSummary .card-copy' in html and 'overflow-wrap:anywhere' in html
