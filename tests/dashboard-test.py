@@ -329,7 +329,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert '<aside class="inline-guidance" id="historyLearnMore">' in html
         assert 'id="updateBranch"' in html and 'aria-label="DevConsole source branch"' in html
         assert '"/api/update-branches"' in html and '"/api/update-check?branch="+encodeURIComponent(selectedBranch)' in html
-        assert 'JSON.stringify({branch:target,commit_sha:updateCommit})' in html
+        assert 'postWithQueue("/api/update",{branch:target,commit_sha:updateCommit},"DevConsole update")' in html
         assert 'id="removeProject"' in html
         assert '$("profileSelect").addEventListener("change"' in html
         assert 'projectSelectionPromise&&projectSelectionSlug===slug' in html
