@@ -866,6 +866,49 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 .diagnostic-log-head .diagnostic-label{margin:0}
 .diagnostic-log-head .btn{flex:0 0 auto}
 
+
+/* Project JDK panel: one responsive layout for status, settings and actions. */
+.jdk-panel{display:grid;gap:13px;min-width:0}
+.jdk-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;min-width:0}
+.jdk-heading-copy{flex:1;min-width:0}
+.jdk-heading-copy .card-title{margin-bottom:5px}
+.jdk-status{flex:0 0 auto;white-space:nowrap;max-width:48%;overflow-wrap:anywhere}
+.jdk-settings-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+.jdk-panel.jdk-manual .jdk-settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.jdk-setting{min-width:0}
+.jdk-setting .section-label{margin:0 0 7px}
+.jdk-setting select{min-width:0}
+.jdk-details{margin:0;min-width:0;padding:12px 13px;border:1px solid var(--line);border-radius:13px;background:var(--surface-soft);color:var(--muted);font-size:12px;line-height:1.55;white-space:pre-line;overflow-wrap:anywhere}
+.jdk-actions{display:flex;align-items:stretch;gap:9px;flex-wrap:wrap;margin:0}
+.jdk-actions .btn{min-width:0}
+.jdk-feedback{margin:0;color:var(--muted);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+@media(max-width:560px){
+ .jdk-heading{gap:9px}
+ .jdk-status{max-width:45%;white-space:normal;text-align:center}
+ .jdk-settings-grid{grid-template-columns:minmax(0,1fr)}
+ .jdk-actions{display:grid;grid-template-columns:minmax(0,1fr)}
+ .jdk-actions .btn{width:100%;min-height:44px}
+}
+
+
+/* Shared-storage backup folder selection. */
+.backup-location-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
+.backup-location-row .field{min-width:0}
+.backup-folder-dialog{width:min(94vw,560px)}
+.backup-folder-location{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft)}
+.backup-folder-location span{min-width:0;overflow-wrap:anywhere;color:var(--muted);font-size:11px;line-height:1.45}
+.backup-folder-list{display:grid;gap:7px;max-height:min(48vh,380px);overflow:auto;overscroll-behavior:contain;margin:10px 0}
+.backup-folder-item{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:46px;padding:11px 13px;border:1px solid var(--line);border-radius:11px;background:var(--surface-soft);color:var(--text);text-align:left;font-size:13px;font-weight:750;overflow-wrap:anywhere}
+.backup-folder-item::after{content:"›";flex:none;color:var(--muted);font-size:19px}
+.backup-folder-item:hover,.backup-folder-item:focus-visible{border-color:var(--accent);background:var(--accent-soft)}
+@media(max-width:560px){
+ .backup-location-row{grid-template-columns:minmax(0,1fr) auto}
+ .backup-location-row .field{grid-column:1/-1}
+ .backup-location-row .btn{width:100%}
+ .backup-folder-location{align-items:flex-start;flex-direction:column}
+ .backup-folder-location .btn{width:100%}
+}
+
 </style>
 </head>
 <body data-app-view="workflow">
@@ -977,16 +1020,31 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <label class="mode-choice" id="modeGithub"><input type="radio" name="executionMode" value="github"><span><strong>GitHub Actions</strong><small>On a GitHub-hosted runner</small></span></label>
  </div>
  <div class="notice hidden" id="modeNote" role="note">Local Online can download missing Gradle dependencies. Use it when a dependency is not already cached on this phone.</div>
- <section class="card" id="jdkPanel">
-  <div class="row"><div><div class="card-title">Project JDK</div><p class="card-copy">Automatic per project by default. DevConsole checks the Gradle wrapper and Android Gradle Plugin, then chooses the newest healthy JDK supported by that project.</p></div><span class="pill" id="jdkStatus">Not checked</span></div>
-  <label class="section-label" for="jdkSelection">JDK selection</label>
-  <select id="jdkSelection"><option value="auto">Auto-select compatible JDK (recommended)</option><option value="custom">Manual project override</option></select>
-  <div id="jdkOverrideBlock" class="hidden">
-   <label class="section-label" for="jdkHomeSelect">Compatible installed JDK</label>
-   <select id="jdkHomeSelect"><option value="">Choose a compatible JDK</option></select>
+ <section class="card jdk-panel" id="jdkPanel">
+  <div class="jdk-heading">
+   <div class="jdk-heading-copy">
+    <div class="card-title">Project JDK</div>
+    <p class="card-copy">Choose automatic compatibility checks or a manual JDK for this project. DevConsole verifies Java before every local build.</p>
+   </div>
+   <span class="pill jdk-status" id="jdkStatus">Not checked</span>
   </div>
-  <div class="notice" id="jdkDetails" role="status" aria-live="polite">JDK compatibility will be checked when this step opens.</div>
-  <div class="actions"><button class="btn secondary small" id="saveJdkPreference" type="button">Save JDK preference</button><span class="hint" id="jdkFeedback" role="status" aria-live="polite">Manual override is optional. Existing projects default to Auto.</span></div>
+  <div class="jdk-settings-grid">
+   <div class="jdk-setting">
+    <label class="section-label" for="jdkSelection">JDK selection</label>
+    <select id="jdkSelection"><option value="auto">Auto-select compatible JDK</option><option value="custom">Manual project override</option></select>
+   </div>
+   <div class="jdk-setting hidden" id="jdkOverrideBlock">
+    <label class="section-label" for="jdkHomeSelect">Compatible installed JDK</label>
+    <select id="jdkHomeSelect"><option value="">Choose a compatible JDK</option></select>
+   </div>
+  </div>
+  <div class="jdk-details" id="jdkDetails" role="status" aria-live="polite">JDK compatibility will be checked when this step opens.</div>
+  <div class="jdk-actions">
+   <button class="btn secondary hidden" id="repairJdkManager" type="button">Repair DevConsole JDK tools</button>
+   <button class="btn hidden" id="installCompatibleJdk" type="button">Install compatible JDK</button>
+   <button class="btn secondary hidden" id="saveJdkPreference" type="button">Save JDK preference</button>
+  </div>
+  <p class="jdk-feedback" id="jdkFeedback" role="status" aria-live="polite">JDKs are installed only after you choose Install compatible JDK and confirm.</p>
  </section>
  
  <div id="workflowPanel" class="card hidden"><label class="section-label" for="workflowSelect">GitHub Actions workflow</label><select id="workflowSelect"><option value="">Loading workflows…</option></select><div class="workflow-file-inline"><span>Workflow file</span><code class="technical-value" id="workflowFilePath">Select a workflow to see its file path.</code></div><p class="hint" id="workflowHint">GitHub CLI must be installed and authenticated in Termux.</p><button class="btn secondary small" id="reloadWorkflows">Refresh workflows</button></div>
@@ -1076,7 +1134,14 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <div class="notice warn"><strong>Included by default:</strong> projects and Git history, Termux configuration and package inventory, Android SDK platforms/Build Tools/command-line tools, custom ARM64 AAPT2 and zipalign alternatives, original Google binaries, verified Gradle distribution ZIPs and extracted distributions, Java/Javac selection, GitHub CLI credentials, SSH keys and signing keystores. Dependency caches, daemon state and generated build outputs remain excluded. The archive is encrypted locally with GPG AES-256. Keep the passphrase somewhere safe; it cannot be recovered.</div>
   <section class="card" aria-labelledby="backupCreateHeading">
    <div class="card-title" id="backupCreateHeading">Create a snapshot</div>
-   <p class="card-copy">Local snapshots are stored in Android shared storage at <code>TermuxPortable</code>, outside Termux private app data. A GitHub backup also keeps a local encrypted copy and uploads the same encrypted file as a Release asset in a private repository.</p>
+   <p class="card-copy">Choose where the encrypted local copy is saved. GitHub backup uses the same folder for its local copy before uploading the encrypted archive to a private repository.</p>
+   <label class="section-label" for="backupDestinationPath">Local backup folder</label>
+   <div class="backup-location-row">
+    <input class="field" id="backupDestinationPath" type="text" placeholder="Blank = ~/storage/shared/TermuxPortable" autocomplete="off" spellcheck="false">
+    <button class="btn secondary" id="chooseBackupFolder" type="button">Browse</button>
+    <button class="btn ghost" id="backupDefaultFolder" type="button">Default</button>
+   </div>
+   <p class="hint">Choose an existing folder or enter a new folder path. It must be inside Android shared storage so the backup survives a Termux reinstall.</p>
    <label class="section-label" for="backupRepo">Private GitHub backup repository (owner/name)</label>
    <input class="field" id="backupRepo" type="text" placeholder="Default: your-account/termux-devconsole-backups" autocomplete="off" spellcheck="false">
    <label class="section-label" for="backupPassphrase">Encryption passphrase</label>
@@ -1092,8 +1157,12 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <section class="card" aria-labelledby="backupRestoreHeading">
    <div class="card-title" id="backupRestoreHeading">Restore a snapshot</div>
    <p class="card-copy">Restore verifies the SHA-256 checksum and GPG authentication before writing files. The Android SDK is extracted to a staging directory and checked against its manifest and native-tool hashes before an atomic swap; the previous SDK is retained for rollback until validation passes. HOME files use safe, per-file replacement. Saved packages are reinstalled from current repositories, Gradle distributions are checksum-checked, and a toolchain doctor runs automatically. Package versions are not pinned to historical builds.</p>
-   <label class="section-label" for="backupLocalPath">Local snapshot path (optional)</label>
-   <input class="field" id="backupLocalPath" type="text" placeholder="Blank = newest snapshot in TermuxPortable" autocomplete="off" spellcheck="false">
+   <label class="section-label" for="backupLocalPath">Local snapshot file or folder (optional)</label>
+   <div class="backup-location-row">
+    <input class="field" id="backupLocalPath" type="text" placeholder="Blank = newest snapshot in TermuxPortable" autocomplete="off" spellcheck="false">
+    <button class="btn secondary" id="chooseRestoreFolder" type="button">Browse folder</button>
+   </div>
+   <p class="hint">Enter a snapshot file path or browse to a folder. When a folder is selected, DevConsole restores its newest snapshot.</p>
    <label class="section-label" for="backupGithubTag">GitHub Release tag (optional)</label>
    <input class="field" id="backupGithubTag" type="text" placeholder="Blank = newest published backup" autocomplete="off" spellcheck="false">
    <label class="section-label" for="backupRestorePassphrase">Snapshot encryption passphrase</label>
@@ -1282,6 +1351,19 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  <div class="operation-details hidden" id="operationDetails"><p class="operation-last-output" id="operationLastOutput">Waiting for output…</p><div class="operation-log-head"><div class="operation-log-label">Live output</div><button class="btn secondary small hidden" id="operationCopyLog" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy logs</button></div><pre class="log" id="operationLog">Waiting for output…</pre></div>
 </section>
 <div class="toast-region" id="toastRegion" role="region" aria-label="Notifications" aria-live="polite" aria-atomic="false"></div>
+<dialog class="modal backup-folder-dialog" id="backupFolderDialog" aria-labelledby="backupFolderTitle">
+ <h3 id="backupFolderTitle">Choose a backup folder</h3>
+ <p class="card-copy">Browse folders in Android shared storage. Hidden folders and symbolic links are not shown.</p>
+ <div class="backup-folder-location">
+  <span id="backupFolderCurrentPath">Loading shared storage…</span>
+  <button class="btn ghost small" id="backupFolderUp" type="button" disabled>Up one level</button>
+ </div>
+ <div class="backup-folder-list" id="backupFolderList" aria-live="polite"><p class="hint">Loading folders…</p></div>
+ <div class="modal-actions">
+  <button class="btn secondary" id="backupFolderCancel" type="button">Cancel</button>
+  <button class="btn" id="backupFolderChoose" type="button" disabled>Use this folder</button>
+ </div>
+</dialog>
 <dialog class="modal confirm-modal" id="confirmDialog" aria-labelledby="confirmTitle"><form method="dialog"><div class="confirm-eyebrow">Confirm action</div><h3 id="confirmTitle">Continue?</h3><p id="confirmMessage"></p><div class="modal-actions"><button value="cancel" class="btn secondary">Cancel</button><button id="confirmAccept" value="confirm" class="btn green">Continue</button></div></form></dialog>
 <dialog class="modal" id="releaseDialog" aria-labelledby="releaseDialogTitle" aria-describedby="releaseDialogDescription"><form id="releaseForm">
  <h3 id="releaseDialogTitle">Release signing passwords</h3><p id="releaseDialogDescription">These are passed to the local Termux process through standard input and are not saved in a profile or log.</p>
@@ -1395,7 +1477,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  let branchFetchInProgress=false,branchFetchRequired=false,branchFetchMessage="",sourceSyncInProgress=false;
  let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
  let githubRepositories=[],githubImportLoading=false;
- let jdkInspection=null,jdkLastLoadedSlug="",jdkLoading=false;
+ let jdkInspection=null,jdkLastLoadedSlug="",jdkLoading=false,jdkInstalling=false,jdkManagerMissing=false;
  const PROJECT_STORAGE_KEY="devconsole.selectedProjectSlug";
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
  let selectedProfileSlug="",projectSelectionPromise=null,projectSelectionSlug="";
@@ -2126,7 +2208,9 @@ function formatBytes(bytes){
   panel.classList.toggle("hidden",executionMode==="github");
   const inspection=jdkInspection;
   const mode=$("jdkSelection").value||((profile&&profile.jdk_selection)||"auto");
+  $("jdkPanel").classList.toggle("jdk-manual",mode==="custom");
   $("jdkOverrideBlock").classList.toggle("hidden",mode!=="custom");
+  $("repairJdkManager").classList.toggle("hidden",!jdkManagerMissing);
   const homeSelect=$("jdkHomeSelect");
   const savedHome=(profile&&profile.jdk_home)||"";
   const currentHome=homeSelect.value||savedHome;
@@ -2142,8 +2226,11 @@ function formatBytes(bytes){
   syncCustomSelect(homeSelect);syncCustomSelect($("jdkSelection"));
   if(!inspection){
    $("jdkStatus").textContent=jdkLoading?"Checking…":"Not checked";
-   $("jdkDetails").textContent="JDK compatibility will be checked when this step opens.";
-   $("saveJdkPreference").disabled=true;
+   $("jdkDetails").textContent=jdkManagerMissing
+    ?"The JDK manager is missing. Use Repair DevConsole JDK tools to restore it from your source checkout."
+    :"JDK compatibility will be checked when this step opens.";
+   $("saveJdkPreference").classList.add("hidden");
+   $("installCompatibleJdk").classList.add("hidden");
    return;
   }
   const project=inspection.project||{};
@@ -2157,18 +2244,26 @@ function formatBytes(bytes){
   $("jdkDetails").style.whiteSpace="pre-line";
   const warnings=inspection.warnings||[];
   if(warnings.length)$("jdkDetails").textContent+="\n"+warnings.join("\n");
-  if(inspection.ok){
+  const missingToolchain=(inspection.warnings||[]).some(item=>String(item).startsWith("Project toolchain JDK(s) not currently installed:"));
+  const needsJdkInstall=!inspection.ok||missingToolchain;
+  if(inspection.ok&&!missingToolchain){
    $("jdkStatus").textContent=mode==="custom"?"Manual override":"Auto · Java "+selected.version;
-   $("jdkStatus").className="pill";
+   $("jdkStatus").className="pill jdk-status";
   }else{
-   $("jdkStatus").textContent="JDK unavailable";
-   $("jdkStatus").className="pill status-result-warning";
-   $("jdkDetails").textContent+="\n"+(inspection.error||"No compatible JDK is available.");
+   $("jdkStatus").textContent=missingToolchain&&inspection.ok?"Java toolchain missing":"JDK unavailable";
+   $("jdkStatus").className="pill jdk-status status-result-warning";
+   if(!inspection.ok)$("jdkDetails").textContent+="\n"+(inspection.error||"No compatible JDK is available.");
   }
+  const cannotAutoInstall=!!(project.gradle_agp_conflict);
   const savedMode=(profile&&profile.jdk_selection)||"auto";
+  const showInstaller=needsJdkInstall&&mode==="auto"&&savedMode==="auto"&&!cannotAutoInstall&&!jdkManagerMissing;
+  $("installCompatibleJdk").classList.toggle("hidden",!showInstaller);
+  $("installCompatibleJdk").disabled=jdkLoading||jdkInstalling;
+  $("installCompatibleJdk").textContent=jdkInstalling?"Installing compatible JDK…":"Install compatible JDK";
   const changed=mode!==savedMode||(mode==="custom"&&homeSelect.value!==savedHome);
+  $("saveJdkPreference").classList.toggle("hidden",!changed);
   $("saveJdkPreference").disabled=!changed||jdkLoading||(mode==="custom"&&!homeSelect.value);
-  $("saveJdkPreference").textContent=changed?"Save JDK preference":"JDK preference saved";
+  $("saveJdkPreference").textContent="Save JDK preference";
  }
  async function loadJdkSettings(force=false){
   if(!selectedProfileSlug||!profile)return null;
@@ -2180,21 +2275,70 @@ function formatBytes(bytes){
   try{
    const data=await api("/api/jdk");
    if(expected!==selectedProfileSlug)return null;
-   jdkInspection=data;jdkLastLoadedSlug=expected;
+   jdkInspection=data;jdkLastLoadedSlug=expected;jdkManagerMissing=false;
    $("jdkSelection").value=(profile&&profile.jdk_selection)||"auto";
    renderJdkSettings();
    $("jdkFeedback").textContent=data.ok?"Project-compatible JDK detected.":"Review the JDK details before starting a local build.";
    return data;
   }catch(error){
    if(expected===selectedProfileSlug){
-    jdkInspection=null;jdkLastLoadedSlug=expected;
-    $("jdkStatus").textContent="Check failed";$("jdkDetails").textContent=error.message;
-    $("jdkFeedback").textContent=error.message;
+    jdkInspection=null;jdkLastLoadedSlug=expected;jdkManagerMissing=error.status===503;
+    $("jdkStatus").textContent=jdkManagerMissing?"JDK manager missing":"Check failed";
+    $("jdkDetails").textContent=error.message;
+    $("jdkFeedback").textContent=jdkManagerMissing
+     ?"DevConsole can try to restore the missing JDK manager.":"Could not inspect this project's JDK.";
    }
    return null;
   }finally{
    jdkLoading=false;
    if(expected===selectedProfileSlug)renderJdkSettings();
+  }
+ }
+ async function repairJdkManager(){
+  const button=$("repairJdkManager");button.disabled=true;button.textContent="Repairing…";
+  $("jdkFeedback").textContent="Restoring the JDK manager from the recorded DevConsole source checkout…";
+  try{
+   const result=await api("/api/jdk/repair",{method:"POST",body:"{}"});
+   jdkInspection=result;jdkLastLoadedSlug=selectedProfileSlug;jdkManagerMissing=false;
+   $("jdkSelection").value=(profile&&profile.jdk_selection)||"auto";
+   renderJdkSettings();
+   $("jdkFeedback").textContent=result.ok?"DevConsole JDK tools repaired. A compatible JDK is ready.":"DevConsole JDK tools repaired. Install the compatible JDK to continue.";
+  }catch(error){
+   jdkManagerMissing=error.status===503;
+   $("jdkDetails").textContent=error.message;
+   $("jdkFeedback").textContent=error.message;
+   renderJdkSettings();
+  }finally{
+   button.disabled=false;button.textContent="Repair DevConsole JDK tools";
+   renderJdkSettings();
+  }
+ }
+ async function installCompatibleJdk(){
+  if(($("jdkSelection").value||"auto")!=="auto")
+   throw new Error("Switch this project's JDK selection to Auto before installing a compatible JDK.");
+  const accepted=await confirmAction(
+   "DevConsole will refresh Termux package indexes and install only the OpenJDK version(s) required by this project's Gradle and Java toolchain settings. This needs an internet connection and device storage. Project source files will not be changed. Continue?",
+   "Install compatible JDK","Install JDK"
+  );
+  if(!accepted)return;
+  jdkInstalling=true;$("installCompatibleJdk").disabled=true;
+  $("jdkFeedback").textContent="Installing the project-compatible Termux OpenJDK package(s)…";
+  try{
+   const job=await runJobRequest("/api/jdk/install",{},"jdk-install");
+   if(job.status!=="completed")
+    throw new Error((job.output||"Termux could not install a compatible JDK.").slice(-1200));
+   jdkInspection=null;jdkLastLoadedSlug="";
+   const refreshed=await loadJdkSettings(true);
+   const missingToolchain=refreshed&&(refreshed.warnings||[]).some(item=>String(item).startsWith("Project toolchain JDK(s) not currently installed:"));
+   if(!refreshed||!refreshed.ok||missingToolchain)
+    throw new Error((refreshed&&refreshed.error)||"Installation finished, but DevConsole could not verify every required JDK.");
+   $("jdkFeedback").textContent="Compatible JDK installed and verified. Local builds are ready.";
+   notify("Compatible JDK installed and verified.","success");
+  }catch(error){
+   $("jdkFeedback").textContent=error.message;
+   throw error;
+  }finally{
+   jdkInstalling=false;renderJdkSettings();
   }
  }
  async function saveJdkPreference(){
@@ -2276,7 +2420,9 @@ function formatBytes(bytes){
   const task=$("buildKind").value,workflow=$("workflowSelect").value;
   if(executionMode!=="github"){
    const inspection=await loadJdkSettings(!jdkInspection||jdkLastLoadedSlug!==selectedProfileSlug);
-   if(!inspection||!inspection.ok)throw new Error((inspection&&inspection.error)||"A compatible, healthy JDK is required for local Gradle builds.");
+   if(!inspection||!inspection.ok)throw new Error((inspection&&inspection.error)||"A compatible, healthy JDK is required for local Gradle builds. Use Repair DevConsole JDK tools if the manager is missing.");
+   const missingToolchain=(inspection.warnings||[]).some(item=>String(item).startsWith("Project toolchain JDK(s) not currently installed:"));
+   if(missingToolchain)throw new Error("This project needs an additional Java toolchain JDK. Use Install compatible JDK in the Project JDK panel before building.");
    const selectedMode=$("jdkSelection").value||"auto",savedMode=(profile&&profile.jdk_selection)||"auto";
    const selectedHome=selectedMode==="custom"?$("jdkHomeSelect").value:"";
    if(selectedMode!==savedMode||(selectedMode==="custom"&&selectedHome!==(profile.jdk_home||"")))
@@ -2632,12 +2778,64 @@ function formatBytes(bytes){
  }
  async function settingsAction(action,inputs){return await startAction(action,inputs||[],action);}
 
+ let backupFolderRelative="",backupFolderCurrentPath="",backupFolderTargetId="backupDestinationPath";
+ async function loadBackupFolder(relativePath=""){
+  const list=$("backupFolderList"),up=$("backupFolderUp"),choose=$("backupFolderChoose");
+  list.replaceChildren();up.disabled=true;choose.disabled=true;
+  $("backupFolderCurrentPath").textContent="Loading folder…";
+  const data=await api("/api/backup/locations?path="+encodeURIComponent(relativePath));
+  backupFolderRelative=data.relative_path||"";
+  backupFolderCurrentPath=data.path||"";
+  $("backupFolderCurrentPath").textContent=backupFolderCurrentPath;
+  up.disabled=!!data.is_root;
+  choose.disabled=false;
+  up.onclick=()=>loadBackupFolder(data.parent||"").catch(error=>notify(error.message,"error"));
+  const folders=Array.isArray(data.folders)?data.folders:[];
+  if(!folders.length){
+   const empty=document.createElement("p");empty.className="hint";empty.textContent="No subfolders here. You can use this folder or enter a new path on the Backup screen.";list.append(empty);
+  }else{
+   folders.forEach(folder=>{
+    const button=document.createElement("button");button.type="button";button.className="backup-folder-item";button.textContent=folder.name;
+    button.onclick=()=>loadBackupFolder(folder.relative_path).catch(error=>notify(error.message,"error"));
+    list.append(button);
+   });
+  }
+ }
+ async function openBackupFolderPicker(targetInput="backupDestinationPath"){
+  backupFolderTargetId=targetInput==="backupLocalPath"?"backupLocalPath":"backupDestinationPath";
+  const dialog=$("backupFolderDialog");
+  if(!dialog.open)dialog.showModal();
+  try{await loadBackupFolder("");}
+  catch(error){
+   $("backupFolderCurrentPath").textContent="Shared storage unavailable";
+   $("backupFolderList").textContent=error.message;
+   $("backupFolderChoose").disabled=true;
+   notify(error.message,"error");
+  }
+ }
+ function chooseBackupFolder(){
+  if(!backupFolderCurrentPath)return;
+  $(backupFolderTargetId).value=backupFolderCurrentPath;
+  if(backupFolderTargetId==="backupLocalPath"){
+   $("backupRestoreFeedback").textContent="Local restore folder selected: "+backupFolderCurrentPath;
+  }else{
+   $("backupCreateFeedback").textContent="Local backup folder selected: "+backupFolderCurrentPath;
+  }
+  $("backupFolderDialog").close();
+ }
+ function useDefaultBackupFolder(){
+  $("backupDestinationPath").value="";
+  $("backupCreateFeedback").textContent="Default backup folder selected: ~/storage/shared/TermuxPortable";
+ }
+
  async function submitBackupAction(action,buttonId){
   const button=$(buttonId),isBackup=action.startsWith("backup-");
   const passphrase=isBackup?$("backupPassphrase").value:$("backupRestorePassphrase").value;
   const confirmation=$("backupPassphraseConfirm").value;
   const repoName=$("backupRepo").value.trim();
   const localPath=$("backupLocalPath").value.trim();
+  const backupDestination=$("backupDestinationPath").value.trim();
+  const effectiveDestination=backupDestination||"~/storage/shared/TermuxPortable";
   const releaseTag=$("backupGithubTag").value.trim();
   const feedback=$(isBackup?"backupCreateFeedback":"backupRestoreFeedback");
   if(passphrase.length<12){feedback.textContent="Use an encryption passphrase with at least 12 characters.";notify("Encryption passphrase must be at least 12 characters.","error");return;}
@@ -2645,16 +2843,16 @@ function formatBytes(bytes){
   let inputs=[],label="",confirmationText="";
   if(action==="backup-local"){
    label="Create encrypted local Termux snapshot";
-   inputs=[passphrase];
-   confirmationText="Create an encrypted snapshot in Android shared storage? It includes your projects, shell settings, GitHub CLI credentials, SSH keys, local signing keys and package inventory. It excludes generated build output and caches. Nothing will be uploaded to GitHub.";
+   inputs=[passphrase,backupDestination];
+   confirmationText="Create an encrypted snapshot in "+effectiveDestination+"? The folder must be inside Android shared storage so it survives a Termux reinstall. The backup includes your projects, shell settings, GitHub CLI credentials, SSH keys, local signing keys and package inventory. Generated build output and caches are excluded. Nothing will be uploaded to GitHub.";
   }else if(action==="backup-github"){
    label="Create and upload encrypted Termux snapshot";
-   inputs=[repoName,passphrase];
-   confirmationText="Create a local encrypted snapshot and upload that same encrypted file to a GitHub Release? DevConsole will create the requested repository if missing, verify that it is private, and refuse to upload to a public repository. Your plaintext data and passphrase are never committed to Git.";
+   inputs=[repoName,passphrase,backupDestination];
+   confirmationText="Create a local encrypted snapshot in "+effectiveDestination+" and upload that same encrypted file to a GitHub Release? The local folder must be inside Android shared storage. DevConsole will create the requested repository if missing, verify that it is private, and refuse to upload to a public repository. Your plaintext data and passphrase are never committed to Git.";
   }else if(action==="restore-local"){
    label="Restore encrypted local Termux snapshot";
    inputs=[localPath,passphrase];
-   confirmationText="Restore the selected local snapshot (or newest snapshot when the path is blank)? Matching files in Termux HOME and PREFIX/etc will be replaced. Other files will remain. Saved packages will be reinstalled from current repositories. Verify that you selected the intended backup.";
+   confirmationText="Restore the selected local snapshot file, or the newest snapshot in the selected folder? Leave the path blank to use TermuxPortable. Matching files in Termux HOME and PREFIX/etc will be replaced. Other files will remain. Saved packages will be reinstalled from current repositories.";
   }else{
    label="Restore encrypted Termux snapshot from GitHub";
    inputs=[repoName,releaseTag,passphrase];
@@ -2914,6 +3112,8 @@ function formatBytes(bytes){
   $("buildKind").onchange=renderExecution;
   $("jdkSelection").onchange=renderJdkSettings;
   $("jdkHomeSelect").onchange=renderJdkSettings;
+  $("repairJdkManager").onclick=()=>repairJdkManager().catch(error=>notify(error.message));
+  $("installCompatibleJdk").onclick=()=>installCompatibleJdk().catch(error=>notify(error.message));
   $("saveJdkPreference").onclick=()=>saveJdkPreference().catch(error=>notify(error.message));
   $("configureReleaseKey").onclick=()=>configureKeystore().catch(e=>{$("releaseSigningFeedback").textContent=e.message;notify(e.message);});
   $("useLocalReleaseSigning").onclick=()=>enableLocalReleaseSigning().catch(e=>notify(e.message));
@@ -2988,6 +3188,17 @@ function formatBytes(bytes){
    }catch(error){feedback.textContent="Toolchain verification failed: "+error.message;notify(error.message,"error");}
    finally{button.disabled=false;}
   };
+  $("chooseBackupFolder").onclick=()=>openBackupFolderPicker("backupDestinationPath").catch(error=>notify(error.message,"error"));
+  $("chooseRestoreFolder").onclick=()=>openBackupFolderPicker("backupLocalPath").catch(error=>notify(error.message,"error"));
+  $("backupDefaultFolder").onclick=useDefaultBackupFolder;
+  $("backupFolderChoose").onclick=chooseBackupFolder;
+  $("backupFolderCancel").onclick=()=>$("backupFolderDialog").close();
+  $("backupDestinationPath").addEventListener("change",()=>{
+   const value=$("backupDestinationPath").value.trim();
+   $("backupCreateFeedback").textContent=value
+    ?"Custom local backup folder: "+value
+    :"Default local backup folder: ~/storage/shared/TermuxPortable";
+  });
   $("backupLocalButton").onclick=()=>submitBackupAction("backup-local","backupLocalButton");
   $("backupGithubButton").onclick=()=>submitBackupAction("backup-github","backupGithubButton");
   $("restoreLocalButton").onclick=()=>submitBackupAction("restore-local","restoreLocalButton");

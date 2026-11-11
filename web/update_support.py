@@ -20,7 +20,7 @@ REPOSITORY = "kullurumanoj/Android-Termux-DevConsole"
 API_ROOT = f"https://api.github.com/repos/{REPOSITORY}"
 MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
 MAX_FILE_BYTES = 2 * 1024 * 1024
-REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/project_import.py", "web/index.html", "web/offline.html", "web/sw.js", "web/update_support.py", "web/manifest.webmanifest", "web/app-icon.svg", "tools/gradle_distribution.py")
+REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/project_import.py", "web/index.html", "web/offline.html", "web/sw.js", "web/update_support.py", "web/manifest.webmanifest", "web/app-icon.svg", "tools/gradle_distribution.py", "tools/jdk_manager.py", "tools/termux_backup.py")
 
 
 class UpdateError(RuntimeError):
@@ -106,7 +106,7 @@ def _valid_source_branch(branch: str) -> bool:
 
 
 def read_install_state(state_path: Path) -> dict[str, str]:
-    values = {"UPDATE_BRANCH": "main", "INSTALLED_SHA": ""}
+    values = {"UPDATE_BRANCH": "main", "INSTALLED_SHA": "", "SOURCE_ROOT": ""}
     try:
         for line in state_path.read_text(encoding="utf-8").splitlines():
             key, separator, value = line.partition("=")
@@ -118,6 +118,16 @@ def read_install_state(state_path: Path) -> dict[str, str]:
         values["UPDATE_BRANCH"] = "main"
     if not re.fullmatch(r"[0-9a-f]{40}", values["INSTALLED_SHA"]):
         values["INSTALLED_SHA"] = ""
+    source_root = Path(values["SOURCE_ROOT"]).expanduser() if values["SOURCE_ROOT"] else None
+    if (
+        source_root is None
+        or not source_root.is_absolute()
+        or source_root.is_symlink()
+        or not source_root.is_dir()
+    ):
+        values["SOURCE_ROOT"] = ""
+    else:
+        values["SOURCE_ROOT"] = str(source_root.resolve())
     return values
 
 
@@ -321,6 +331,8 @@ def apply_update(
         manifest_text = files["web/manifest.webmanifest"].decode("utf-8")
         app_icon_text = files["web/app-icon.svg"].decode("utf-8")
         gradle_distribution_text = files["tools/gradle_distribution.py"].decode("utf-8")
+        jdk_manager_text = files["tools/jdk_manager.py"].decode("utf-8")
+        termux_backup_text = files["tools/termux_backup.py"].decode("utf-8")
         manifest = json.loads(manifest_text)
         if manifest.get("name") != "DevConsole Studio" or manifest.get("start_url") != "/" or not manifest.get("icons"):
             raise UpdateError("The downloaded Studio app manifest did not pass validation.")
@@ -331,6 +343,8 @@ def apply_update(
         compile(project_import_text, "project_import.py", "exec")
         compile(update_text, "update_support.py", "exec")
         compile(gradle_distribution_text, "gradle_distribution.py", "exec")
+        compile(jdk_manager_text, "jdk_manager.py", "exec")
+        compile(termux_backup_text, "termux_backup.py", "exec")
         if "<!doctype html>" not in html_text.lower():
             raise UpdateError("The downloaded dashboard HTML did not pass validation.")
         if "<!doctype html>" not in offline_text.lower() or "DevConsole is not running" not in offline_text:
@@ -360,6 +374,8 @@ def apply_update(
         server_path.with_name("project_import.py"): files["web/project_import.py"],
         update_support_path: files["web/update_support.py"],
         server_path.parent / "tools" / "gradle_distribution.py": files["tools/gradle_distribution.py"],
+        server_path.parent / "tools" / "jdk_manager.py": files["tools/jdk_manager.py"],
+        server_path.parent / "tools" / "termux_backup.py": files["tools/termux_backup.py"],
         html_path: files["web/index.html"],
         server_path.with_name("offline.html"): files["web/offline.html"],
         server_path.with_name("sw.js"): files["web/sw.js"],
@@ -367,6 +383,20 @@ def apply_update(
         server_path.with_name("app-icon.svg"): files["web/app-icon.svg"],
     }
     state_path.parent.mkdir(parents=True, exist_ok=True)
+    source_root = read_install_state(state_path).get("SOURCE_ROOT", "")
+    if not source_root:
+        # Older installs did not record the source checkout. Recover the
+        # conventional Termux clone path when its JDK helper is present so
+        # the manager can still self-repair after this first dashboard update.
+        conventional_checkout = Path.home() / "Android-Termux-DevConsole"
+        conventional_helper = conventional_checkout / "tools" / "jdk_manager.py"
+        if (
+            conventional_checkout.is_dir()
+            and not conventional_checkout.is_symlink()
+            and conventional_helper.is_file()
+            and not conventional_helper.is_symlink()
+        ):
+            source_root = str(conventional_checkout.resolve())
     staging = Path(tempfile.mkdtemp(prefix="devconsole-update-"))
     backups: dict[Path, Path] = {}
     staged: dict[Path, Path] = {}
@@ -395,7 +425,7 @@ def apply_update(
                 replaced.append(target)
             state_tmp = staging / "install-state-new"
             state_tmp.write_text(
-                f"UPDATE_BRANCH={branch}\nINSTALLED_SHA={commit_sha}\n",
+                f"UPDATE_BRANCH={branch}\nINSTALLED_SHA={commit_sha}\nSOURCE_ROOT={source_root}\n",
                 encoding="utf-8",
             )
             os.chmod(state_tmp, 0o600)

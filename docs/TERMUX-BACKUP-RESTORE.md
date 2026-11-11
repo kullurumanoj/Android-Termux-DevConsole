@@ -34,7 +34,7 @@ Project source and .git directories are retained. A normal full backup includes 
 - The passphrase is never written to the profile, backup metadata, command-line arguments or DevConsole logs.
 - DevConsole never uploads an unencrypted home directory. GitHub uploads are refused unless the target repository is confirmed private.
 - GitHub snapshots are stored as Release assets in a dedicated private repository, not as Git commits. The release contains the encrypted archive and its checksum.
-- GitHub backup also keeps the same encrypted archive in Android shared storage.
+- GitHub backup also keeps the same encrypted archive in the selected Android shared-storage folder.
 
 The passphrase is not recoverable. Losing it means the encrypted snapshots cannot be restored.
 
@@ -55,8 +55,9 @@ The passphrase is not recoverable. Losing it means the encrypted snapshots canno
 
 ## Manual backup from the dashboard
 
-- **Create local backup** writes an encrypted .tar.gz.gpg archive and .sha256 file to ~/storage/shared/TermuxPortable/.
-- **Back up to private GitHub** first creates that same local archive, then verifies or creates the private backup repository and uploads both files as a GitHub Release.
+- **Create local backup** writes an encrypted .tar.gz.gpg archive and .sha256 file to ~/storage/shared/TermuxPortable/ by default.
+- Use **Browse** to select an existing folder in Android shared storage, or enter a folder path to create a new one. Blank uses TermuxPortable. Termux private app storage and paths outside shared storage are refused.
+- **Back up to private GitHub** first creates that same local archive in the selected folder, then verifies or creates the private backup repository and uploads both files as a GitHub Release.
 - Neither button runs automatically. There are no scheduled backups and no background uploads.
 - Use the same encryption passphrase for the local and GitHub snapshot created by that click.
 - Check the operation output and confirm the archive exists locally. For GitHub, also confirm that the Release appears in the private backup repository before uninstalling Termux.
@@ -77,7 +78,12 @@ Use a custom private repository:
 
     android-devconsole backup github --repo OWNER/REPOSITORY
 
-The CLI asks for the encryption passphrase twice when creating a backup.
+Choose a different shared-storage folder (relative paths are resolved from Android shared storage):
+
+    android-devconsole backup local --path "$HOME/storage/shared/Documents/TermuxBackups"
+    android-devconsole backup github --repo OWNER/REPOSITORY --path "$HOME/storage/shared/Documents/TermuxBackups"
+
+The CLI asks for the encryption passphrase twice when creating a backup. The backup helper and a recovery note containing the exact selected folder path are written beside each local snapshot.
 
 ## Restore while Termux is still installed
 
@@ -88,6 +94,12 @@ Restore the newest local snapshot:
 Restore a specific local snapshot:
 
     android-devconsole restore local "$HOME/storage/shared/TermuxPortable/termux-devconsole-YYYYMMDDTHHMMSSZ.tar.gz.gpg"
+
+Restore the newest snapshot from a custom backup folder:
+
+    android-devconsole restore local "$HOME/storage/shared/Documents/TermuxBackups"
+
+A folder path selects the newest encrypted snapshot in that folder. You can also enter a full archive path.
 
 Restore the newest published GitHub backup:
 
@@ -133,11 +145,15 @@ After reinstalling Termux from the **same distribution source/signing identity**
 
     python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local
 
+For a custom backup folder, run the command shown in that folder's RESTORE-AFTER-TERMUX-REINSTALL.txt note; it contains the exact path to its standalone restore helper.
+
 This works without the cached dashboard, without cloning DevConsole first, and without signing in to GitHub. It uses the local encrypted snapshot. A GitHub backup also keeps a local encrypted copy, so the same local command is available as long as the phone's shared storage remains intact.
 
 5. Restart Termux so the reconstructed environment is loaded, then run the standalone doctor:
 
     python "$HOME/storage/shared/TermuxPortable/termux_backup.py" doctor --toolchain
+
+For a custom backup location, use the helper path written in that folder's recovery note for the restore and doctor commands.
 
 6. Launch the restored dashboard:
 

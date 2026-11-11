@@ -44,6 +44,7 @@ JOBS_LOCK = threading.Lock()
 JOB_START_LOCK = threading.Lock()
 JOB_INDEX_LOCK = threading.Lock()
 SETTINGS_LOCK = threading.Lock()
+JDK_MANAGER_REPAIR_LOCK = threading.Lock()
 ALLOWED_ACTIONS = {"status","sync","build","validate","release","signmode","localkey","ghsecrets","ghstatus","install","installrelease","fileshare","copydebug","copyrelease","sshtest","remotessh","profile","backup-local","backup-github","restore-local","restore-github","doctor-toolchain"}
 MAX_BODY = 32 * 1024
 MAX_KEYSTORE_BYTES = 20 * 1024 * 1024
@@ -761,11 +762,138 @@ def _write_profile_values(profile_path: Path, updates: dict[str, str]) -> None:
         raise
 
 
-def _jdk_manager_path() -> Path | None:
-    for candidate in (ROOT / "tools" / "jdk_manager.py", ROOT.parent / "tools" / "jdk_manager.py"):
-        if candidate.is_file() and not candidate.is_symlink():
+JDK_MANAGER_API_VERSION = 2
+
+
+def _jdk_manager_is_current(candidate: Path) -> bool:
+    """Reject stale helpers whose CLI does not implement the current dashboard contract."""
+    if candidate.is_symlink() or not candidate.is_file():
+        return False
+    try:
+        with candidate.open("r", encoding="utf-8") as source:
+            for _ in range(80):
+                line = source.readline()
+                if not line:
+                    break
+                if re.fullmatch(
+                    rf"JDK_MANAGER_API_VERSION\s*=\s*{JDK_MANAGER_API_VERSION}\s*\n?",
+                    line,
+                ):
+                    return True
+    except (OSError, UnicodeError):
+        return False
+    return False
+
+
+def _jdk_manager_path(
+    config_root: Path | None = None, install_root: Path | None = None
+) -> Path | None:
+    """Find a current manager, or atomically refresh a missing/stale helper from source."""
+    root = install_root or ROOT
+    installed = (root / "tools" / "jdk_manager.py", root.parent / "tools" / "jdk_manager.py")
+    for candidate in installed:
+        if _jdk_manager_is_current(candidate):
             return candidate
+
+    source_roots: list[Path] = []
+    if config_root is not None:
+        source_value = read_install_state(config_root / "install-state").get("SOURCE_ROOT", "")
+        if source_value:
+            source_roots.append(Path(source_value).expanduser())
+    # Backward-compatible discovery for existing installs created before
+    # SOURCE_ROOT was recorded by the full installer.
+    source_roots.append(Path.home() / "Android-Termux-DevConsole")
+
+    destination = root / "tools" / "jdk_manager.py"
+    for source_root in source_roots:
+        if not source_root.is_absolute() or source_root.is_symlink() or not source_root.is_dir():
+            continue
+        source = source_root / "tools" / "jdk_manager.py"
+        if not _jdk_manager_is_current(source):
+            continue
+        try:
+            with JDK_MANAGER_REPAIR_LOCK:
+                for candidate in installed:
+                    if _jdk_manager_is_current(candidate):
+                        return candidate
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                if destination.is_symlink() or (destination.exists() and not destination.is_file()):
+                    continue
+                fd, temporary = tempfile.mkstemp(
+                    prefix="jdk_manager.py.repair.", dir=str(destination.parent)
+                )
+                try:
+                    with os.fdopen(fd, "wb") as target, source.open("rb") as original:
+                        shutil.copyfileobj(original, target)
+                        target.flush()
+                        os.fsync(target.fileno())
+                    os.chmod(temporary, 0o644)
+                    os.replace(temporary, destination)
+                except Exception:
+                    try:
+                        os.unlink(temporary)
+                    except OSError:
+                        pass
+                    raise
+                if _jdk_manager_is_current(destination):
+                    return destination
+        except OSError:
+            continue
     return None
+
+
+def _backup_shared_directory(relative_path: str = "") -> dict:
+    """List child folders below Android shared storage without following symlinks."""
+    shared_link = Path.home() / "storage" / "shared"
+    if not shared_link.is_dir():
+        raise FileNotFoundError(
+            "Android shared storage is not ready. Open Termux and run termux-setup-storage, then grant permission."
+        )
+    shared = shared_link.resolve(strict=True)
+    if not os.access(shared, os.R_OK | os.X_OK):
+        raise PermissionError("Termux cannot read Android shared storage. Re-run termux-setup-storage and grant permission.")
+
+    raw = relative_path.strip()
+    if len(raw) > 2048 or "\\" in raw or raw.startswith("/"):
+        raise ValueError("Choose a folder inside Android shared storage.")
+    parts = [] if not raw else raw.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        raise ValueError("The selected folder path is invalid.")
+
+    current = shared
+    for part in parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError("The folder browser does not follow symbolic links.")
+        if not current.is_dir():
+            raise FileNotFoundError("That shared-storage folder no longer exists.")
+    current = current.resolve(strict=True)
+    try:
+        current.relative_to(shared)
+    except ValueError as exc:
+        raise ValueError("The selected folder must remain inside Android shared storage.") from exc
+
+    folders = []
+    try:
+        for child in current.iterdir():
+            if child.name.startswith(".") or child.is_symlink() or not child.is_dir():
+                continue
+            try:
+                resolved = child.resolve(strict=True)
+                resolved.relative_to(shared)
+            except (OSError, ValueError):
+                continue
+            folders.append({"name": child.name, "relative_path": "/".join(parts + [child.name])})
+    except OSError as exc:
+        raise PermissionError("Termux could not list this folder. Check shared-storage permission.") from exc
+    folders.sort(key=lambda item: item["name"].casefold())
+    return {
+        "path": str(current),
+        "relative_path": "/".join(parts),
+        "parent": "/".join(parts[:-1]) if parts else None,
+        "is_root": not parts,
+        "folders": folders[:250],
+    }
 
 
 def _jdk_project_directory(values: dict[str, str], state: dict) -> Path:
@@ -796,8 +924,10 @@ def _jdk_project_directory(values: dict[str, str], state: dict) -> Path:
     raise ValueError("The selected project has no usable Gradle wrapper yet. Sync its selected branch first.")
 
 
-def _inspect_project_jdk(values: dict[str, str], state: dict) -> dict:
-    manager = _jdk_manager_path()
+def _inspect_project_jdk(
+    values: dict[str, str], state: dict, config_root: Path | None = None
+) -> dict:
+    manager = _jdk_manager_path(config_root)
     if manager is None:
         raise FileNotFoundError("The project JDK manager is not installed. Update DevConsole and run bash install.sh again.")
     project = _jdk_project_directory(values, state)
@@ -966,11 +1096,20 @@ class Handler(BaseHTTPRequestHandler):
         # Admit the configured number of distinct project-scoped jobs; serialize per project.
         safe_context = _safe_job_context(context or {})
         requested_slug = safe_context.get("profile_slug", "")
+        global_operation = action == "jdk-install"
         with JOB_START_LOCK:
             with JOBS_LOCK:
                 active = [item for item in JOBS.values()
                           if item["status"] in ("queued", "running")]
-                if requested_slug:
+                if global_operation:
+                    if active:
+                        blocker = active[0]
+                        active_label = blocker.get("label") or blocker.get("action") or "Another operation"
+                        raise OperationBusyError(
+                            f"{active_label} is still {blocker['status']}. "
+                            "Finish or cancel all DevConsole operations before changing Termux packages."
+                        )
+                elif requested_slug:
                     conflicts = [
                         item for item in active
                         if not _safe_job_context(item.get("context", {})).get("profile_slug")
@@ -1053,6 +1192,35 @@ class Handler(BaseHTTPRequestHandler):
             code = proc.wait()
         with JOBS_LOCK: job["process"] = None
         return code
+
+    def _run_jdk_install(self, job_id: str, project_dir: str, profile_slug: str) -> int:
+        manager = _jdk_manager_path(self.server.config_root)
+        if manager is None:
+            raise FileNotFoundError(
+                "The project JDK manager is missing and could not be restored. "
+                "Update the DevConsole source checkout and run bash install.sh once."
+            )
+        command = [
+            sys.executable, str(manager), "install", "--project", project_dir,
+        ]
+        code = self._run_stream(job_id, command, cwd=str(Path.home()))
+        if code:
+            return code
+        state, values, _ = self._profile_or_error(profile_slug)
+        inspection = _inspect_project_jdk(values, state, self.server.config_root)
+        if not inspection.get("ok"):
+            self._append_job_message(
+                job_id,
+                "The package installation ended, but the project still has no compatible, healthy JDK: "
+                + str(inspection.get("error") or "JDK verification failed."),
+            )
+            return 1
+        selected = inspection["selected"]
+        self._append_job_message(
+            job_id,
+            f"Verified JDK {selected['version']} at {selected['home']}. The project is ready for a local build.",
+        )
+        return 0
 
     def _finish_job(self, job_id: str, code: int, error: str = ""):
         if error:
@@ -1252,7 +1420,7 @@ class Handler(BaseHTTPRequestHandler):
                 "ok": True,
                 "app": "DevConsole Studio",
                 "api_version": 2,
-                "capabilities": ["project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk"],
+                "capabilities": ["project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk", "jdk_manager_self_repair", "termux_jdk_auto_install", "shared_storage_backup_locations"],
                 "active_project_jobs": active_jobs,
             }); return
         if path=="/":
@@ -1284,6 +1452,20 @@ class Handler(BaseHTTPRequestHandler):
             profile_slug = self._requested_profile_slug()
         except ValueError as exc:
             self._json(400, {"error": str(exc)}); return
+        if path=="/api/backup/locations":
+            try:
+                query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+                requested = query.get("path", [""])
+                if len(requested) != 1:
+                    raise ValueError("Choose exactly one shared-storage folder.")
+                self._json(200, _backup_shared_directory(requested[0]))
+            except FileNotFoundError as exc:
+                self._json(404, {"error": str(exc)})
+            except PermissionError as exc:
+                self._json(403, {"error": str(exc)})
+            except (ValueError, OSError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
         if path=="/api/settings":
             self._json(200, _concurrency_settings_payload(self.server.state_root)); return
         if path=="/api/state":
@@ -1294,7 +1476,7 @@ class Handler(BaseHTTPRequestHandler):
         if path=="/api/jdk":
             try:
                 state, values, _ = self._profile_or_error(profile_slug)
-                self._json(200, _inspect_project_jdk(values, state))
+                self._json(200, _inspect_project_jdk(values, state, self.server.config_root))
             except FileNotFoundError as exc: self._json(503, {"error":str(exc)})
             except (ValueError, RuntimeError, OSError) as exc: self._json(400, {"error":str(exc)})
             return
@@ -1433,6 +1615,48 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             self._json(400, {"error": str(exc)}); return
 
+        if path=="/api/jdk/repair":
+            try:
+                state, values, _ = self._profile_or_error(profile_slug)
+                if _jdk_manager_path(self.server.config_root) is None:
+                    raise FileNotFoundError(
+                        "The JDK manager could not be restored. Open the DevConsole source checkout "
+                        "in Termux and run bash install.sh, then restart DevConsole."
+                    )
+                self._json(200, _inspect_project_jdk(values, state, self.server.config_root))
+            except FileNotFoundError as exc:
+                self._json(503, {"error": str(exc)})
+            except (ValueError, RuntimeError, OSError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
+
+        if path=="/api/jdk/install":
+            try:
+                state, values, _ = self._profile_or_error(profile_slug)
+                if values.get("JDK_SELECTION", "auto") != "auto":
+                    raise ValueError("Switch this project's JDK selection to Auto before installing a compatible JDK.")
+                project = _jdk_project_directory(values, state)
+                if _jdk_manager_path(self.server.config_root) is None:
+                    raise FileNotFoundError(
+                        "The JDK manager is unavailable. Repair the DevConsole installation before installing Java."
+                    )
+                # pkg updates the Termux package index globally, so this maintenance
+                # operation waits until every project job has finished.
+                job_id = self._start_job(
+                    "jdk-install", "Install compatible Termux JDK",
+                    self._guard_worker,
+                    (self._run_jdk_install, str(project), state["slug"]),
+                    context={"profile_slug": state["slug"], "profile_name": state["name"]},
+                )
+                self._json(202, {"job_id": job_id})
+            except OperationBusyError as exc:
+                self._json(409, {"error": str(exc)})
+            except FileNotFoundError as exc:
+                self._json(503, {"error": str(exc)})
+            except (ValueError, OSError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
+
         if path=="/api/profile/jdk":
             try:
                 payload = self._body_json(8192)
@@ -1456,7 +1680,7 @@ class Handler(BaseHTTPRequestHandler):
                     if active:
                         raise OperationBusyError("This project's build or operation is still running. Change its JDK setting after it finishes.")
                     if selection == "custom":
-                        manager = _jdk_manager_path()
+                        manager = _jdk_manager_path(self.server.config_root)
                         if manager is None:
                             raise FileNotFoundError("The project JDK manager is not installed. Update DevConsole and run bash install.sh again.")
                         project = _jdk_project_directory(values, state)
@@ -1731,13 +1955,17 @@ class Handler(BaseHTTPRequestHandler):
         backup_repo_pattern = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
         backup_tag_pattern = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$")
         backup_actions = {"backup-local", "backup-github", "restore-local", "restore-github"}
-        if action == "backup-local" and (len(inputs) != 1 or len(inputs[0]) < 12):
-            self._json(400, {"error":"Use an encryption passphrase with at least 12 characters."}); return
-        if action == "backup-github" and (
-            len(inputs) != 2 or len(inputs[1]) < 12
-            or (inputs[0] and not backup_repo_pattern.fullmatch(inputs[0]))
+        if action == "backup-local" and (
+            len(inputs) not in (1, 2) or len(inputs[0]) < 12
+            or (len(inputs) == 2 and len(inputs[1]) > 2048)
         ):
-            self._json(400, {"error":"Enter an optional GitHub owner/repository and an encryption passphrase of at least 12 characters."}); return
+            self._json(400, {"error":"Use an encryption passphrase of at least 12 characters and an optional shared-storage backup folder."}); return
+        if action == "backup-github" and (
+            len(inputs) not in (2, 3) or len(inputs[1]) < 12
+            or (inputs[0] and not backup_repo_pattern.fullmatch(inputs[0]))
+            or (len(inputs) == 3 and len(inputs[2]) > 2048)
+        ):
+            self._json(400, {"error":"Enter an optional GitHub owner/repository, an encryption passphrase of at least 12 characters and an optional shared-storage backup folder."}); return
         if action == "restore-local" and (
             len(inputs) != 2 or len(inputs[1]) < 12
         ):

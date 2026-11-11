@@ -100,7 +100,8 @@ def require_tools(*names: str) -> None:
         )
 
 
-def backup_root() -> Path:
+def shared_storage_root() -> Path:
+    """Return Android shared storage, never Termux's private app-data directory."""
     shared = HOME / "storage" / "shared"
     if not shared.is_dir():
         raise BackupError(
@@ -108,13 +109,49 @@ def backup_root() -> Path:
             "termux-setup-storage, grant permission, then retry. Backups must "
             "be outside Termux private storage so uninstalling Termux does not erase them."
         )
-    if not os.access(shared, os.W_OK):
+    try:
+        resolved = shared.resolve(strict=True)
+    except OSError as exc:
+        raise BackupError("Android shared storage cannot be accessed. Re-run termux-setup-storage.") from exc
+    if not resolved.is_dir() or not os.access(resolved, os.W_OK):
         raise BackupError(
             "Termux cannot write to Android shared storage. Re-run termux-setup-storage "
             "and grant the requested permission."
         )
-    directory = shared / BACKUP_FOLDER
-    directory.mkdir(parents=True, exist_ok=True)
+    return resolved
+
+
+def backup_root(destination: str | Path | None = None) -> Path:
+    """Resolve or create a backup folder that remains inside Android shared storage."""
+    shared = shared_storage_root()
+    if destination is None or not str(destination).strip():
+        requested = shared / BACKUP_FOLDER
+    else:
+        raw = str(destination).strip()
+        if "\x00" in raw or "\n" in raw or "\r" in raw:
+            raise BackupError("The backup folder path contains an unsupported character.")
+        requested = Path(raw).expanduser()
+        if not requested.is_absolute():
+            requested = shared / requested
+
+    try:
+        directory = requested.resolve(strict=False)
+        if not directory.is_relative_to(shared):
+            raise BackupError(
+                "Choose a backup folder inside Android shared storage. "
+                "Termux private app storage is not safe for portable backups."
+            )
+        directory.mkdir(parents=True, exist_ok=True)
+        directory = directory.resolve(strict=True)
+    except BackupError:
+        raise
+    except OSError as exc:
+        raise BackupError("The selected backup folder could not be created. Check its path and storage permission.") from exc
+
+    if not directory.is_relative_to(shared) or not directory.is_dir():
+        raise BackupError("The selected backup folder must be a directory inside Android shared storage.")
+    if not os.access(directory, os.W_OK):
+        raise BackupError("Termux cannot write to the selected backup folder.")
     return directory
 
 
@@ -688,7 +725,9 @@ def write_portable_restore_helper(destination: Path) -> tuple[Path, Path]:
     os.chmod(script_target, 0o600)
 
     readme_target = destination / "RESTORE-AFTER-TERMUX-REINSTALL.txt"
-    instructions = """ANDROID TERMUX DEVCONSOLE - PORTABLE RESTORE
+    restore_script = shlex.quote(str(script_target))
+    restore_directory = shlex.quote(str(destination))
+    instructions = f"""ANDROID TERMUX DEVCONSOLE - PORTABLE RESTORE
 
 This folder contains an encrypted backup, its SHA-256 checksum, and a copy
 of the restore utility. The restore utility contains no user credentials.
@@ -701,12 +740,12 @@ of the restore utility. The restore utility contains no user credentials.
      pkg update
      pkg install -y python gnupg
 4. Restore the newest local snapshot:
-     python $HOME/storage/shared/TermuxPortable/termux_backup.py restore local
+     python {restore_script} restore local {restore_directory}
 
 For a GitHub-only restore, first install GitHub CLI and sign in:
      pkg install -y python gnupg gh
      gh auth login
-     python $HOME/storage/shared/TermuxPortable/termux_backup.py restore github
+     python {restore_script} restore github
 
 Use the SAME encryption passphrase that was entered when the backup was made.
 For GitHub restore, the CLI account must be able to read the private backup repo.
@@ -715,7 +754,7 @@ writing data. It then restores Termux configuration and packages, projects,
 the Android SDK (including custom ARM64 tools), verified Gradle distributions,
 Java selection and shell environment paths, and reruns the DevConsole installer.
 Run the post-restore check with:
-     python $HOME/storage/shared/TermuxPortable/termux_backup.py doctor --toolchain
+     python {restore_script} doctor --toolchain
 
 The Termux Android app itself, Termux add-on APKs, Android Studio and other
 Android/desktop applications are not included. Install those separately.
@@ -731,8 +770,12 @@ Keep the encryption passphrase separately. It is not saved in this folder.
     return script_target, readme_target
 
 
-def create_snapshot(password: str, include_dev_environment: bool = True) -> tuple[Path, Path]:
-    destination = backup_root()
+def create_snapshot(
+    password: str,
+    include_dev_environment: bool = True,
+    destination_path: str | Path | None = None,
+) -> tuple[Path, Path]:
+    destination = backup_root(destination_path)
     estimate = estimate_backup_size(include_dev_environment)
     ensure_backup_space(destination, estimate)
     helper_script, helper_readme = write_portable_restore_helper(destination)
@@ -848,8 +891,8 @@ def verify_checksum(archive: Path, checksum: Path) -> None:
         raise BackupError("SHA-256 verification failed. The encrypted snapshot may be incomplete or modified.")
 
 
-def latest_local_snapshot() -> Path:
-    directory = backup_root()
+def latest_local_snapshot(directory_path: str | Path | None = None) -> Path:
+    directory = backup_root(directory_path)
     candidates = sorted(
         (path for path in directory.glob("*" + ARCHIVE_SUFFIX) if path.is_file()),
         key=lambda path: path.stat().st_mtime,
@@ -861,19 +904,25 @@ def latest_local_snapshot() -> Path:
 
 
 def allowed_local_snapshot(value: str | None) -> Path:
-    path = Path(value).expanduser() if value else latest_local_snapshot()
+    if not value:
+        path = latest_local_snapshot()
+    else:
+        requested = Path(value).expanduser()
+        if not requested.is_absolute():
+            requested = shared_storage_root() / requested
+        path = latest_local_snapshot(requested) if requested.is_dir() else requested
     try:
         resolved = path.resolve(strict=True)
     except OSError as exc:
         raise BackupError("The selected local snapshot does not exist or cannot be accessed.") from exc
     allowed = [
-        (HOME / "storage" / "shared" / BACKUP_FOLDER).resolve(),
+        shared_storage_root(),
         (HOME / "storage" / "downloads").resolve(),
     ]
     if not any(resolved.is_relative_to(root) for root in allowed):
         raise BackupError(
-            "For safety, local restore accepts snapshots only from Android shared TermuxPortable "
-            "or Downloads storage."
+            "For safety, local restore accepts snapshots only from Android shared storage "
+            "or Downloads. Termux private app storage is not supported."
         )
     if not resolved.is_file() or not resolved.name.endswith(ARCHIVE_SUFFIX):
         raise BackupError("Select a DevConsole encrypted .tar.gz.gpg snapshot.")
@@ -1795,8 +1844,14 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
     say("Disposable Gradle dependency caches, daemon state, build outputs and temporary files were intentionally excluded.")
 
 
-def backup_command(kind: str, repo: str | None, password: str, include_dev_environment: bool = True) -> None:
-    archive, checksum = create_snapshot(password, include_dev_environment)
+def backup_command(
+    kind: str,
+    repo: str | None,
+    password: str,
+    include_dev_environment: bool = True,
+    destination_path: str | Path | None = None,
+) -> None:
+    archive, checksum = create_snapshot(password, include_dev_environment, destination_path)
     if kind == "local":
         say("Local-only backup complete. No GitHub request was made.")
         return
@@ -1828,13 +1883,17 @@ def build_parser() -> argparse.ArgumentParser:
     backup = sub.add_parser("backup", help="Create an encrypted local or GitHub snapshot.")
     backup.add_argument("destination", choices=("local", "github", "both"))
     backup.add_argument("--repo", help="Private GitHub owner/repository.")
+    backup.add_argument(
+        "--path", "--directory", dest="path",
+        help="Backup folder inside Android shared storage. Blank uses TermuxPortable.",
+    )
     backup.add_argument("--lightweight", action="store_true",
                         help="Explicitly omit the Android SDK and Gradle distributions.")
     backup.add_argument("--passphrase-stdin", action="store_true", help=argparse.SUPPRESS)
 
     restore = sub.add_parser("restore", help="Restore the latest or a selected encrypted snapshot.")
     restore.add_argument("source", choices=("local", "github"))
-    restore.add_argument("path", nargs="?", help="Local encrypted snapshot path; omitted means newest local snapshot.")
+    restore.add_argument("path", nargs="?", help="Local encrypted snapshot file or folder; omitted means newest snapshot in TermuxPortable.")
     restore.add_argument("--repo", help="Private GitHub repository owner/name.")
     restore.add_argument("--tag", help="GitHub Release tag; omitted means the newest published backup.")
     restore.add_argument("--passphrase-stdin", action="store_true", help=argparse.SUPPRESS)
@@ -1866,9 +1925,9 @@ def main(argv: list[str] | None = None) -> int:
             if not include_dev_environment:
                 say("LIGHTWEIGHT backup selected: Android SDK and Gradle distributions will be omitted.")
             if args.destination in ("github", "both"):
-                backup_command("github", args.repo, password, include_dev_environment)
+                backup_command("github", args.repo, password, include_dev_environment, args.path)
             else:
-                backup_command("local", None, password, include_dev_environment)
+                backup_command("local", None, password, include_dev_environment, args.path)
         elif args.source == "local":
             restore_local_command(args.path, password)
         else:

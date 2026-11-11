@@ -11,7 +11,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT / "web"))
 import jdk_manager as manager  # noqa: E402
+import server as dashboard_server  # noqa: E402
 
 
 def fake_jdk(parent: Path, major: int, broken_compile: bool = False) -> Path:
@@ -139,6 +141,171 @@ class ProjectJdkTests(unittest.TestCase):
                 result = manager.resolve(str(project))
             self.assertFalse(result["ok"])
             self.assertIn("javac compile probe failed", result["candidates"][0]["reason"])
+
+
+
+    def test_server_restores_missing_jdk_manager_from_recorded_source_checkout(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source_root = root / "source"
+            source_tools = source_root / "tools"
+            source_tools.mkdir(parents=True)
+            source_file = source_tools / "jdk_manager.py"
+            source_file.write_text(
+                '"""Test JDK helper."""\n'
+                "JDK_MANAGER_API_VERSION = 2\n",
+                encoding="utf-8",
+            )
+            config_root = root / "config"
+            config_root.mkdir()
+            (config_root / "install-state").write_text(
+                "UPDATE_BRANCH=feat/automatic-jdk-repair\n"
+                "SOURCE_ROOT=" + str(source_root) + "\n",
+                encoding="utf-8",
+            )
+            installed_root = root / "installed" / "web"
+            installed_root.mkdir(parents=True)
+            repaired = dashboard_server._jdk_manager_path(
+                config_root, install_root=installed_root
+            )
+            self.assertEqual(repaired, installed_root / "tools" / "jdk_manager.py")
+            self.assertEqual(
+                repaired.read_text(encoding="utf-8"),
+                '"""Test JDK helper."""\nJDK_MANAGER_API_VERSION = 2\n',
+            )
+            self.assertEqual(repaired.stat().st_mode & 0o777, 0o644)
+
+    def test_server_replaces_stale_jdk_manager_from_recorded_source_checkout(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source_root = root / "source"
+            source_tools = source_root / "tools"
+            source_tools.mkdir(parents=True)
+            source_file = source_tools / "jdk_manager.py"
+            source_file.write_text(
+                '"""Current helper."""\nJDK_MANAGER_API_VERSION = 2\n',
+                encoding="utf-8",
+            )
+            config_root = root / "config"
+            config_root.mkdir()
+            (config_root / "install-state").write_text(
+                "SOURCE_ROOT=" + str(source_root) + "\n",
+                encoding="utf-8",
+            )
+            installed_root = root / "installed" / "web"
+            destination = installed_root / "tools" / "jdk_manager.py"
+            destination.parent.mkdir(parents=True)
+            destination.write_text(
+                '"""Old helper."""\nJDK_MANAGER_API_VERSION = 1\n',
+                encoding="utf-8",
+            )
+
+            repaired = dashboard_server._jdk_manager_path(
+                config_root, install_root=installed_root
+            )
+            self.assertEqual(repaired, destination)
+            self.assertIn("JDK_MANAGER_API_VERSION = 2", destination.read_text(encoding="utf-8"))
+            self.assertNotIn("Old helper", destination.read_text(encoding="utf-8"))
+            self.assertTrue(dashboard_server._jdk_manager_is_current(destination))
+
+    def test_backup_folder_browser_stays_inside_shared_storage(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = root / "termux-home"
+            shared = home / "storage" / "shared"
+            (shared / "Documents").mkdir(parents=True)
+            (shared / "Documents" / "Backups").mkdir()
+            outside = root / "outside"
+            outside.mkdir()
+            (shared / "outside-link").symlink_to(outside, target_is_directory=True)
+
+            with mock.patch.object(dashboard_server.Path, "home", return_value=home):
+                listing = dashboard_server._backup_shared_directory("")
+                nested = dashboard_server._backup_shared_directory("Documents")
+                self.assertEqual(listing["path"], str(shared.resolve()))
+                self.assertTrue(listing["is_root"])
+                self.assertEqual(
+                    [item["name"] for item in listing["folders"]],
+                    ["Documents"],
+                )
+                self.assertEqual(nested["relative_path"], "Documents")
+                self.assertEqual(nested["parent"], "")
+                self.assertEqual(
+                    [item["name"] for item in nested["folders"]],
+                    ["Backups"],
+                )
+                with self.assertRaisesRegex(ValueError, "invalid"):
+                    dashboard_server._backup_shared_directory("../outside")
+                with self.assertRaisesRegex(ValueError, "symbolic links"):
+                    dashboard_server._backup_shared_directory("outside-link")
+
+    def test_termux_openjdk_package_discovery_and_project_selection(self):
+        packages = manager._termux_openjdk_packages(
+            "openjdk-17/stable 17.0.15 aarch64\n"
+            "openjdk-21/stable 21.0.7 aarch64\n"
+            "openjdk-25/stable 25.0.1 aarch64\n"
+        )
+        self.assertEqual(packages, {
+            17: "openjdk-17", 21: "openjdk-21", 25: "openjdk-25",
+        })
+        project = {
+            "minimum_java": 17, "gradle_version": "8.5.0",
+            "gradle_agp_conflict": False, "daemon_java": None,
+            "java_toolchains": [],
+        }
+        self.assertEqual(
+            manager._select_termux_openjdk_packages(project, packages),
+            ["openjdk-21"],
+        )
+
+    def test_termux_installer_includes_explicit_java_toolchains(self):
+        project = {
+            "minimum_java": 17, "gradle_version": "9.3.1",
+            "gradle_agp_conflict": False, "daemon_java": None,
+            "java_toolchains": [17],
+        }
+        packages = {17: "openjdk-17", 21: "openjdk-21", 25: "openjdk-25"}
+        self.assertEqual(
+            manager._select_termux_openjdk_packages(project, packages),
+            ["openjdk-17", "openjdk-25"],
+        )
+
+
+    def test_termux_installer_keeps_a_healthy_manual_runtime_jdk(self):
+        project = {
+            "minimum_java": 17, "gradle_version": "9.3.1",
+            "gradle_agp_conflict": False, "daemon_java": None,
+            "java_toolchains": [21], "runtime_jdk_already_healthy": True,
+        }
+        packages = {17: "openjdk-17", 21: "openjdk-21", 25: "openjdk-25"}
+        self.assertEqual(
+            manager._select_termux_openjdk_packages(project, packages, {17}),
+            ["openjdk-21"],
+        )
+
+    def test_termux_installer_respects_pinned_gradle_daemon_jdk(self):
+        project = {
+            "minimum_java": 17, "gradle_version": "9.3.1",
+            "gradle_agp_conflict": False, "daemon_java": 17,
+            "java_toolchains": [],
+        }
+        packages = {17: "openjdk-17", 21: "openjdk-21", 25: "openjdk-25"}
+        self.assertEqual(
+            manager._select_termux_openjdk_packages(project, packages),
+            ["openjdk-17"],
+        )
+
+    def test_termux_installer_refuses_agp_wrapper_conflict_and_unavailable_versions(self):
+        project = {
+            "minimum_java": 17, "gradle_version": "9.3.1",
+            "gradle_agp_conflict": False, "daemon_java": None,
+            "java_toolchains": [],
+        }
+        with self.assertRaisesRegex(ValueError, "No Termux OpenJDK package"):
+            manager._select_termux_openjdk_packages(project, {8: "openjdk-8", 11: "openjdk-11"})
+        project["gradle_agp_conflict"] = True
+        with self.assertRaisesRegex(ValueError, "mismatch"):
+            manager._select_termux_openjdk_packages(project, {17: "openjdk-17"})
 
     def test_gradle_java_arguments_reach_distribution_helper(self):
         command = [

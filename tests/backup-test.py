@@ -91,6 +91,112 @@ class BackupSelectionTests(unittest.TestCase):
                     backup.validate_repository(value)
 
 
+class BackupDestinationTests(unittest.TestCase):
+    def test_default_backup_folder_is_termux_portable(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp) / "termux-home"
+            shared = home / "storage" / "shared"
+            shared.mkdir(parents=True)
+            with patch.object(backup, "HOME", home):
+                result = backup.backup_root()
+            self.assertEqual(result, shared / "TermuxPortable")
+            self.assertTrue(result.is_dir())
+
+    def test_custom_relative_and_absolute_shared_storage_folders(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp) / "termux-home"
+            shared = home / "storage" / "shared"
+            shared.mkdir(parents=True)
+            with patch.object(backup, "HOME", home):
+                relative = backup.backup_root("Documents/DevConsole")
+                absolute = backup.backup_root(str(shared / "Backups" / "Termux"))
+            self.assertEqual(relative, shared / "Documents" / "DevConsole")
+            self.assertEqual(absolute, shared / "Backups" / "Termux")
+            self.assertTrue(relative.is_dir())
+            self.assertTrue(absolute.is_dir())
+
+    def test_backup_destination_rejects_private_storage_and_path_escape(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            home = root / "termux-home"
+            shared = home / "storage" / "shared"
+            shared.mkdir(parents=True)
+            outside = root / "outside"
+            outside.mkdir()
+            with patch.object(backup, "HOME", home):
+                for invalid in (
+                    str(home / ".config" / "private-backups"),
+                    str(outside / "backups"),
+                    "../outside",
+                    "Documents/../../outside",
+                    "bad\nfolder",
+                ):
+                    with self.subTest(invalid=invalid):
+                        with self.assertRaises(backup.BackupError):
+                            backup.backup_root(invalid)
+                (shared / "external-link").symlink_to(outside, target_is_directory=True)
+                with self.assertRaises(backup.BackupError):
+                    backup.backup_root(shared / "external-link" / "backups")
+
+    def test_local_restore_accepts_custom_shared_storage_directory(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp) / "termux-home"
+            shared = home / "storage" / "shared"
+            custom = shared / "Documents" / "DevConsole"
+            custom.mkdir(parents=True)
+            archive = custom / ("snapshot" + backup.ARCHIVE_SUFFIX)
+            archive.write_bytes(b"encrypted-test")
+            with patch.object(backup, "HOME", home):
+                self.assertEqual(backup.allowed_local_snapshot(str(archive)), archive.resolve())
+
+    def test_local_restore_folder_uses_newest_snapshot_from_custom_location(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp) / "termux-home"
+            shared = home / "storage" / "shared"
+            custom = shared / "Documents" / "DevConsole"
+            custom.mkdir(parents=True)
+            older = custom / ("older" + backup.ARCHIVE_SUFFIX)
+            newer = custom / ("newer" + backup.ARCHIVE_SUFFIX)
+            older.write_bytes(b"older")
+            newer.write_bytes(b"newer")
+            os.utime(older, (100, 100))
+            os.utime(newer, (200, 200))
+            with patch.object(backup, "HOME", home):
+                self.assertEqual(backup.allowed_local_snapshot(str(custom)), newer.resolve())
+
+    def test_local_restore_resolves_relative_custom_folder_from_shared_storage(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp) / "termux-home"
+            shared = home / "storage" / "shared"
+            custom = shared / "Documents" / "DevConsole"
+            custom.mkdir(parents=True)
+            archive = custom / ("newest" + backup.ARCHIVE_SUFFIX)
+            archive.write_bytes(b"encrypted-test")
+            with patch.object(backup, "HOME", home):
+                self.assertEqual(
+                    backup.allowed_local_snapshot("Documents/DevConsole"),
+                    archive.resolve(),
+                )
+
+    def test_portable_recovery_note_selects_its_own_custom_folder(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "termux_backup.py"
+            source.write_text("# helper", encoding="utf-8")
+            destination = root / "Documents" / "TermuxBackups"
+            destination.mkdir(parents=True)
+            with patch.object(backup, "__file__", str(source)):
+                _, readme = backup.write_portable_restore_helper(destination)
+            instructions = readme.read_text(encoding="utf-8")
+            self.assertIn("restore local " + str(destination), instructions)
+
 class BackupIntegrityTests(unittest.TestCase):
     def test_passphrase_minimum_length(self):
         original = sys.stdin
@@ -167,6 +273,7 @@ class PortableBootstrapTests(unittest.TestCase):
             self.assertIn("termux-setup-storage", instructions)
             self.assertIn("restore local", instructions)
             self.assertIn("restore github", instructions)
+            self.assertIn(str(script), instructions)
             self.assertIn("The Termux Android app itself", instructions)
 
 
@@ -555,6 +662,12 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
                  patch.object(backup, "restore_decrypted_archive") as restore:
                 backup.restore_github_command("owner/private-backups", "snapshot-tag", "a-long-test-passphrase")
                 restore.assert_called_once_with(archive, checksum, "a-long-test-passphrase")
+
+    def test_backup_parser_accepts_custom_destination_path(self):
+        args = backup.build_parser().parse_args([
+            "backup", "local", "--path", "Documents/DevConsole", "--passphrase-stdin",
+        ])
+        self.assertEqual(args.path, "Documents/DevConsole")
 
     def test_full_backup_is_default_and_lightweight_is_explicit(self):
         args = backup.build_parser().parse_args(["backup", "local", "--passphrase-stdin"])
