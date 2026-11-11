@@ -687,7 +687,7 @@ def main():
                     return {selector, missing: false, layer: pseudoLayer.has(selector) ? "before" : "self",
                             filter: style.backdropFilter, background: style.backgroundColor,
                             alpha: parts.length >= 4 ? Number(parts[3]) : 1,
-                            border: host.borderTopColor, shadow: host.boxShadow};
+                            border: host.borderTopColor, shadow: style.boxShadow};
                 });
             }""")
             assert all(not item["missing"] for item in dark_glass_surfaces), dark_glass_surfaces
@@ -753,7 +753,7 @@ def main():
                     return {selector, missing: false, layer: pseudoLayer.has(selector) ? "before" : "self",
                             filter: style.backdropFilter, background: style.backgroundColor,
                             alpha: parts.length >= 4 ? Number(parts[3]) : 1,
-                            border: host.borderTopColor, shadow: host.boxShadow};
+                            border: host.borderTopColor, shadow: style.boxShadow};
                 });
             }""")
             assert all(not item["missing"] for item in light_glass_surfaces), light_glass_surfaces
