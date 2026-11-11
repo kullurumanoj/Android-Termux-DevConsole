@@ -424,33 +424,24 @@ def main():
             update_manage.locator("summary").click()
             expect(update_manage).to_have_attribute("open", "")
             expect(mobile.locator("#studioUpdates")).to_have_class(re.compile("manage-open"))
-            manage_layer = mobile.locator("#studioUpdates").evaluate("""host => {
+            manage_layout = mobile.locator("#studioUpdates").evaluate("""host => {
                 const menu = host.querySelector(".update-controls-body");
                 const stepper = document.querySelector("#stepper");
-                const a = menu.getBoundingClientRect(), b = stepper.getBoundingClientRect();
-                const left = Math.max(a.left, b.left), right = Math.min(a.right, b.right);
-                const top = Math.max(a.top, b.top), bottom = Math.min(a.bottom, b.bottom);
-                const overlapsWorkflow = right > left && bottom > top;
-                const probe = overlapsWorkflow
-                    ? document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
-                    : null;
+                const body = menu.getBoundingClientRect(), workflow = stepper.getBoundingClientRect();
+                const hostRect = host.getBoundingClientRect();
                 return {
-                    zIndex: Number(getComputedStyle(host).zIndex),
-                    overlapsWorkflow,
-                    hitInsideManage: !!probe && menu.contains(probe),
-                    hit: probe ? (probe.id || probe.className || probe.tagName) : null,
-                    menuRect: {left:a.left, right:a.right, top:a.top, bottom:a.bottom},
-                    workflowRect: {left:b.left, right:b.right, top:b.top, bottom:b.bottom}
+                    position: getComputedStyle(menu).position,
+                    bodyBottom: body.bottom,
+                    workflowTop: workflow.top,
+                    gap: workflow.top - body.bottom,
+                    workflowAfterPanel: workflow.top >= hostRect.bottom - 1
                 };
             }""")
-            assert manage_layer["zIndex"] > 1000, (
-                f"expanded mobile Manage panel must be lifted above workflow stacking contexts: {manage_layer}"
+            assert manage_layout["position"] == "static", (
+                f"mobile Manage panel must remain in normal document flow: {manage_layout}"
             )
-            assert manage_layer["overlapsWorkflow"], (
-                f"mobile Manage panel should overlap the workflow area when expanded: {manage_layer}"
-            )
-            assert manage_layer["hitInsideManage"], (
-                f"Manage panel must receive pointer hits where it overlaps the workflow: {manage_layer}"
+            assert manage_layout["gap"] >= 0 and manage_layout["workflowAfterPanel"], (
+                f"mobile Manage panel must push the workflow down without covering it: {manage_layout}"
             )
             mobile.screenshot(path=str(artifacts / "studio-manage-mobile.png"), full_page=True)
             update_manage.locator("summary").click()
@@ -601,6 +592,22 @@ def main():
             )
             assert glass_menu["rect"]["left"] >= 0 and glass_menu["rect"]["right"] <= mobile.evaluate("window.innerWidth"), (
                 f"Appearance menu must remain inside the visible viewport: {glass_menu}"
+            )
+            theme_menu_metrics = theme_menu.evaluate("""node => {
+                const rect = node.getBoundingClientRect();
+                const trigger = document.querySelector("#themeSelectPickerTrigger").getBoundingClientRect();
+                return {
+                    width: rect.width,
+                    rightAlignment: Math.abs(rect.right - trigger.right),
+                    iconCount: node.querySelectorAll(".studio-theme-icon").length,
+                    optionHeights: [...node.querySelectorAll(".studio-select-option")].map(item => item.getBoundingClientRect().height)
+                };
+            }""")
+            assert 196 <= theme_menu_metrics["width"] <= 220 and theme_menu_metrics["rightAlignment"] <= 1, (
+                f"Appearance menu should be compact and right-aligned to its trigger: {theme_menu_metrics}"
+            )
+            assert theme_menu_metrics["iconCount"] == 3 and min(theme_menu_metrics["optionHeights"]) >= 44, (
+                f"Each theme option should have a matching icon and a comfortable touch target: {theme_menu_metrics}"
             )
             mobile.keyboard.press("Escape")
             expect(theme_menu).to_be_hidden()
@@ -1498,30 +1505,24 @@ def main():
             desktop_manage.locator("summary").click()
             expect(desktop_manage).to_have_attribute("open", "")
             expect(desktop.locator("#studioUpdates")).to_have_class(re.compile("manage-open"))
-            desktop_manage_layer = desktop.locator("#studioUpdates").evaluate("""host => {
+            desktop_manage_layout = desktop.locator("#studioUpdates").evaluate("""host => {
                 const menu = host.querySelector(".update-controls-body");
                 const stepper = document.querySelector("#stepper");
-                const a = menu.getBoundingClientRect(), b = stepper.getBoundingClientRect();
-                const left = Math.max(a.left, b.left), right = Math.min(a.right, b.right);
-                const top = Math.max(a.top, b.top), bottom = Math.min(a.bottom, b.bottom);
-                const overlapsWorkflow = right > left && bottom > top;
-                const probe = overlapsWorkflow
-                    ? document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
-                    : null;
+                const body = menu.getBoundingClientRect(), workflow = stepper.getBoundingClientRect();
+                const hostRect = host.getBoundingClientRect();
                 return {
-                    zIndex: Number(getComputedStyle(host).zIndex),
-                    overlapsWorkflow,
-                    hitInsideManage: !!probe && menu.contains(probe),
-                    hit: probe ? (probe.id || probe.className || probe.tagName) : null,
-                    menuRect: {left:a.left, right:a.right, top:a.top, bottom:a.bottom},
-                    workflowRect: {left:b.left, right:b.right, top:b.top, bottom:b.bottom}
+                    position: getComputedStyle(menu).position,
+                    bodyBottom: body.bottom,
+                    workflowTop: workflow.top,
+                    gap: workflow.top - body.bottom,
+                    workflowAfterPanel: workflow.top >= hostRect.bottom - 1
                 };
             }""")
-            assert desktop_manage_layer["zIndex"] > 1000, (
-                f"desktop Manage panel must be lifted above workflow stacking contexts: {desktop_manage_layer}"
+            assert desktop_manage_layout["position"] == "static", (
+                f"desktop Manage panel must remain in normal document flow: {desktop_manage_layout}"
             )
-            assert desktop_manage_layer["overlapsWorkflow"] and desktop_manage_layer["hitInsideManage"], (
-                f"desktop Manage panel should receive pointer hits over the workflow: {desktop_manage_layer}"
+            assert desktop_manage_layout["gap"] >= 0 and desktop_manage_layout["workflowAfterPanel"], (
+                f"desktop Manage panel must push the workflow down without covering it: {desktop_manage_layout}"
             )
             desktop.screenshot(path=str(artifacts / "studio-manage-desktop.png"), full_page=True)
             desktop_manage.locator("summary").click()

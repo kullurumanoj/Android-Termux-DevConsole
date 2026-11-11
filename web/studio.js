@@ -1527,7 +1527,15 @@ function formatBytes(bytes){
    item.disabled=!!option.disabled;item.tabIndex=option.value===select.value?0:-1;item.dataset.value=option.value;
    const label=document.createElement("span");label.className="studio-select-option-label";label.textContent=option.textContent.trim();
    const check=document.createElement("span");check.className="studio-select-option-check";check.setAttribute("aria-hidden","true");check.textContent="✓";
-   item.append(label,check);
+   if(select.id==="themeSelect"){
+    const iconByTheme={system:"i-monitor",light:"i-sun",dark:"i-moon"};
+    const main=document.createElement("span");main.className="studio-select-option-main";
+    const icon=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    icon.setAttribute("class","icon small studio-theme-icon");icon.setAttribute("aria-hidden","true");
+    const use=document.createElementNS("http://www.w3.org/2000/svg","use");
+    use.setAttribute("href","#"+(iconByTheme[option.value]||"i-monitor"));icon.append(use);
+    main.append(icon,label);item.append(main,check);
+   }else item.append(label,check);
    item.addEventListener("click",()=>{
     if(item.disabled)return;
     select.value=option.value;select.dispatchEvent(new Event("change",{bubbles:true}));closeCustomSelect(picker,true);
@@ -1550,7 +1558,7 @@ function formatBytes(bytes){
   const rect=picker.trigger.getBoundingClientRect(),viewport=customSelectViewportBounds();
   const edge=12,gap=7,availableWidth=Math.max(120,viewport.width-edge*2);
   const isThemePicker=picker.select.id==="themeSelect";
-  const desiredWidth=Math.min(isThemePicker?250:420,Math.max(isThemePicker?224:260,rect.width));
+  const desiredWidth=Math.min(isThemePicker?216:420,Math.max(isThemePicker?200:260,rect.width));
   const width=Math.min(availableWidth,desiredWidth);
   const targetLeft=isThemePicker?rect.right-width:rect.left;
   const left=Math.max(viewport.left+edge,Math.min(targetLeft,viewport.left+viewport.width-edge-width));
