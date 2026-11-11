@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — Resource-scoped operation scheduling and GitHub import concurrency
+
+- Replace the blanket job exclusion with project-scoped, independent and global operation locks. Different projects can continue building in parallel; same-project work is serialized; shared Termux maintenance remains exclusive.
+- Queue conflicting requests automatically, expose the blocker and queue state in job history, and allow queued operations to be cancelled without launching their worker.
+- Allow GitHub repository imports and read-only device checks while unrelated project builds are running; guard profile import/removal and project-job admission with a shared registry lock.
+- Add integration coverage for same-project queuing, independent operation concurrency and global maintenance ordering.
+
 ## Unreleased — JDK-gated local builds and contextual JDK progress
 
 - Keep Start build disabled until the selected project's JDK detection and verification are complete; continue blocking for missing toolchains, unsaved JDK preferences, active installation/repair, Release signing prerequisites and unavailable GitHub workflows.

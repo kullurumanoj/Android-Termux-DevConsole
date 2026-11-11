@@ -173,10 +173,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
                 health = urllib.request.urlopen(base + "/api/health", timeout=1)
                 assert health.status == 200
                 health_payload = json.loads(health.read().decode("utf-8"))
-                assert health_payload["api_version"] == 2
+                assert health_payload["api_version"] == 3
                 assert {
                     "project_profile_removal", "configurable_project_concurrency",
                     "jdk_manager_self_repair", "termux_jdk_auto_install",
+                    "operation_scoped_locking", "queued_job_admission",
                 }.issubset(set(health_payload["capabilities"]))
                 break
             except Exception:
@@ -341,7 +342,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'if path=="/api/profile/jdk":' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         server_source = (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         launcher_source = (ROOT / "bin" / "android-devconsole").read_text(encoding="utf-8")
-        assert '"capabilities": ["project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk", "jdk_manager_self_repair", "termux_jdk_auto_install", "shared_storage_backup_locations"]' in server_source
+        assert '"operation_scoped_locking"' in server_source and '"queued_job_admission"' in server_source
         assert '"shared_storage_backup_locations"' in launcher_source
         assert 'if path=="/api/jdk/repair":' in server_source
         assert 'if path=="/api/jdk/install":' in server_source
@@ -388,6 +389,8 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="maxConcurrentJobs"' in html and 'id="saveConcurrencySettings"' in html
         assert 'async function loadConcurrencySettings()' in html
         assert 'async function saveConcurrencySettings()' in html
+         assert 'async function postWithQueue(path,payload,label)' in html
+         assert 'queue_when_busy:true' in html
         restore_start = html.index('async function restoreBuildProgress()')
         restore_end = html.index('function updateJobUi(job,purpose)', restore_start)
         restore_logic = html[restore_start:restore_end]
@@ -641,6 +644,55 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         for slug, active_id in job_ids:
             cancelled_job = wait_job(base, token, active_id, timeout=8)
             assert cancelled_job["status"] == "cancelled", f"{slug} job did not cancel safely"
+
+        # An unrelated project-scoped operation queues behind the same project,
+        # while independent Termux file operations can still run concurrently.
+        scope_build_id = request(base, token, "/api/build?profile=test", {
+            "task": "validate", "mode": "online", "branch": "main", "inputs": []
+        }, "POST")["job_id"]
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            scope_build = request(base, token, "/api/jobs/" + scope_build_id)["job"]
+            if scope_build["status"] == "running" and "LONG_JOB_STARTED" in scope_build["output"]:
+                break
+            time.sleep(0.1)
+        else:
+            raise AssertionError("operation-scope build did not start")
+
+        same_project_job_id = request(base, token, "/api/action?profile=test", {
+            "action": "status", "inputs": [], "confirmed": True, "queue_when_busy": True
+        }, "POST")["job_id"]
+        same_project_queued = request(base, token, "/api/jobs/" + same_project_job_id)["job"]
+        assert same_project_queued["status"] == "queued"
+        assert same_project_queued["lock_scope"] == "project"
+        assert "Waiting for" in same_project_queued["current_task"]
+
+        independent_job_id = request(base, token, "/api/action", {
+            "action": "fileshare", "inputs": [], "confirmed": True
+        }, "POST")["job_id"]
+        independent_result = wait_job(base, token, independent_job_id)
+        assert independent_result["status"] == "completed"
+        assert "ACTION_FILESHARE" in independent_result["output"]
+
+        # Global maintenance is queued behind the project work and then starts
+        # automatically when the earlier project jobs have completed.
+        global_job_id = request(base, token, "/api/action", {
+            "action": "backup-local", "inputs": ["operation-scope-test-passphrase"], "confirmed": True,
+            "queue_when_busy": True
+        }, "POST")["job_id"]
+        global_queued = request(base, token, "/api/jobs/" + global_job_id)["job"]
+        assert global_queued["status"] == "queued"
+        assert global_queued["lock_scope"] == "global"
+
+        request(base, token, "/api/jobs/" + scope_build_id + "/cancel", {}, "POST")
+        scope_build_result = wait_job(base, token, scope_build_id, timeout=8)
+        assert scope_build_result["status"] == "cancelled"
+        same_project_result = wait_job(base, token, same_project_job_id, timeout=8)
+        global_result = wait_job(base, token, global_job_id, timeout=8)
+        assert same_project_result["status"] == "completed"
+        assert "DASHBOARD_ACTION_OK" in same_project_result["output"]
+        assert global_result["status"] == "completed"
+        assert "ACTION_BACKUP-LOCAL" in global_result["output"]
 
         # Removing a project unregisters its profile only. Its local source,
         # build files and external signing keystore are retained.

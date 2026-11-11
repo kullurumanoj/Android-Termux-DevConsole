@@ -13,6 +13,7 @@ import time
 import stat
 import tempfile
 from pathlib import Path
+from contextlib import nullcontext
 from typing import Callable
 from urllib.parse import urlparse
 
@@ -481,7 +482,8 @@ def _stream_clone_output(command: list[str], emit: Callable[[str], None], timeou
 
 
 def import_repository(
-    config_root: Path, repository: str, emit: Callable[[str], None] | None = None
+    config_root: Path, repository: str, emit: Callable[[str], None] | None = None,
+    profile_lock=None, profile_is_busy: Callable[[str], bool] | None = None,
 ) -> dict:
     """Safely import a repo, reusing matching local checkouts and profiles."""
     repository = validate_repository(repository)
@@ -575,76 +577,82 @@ def import_repository(
         log("Android project detected. Application ID: " + (detected.get("application_id") or "not detected") + ".")
         log("Preparing the DevConsole project profile…")
 
-        profile_dir = config_root / "profiles"
-        profile_dir.mkdir(parents=True, exist_ok=True)
-        os.chmod(config_root, 0o700)
-        os.chmod(profile_dir, 0o700)
-        gradle_project_dir = detected["gradle_project_dir"]
-        existing_profile = _find_profile_for_checkout(config_root, canonical, destination)
-        reused_profile = existing_profile is not None
-        profile_migrated = False
-        if existing_profile:
-            profile_path = existing_profile
-            slug = profile_path.stem
-            log("Reusing existing DevConsole profile " + slug + ".")
-            profile_migrated = _migrate_legacy_profile_layout(
-                profile_path, destination, detected
-            )
-            if profile_migrated:
-                log("Migrated the obsolete archive-based Gradle settings to the currently detected project root.")
-        else:
-            base_slug = _slug(repo_name)
-            slug = base_slug
-            suffix = 2
-            while (profile_dir / (slug + ".conf")).exists() or (profile_dir / (slug + ".conf")).is_symlink():
-                slug = (base_slug[:44] + "-" + str(suffix))[:64]
-                suffix += 1
-            profile_name = _display_name(repo_name)
-            prefix_path = (gradle_project_dir + "/") if gradle_project_dir else ""
-            module = detected["module_name"]
-            task_prefix = (":" + module.replace("/", ":").strip(":") + ":") if module else ""
-            profile_values = [
-                ("PROFILE_NAME", profile_name),
-                ("PROJECT_DIR", str(destination)),
-                ("TARGET_BRANCH", default_branch),
-                ("BUILD_WORKTREE_DIR", str(projects_root / (slug + "-devconsole"))),
-                ("GRADLE_BUILD_TASKS", task_prefix + "assembleDebug"),
-                ("GRADLE_VALIDATE_TASKS", task_prefix + "testDebugUnitTest " + task_prefix + "assembleDebug"),
-                ("GRADLE_RELEASE_TASKS", task_prefix + "assembleRelease"),
-                ("GRADLE_ARGS", "--no-daemon"),
-                ("GRADLE_PROJECT_DIR", gradle_project_dir),
-                ("GRADLE_PREPARE_SCRIPT", detected["prepare_script"]),
-                ("GRADLE_PREPARE_ARGS", detected["prepare_args"]),
-                ("APK_RELATIVE_PATH", prefix_path + module + "/build/outputs/apk/debug/app-debug.apk" if module else prefix_path + "build/outputs/apk/debug/app-debug.apk"),
-                ("RELEASE_APK_RELATIVE_PATH", prefix_path + module + "/build/outputs/apk/release/app-release.apk" if module else prefix_path + "build/outputs/apk/release/app-release.apk"),
-                ("RELEASE_AAB_RELATIVE_PATH", prefix_path + module + "/build/outputs/bundle/release/app-release.aab" if module else prefix_path + "build/outputs/bundle/release/app-release.aab"),
-                ("ANDROID_PACKAGE", detected["application_id"]),
-                ("GITHUB_REPO", canonical),
-                ("GITHUB_SIGNING_ENVIRONMENT", "production-release"),
-                ("GITHUB_RELEASE_WORKFLOW", "release-signed.yml"),
-                ("GITHUB_RELEASE_REF", default_branch),
-                ("SIGNING_MODE", "unsigned"),
-            ]
-            profile_path = profile_dir / (slug + ".conf")
-            profile_content = "# Description: Imported from GitHub by DevConsole Studio.\n"
-            profile_content += "\n".join(_shell_assignment(key, value) for key, value in profile_values) + "\n"
-            temporary = profile_path.with_name(profile_path.name + ".tmp")
-            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with (profile_lock if profile_lock is not None else nullcontext()):
+            profile_dir = config_root / "profiles"
+            profile_dir.mkdir(parents=True, exist_ok=True)
+            os.chmod(config_root, 0o700)
+            os.chmod(profile_dir, 0o700)
+            gradle_project_dir = detected["gradle_project_dir"]
+            existing_profile = _find_profile_for_checkout(config_root, canonical, destination)
+            reused_profile = existing_profile is not None
+            profile_migrated = False
+            if existing_profile:
+                profile_path = existing_profile
+                slug = profile_path.stem
+                if profile_is_busy is not None and profile_is_busy(slug):
+                    raise GitHubImportError(
+                        "This repository already has an active operation in DevConsole. "
+                        "Finish it before importing or reusing this project profile."
+                    )
+                log("Reusing existing DevConsole profile " + slug + ".")
+                profile_migrated = _migrate_legacy_profile_layout(
+                    profile_path, destination, detected
+                )
+                if profile_migrated:
+                    log("Migrated the obsolete archive-based Gradle settings to the currently detected project root.")
+            else:
+                base_slug = _slug(repo_name)
+                slug = base_slug
+                suffix = 2
+                while (profile_dir / (slug + ".conf")).exists() or (profile_dir / (slug + ".conf")).is_symlink():
+                    slug = (base_slug[:44] + "-" + str(suffix))[:64]
+                    suffix += 1
+                profile_name = _display_name(repo_name)
+                prefix_path = (gradle_project_dir + "/") if gradle_project_dir else ""
+                module = detected["module_name"]
+                task_prefix = (":" + module.replace("/", ":").strip(":") + ":") if module else ""
+                profile_values = [
+                    ("PROFILE_NAME", profile_name),
+                    ("PROJECT_DIR", str(destination)),
+                    ("TARGET_BRANCH", default_branch),
+                    ("BUILD_WORKTREE_DIR", str(projects_root / (slug + "-devconsole"))),
+                    ("GRADLE_BUILD_TASKS", task_prefix + "assembleDebug"),
+                    ("GRADLE_VALIDATE_TASKS", task_prefix + "testDebugUnitTest " + task_prefix + "assembleDebug"),
+                    ("GRADLE_RELEASE_TASKS", task_prefix + "assembleRelease"),
+                    ("GRADLE_ARGS", "--no-daemon"),
+                    ("GRADLE_PROJECT_DIR", gradle_project_dir),
+                    ("GRADLE_PREPARE_SCRIPT", detected["prepare_script"]),
+                    ("GRADLE_PREPARE_ARGS", detected["prepare_args"]),
+                    ("APK_RELATIVE_PATH", prefix_path + module + "/build/outputs/apk/debug/app-debug.apk" if module else prefix_path + "build/outputs/apk/debug/app-debug.apk"),
+                    ("RELEASE_APK_RELATIVE_PATH", prefix_path + module + "/build/outputs/apk/release/app-release.apk" if module else prefix_path + "build/outputs/apk/release/app-release.apk"),
+                    ("RELEASE_AAB_RELATIVE_PATH", prefix_path + module + "/build/outputs/bundle/release/app-release.aab" if module else prefix_path + "build/outputs/bundle/release/app-release.aab"),
+                    ("ANDROID_PACKAGE", detected["application_id"]),
+                    ("GITHUB_REPO", canonical),
+                    ("GITHUB_SIGNING_ENVIRONMENT", "production-release"),
+                    ("GITHUB_RELEASE_WORKFLOW", "release-signed.yml"),
+                    ("GITHUB_RELEASE_REF", default_branch),
+                    ("SIGNING_MODE", "unsigned"),
+                ]
+                profile_path = profile_dir / (slug + ".conf")
+                profile_content = "# Description: Imported from GitHub by DevConsole Studio.\n"
+                profile_content += "\n".join(_shell_assignment(key, value) for key, value in profile_values) + "\n"
+                temporary = profile_path.with_name(profile_path.name + ".tmp")
+                descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+                    stream.write(profile_content)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, profile_path)
+            profile_name = _profile_assignment(profile_path, "PROFILE_NAME") or _display_name(repo_name)
+            build_worktree_dir = _profile_assignment(profile_path, "BUILD_WORKTREE_DIR") or str(projects_root / (slug + "-devconsole"))
+            active_file = config_root / "active-profile"
+            active_tmp = active_file.with_name(active_file.name + ".tmp")
+            descriptor = os.open(active_tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-                stream.write(profile_content)
+                stream.write(str(profile_path) + "\n")
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary, profile_path)
-        profile_name = _profile_assignment(profile_path, "PROFILE_NAME") or _display_name(repo_name)
-        build_worktree_dir = _profile_assignment(profile_path, "BUILD_WORKTREE_DIR") or str(projects_root / (slug + "-devconsole"))
-        active_file = config_root / "active-profile"
-        active_tmp = active_file.with_name(active_file.name + ".tmp")
-        descriptor = os.open(active_tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-            stream.write(str(profile_path) + "\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(active_tmp, active_file)
+            os.replace(active_tmp, active_file)
     except Exception:
         if created_destination and destination.is_dir() and not destination.is_symlink():
             shutil.rmtree(destination, ignore_errors=True)

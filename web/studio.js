@@ -92,7 +92,7 @@
     /verifying|health check|javac|compile-and-run/i.test(last)?"Verifying Java and compiler health…":last||"Installing the project-compatible JDK…";
   }
   else if(!phase||["Queued","Completed","Failed"].includes(phase))phase=last||"Working in Termux…";
-  if(status==="queued")phase="Waiting for a Termux worker to start…";if(status==="completed")phase=purpose==="studio-update"?"Update installed. Studio is restarting…":"";if(status==="failed")phase="Operation failed. Open Live output for details.";
+  if(status==="queued")phase=String(job.current_task||"Waiting in the operation queue…");if(status==="completed")phase=purpose==="studio-update"?"Update installed. Studio is restarting…":"";if(status==="failed")phase="Operation failed. Open Live output for details.";
   $("operationTask").textContent=phase;$("operationTask").classList.toggle("hidden",status==="completed"&&purpose!=="studio-update");$("operationElapsed").textContent=formatTime(job.elapsed_seconds);$("operationLastOutput").textContent=last||"The operation is running. Waiting for output…";$("operationLog").textContent=output||"Waiting for output…";if(!$("operationDetails").classList.contains("hidden"))$("operationLog").scrollTop=$("operationLog").scrollHeight;
  }
  function toggleOperationDetails(){const el=$("operationDetails"),open=el.classList.contains("hidden");el.classList.toggle("hidden",!open);$("operationDetailsToggle").textContent=open?"Hide output":"View output";$("operationDetailsToggle").setAttribute("aria-expanded",open?"true":"false");syncOperationControls(activeOperationPurpose,$("operationDock").dataset.state,!!$("operationLog").textContent.trim());}
@@ -138,7 +138,13 @@
    :path;
   const response=await fetch(scopedPath,{...options,headers,cache:"no-store"});
   const payload=options.raw?await response.text():await response.json().catch(()=>({error:"Invalid server response"}));
-  if(!response.ok){const error=new Error((payload&&payload.error)||("HTTP "+response.status));error.status=response.status;throw error;}
+  if(!response.ok){
+   const error=new Error((payload&&payload.error)||("HTTP "+response.status));
+   error.status=response.status;error.code=payload&&payload.code||"";
+   error.canQueue=!!(payload&&payload.can_queue);
+   error.blocker=payload&&payload.blocker||null;
+   throw error;
+  }
   return payload;
  }
  function scrollWorkspaceToTop(){
@@ -677,10 +683,20 @@ function formatBytes(bytes){
   renderBuildAvailability();$("cancelBuild").disabled=true;
   $("viewResult").disabled=true;$("viewResult").textContent="View result";
  }
+ async function postWithQueue(path,payload,label){
+  const options={method:"POST",body:JSON.stringify(payload||{})};
+  try{return await api(path,options);}
+  catch(error){
+   if(error.status!==409||!error.canQueue)throw error;
+   const blocker=error.blocker&&error.blocker.label||"a conflicting operation";
+   notify((label||"Operation")+" queued. Waiting for "+blocker+".","info");
+   return await api(path,{...options,body:JSON.stringify({...((payload&&typeof payload==="object")?payload:{}),queue_when_busy:true})});
+  }
+ }
  async function runJobRequest(path,payload,purpose){
   if(purpose==="build")resetBuildProgressForNewRun();
   else beginOperation(purpose,purpose==="import"?"Importing "+(payload.repository||"GitHub repository"):purpose==="source"?"Preparing "+(payload.branch||"selected branch"):purpose==="branch-fetch"?"Refreshing remote branches":purpose==="jdk-install"?"Installing compatible JDK":"Starting operation…",purpose==="jdk-install"?"Refreshing Termux package indexes and checking the required OpenJDK packages…":"Submitting the request to Termux…");
-  let started;try{started=await api(path,{method:"POST",body:JSON.stringify(payload||{})});}
+  let started;try{started=await postWithQueue(path,payload,purpose==="import"?"Repository import":purpose==="studio-update"?"DevConsole update":purpose==="jdk-install"?"JDK installation":purpose==="build"?"Build":purpose==="source"?"Branch sync":"Operation");}
   catch(error){if(purpose==="build")buildFailure(error.message);else operationFailure(error.message,false,purpose);throw error;}
   activeJob=purpose==="build"?started.job_id:null;lastJobId=started.job_id;lastJobPurpose=purpose;lastLog="";
   if(purpose==="build"){
@@ -793,7 +809,7 @@ function formatBytes(bytes){
    $("progressPanel").classList.remove("hidden");$("progressActivity").dataset.state=job.status||"running";
    $("progressTitle").textContent=job.label||"Build running";$("progressStatus").textContent=friendlyStatus(job.status);
    const rawTask=String(job.current_task||"");const task=rawTask.toLowerCase();
-   $("currentTask").textContent=/resolve|download|dependenc/.test(task)?"Resolving dependencies":/compile|kotlin|javac/.test(task)?"Compiling code":/test|lint|check/.test(task)?"Running checks":/assembl|package|merge|bundle/.test(task)?"Packaging app":/wait|queue/.test(task)?"Preparing build":rawTask||"Preparing build";
+   $("currentTask").textContent=job.status==="queued"?(rawTask||"Waiting in the operation queue…"):/resolve|download|dependenc/.test(task)?"Resolving dependencies":/compile|kotlin|javac/.test(task)?"Compiling code":/test|lint|check/.test(task)?"Running checks":/assembl|package|merge|bundle/.test(task)?"Packaging app":/wait|queue/.test(task)?"Preparing build":rawTask||"Preparing build";
    $("currentTask").title=rawTask;$("elapsed").textContent=formatTime(job.elapsed_seconds);
    $("lastOutput").textContent=job.last_output_at?new Date(job.last_output_at).toLocaleTimeString():"—";
    $("exitCode").textContent=job.exit_code===null?"—":String(job.exit_code);
@@ -832,7 +848,7 @@ function formatBytes(bytes){
  }
  async function startAction(action,inputs,label,returnJob=false,purpose="action"){
   beginOperation(purpose,label||action,"Starting "+(label||action)+"…");
-  let started;try{started=await api("/api/action",{method:"POST",body:JSON.stringify({action,inputs:inputs||[],confirmed:true})});}
+  let started;try{started=await postWithQueue("/api/action",{action,inputs:inputs||[],confirmed:true},label||action);}
   catch(error){operationFailure(error.message,false,purpose);throw error;}
   const result=await pollJob(started.job_id,purpose);
   if(["profile","signmode","localkey"].includes(action))await refreshState().catch(()=>{});
@@ -1538,7 +1554,7 @@ function formatBytes(bytes){
    $("applyUpdate").disabled=true;$("checkUpdates").disabled=true;$("updateBranch").disabled=true;closeSourceBranchMenu(false);
    try{
     beginOperation("studio-update",switching?"Switching DevConsole to "+target:"Updating DevConsole from "+target,"Submitting update to Termux…");
-    let started;try{started=await api("/api/update",{method:"POST",body:JSON.stringify({branch:target,commit_sha:updateCommit})});}
+    let started;try{started=await postWithQueue("/api/update",{branch:target,commit_sha:updateCommit},"DevConsole update");}
     catch(error){operationFailure(error.message,false,"studio-update");throw error;}
     const job=await pollJob(started.job_id,"studio-update");
     if(job.status==="completed"){
@@ -2044,7 +2060,7 @@ function formatBytes(bytes){
   const response=await fetch("/api/health",{cache:"no-store"});
   if(!response.ok)return false;
   const health=await response.json().catch(()=>({}));
-  const required=["project_profile_removal","configurable_project_concurrency"];
+  const required=["project_profile_removal","configurable_project_concurrency","operation_scoped_locking","queued_job_admission"];
   const capabilities=new Set(Array.isArray(health.capabilities)?health.capabilities:[]);
   if(!required.every(capability=>capabilities.has(capability))){
    notify("This dashboard screen is newer than its running server. Finish active jobs, then in Termux run android-devconsole --web-stop followed by android-devconsole --web, and reload this page.","warning");

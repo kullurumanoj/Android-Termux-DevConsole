@@ -2,6 +2,7 @@
 """Loopback-only Android Termux DevConsole Studio workspace server."""
 from __future__ import annotations
 import argparse, base64, json, os, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, uuid
+from contextlib import nullcontext
 from collections import deque
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -47,6 +48,17 @@ JOB_START_LOCK = threading.Lock()
 JOB_INDEX_LOCK = threading.Lock()
 SETTINGS_LOCK = threading.Lock()
 JDK_MANAGER_REPAIR_LOCK = threading.Lock()
+PROJECT_REGISTRY_LOCK = threading.RLock()
+
+GLOBAL_JOB_ACTIONS = {
+    "jdk-install", "self-update", "backup-local", "backup-github",
+    "restore-local", "restore-github", "profile",
+}
+INDEPENDENT_JOB_KEYS = {
+    "github-import": "github-import",
+    "fileshare": "termux-settings",
+    "doctor-toolchain": "toolchain-doctor",
+}
 ALLOWED_ACTIONS = {"status","sync","build","validate","release","signmode","localkey","ghsecrets","ghstatus","install","installrelease","fileshare","copydebug","copyrelease","sshtest","remotessh","profile","backup-local","backup-github","restore-local","restore-github","doctor-toolchain"}
 MAX_BODY = 32 * 1024
 MAX_KEYSTORE_BYTES = 20 * 1024 * 1024
@@ -126,12 +138,37 @@ def _write_max_concurrent_project_jobs(state_root: Path, value: int) -> bool:
         return False
 
 
+def _job_lock_scope(job: dict) -> str:
+    """Return a job's scheduler scope, including safe defaults for older history."""
+    explicit = job.get("lock_scope")
+    if explicit in ("global", "project", "independent"):
+        return explicit
+    action = str(job.get("action", ""))
+    if action in GLOBAL_JOB_ACTIONS:
+        return "global"
+    if action in INDEPENDENT_JOB_KEYS:
+        return "independent"
+    if _safe_job_context(job.get("context", {})).get("profile_slug"):
+        return "project"
+    return "global"
+
+
+def _job_lock_key(job: dict) -> str:
+    key = job.get("lock_key")
+    if isinstance(key, str) and key:
+        return key[:80]
+    return INDEPENDENT_JOB_KEYS.get(str(job.get("action", "")), "")
+
+
 def _concurrency_settings_payload(state_root: Path) -> dict:
     with JOBS_LOCK:
         active_project_jobs = sum(
             1 for job in JOBS.values()
-            if job.get("status") in ("queued", "running")
-            and _safe_job_context(job.get("context", {})).get("profile_slug")
+            if job.get("status") == "running" and _job_lock_scope(job) == "project"
+        )
+        queued_project_jobs = sum(
+            1 for job in JOBS.values()
+            if job.get("status") == "queued" and _job_lock_scope(job) == "project"
         )
     return {
         "max_concurrent_project_jobs": _read_max_concurrent_project_jobs(state_root),
@@ -139,6 +176,7 @@ def _concurrency_settings_payload(state_root: Path) -> dict:
         "minimum_max_concurrent_project_jobs": MIN_MAX_CONCURRENT_PROJECT_JOBS,
         "maximum_max_concurrent_project_jobs": MAX_MAX_CONCURRENT_PROJECT_JOBS,
         "active_project_jobs": active_project_jobs,
+        "queued_project_jobs": queued_project_jobs,
     }
 
 
@@ -159,7 +197,11 @@ DEFAULT_CSP = ("default-src 'self'; base-uri 'none'; object-src 'none'; frame-an
 
 
 class OperationBusyError(RuntimeError):
-    """Raised when another background Studio operation is already active."""
+    """Raised when a job conflicts with a running or earlier queued operation."""
+
+    def __init__(self, message: str, blocker: dict | None = None):
+        super().__init__(message)
+        self.blocker = blocker or {}
 
 
 BRANCH_RE = re.compile(r"^[A-Za-z0-9._/-]{1,240}$")
@@ -428,6 +470,11 @@ def _job_index_record(job: dict) -> dict:
         "remote_run_id": job.get("remote_run_id"),
         "remote_run_url": _safe_remote_run_url(job.get("remote_run_url"), job.get("remote_run_id")),
         "context": _safe_job_context(job.get("context", {})),
+        "lock_scope": _job_lock_scope(job),
+        "lock_key": _job_lock_key(job),
+        "queue_order": job.get("queue_order", 0),
+        "queue_reason": str(job.get("queue_reason", ""))[:240],
+        "blocked_by_label": str(job.get("blocked_by_label", ""))[:160],
         "artifacts": artifacts,
     }
 
@@ -561,6 +608,11 @@ def _restore_job_index(state_root: Path) -> None:
                 record.get("remote_run_url"), record.get("remote_run_id")
             ),
             "context": context,
+            "lock_scope": record.get("lock_scope") if record.get("lock_scope") in ("global", "project", "independent") else "",
+            "lock_key": str(record.get("lock_key", ""))[:80],
+            "queue_order": record.get("queue_order") if isinstance(record.get("queue_order"), int) else 0,
+            "queue_reason": str(record.get("queue_reason", ""))[:240],
+            "blocked_by_label": str(record.get("blocked_by_label", ""))[:160],
             "artifacts": [],
         }
         if status == "completed" and job["action"] == "local-build":
@@ -1083,76 +1135,198 @@ class Handler(BaseHTTPRequestHandler):
         return slug
 
 
-    def _new_job(self, action: str, label: str, context: dict | None = None) -> dict:
-        job_id = str(uuid.uuid4()); log_dir = self.server.state_root / "logs"; log_dir.mkdir(parents=True, exist_ok=True)
-        os.chmod(self.server.state_root, 0o700); os.chmod(log_dir, 0o700)
-        job = {"id": job_id, "action": action, "label": label, "status": "queued",
-               "started_at": now_iso(), "finished_at": None, "exit_code": None,
-               "log_file": str(log_dir / f"dashboard-{job_id}.log"), "output": deque(maxlen=MAX_OUTPUT_LINES),
-               "output_bytes": 0, "output_truncated": False, "log_truncated": False,
-               "current_task": "Queued", "last_output_at": now_iso(), "cancel_requested": False,
-               "process": None, "remote_run_id": None, "remote_run_url": None,
-               "context": _safe_job_context(context or {}), "artifacts": []}
+    def _new_job(self, action, label, context=None, lock_scope="global", lock_key=""):
+        job_id = str(uuid.uuid4())
+        log_dir = self.server.state_root / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(self.server.state_root, 0o700)
+        os.chmod(log_dir, 0o700)
+        job = {
+            "id": job_id, "action": action, "label": label, "status": "queued",
+            "started_at": now_iso(), "finished_at": None, "exit_code": None,
+            "log_file": str(log_dir / f"dashboard-{job_id}.log"),
+            "output": deque(maxlen=MAX_OUTPUT_LINES), "output_bytes": 0,
+            "output_truncated": False, "log_truncated": False,
+            "current_task": "Queued", "last_output_at": now_iso(),
+            "cancel_requested": False, "process": None, "remote_run_id": None,
+            "remote_run_url": None, "context": _safe_job_context(context or {}),
+            "artifacts": [], "lock_scope": lock_scope, "lock_key": lock_key,
+            "queue_order": time.time_ns(), "queue_reason": "", "blocked_by_label": "",
+        }
         with JOBS_LOCK:
             JOBS[job_id] = job
             _trim_job_history_locked()
         return job
 
-    def _start_job(self, action: str, label: str, target, args: tuple = (), context: dict | None = None) -> str:
-        # Admit the configured number of distinct project-scoped jobs; serialize per project.
+    @staticmethod
+    def _scope_conflicts(requested_scope, requested_slug, requested_key,
+                         existing_scope, existing_slug, existing_key):
+        if requested_scope == "global" or existing_scope == "global":
+            return True
+        if requested_scope == "project" and existing_scope == "project":
+            return bool(requested_slug and requested_slug == existing_slug)
+        if requested_scope == "independent" and existing_scope == "independent":
+            return bool(requested_key and requested_key == existing_key)
+        return False
+
+    def _job_blocker_locked(self, lock_scope, lock_key, profile_slug, queue_order, exclude_job_id=""):
+        """Find the earliest conflicting job. Caller must hold JOBS_LOCK."""
+        active = []
+        for item in JOBS.values():
+            if item.get("id") == exclude_job_id or item.get("status") not in ("queued", "running"):
+                continue
+            # Running jobs own their locks; earlier queued jobs hold queue priority.
+            if item.get("status") == "queued" and int(item.get("queue_order", 0) or 0) >= queue_order:
+                continue
+            active.append(item)
+        active.sort(key=lambda item: int(item.get("queue_order", 0) or 0))
+        for item in active:
+            item_context = _safe_job_context(item.get("context", {}))
+            if self._scope_conflicts(
+                lock_scope, profile_slug, lock_key,
+                _job_lock_scope(item), item_context.get("profile_slug", ""), _job_lock_key(item),
+            ):
+                return item
+        if lock_scope == "project":
+            occupied = [item for item in active if _job_lock_scope(item) == "project"]
+            limit = _read_max_concurrent_project_jobs(self.server.state_root)
+            if len(occupied) >= limit:
+                return {
+                    "id": "", "label": f"Parallel project-job limit ({limit})",
+                    "status": "running", "action": "project-capacity", "lock_scope": "capacity",
+                }
+        return None
+
+    @staticmethod
+    def _busy_message(blocker, requested_scope, profile_slug):
+        label = str(blocker.get("label") or blocker.get("action") or "Another operation")
+        status = str(blocker.get("status") or "active")
+        if blocker.get("action") == "project-capacity":
+            return f"{label} is currently full. Queue this project operation or wait for a slot to open."
+        if _job_lock_scope(blocker) == "global":
+            return f"{label} is {status}. It needs exclusive access to shared Termux resources."
+        if requested_scope == "project":
+            return f"{label} is {status} for this project. Only one active operation per project is allowed."
+        if requested_scope == "independent":
+            return f"{label} is {status}. Another operation of this type is already in progress."
+        return f"{label} is {status}. This operation needs all project jobs to finish first."
+
+    @staticmethod
+    def _public_blocker(blocker):
+        if not blocker:
+            return {}
+        scope = blocker.get("lock_scope")
+        if scope not in ("global", "project", "independent", "capacity"):
+            scope = _job_lock_scope(blocker)
+        return {
+            "id": str(blocker.get("id") or ""),
+            "label": str(blocker.get("label") or blocker.get("action") or "Another operation")[:160],
+            "status": str(blocker.get("status") or "active"),
+            "scope": scope,
+        }
+
+    def _dispatch_job(self, job_id, target, args):
+        """Wait for the scoped lock/worker slot, then run the admitted operation."""
+        last_reason = ""
+        while True:
+            admitted = cancelled = changed = False
+            with JOB_START_LOCK:
+                with JOBS_LOCK:
+                    job = JOBS.get(job_id)
+                    if not job or job.get("status") not in ("queued", "running"):
+                        return
+                    if job.get("cancel_requested"):
+                        cancelled = True
+                    else:
+                        context = _safe_job_context(job.get("context", {}))
+                        scope = _job_lock_scope(job)
+                        blocker = self._job_blocker_locked(
+                            scope, _job_lock_key(job), context.get("profile_slug", ""),
+                            int(job.get("queue_order", 0) or 0), exclude_job_id=job_id,
+                        )
+                        if blocker is None:
+                            job["status"] = "running"
+                            job["current_task"] = "Starting operation…"
+                            job["queue_reason"] = ""
+                            job["blocked_by_label"] = ""
+                            admitted = changed = True
+                        else:
+                            reason = self._busy_message(blocker, scope, context.get("profile_slug", ""))
+                            if reason != last_reason:
+                                job["current_task"] = "Waiting for: " + reason
+                                job["queue_reason"] = reason[:240]
+                                job["blocked_by_label"] = str(blocker.get("label") or blocker.get("action") or "")[:160]
+                                last_reason = reason
+                                changed = True
+            if cancelled:
+                self._finish_job(job_id, 130, "Operation cancelled while waiting in the queue.")
+                return
+            if changed:
+                _persist_job_index(self.server.state_root)
+            if admitted:
+                try:
+                    target(job_id, *args)
+                except Exception as exc:
+                    self._finish_job(job_id, 1, f"DevConsole operation failed: {type(exc).__name__}: {exc}")
+                return
+            time.sleep(0.25)
+
+    def _start_job(self, action, label, target, args=(), context=None,
+                   lock_scope=None, lock_key=None, queue_if_busy=False):
         safe_context = _safe_job_context(context or {})
         requested_slug = safe_context.get("profile_slug", "")
-        global_operation = action == "jdk-install"
+        if lock_scope is None:
+            if action in GLOBAL_JOB_ACTIONS:
+                lock_scope = "global"
+            elif action in INDEPENDENT_JOB_KEYS:
+                lock_scope = "independent"
+            elif requested_slug:
+                lock_scope = "project"
+            else:
+                lock_scope = "global"
+        if lock_scope not in ("global", "project", "independent"):
+            raise ValueError("Invalid DevConsole operation lock scope.")
+        if lock_scope == "project" and not requested_slug:
+            raise ValueError("A project-scoped operation requires a selected project profile.")
+        if lock_key is None:
+            lock_key = INDEPENDENT_JOB_KEYS.get(action, "")
         with JOB_START_LOCK:
-            with JOBS_LOCK:
-                active = [item for item in JOBS.values()
-                          if item["status"] in ("queued", "running")]
-                if global_operation:
-                    if active:
-                        blocker = active[0]
-                        active_label = blocker.get("label") or blocker.get("action") or "Another operation"
-                        raise OperationBusyError(
-                            f"{active_label} is still {blocker['status']}. "
-                            "Finish or cancel all DevConsole operations before changing Termux packages."
-                        )
-                elif requested_slug:
-                    conflicts = [
-                        item for item in active
-                        if not _safe_job_context(item.get("context", {})).get("profile_slug")
-                        or _safe_job_context(item.get("context", {})).get("profile_slug") == requested_slug
-                    ]
-                    if conflicts:
-                        blocker = conflicts[0]
-                        active_label = blocker.get("label") or blocker.get("action") or "Another operation"
-                        raise OperationBusyError(
-                            f"{active_label} is still {blocker['status']} for this project. "
-                            "Finish or cancel it before starting another operation for the same project."
-                        )
-                    project_job_limit = _read_max_concurrent_project_jobs(self.server.state_root)
-                    if len(active) >= project_job_limit:
-                        raise OperationBusyError(
-                            f"DevConsole already has {project_job_limit} project jobs running "
-                            f"(configured limit). Wait for one to finish before starting another."
-                        )
-                elif active:
-                    blocker = active[0]
-                    active_label = blocker.get("label") or blocker.get("action") or "Another operation"
-                    raise OperationBusyError(
-                        f"{active_label} is still {blocker['status']}. "
-                        "A global operation must wait until all project jobs finish."
-                    )
-            job = self._new_job(action, label, safe_context)
-            if not _persist_job_index(self.server.state_root):
+            # Imports and removals share this registry lock with project admission.
+            # If an import is resolving/reusing an existing profile, a build cannot
+            # enter that profile in the middle of its settings update (and vice versa).
+            registry_guard = PROJECT_REGISTRY_LOCK if lock_scope == "project" else nullcontext()
+            with registry_guard:
+                job = self._new_job(action, label, safe_context, lock_scope, lock_key or "")
                 with JOBS_LOCK:
-                    JOBS.pop(job["id"], None)
-                raise OSError("Cannot save job history in Termux storage. Check the DevConsole state directory permissions.")
-            threading.Thread(target=target, args=(job["id"], *args), daemon=True).start()
-            return job["id"]
+                    blocker = self._job_blocker_locked(
+                        lock_scope, lock_key or "", requested_slug,
+                        int(job["queue_order"]), exclude_job_id=job["id"],
+                    )
+                    if blocker and not queue_if_busy:
+                        JOBS.pop(job["id"], None)
+                        raise OperationBusyError(
+                            self._busy_message(blocker, lock_scope, requested_slug),
+                            self._public_blocker(blocker),
+                        )
+                    if blocker:
+                        reason = self._busy_message(blocker, lock_scope, requested_slug)
+                        job["current_task"] = "Waiting for: " + reason
+                        job["queue_reason"] = reason[:240]
+                        job["blocked_by_label"] = str(blocker.get("label") or blocker.get("action") or "")[:160]
+                if not _persist_job_index(self.server.state_root):
+                    with JOBS_LOCK:
+                        JOBS.pop(job["id"], None)
+                    raise OSError("Cannot save job history in Termux storage. Check the DevConsole state directory permissions.")
+                threading.Thread(
+                    target=self._dispatch_job, args=(job["id"], target, args), daemon=True
+                ).start()
+                return job["id"]
 
     @staticmethod
     def _public_job(job: dict, include_output: bool = False) -> dict:
         data = {key: job.get(key) for key in ("id","action","label","status","started_at","finished_at",
-               "exit_code","log_file","current_task","last_output_at","cancel_requested","remote_run_id")}
+               "exit_code","log_file","current_task","last_output_at","cancel_requested","remote_run_id",
+               "lock_scope","queue_reason","blocked_by_label")}
         data["remote_run_url"] = _safe_remote_run_url(
             job.get("remote_run_url"), data.get("remote_run_id")
         )
@@ -1421,12 +1595,15 @@ class Handler(BaseHTTPRequestHandler):
         path=urlparse(self.path).path
         if path=="/api/health":
             with JOBS_LOCK:
-                active_jobs = sum(1 for job in JOBS.values() if job.get("status") in ("queued", "running"))
+                active_jobs = sum(1 for job in JOBS.values()
+                                  if job.get("status") == "running" and _job_lock_scope(job) == "project")
             self._json(200, {
-                "ok": True,
-                "app": "DevConsole Studio",
-                "api_version": 2,
-                "capabilities": ["project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk", "jdk_manager_self_repair", "termux_jdk_auto_install", "shared_storage_backup_locations"],
+                "ok": True, "app": "DevConsole Studio", "api_version": 3,
+                "capabilities": ["project_profile_removal", "configurable_project_concurrency",
+                                 "encrypted_termux_backup_restore", "project_aware_jdk",
+                                 "jdk_manager_self_repair", "termux_jdk_auto_install",
+                                 "shared_storage_backup_locations", "operation_scoped_locking",
+                                 "queued_job_admission"],
                 "active_project_jobs": active_jobs,
             }); return
         if path=="/":
@@ -1656,15 +1833,17 @@ class Handler(BaseHTTPRequestHandler):
                     )
                 # pkg updates the Termux package index globally, so this maintenance
                 # operation waits until every project job has finished.
+                queue_payload = self._body_json(4096)
                 job_id = self._start_job(
                     "jdk-install", "Install compatible Termux JDK",
                     self._guard_worker,
                     (self._run_jdk_install, str(project), state["slug"]),
                     context={"profile_slug": state["slug"], "profile_name": state["name"]},
+                    lock_scope="global", queue_if_busy=queue_payload.get("queue_when_busy") is True,
                 )
                 self._json(202, {"job_id": job_id})
             except OperationBusyError as exc:
-                self._json(409, {"error": str(exc)})
+                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": True, "blocker": exc.blocker})
             except FileNotFoundError as exc:
                 self._json(503, {"error": str(exc)})
             except (ValueError, OSError) as exc:
@@ -1731,29 +1910,35 @@ class Handler(BaseHTTPRequestHandler):
                 slug = payload.get("slug")
                 if not isinstance(slug, str) or not PROFILE_SLUG_RE.fullmatch(slug):
                     raise ValueError("Choose a valid configured project to remove.")
-                # Use the same admission lock as _start_job: no new job for this
-                # project can slip in between the busy check and profile removal.
+                # Profile registry writes are serialized with imports. Removal only
+                # conflicts with a global operation or work on the selected project.
                 with JOB_START_LOCK:
-                    with JOBS_LOCK:
-                        active = [
-                            job for job in JOBS.values()
-                            if job.get("status") in ("queued", "running")
-                            and _safe_job_context(job.get("context", {})).get("profile_slug") == slug
-                        ]
+                    with PROJECT_REGISTRY_LOCK:
+                        with JOBS_LOCK:
+                            active = [
+                                job for job in JOBS.values()
+                                if job.get("status") in ("queued", "running")
+                                and (
+                                    _job_lock_scope(job) == "global"
+                                    or (_job_lock_scope(job) == "project"
+                                        and _safe_job_context(job.get("context", {})).get("profile_slug") == slug)
+                                )
+                            ]
                         if active:
                             blocker = active[0]
                             label = blocker.get("label") or blocker.get("action") or "A project operation"
                             raise OperationBusyError(
-                                f"{label} is still {blocker['status']}. Finish or cancel this project's operation before removing it."
+                                f"{label} is still {blocker['status']}. Finish the conflicting operation before removing this project.",
+                                self._public_blocker(blocker),
                             )
-                    result = _remove_project_profile(self.server.config_root, slug)
+                        result = _remove_project_profile(self.server.config_root, slug)
                 self._json(200, {
                     "removed": True,
                     "message": result["name"] + " was removed from DevConsole. Its source checkout, build worktree, APK/AAB files, keystore files and build history were left untouched.",
                     **result,
                 })
             except OperationBusyError as exc:
-                self._json(409, {"error": str(exc)})
+                self._json(409, {"error": str(exc), "code": "project_busy", "blocker": exc.blocker})
             except FileNotFoundError as exc:
                 self._json(404, {"error": str(exc)})
             except (ValueError, OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -1781,12 +1966,17 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path=="/api/github/import":
             try:
-                payload=self._body_json(4096)
-                repository=validate_repository(payload.get("repository"))
-                job_id=self._start_job("github-import","Import GitHub repository: "+repository,
-                                       self._guard_worker,(self._github_import_worker,repository))
-                self._json(202,{"job_id":job_id})
-            except OperationBusyError as exc: self._json(409,{"error":str(exc)})
+                payload = self._body_json(4096)
+                repository = validate_repository(payload.get("repository"))
+                job_id = self._start_job(
+                    "github-import", "Import GitHub repository: " + repository,
+                    self._guard_worker, (self._github_import_worker, repository),
+                    lock_scope="independent", lock_key="github-import",
+                    queue_if_busy=payload.get("queue_when_busy") is True,
+                )
+                self._json(202, {"job_id": job_id})
+            except OperationBusyError as exc:
+                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": True, "blocker": exc.blocker})
             except (GitHubImportError,ValueError,UnicodeDecodeError,json.JSONDecodeError) as exc:
                 self._json(400,{"error":str(exc)})
             return
@@ -1839,23 +2029,36 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400,{"error":"Check the selected source branch again before applying."}); return
             try:
                 label=("Switch DevConsole to " if selected_branch!=installed_state["UPDATE_BRANCH"] else "Update DevConsole from ")+selected_branch
-                job_id=self._start_job("self-update",label,self._update_worker,(selected_branch,commit_sha))
-            except OperationBusyError as exc: self._json(409,{"error":str(exc)}); return
+                job_id = self._start_job(
+                    "self-update", label, self._update_worker, (selected_branch, commit_sha),
+                    lock_scope="global", queue_if_busy=payload.get("queue_when_busy") is True,
+                )
+            except OperationBusyError as exc:
+                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": True, "blocker": exc.blocker})
+                return
             self._json(202,{"job_id":job_id}); return
-        if path in ("/api/branches/fetch","/api/branches/sync"):
+        if path in ("/api/branches/fetch", "/api/branches/sync"):
             try:
+                payload = self._body_json(4096)
                 state, _, _ = self._profile_or_error(profile_slug)
                 context = {"profile_slug": state["slug"], "profile_name": state["name"]}
                 if path.endswith("/sync"):
-                    branch=self._body_json(4096).get("branch")
+                    branch = payload.get("branch")
                     if not self._valid_branch(branch): raise ValueError("Select a valid branch.")
-                    job_id=self._start_job("branch-sync","Prepare isolated source worktree",self._guard_worker,
-                                           (self._run_sync_branch,branch,state["slug"]), context=context)
+                    job_id = self._start_job(
+                        "branch-sync", "Prepare isolated source worktree", self._guard_worker,
+                        (self._run_sync_branch, branch, state["slug"]), context=context,
+                        lock_scope="project", queue_if_busy=payload.get("queue_when_busy") is True,
+                    )
                 else:
-                    job_id=self._start_job("branch-fetch","Fetch remote branches",self._guard_worker,
-                                           (self._run_fetch_branches,state["slug"]), context=context)
-                self._json(202,{"job_id":job_id})
-            except OperationBusyError as exc: self._json(409,{"error":str(exc)})
+                    job_id = self._start_job(
+                        "branch-fetch", "Fetch remote branches", self._guard_worker,
+                        (self._run_fetch_branches, state["slug"]), context=context,
+                        lock_scope="project", queue_if_busy=payload.get("queue_when_busy") is True,
+                    )
+                self._json(202, {"job_id": job_id})
+            except OperationBusyError as exc:
+                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": True, "blocker": exc.blocker})
             except (ValueError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)})
             return
         if path=="/api/build":
@@ -1893,9 +2096,11 @@ class Handler(BaseHTTPRequestHandler):
                             {"label": "Release AAB", "relative_path": values.get("RELEASE_AAB_RELATIVE_PATH", "app/build/outputs/bundle/release/app-release.aab")},
                         ],
                     }
-                    job_id=self._start_job("github-build","GitHub Actions: "+task,self._guard_worker,
-                                           (self._run_gh_workflow,values.get("GITHUB_REPO",""),workflow,branch),
-                                           context=history_context)
+                    job_id=self._start_job(
+                        "github-build", "GitHub Actions: " + task, self._guard_worker,
+                        (self._run_gh_workflow, values.get("GITHUB_REPO", ""), workflow, branch),
+                        context=history_context, lock_scope="project",
+                        queue_if_busy=payload.get("queue_when_busy") is True)
                 else:
                     if task=="release" and state["signing_mode"]=="local" and len(inputs)!=2:
                         raise ValueError("Enter both release signing passwords in the secure prompt.")
@@ -1911,10 +2116,13 @@ class Handler(BaseHTTPRequestHandler):
                             {"label": "Release AAB", "relative_path": values.get("RELEASE_AAB_RELATIVE_PATH", "app/build/outputs/bundle/release/app-release.aab")},
                         ],
                     }
-                    job_id=self._start_job("local-build","Local "+mode.title()+": "+task,self._guard_worker,
-                                           (self._cli_worker,task,input_blob,True,mode),context=history_context)
+                    job_id=self._start_job(
+                        "local-build", "Local " + mode.title() + ": " + task, self._guard_worker,
+                        (self._cli_worker, task, input_blob, True, mode), context=history_context,
+                        lock_scope="project", queue_if_busy=payload.get("queue_when_busy") is True)
                 self._json(202,{"job_id":job_id})
-            except OperationBusyError as exc: self._json(409,{"error":str(exc)})
+            except OperationBusyError as exc:
+                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": True, "blocker": exc.blocker})
             except (ValueError,OSError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)})
             return
         match=re.fullmatch(r"/api/jobs/([a-f0-9-]{36})/cancel",path)
@@ -2002,12 +2210,23 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 self._json(400, {"error": str(exc)}); return
             context = {"profile_slug": state["slug"], "profile_name": state["name"]}
+        if action in ("backup-local", "backup-github", "restore-local", "restore-github", "profile"):
+            lock_scope, lock_key = "global", ""
+        elif action in ("fileshare", "doctor-toolchain"):
+            lock_scope, lock_key = "independent", INDEPENDENT_JOB_KEYS[action]
+        else:
+            lock_scope, lock_key = "project", ""
         try:
-            job_id=self._start_job(action,action.title(),self._guard_worker,
-                                   (self._cli_worker,action,input_blob,bool(payload.get("confirmed",False)),network_mode),
-                                   context=context)
-        except OperationBusyError as exc: self._json(409,{"error":str(exc)}); return
-        self._json(202,{"job_id":job_id})
+            job_id = self._start_job(
+                action, action.title(), self._guard_worker,
+                (self._cli_worker, action, input_blob, bool(payload.get("confirmed", False)), network_mode),
+                context=context, lock_scope=lock_scope, lock_key=lock_key,
+                queue_if_busy=payload.get("queue_when_busy") is True,
+            )
+        except OperationBusyError as exc:
+            self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": True, "blocker": exc.blocker})
+            return
+        self._json(202, {"job_id": job_id})
 
     def _cleanup_uploaded_keystore(self, input_blob: str, profile_slug: str = "") -> None:
         """Delete a transient native-picker upload, never a permanent signing copy."""
@@ -2067,8 +2286,19 @@ class Handler(BaseHTTPRequestHandler):
             JOBS[job_id]["current_task"] = "Authenticating with GitHub"
         _persist_job_index(self.server.state_root)
         def emit(message:str): self._append_job_message(job_id,message)
+        def profile_is_busy(slug: str) -> bool:
+            with JOBS_LOCK:
+                return any(
+                    job.get("status") in ("queued", "running")
+                    and _job_lock_scope(job) == "project"
+                    and _safe_job_context(job.get("context", {})).get("profile_slug") == slug
+                    for job in JOBS.values()
+                )
         try:
-            import_repository(self.server.config_root,repository,emit=emit)
+            import_repository(
+                self.server.config_root, repository, emit=emit,
+                profile_lock=PROJECT_REGISTRY_LOCK, profile_is_busy=profile_is_busy,
+            )
             return 0
         except Exception as exc:
             emit("Import failed: "+str(exc))
