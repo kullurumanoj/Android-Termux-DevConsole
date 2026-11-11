@@ -116,6 +116,8 @@ if 'rememberBuildJob(started.job_id);\n   showStep(4,false);' not in RUNTIME:
     raise SystemExit("An accepted build must navigate immediately to its Build screen.")
 if 'document.addEventListener("visibilitychange",resumeCurrentTabBuild)' not in RUNTIME or 'window.addEventListener("pageshow",resumeCurrentTabBuild)' not in RUNTIME:
     raise SystemExit("Returning to the same tab must reconcile its remembered build.")
+if "let resumeBuildCheck=null,studioReady=false;" not in RUNTIME or "if(!studioReady||document.hidden||resumeBuildCheck)return;" not in RUNTIME:
+    raise SystemExit("Foreground recovery must wait until initial page restoration is complete.")
 if "restoreBuildProgress()" not in RUNTIME:
     raise SystemExit("The same-tab resume handler must use the tab's remembered build ID.")
 print("PASS: operation tracking, readiness gating, tab-isolated build recovery, automatic Build navigation, contextual progress and disclosures.")
