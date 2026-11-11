@@ -873,7 +873,7 @@ def main():
             for section in ("guide-setup", "guide-workflow", "guide-signing", "guide-results",
                             "guide-tools", "guide-updates", "guide-troubleshoot"):
                 expect(mobile.locator("#" + section)).to_be_attached()
-            expect(mobile.locator("#guideView")).to_contain_text("Local Offline")
+            expect(mobile.locator("#guideView")).to_contain_text("On this phone · Offline")
             expect(mobile.locator("#guideView")).to_contain_text("GITHUB_RELEASE_REF")
             expect(mobile.locator("#guideView")).to_contain_text("android-devconsole --web")
             guide_anchor = mobile.locator('#guideView .guide-toc a[href="#guide-signing"]')
