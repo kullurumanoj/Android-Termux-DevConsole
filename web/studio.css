@@ -1109,3 +1109,11 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 .iconbtn[aria-busy="true"]{cursor:progress;opacity:.82}
 .iconbtn[aria-busy="true"] .icon{animation:dc-refresh-spin .9s linear infinite}
 @media(prefers-reduced-motion:reduce){.iconbtn[aria-busy="true"] .icon{animation:none}}
+
+
+/* On phones, the DevConsole Manage disclosure expands in document flow so it never covers the workflow. */
+@media(max-width:700px){
+ .updatebar-actions{flex-wrap:wrap;align-items:flex-start}
+ .update-controls[open]{flex:1 1 100%;min-width:0}
+ .update-controls-body{position:static;top:auto;right:auto;width:100%;max-width:100%;margin-top:8px}
+}
