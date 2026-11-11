@@ -430,6 +430,10 @@ function formatBytes(bytes){
    if(selectedProfileSlug===slug){
     setSelectedProject("");
     activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";jobDone=false;lastBuildStatus="";
+    lastBuildArtifacts=[];lastBuildRemoteUrl="";lastBuildJobId="";
+    forgetBuildJob();
+    $("progressPanel").classList.add("hidden");
+    $("viewResult").disabled=true;$("viewResult").textContent="View result";
     branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;
     branchFetchRequired=false;branchFetchMessage="";sourceSyncInProgress=false;synced=false;
    }
