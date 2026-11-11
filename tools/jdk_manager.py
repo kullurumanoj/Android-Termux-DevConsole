@@ -177,9 +177,17 @@ def _brief_process_failure(result: subprocess.CompletedProcess[str], limit: int 
     return f"exit code {result.returncode}" + (f": {detail}{suffix}" if detail else "")
 
 
+def _major_from_jdk_home(home: Path) -> int | None:
+    """Infer a JDK major from conventional installation-directory names."""
+    match = re.search(r"(?:openjdk|jdk|java)[-_]?(\d+)", home.name, re.I)
+    return int(match.group(1)) if match else None
+
+
 def _probe_jdk(home: Path) -> dict[str, Any]:
+    path_major = _major_from_jdk_home(home)
     result: dict[str, Any] = {
-        "home": str(home), "healthy": False, "version": None, "major": None,
+        "home": str(home), "healthy": False,
+        "version": str(path_major) if path_major else None, "major": path_major,
         "java": "", "javac": "", "jlink": "", "keytool": "", "reason": "",
     }
     java = _java_executable(home, "java")
