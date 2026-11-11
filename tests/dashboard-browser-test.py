@@ -1389,13 +1389,49 @@ def main():
                 const item = document.querySelector("#historyList article:has(.history-artifacts li)");
                 const status = item.querySelector(".history-status");
                 const artifact = item.querySelector(".history-artifacts li");
-                const style = node => {
-                    const css = getComputedStyle(node);
-                    return {background: css.backgroundColor, color: css.color, border: css.borderColor};
+                const style = (node, pseudo = false) => {
+                    const css = pseudo ? getComputedStyle(node, "::before") : getComputedStyle(node);
+                    return {
+                        background: css.backgroundColor,
+                        color: css.color,
+                        border: css.borderColor,
+                        opacity: css.opacity,
+                        display: css.display,
+                        visibility: css.visibility,
+                        content: css.content,
+                        position: css.position
+                    };
                 };
-                return {panel: style(panel), item: style(item), status: style(status), artifact: style(artifact)};
+                const tokenProbe = document.createElement("span");
+                tokenProbe.style.backgroundColor = "var(--glass-panel)";
+                document.body.append(tokenProbe);
+                const panelSurfaceToken = getComputedStyle(tokenProbe).backgroundColor;
+                tokenProbe.remove();
+                return {
+                    panel: style(panel),
+                    panelSurface: style(panel, true),
+                    panelSurfaceToken,
+                    item: style(item),
+                    status: style(status),
+                    artifact: style(artifact)
+                };
             }""")
-            assert light_history_palette["panel"]["background"] == "rgb(255, 255, 255)"
+            assert light_history_palette["panel"]["background"] == "rgba(0, 0, 0, 0)", (
+                f"light glass host should remain transparent so its backdrop layer supplies the visible surface: {light_history_palette}"
+            )
+            assert light_history_palette["panelSurface"]["background"] == light_history_palette["panelSurfaceToken"], (
+                f"light history visible glass layer should match the shared translucent glass-panel token: {light_history_palette}"
+            )
+            light_panel_alpha = (light_history_palette["panelSurface"]["background"].rsplit(",", 1)[-1]
+                                 .strip().rstrip(")"))
+            assert float(light_panel_alpha) < 1, (
+                f"light history panel should retain its translucent glass fill: {light_history_palette}"
+            )
+            assert light_history_palette["panelSurface"]["display"] != "none"
+            assert light_history_palette["panelSurface"]["visibility"] == "visible"
+            assert float(light_history_palette["panelSurface"]["opacity"]) > 0
+            assert light_history_palette["panelSurface"]["content"] == '""'
+            assert light_history_palette["panelSurface"]["position"] == "absolute"
             assert light_history_palette["item"]["background"] == "rgb(255, 255, 255)"
             assert light_history_palette["item"]["border"] == "rgb(220, 230, 224)"
             assert light_history_palette["status"]["background"] == "rgb(232, 245, 237)"
