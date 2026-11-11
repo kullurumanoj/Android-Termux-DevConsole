@@ -138,7 +138,7 @@
   <label class="mode-choice selected" id="modeOnline"><input type="radio" name="executionMode" value="online" checked><span><strong>On this phone · Online</strong><small>Can download missing dependencies</small></span></label>
   <label class="mode-choice" id="modeGithub"><input type="radio" name="executionMode" value="github"><span><strong>GitHub Actions</strong><small>Builds remotely on GitHub</small></span></label>
  </div>
- <div class="notice hidden" id="modeNote" role="note">Local Online can download missing Gradle dependencies. Use it when a dependency is not already cached on this phone.</div>
+ <div class="notice hidden" id="modeNote" role="note">Online builds can download missing Gradle dependencies. Offline builds use what is already on this phone.</div>
  <section class="card jdk-panel" id="jdkPanel">
   <div class="jdk-heading">
    <div class="jdk-heading-copy">
@@ -190,7 +190,7 @@
    <div class="actions"><button class="btn secondary small" id="useLocalReleaseSigning">Use this key for Release builds</button><button class="btn ghost small" id="replaceReleaseKey">Replace keystore</button></div>
   </div>
  </div>
- <div class="card"><div class="row"><div><div class="card-title" id="executionTitle">Local Online · Debug APK</div><p class="card-copy" id="executionSub">Runs in Termux on the isolated worktree.</p></div><span class="pill" id="executionBranch">Branch: —</span></div></div>
+ <div class="card"><div class="row"><div><div class="card-title" id="executionTitle">On this phone · Online · Debug APK</div><p class="card-copy" id="executionSub">Builds a separate working copy on this phone.</p></div><span class="pill" id="executionBranch">Branch: —</span></div></div>
  <button class="btn block green" id="startBuild"><svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>Start build</button>
  <div class="progress hidden" id="progressPanel" aria-live="off">
   <div class="row"><div class="progress-title" id="progressTitle">Queued</div><span class="pill" id="progressStatus" role="status" aria-live="polite" aria-atomic="true">Queued</span></div>
@@ -361,8 +361,8 @@
    <div class="guide-step-grid">
     <article class="guide-step"><span class="guide-number">1</span><h3>Project</h3><p>Choose a configured Android project profile. Its summary shows the repository, original checkout and separate build-worktree path. A profile must point to an existing Git checkout with a Gradle wrapper.</p></article>
     <article class="guide-step"><span class="guide-number">2</span><h3>Branch</h3><p>Search cached local and remote-tracking branches. The list shows branch type, last commit date and short SHA. Use <strong>Fetch branches</strong> to refresh remote branches; this needs internet even when Gradle will run offline.</p></article>
-    <article class="guide-step"><span class="guide-number">3</span><h3>Sync</h3><p>Tap <strong>Fetch &amp; prepare build worktree</strong>. Studio fetches the selected branch and creates or safely fast-forwards its isolated worktree. Dirty worktrees are preserved; Studio does not run <code>git reset --hard</code> or <code>git clean</code>.</p></article>
-    <article class="guide-step"><span class="guide-number">4</span><h3>Build &amp; execution</h3><p>Choose <strong>Local Offline</strong>, <strong>Local Online</strong> or <strong>GitHub Actions</strong>, then choose Debug APK, Validation (configured tests/lint/package tasks), or Release APK. Release signing appears inline when Release is selected. Live output shows tasks and elapsed time, not an invented percentage.</p></article>
+    <article class="guide-step"><span class="guide-number">3</span><h3>Prepare</h3><p>Tap <strong>Prepare build copy</strong>. Studio prepares an isolated working copy for the selected branch. Your original project folder stays untouched; changes in a dirty build copy are preserved.</p></article>
+    <article class="guide-step"><span class="guide-number">4</span><h3>Build</h3><p>Choose <strong>On this phone · Offline</strong>, <strong>On this phone · Online</strong> or <strong>GitHub Actions</strong>, then choose Debug APK, Validation (configured tests/lint/package tasks), or Release APK. Java version settings appear for on-device builds; GitHub workflow settings appear for remote builds. Release signing appears when Release is selected.</p></article>
      <article class="guide-step"><span class="guide-number">5</span><h3>Result</h3><p>Review status, commit and available APKs. Detailed file paths and saved logs stay tucked under their advanced disclosures. Local APKs can be copied to Downloads or handed to Android’s installer.</p></article>
    </div>
    <div class="guide-endnote"><strong>Branch safety:</strong> The source checkout does not move when you select another branch. If the configured worktree has edits or cannot be fast-forwarded safely, Studio preserves it and prepares a separate branch-specific worktree. Review the displayed commit before you build.</div>
@@ -417,7 +417,7 @@
     <li><strong>No project appears:</strong> create a profile in the terminal menu and verify its checkout path.</li>
     <li><strong>Branch is missing:</strong> connect to the internet, tap Fetch branches and search again.</li>
     <li><strong>Sync does not advance:</strong> inspect the displayed worktree commit/state. Dirty worktrees are deliberately preserved.</li>
-    <li><strong>Offline build cannot resolve a dependency:</strong> run Local Online once to download it, then retry Local Offline.</li>
+    <li><strong>Offline build cannot resolve a dependency:</strong> run an Online build once to download it, then retry Offline.</li>
     <li><strong>Local build cannot start:</strong> check Java and confirm the project's Gradle wrapper exists.</li>
     <li><strong>Release build is disabled:</strong> validate the existing production key and enable Local Termux signing, or select GitHub Actions with the configured release ref.</li>
     <li><strong>APK is missing from Downloads:</strong> run <code>termux-setup-storage</code> in Termux, grant access, Recheck and retry Copy from the Result screen.</li>
