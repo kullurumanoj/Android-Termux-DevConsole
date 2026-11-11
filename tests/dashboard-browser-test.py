@@ -539,7 +539,7 @@ def main():
             expect(project_actions).not_to_have_attribute("open", "")
             expect(project_actions.locator("summary")).to_be_focused()
             project_actions.locator("summary").click()
-            mobile.locator("#projectSummary").click()
+            mobile.locator("#stepper").click()
             expect(project_actions).not_to_have_attribute("open", "")
             profile_trigger.click()
             profile_menu.locator('[data-value="second-project"]').click()
