@@ -663,8 +663,7 @@ function formatBytes(bytes){
   $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
  }
  function clearBuildResumeStateForNewWorkflow(){
-  // An explicit new workflow dismisses only this tab's automatic resume pointer.
-  // Keep the completed build and its artifacts available in Build history.
+  // A new workflow clears this project's last-build pointer; prior results remain in Build history.
   forgetBuildJob();
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";
   jobDone=false;lastBuildStatus="";
