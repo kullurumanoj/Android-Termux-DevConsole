@@ -17,7 +17,9 @@ FILES = {
     "bin/android-devconsole": b"#!/usr/bin/env bash\nset -e\necho updated\n",
     "web/server.py": b"APP_VERSION = 'updated'\n",
     "web/project_import.py": b"PROJECT_IMPORT_VALID = True\n",
-    "web/index.html": b"<!doctype html><html><body><script>const updated = true;</script>updated</body></html>",
+    "web/index.html": b'<!doctype html><html><head><link rel="stylesheet" href="/studio.css"></head><body><script src="/studio.js" defer></script>updated</body></html>',
+    "web/studio.css": b"body{color:#000}\n",
+    "web/studio.js": b"const updated = true;\n",
     "web/offline.html": b"<!doctype html><html><body>DevConsole is not running</body></html>",
     "web/sw.js": b"self.addEventListener('fetch', () => {}); // offline.html\n",
     "web/update_support.py": b"VALID = True\n",
@@ -96,7 +98,7 @@ class UpdateSupportTests(unittest.TestCase):
     def test_check_for_updates_compares_source_commits(self):
         with tempfile.TemporaryDirectory() as temp:
             state = Path(temp) / "install-state"
-            source_root = root / "source-checkout"
+            source_root = Path(temp) / "source-checkout"
             source_root.mkdir()
             state.write_text(
                 "UPDATE_BRANCH=main\nINSTALLED_SHA=" + "b" * 40
@@ -215,7 +217,7 @@ class UpdateSupportTests(unittest.TestCase):
     def test_javascript_validation_rejects_malformed_dashboard(self):
         with self.assertRaisesRegex(updater.UpdateError, "JavaScript failed syntax validation"):
             updater._validate_javascript_sources(
-                "<!doctype html><script>function ( {</script>",
+                "function ( {",
                 "self.addEventListener('fetch', () => {}); // offline.html",
                 lambda _line: None,
             )
@@ -260,7 +262,7 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(update.read_text(), "OLD_UPDATER")
             self.assertEqual(html.read_text(), old_html)
             self.assertEqual((web / "project_import.py").read_text(), "OLD_PROJECT_IMPORT")
-            for name in ("offline.html", "sw.js", "manifest.webmanifest", "app-icon.svg"):
+            for name in ("studio.css", "studio.js", "offline.html", "sw.js", "manifest.webmanifest", "app-icon.svg"):
                 self.assertFalse((web / name).exists(), name)
             self.assertFalse((web / "tools" / "gradle_distribution.py").exists())
             self.assertFalse((web / "tools" / "jdk_manager.py").exists())
@@ -274,6 +276,8 @@ class UpdateSupportTests(unittest.TestCase):
             web = root / "share" / "web"
             server = web / "server.py"
             html = web / "index.html"
+            studio_css = web / "studio.css"
+            studio_js = web / "studio.js"
             offline = web / "offline.html"
             service_worker = web / "sw.js"
             update_support = web / "update_support.py"
@@ -310,6 +314,8 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(cli.read_bytes(), FILES["bin/android-devconsole"])
             self.assertEqual(server.read_bytes(), FILES["web/server.py"])
             self.assertEqual(html.read_bytes(), FILES["web/index.html"])
+            self.assertEqual(studio_css.read_bytes(), FILES["web/studio.css"])
+            self.assertEqual(studio_js.read_bytes(), FILES["web/studio.js"])
             self.assertEqual(offline.read_bytes(), FILES["web/offline.html"])
             self.assertEqual(service_worker.read_bytes(), FILES["web/sw.js"])
             self.assertEqual(update_support.read_bytes(), FILES["web/update_support.py"])

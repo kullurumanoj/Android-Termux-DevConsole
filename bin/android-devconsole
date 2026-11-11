@@ -1515,11 +1515,25 @@ import json
 import sys
 import urllib.request
 
+base = sys.argv[1]
 try:
-    with urllib.request.urlopen(sys.argv[1] + "/api/health", timeout=2) as response:
+    with urllib.request.urlopen(base + "/api/health", timeout=2) as response:
         health = json.loads(response.read().decode("utf-8"))
     required = {"project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk", "shared_storage_backup_locations"}
-    raise SystemExit(0 if required.issubset(set(health.get("capabilities", []))) else 1)
+    if not required.issubset(set(health.get("capabilities", []))):
+        raise SystemExit(1)
+
+    # API health alone is not enough: HTML without either split asset leaves
+    # all workflow panels visible and the dashboard controls inert.
+    for path, expected_type in (
+        ("/studio.css", "text/css"),
+        ("/studio.js", "application/javascript"),
+    ):
+        with urllib.request.urlopen(base + path, timeout=3) as response:
+            if response.status != 200 or response.headers.get_content_type() != expected_type:
+                raise SystemExit(1)
+            if not response.read(1):
+                raise SystemExit(1)
 except Exception:
     raise SystemExit(1)
 PY
@@ -1531,6 +1545,13 @@ start_web_dashboard() {
   local url="http://127.0.0.1:8765" pid="" attempt cmd
   command -v python3 >/dev/null 2>&1 || { printf 'Python 3 is required. Install it with: pkg install python\n'; return 1; }
   [[ -f "$server" ]] || { printf 'Dashboard files not found at %s. Run the updated install.sh first.\n' "$web_dir"; return 1; }
+  for asset in index.html studio.css studio.js; do
+    if [[ ! -s "$web_dir/$asset" ]]; then
+      printf 'Required dashboard asset is missing or empty: %s/%s\n' "$web_dir" "$asset" >&2
+      printf 'From your DevConsole source checkout, run bash install.sh, then restart with android-devconsole --web-stop and android-devconsole --web.\n' >&2
+      return 1
+    fi
+  done
   if [[ -f "$pid_file" ]]; then
     pid="$(cat "$pid_file" 2>/dev/null || true)"
     if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
@@ -1539,9 +1560,9 @@ start_web_dashboard() {
       else
         cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
         if [[ "$cmd" == *"$server"* ]]; then
-          printf 'The running DevConsole server is older than the installed dashboard files.\n'
+          printf 'The running DevConsole server does not expose the complete dashboard API and UI assets.\n'
           printf 'For safety, it was not stopped automatically because a build may be active.\n'
-          printf 'After current jobs finish, run:\n  android-devconsole --web-stop\n  android-devconsole --web\n'
+          printf 'From your source checkout, run bash install.sh, then after active jobs finish run:\n  android-devconsole --web-stop\n  android-devconsole --web\n'
           return 1
         fi
         printf 'Port 8765 is responding with an incompatible API, but its process could not be matched safely to DevConsole.\n'

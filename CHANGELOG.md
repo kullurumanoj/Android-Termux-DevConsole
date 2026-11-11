@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — Product-wide Studio UX and runtime refactor
+
+- Reworked the five-stage mobile build workflow, compacted Studio source-update controls, moved project removal into a secondary action disclosure, and made the active workflow step easier to scan.
+- Simplified build-mode wording and made Java compatibility controls conditional on local execution; GitHub Actions builds no longer present local Java configuration as an actionable task.
+- Rebuilt Backup & Restore around separate expandable create/restore flows, with concise encryption safety guidance and technical inventory, verification and recovery details available on demand.
+- Established a consistent light/dark visual layer for project, branch, prepare, build, result, workspace tools, history, device readiness and backup surfaces.
+- Extracted the dashboard CSS and JavaScript into versioned runtime assets. The server, transactional installer and self-updater now serve, install, validate and roll back these assets together.
+- Expanded browser, API, updater and installer checks for Java-mode visibility, backup disclosures, mobile/desktop overflow and external asset delivery. Physical Android/TalkBack verification remains a separate release gate.
+
 ## Unreleased — JDK panel UX and selectable backup folders
 
 - Reworked the Project JDK panel into a responsive, consistent section with a compact status header, clear details area and action buttons that appear only when relevant.

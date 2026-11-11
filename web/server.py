@@ -34,6 +34,8 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parent
 HTML_PATH = ROOT / "index.html"
+CSS_PATH = ROOT / "studio.css"
+SCRIPT_PATH = ROOT / "studio.js"
 OFFLINE_HTML_PATH = ROOT / "offline.html"
 SERVICE_WORKER_PATH = ROOT / "sw.js"
 MANIFEST_PATH = ROOT / "manifest.webmanifest"
@@ -1028,6 +1030,8 @@ class Handler(BaseHTTPRequestHandler):
             tag, attributes = match.group(1), match.group(2)
             if re.search(r"\bnonce\s*=", attributes, flags=re.I):
                 return match.group(0)
+            if tag.lower() == "script" and re.search(r"\bsrc\s*=", attributes, flags=re.I):
+                return match.group(0)
             return f'<{tag}{attributes} nonce="{nonce}">'
         html = re.sub(r"<(script|style)(\b[^>]*)>", add_nonce, html, flags=re.I)
         policy = ("default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
@@ -1038,13 +1042,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send(self, status: int, payload: bytes, content_type: str, extra: dict | None = None):
         self.send_response(status); self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(payload))); self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(payload)))
+        cache_control = next((value for key, value in (extra or {}).items() if key.lower() == "cache-control"), "no-store")
+        self.send_header("Cache-Control", cache_control)
         self.send_header("X-Content-Type-Options", "nosniff"); self.send_header("Referrer-Policy", "no-referrer")
         csp_value = next((value for key, value in (extra or {}).items() if key.lower() == "content-security-policy"), DEFAULT_CSP)
         self.send_header("Content-Security-Policy", csp_value)
         if extra:
             for key, value in extra.items():
-                if key.lower() != "content-security-policy": self.send_header(key, value)
+                if key.lower() not in ("content-security-policy", "cache-control"): self.send_header(key, value)
         self.end_headers(); self.wfile.write(payload)
 
     def _json(self, status: int, obj: dict):
@@ -1428,6 +1434,14 @@ class Handler(BaseHTTPRequestHandler):
             except OSError: self._json(500,{"error":"Dashboard assets are missing. Run install.sh again."}); return
             html,csp_value=self._html_with_nonce(html)
             self._send(200,html.encode("utf-8"),"text/html; charset=utf-8",{"Content-Security-Policy":csp_value}); return
+        if path=="/studio.css":
+            try: payload=CSS_PATH.read_bytes()
+            except OSError: self._json(404,{"error":"Studio stylesheet is missing. Run install.sh again."}); return
+            self._send(200,payload,"text/css; charset=utf-8",{"Cache-Control":"no-cache"}); return
+        if path=="/studio.js":
+            try: payload=SCRIPT_PATH.read_bytes()
+            except OSError: self._json(404,{"error":"Studio dashboard runtime is missing. Run install.sh again."}); return
+            self._send(200,payload,"application/javascript; charset=utf-8",{"Cache-Control":"no-cache"}); return
         if path=="/manifest.webmanifest":
             try: payload=MANIFEST_PATH.read_bytes()
             except OSError: self._json(404,{"error":"App manifest is missing. Run install.sh again."}); return

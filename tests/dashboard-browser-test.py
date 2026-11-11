@@ -69,6 +69,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             page = (WEB / "index.html").read_text(encoding="utf-8").replace("__DEVCONSOLE_TOKEN__", TOKEN)
             return self.send_payload(200, page, "text/html; charset=utf-8")
         static = {
+            # Studio's production dashboard is split into external assets. The browser
+            # fixture must serve the same files or Chromium silently renders raw HTML.
+            "/studio.css": (WEB / "studio.css", "text/css; charset=utf-8"),
+            "/studio.js": (WEB / "studio.js", "application/javascript; charset=utf-8"),
             "/offline.html": (ROOT / "web" / "offline.html", "text/html; charset=utf-8"),
             "/sw.js": (WEB / "sw.js", "application/javascript; charset=utf-8"),
             "/manifest.webmanifest": (WEB / "manifest.webmanifest", "application/manifest+json; charset=utf-8"),
@@ -378,6 +382,10 @@ def main():
             restore_page.goto(base, wait_until="networkidle")
             expect(restore_page.locator("#step1")).to_be_visible()
             expect(restore_page.locator("#progressPanel")).to_be_hidden()
+            assert restore_page.evaluate("getComputedStyle(document.querySelector('.hidden')).display") == "none", (
+                "the external Studio stylesheet must load and apply the hidden-state utility"
+            )
+            expect(restore_page.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
             assert restore_page.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") is None
 
             # A remembered terminal run belongs to this tab and must not be replaced by another tab's newer run.
@@ -411,6 +419,43 @@ def main():
             mobile = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
             mobile.goto(base, wait_until="networkidle")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
+            update_manage = mobile.locator("#studioUpdates .update-controls")
+            expect(update_manage).not_to_have_attribute("open", "")
+            update_manage.locator("summary").click()
+            expect(update_manage).to_have_attribute("open", "")
+            expect(mobile.locator("#studioUpdates")).to_have_class(re.compile("manage-open"))
+            manage_layer = mobile.locator("#studioUpdates").evaluate("""host => {
+                const menu = host.querySelector(".update-controls-body");
+                const stepper = document.querySelector("#stepper");
+                const a = menu.getBoundingClientRect(), b = stepper.getBoundingClientRect();
+                const left = Math.max(a.left, b.left), right = Math.min(a.right, b.right);
+                const top = Math.max(a.top, b.top), bottom = Math.min(a.bottom, b.bottom);
+                const overlapsWorkflow = right > left && bottom > top;
+                const probe = overlapsWorkflow
+                    ? document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
+                    : null;
+                return {
+                    zIndex: Number(getComputedStyle(host).zIndex),
+                    overlapsWorkflow,
+                    hitInsideManage: !!probe && menu.contains(probe),
+                    hit: probe ? (probe.id || probe.className || probe.tagName) : null,
+                    menuRect: {left:a.left, right:a.right, top:a.top, bottom:a.bottom},
+                    workflowRect: {left:b.left, right:b.right, top:b.top, bottom:b.bottom}
+                };
+            }""")
+            assert manage_layer["zIndex"] > 1000, (
+                f"expanded mobile Manage panel must be lifted above workflow stacking contexts: {manage_layer}"
+            )
+            assert manage_layer["overlapsWorkflow"], (
+                f"mobile Manage panel should overlap the workflow area when expanded: {manage_layer}"
+            )
+            assert manage_layer["hitInsideManage"], (
+                f"Manage panel must receive pointer hits where it overlaps the workflow: {manage_layer}"
+            )
+            mobile.screenshot(path=str(artifacts / "studio-manage-mobile.png"), full_page=True)
+            update_manage.locator("summary").click()
+            expect(update_manage).not_to_have_attribute("open", "")
+            expect(mobile.locator("#studioUpdates")).not_to_have_class(re.compile("manage-open"))
             header_layout = mobile.evaluate("""() => {
                 const brand = document.querySelector(".brand").getBoundingClientRect();
                 const actions = document.querySelector(".top-actions").getBoundingClientRect();
@@ -428,7 +473,7 @@ def main():
             expect(mobile.locator("#projectSummary details")).to_have_count(0)
             expect(mobile.locator("#projectSummary .project-repository")).to_be_visible()
             expect(mobile.locator("#projectSummary .project-summary-meta")).to_be_visible()
-            expect(profile_trigger).to_have_accessible_name("Configured project Browser QA Project · Active")
+            expect(profile_trigger).to_have_accessible_name("Project Browser QA Project · Active")
             profile_trigger.focus()
             profile_trigger.press("ArrowDown")
             profile_menu = mobile.locator("#profileSelectPickerMenu")
@@ -449,6 +494,11 @@ def main():
             expect(profile_select).to_have_value("browser-qa")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
             expect(mobile.locator("#projectSummary .project-repository")).to_contain_text("example/android-app")
+            project_actions = mobile.locator(".project-management-details")
+            expect(project_actions).not_to_have_attribute("open", "")
+            expect(mobile.locator("#removeProject")).to_be_hidden()
+            project_actions.locator("summary").click()
+            expect(project_actions).to_have_attribute("open", "")
             expect(mobile.locator("#removeProject")).to_be_visible()
             mobile.locator("#removeProject").click()
             expect(mobile.locator("#confirmDialog")).to_be_visible()
@@ -458,8 +508,8 @@ def main():
             assert server.project_remove_requests == 0, "cancelling project removal must not call the remove API"
             project_safety_notice = mobile.locator("#step1 .notice")
             expect(project_safety_notice).to_be_visible()
-            expect(project_safety_notice).to_contain_text("Builds use a separate worktree")
-            expect(project_safety_notice).to_contain_text("original checkout stays untouched")
+            expect(project_safety_notice).to_contain_text("Builds use a separate working copy")
+            expect(project_safety_notice).to_contain_text("do not switch or reset your source folder")
             mobile.evaluate("navigator.serviceWorker.ready.then(() => true)")
             mobile.reload(wait_until="networkidle")
             mobile.wait_for_function("!!navigator.serviceWorker.controller", timeout=10000)
@@ -674,7 +724,7 @@ def main():
                     return {selector, missing: false, layer: pseudoLayer.has(selector) ? "before" : "self",
                             filter: style.backdropFilter, background: style.backgroundColor,
                             alpha: parts.length >= 4 ? Number(parts[3]) : 1,
-                            border: host.borderTopColor, shadow: host.boxShadow};
+                            border: host.borderTopColor, shadow: style.boxShadow};
                 });
             }""")
             assert all(not item["missing"] for item in dark_glass_surfaces), dark_glass_surfaces
@@ -740,7 +790,7 @@ def main():
                     return {selector, missing: false, layer: pseudoLayer.has(selector) ? "before" : "self",
                             filter: style.backdropFilter, background: style.backgroundColor,
                             alpha: parts.length >= 4 ? Number(parts[3]) : 1,
-                            border: host.borderTopColor, shadow: host.boxShadow};
+                            border: host.borderTopColor, shadow: style.boxShadow};
                 });
             }""")
             assert all(not item["missing"] for item in light_glass_surfaces), light_glass_surfaces
@@ -784,7 +834,7 @@ def main():
             expect(mobile.locator("#workspace-content")).to_have_attribute("aria-hidden", "true")
             expect(mobile.locator("#stepper")).not_to_be_visible()
             expect(mobile.locator("#utilityModeBar")).to_be_visible()
-            expect(mobile.locator("#utilityModeBar")).to_contain_text("TOOLS MODE")
+            expect(mobile.locator("#utilityModeBar")).to_contain_text("WORKSPACE")
             expect(mobile.locator("#workspaceTools")).to_have_attribute("aria-label", "Back to build workflow")
             expect(mobile.locator("body")).to_have_attribute("data-app-view", "tools")
             tools_panel_style = mobile.locator("#utilities-content").evaluate(
@@ -860,7 +910,7 @@ def main():
             for section in ("guide-setup", "guide-workflow", "guide-signing", "guide-results",
                             "guide-tools", "guide-updates", "guide-troubleshoot"):
                 expect(mobile.locator("#" + section)).to_be_attached()
-            expect(mobile.locator("#guideView")).to_contain_text("Local Offline")
+            expect(mobile.locator("#guideView")).to_contain_text("On this phone · Offline")
             expect(mobile.locator("#guideView")).to_contain_text("GITHUB_RELEASE_REF")
             expect(mobile.locator("#guideView")).to_contain_text("android-devconsole --web")
             guide_anchor = mobile.locator('#guideView .guide-toc a[href="#guide-signing"]')
@@ -1104,6 +1154,16 @@ def main():
                 "whiteSpace": "nowrap", "overflow": "hidden", "textOverflow": "ellipsis"
             }, f"long selected values should truncate without stretching dropdown controls: {workflow_value_metrics}"
             expect(mobile.locator("#step4")).to_be_visible()
+            jdk_panel = mobile.locator("#jdkPanel")
+            expect(jdk_panel).to_be_hidden()  # GitHub Actions does not expose local Java controls.
+            mobile.locator('input[name="executionMode"][value="offline"]').check()
+            expect(jdk_panel).to_be_visible()
+            expect(mobile.locator("#jdkFeedback")).to_contain_text("Project-compatible JDK detected.")
+            assert mobile.locator("#stepper").get_attribute("aria-label").endswith("Build")
+            mobile.screenshot(path=str(artifacts / "studio-jdk-mobile.png"), full_page=True)
+            mobile.locator('input[name="executionMode"][value="github"]').check()
+            expect(jdk_panel).to_be_hidden()
+            expect(mobile.locator("#workflowPanel")).to_be_visible()
             build_trigger = mobile.locator("#buildKindPickerTrigger")
             build_trigger.click()
             build_menu = mobile.locator("#buildKindPickerMenu")
@@ -1242,7 +1302,7 @@ def main():
             history_artifact_text = history_artifact_item.locator(".history-artifacts li").first
             theme.select_option("dark")
             expect(theme).to_have_value("dark")
-            expect(history_artifact_item).to_have_css("border-color", "rgba(190, 213, 209, 0.22)")
+            expect(history_artifact_item).to_have_css("border-color", "rgb(52, 70, 61)")
             dark_history_palette = mobile.evaluate("""() => {
                 const panel = document.querySelector("#historyView .history-panel");
                 const item = document.querySelector("#historyList article:has(.history-artifacts li)");
@@ -1250,21 +1310,80 @@ def main():
                 const artifact = item.querySelector(".history-artifacts li");
                 const style = (node, pseudo = false) => {
                     const css = pseudo ? getComputedStyle(node, "::before") : getComputedStyle(node);
-                    return {background: css.backgroundColor, color: css.color, border: css.borderColor};
+                    return {
+                        background: css.backgroundColor,
+                        color: css.color,
+                        border: css.borderColor,
+                        opacity: css.opacity,
+                        display: css.display,
+                        visibility: css.visibility,
+                        content: css.content,
+                        position: css.position,
+                        zIndex: css.zIndex
+                    };
                 };
-                return {panel: style(panel, true), item: style(item), status: style(status), artifact: style(artifact)};
+                const rect = panel.getBoundingClientRect();
+                const probe = document.elementFromPoint(rect.left + 8, rect.top + 8);
+                const tokenProbe = document.createElement("span");
+                tokenProbe.style.backgroundColor = "var(--glass-panel)";
+                document.body.append(tokenProbe);
+                const panelSurfaceToken = getComputedStyle(tokenProbe).backgroundColor;
+                tokenProbe.remove();
+                return {
+                    panel: style(panel),
+                    panelSurface: style(panel, true),
+                    panelSurfaceToken,
+                    item: style(item),
+                    status: style(status),
+                    artifact: style(artifact),
+                    surfaceRect: (() => {
+                        const css = getComputedStyle(panel, "::before");
+                        return {
+                            width: css.width,
+                            height: css.height,
+                            top: css.top,
+                            right: css.right,
+                            bottom: css.bottom,
+                            left: css.left,
+                            pointerEvents: css.pointerEvents
+                        };
+                    })(),
+                    panelRect: {width: rect.width, height: rect.height},
+                    hitTestInsidePanel: !!probe && (probe === panel || panel.contains(probe))
+                };
             }""")
-            assert dark_history_palette["panel"]["background"] == "rgba(24, 32, 38, 0.82)", (
-                f"build history panel should use the dark glass panel token: {dark_history_palette}"
+            assert dark_history_palette["panel"]["background"] == "rgba(0, 0, 0, 0)", (
+                f"glass host should remain transparent so its backdrop layer supplies the visible surface: {dark_history_palette}"
             )
-            assert dark_history_palette["item"]["background"] == "rgba(32, 41, 48, 0.77)"
-            assert dark_history_palette["item"]["border"] == "rgba(190, 213, 209, 0.22)", f"dark history item border should use the glass token: {dark_history_palette}"
+            assert dark_history_palette["panelSurface"]["background"] == dark_history_palette["panelSurfaceToken"], (
+                f"build history visible glass layer should match the shared translucent glass-panel token: {dark_history_palette}"
+            )
+            dark_panel_alpha = (dark_history_palette["panelSurface"]["background"].rsplit(",", 1)[-1]
+                                .strip().rstrip(")"))
+            assert float(dark_panel_alpha) < 1, (
+                f"dark history panel should retain its translucent glass fill: {dark_history_palette}"
+            )
+            assert dark_history_palette["panelSurface"]["display"] != "none"
+            assert dark_history_palette["panelSurface"]["visibility"] == "visible"
+            assert float(dark_history_palette["panelSurface"]["opacity"]) > 0
+            assert dark_history_palette["panelSurface"]["content"] == '""'
+            assert dark_history_palette["panelSurface"]["position"] == "absolute"
+            assert dark_history_palette["surfaceRect"]["width"] != "0px"
+            assert dark_history_palette["surfaceRect"]["height"] != "0px"
+            assert dark_history_palette["surfaceRect"]["pointerEvents"] == "none"
+            assert dark_history_palette["panelRect"]["width"] > 0
+            assert dark_history_palette["panelRect"]["height"] > 0
+            assert dark_history_palette["hitTestInsidePanel"], (
+                f"history panel should retain its interactive contents above a non-interactive glass surface: {dark_history_palette}"
+            )
+            assert dark_history_palette["item"]["background"] == "rgb(26, 36, 32)"
+            assert dark_history_palette["item"]["border"] == "rgb(52, 70, 61)", f"dark history item border should use the glass token: {dark_history_palette}"
             assert dark_history_palette["status"]["background"] == "rgb(25, 61, 42)"
             assert dark_history_palette["status"]["color"] == "rgb(117, 211, 156)"
             assert dark_history_palette["artifact"]["color"] == "rgb(237, 240, 243)"
             theme.select_option("light")
             expect(theme).to_have_value("light")
-            expect(history_artifact_item).to_have_css("border-color", "rgba(139, 160, 164, 0.4)")
+            expect(history_artifact_item).to_have_css("border-color", "rgb(220, 230, 224)")
             light_history_palette = mobile.evaluate("""() => {
                 const panel = document.querySelector("#historyView .history-panel");
                 const item = document.querySelector("#historyList article:has(.history-artifacts li)");
@@ -1272,12 +1391,49 @@ def main():
                 const artifact = item.querySelector(".history-artifacts li");
                 const style = (node, pseudo = false) => {
                     const css = pseudo ? getComputedStyle(node, "::before") : getComputedStyle(node);
-                    return {background: css.backgroundColor, color: css.color};
+                    return {
+                        background: css.backgroundColor,
+                        color: css.color,
+                        border: css.borderColor,
+                        opacity: css.opacity,
+                        display: css.display,
+                        visibility: css.visibility,
+                        content: css.content,
+                        position: css.position
+                    };
                 };
-                return {panel: style(panel, true), item: style(item), status: style(status), artifact: style(artifact)};
+                const tokenProbe = document.createElement("span");
+                tokenProbe.style.backgroundColor = "var(--glass-panel)";
+                document.body.append(tokenProbe);
+                const panelSurfaceToken = getComputedStyle(tokenProbe).backgroundColor;
+                tokenProbe.remove();
+                return {
+                    panel: style(panel),
+                    panelSurface: style(panel, true),
+                    panelSurfaceToken,
+                    item: style(item),
+                    status: style(status),
+                    artifact: style(artifact)
+                };
             }""")
-            assert light_history_palette["panel"]["background"] == "rgba(255, 255, 255, 0.76)"
-            assert light_history_palette["item"]["background"] == "rgba(255, 255, 255, 0.68)"
+            assert light_history_palette["panel"]["background"] == "rgba(0, 0, 0, 0)", (
+                f"light glass host should remain transparent so its backdrop layer supplies the visible surface: {light_history_palette}"
+            )
+            assert light_history_palette["panelSurface"]["background"] == light_history_palette["panelSurfaceToken"], (
+                f"light history visible glass layer should match the shared translucent glass-panel token: {light_history_palette}"
+            )
+            light_panel_alpha = (light_history_palette["panelSurface"]["background"].rsplit(",", 1)[-1]
+                                 .strip().rstrip(")"))
+            assert float(light_panel_alpha) < 1, (
+                f"light history panel should retain its translucent glass fill: {light_history_palette}"
+            )
+            assert light_history_palette["panelSurface"]["display"] != "none"
+            assert light_history_palette["panelSurface"]["visibility"] == "visible"
+            assert float(light_history_palette["panelSurface"]["opacity"]) > 0
+            assert light_history_palette["panelSurface"]["content"] == '""'
+            assert light_history_palette["panelSurface"]["position"] == "absolute"
+            assert light_history_palette["item"]["background"] == "rgb(255, 255, 255)"
+            assert light_history_palette["item"]["border"] == "rgb(220, 230, 224)"
             assert light_history_palette["status"]["background"] == "rgb(232, 245, 237)"
             assert light_history_palette["status"]["color"] == "rgb(24, 115, 79)"
             assert light_history_palette["artifact"]["color"] == "rgb(32, 38, 45)"
@@ -1338,9 +1494,75 @@ def main():
             desktop = browser.new_page(viewport={"width": 1365, "height": 900}, device_scale_factor=1)
             desktop.goto(base, wait_until="networkidle")
             expect(desktop.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
+            desktop_manage = desktop.locator("#studioUpdates .update-controls")
+            desktop_manage.locator("summary").click()
+            expect(desktop_manage).to_have_attribute("open", "")
+            expect(desktop.locator("#studioUpdates")).to_have_class(re.compile("manage-open"))
+            desktop_manage_layer = desktop.locator("#studioUpdates").evaluate("""host => {
+                const menu = host.querySelector(".update-controls-body");
+                const stepper = document.querySelector("#stepper");
+                const a = menu.getBoundingClientRect(), b = stepper.getBoundingClientRect();
+                const left = Math.max(a.left, b.left), right = Math.min(a.right, b.right);
+                const top = Math.max(a.top, b.top), bottom = Math.min(a.bottom, b.bottom);
+                const overlapsWorkflow = right > left && bottom > top;
+                const probe = overlapsWorkflow
+                    ? document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
+                    : null;
+                return {
+                    zIndex: Number(getComputedStyle(host).zIndex),
+                    overlapsWorkflow,
+                    hitInsideManage: !!probe && menu.contains(probe),
+                    hit: probe ? (probe.id || probe.className || probe.tagName) : null,
+                    menuRect: {left:a.left, right:a.right, top:a.top, bottom:a.bottom},
+                    workflowRect: {left:b.left, right:b.right, top:b.top, bottom:b.bottom}
+                };
+            }""")
+            assert desktop_manage_layer["zIndex"] > 1000, (
+                f"desktop Manage panel must be lifted above workflow stacking contexts: {desktop_manage_layer}"
+            )
+            assert desktop_manage_layer["overlapsWorkflow"] and desktop_manage_layer["hitInsideManage"], (
+                f"desktop Manage panel should receive pointer hits over the workflow: {desktop_manage_layer}"
+            )
+            desktop.screenshot(path=str(artifacts / "studio-manage-desktop.png"), full_page=True)
+            desktop_manage.locator("summary").click()
+            expect(desktop_manage).not_to_have_attribute("open", "")
+            expect(desktop.locator("#studioUpdates")).not_to_have_class(re.compile("manage-open"))
             desktop.screenshot(path=str(artifacts / "studio-desktop.png"), full_page=True)
             assert desktop.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "desktop viewport overflows horizontally"
             assert desktop.locator(".stepmark").count() == 5
+
+            # Backup & Restore is intentionally progressive: essential safety first, technical detail on demand.
+            backup_page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
+            backup_page.goto(base, wait_until="networkidle")
+            backup_page.locator("#workspaceTools").click()
+            backup_page.locator("#openBackupTools").click()
+            expect(backup_page.locator("#backupView")).to_be_visible()
+            expect(backup_page.locator(".backup-safety-note")).to_contain_text("Your backup is encrypted")
+            expect(backup_page.locator(".backup-safety-note")).to_contain_text("passphrase")
+            expect(backup_page.locator("#backupCreateDetails")).to_have_attribute("open", "")
+            expect(backup_page.locator("#backupRestoreDetails")).not_to_have_attribute("open", "")
+            expect(backup_page.locator("#backupDestinationPath")).to_be_visible()
+            expect(backup_page.locator("#backupPassphrase")).to_be_visible()
+            expect(backup_page.locator("#backupLocalPath")).to_be_hidden()
+            assert backup_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "backup screen overflows on mobile"
+            backup_page.screenshot(path=str(artifacts / "studio-backup-mobile.png"), full_page=True)
+            inventory = backup_page.locator(".backup-inventory")
+            expect(inventory).not_to_have_attribute("open", "")
+            inventory.locator("summary").click()
+            expect(inventory.locator(".backup-inventory-content")).to_be_visible()
+            restore_details = backup_page.locator("#backupRestoreDetails")
+            restore_details.locator(":scope > summary.backup-flow-summary").click()
+            expect(backup_page.locator("#backupLocalPath")).to_be_visible()
+            expect(backup_page.locator("#backupRestorePassphrase")).to_be_visible()
+            expect(backup_page.locator("#toolchainDoctorDetails")).not_to_have_attribute("open", "")
+            backup_page.locator("#toolchainDoctorDetails summary").click()
+            expect(backup_page.locator("#doctorToolchainButton")).to_be_visible()
+            backup_page.set_viewport_size({"width": 1365, "height": 900})
+            assert backup_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "backup screen overflows on desktop"
+            backup_page.screenshot(path=str(artifacts / "studio-backup-desktop.png"), full_page=True)
+            backup_page.locator('#backupView [data-tool-home]').click()
+            expect(backup_page.locator("#utilityHome")).to_be_visible()
+            backup_page.close()
 
             # A failed branch discovery must keep its actionable error visible, and Check must retry discovery.
             server.update_branch_error = "GitHub CLI is not authenticated. Run gh auth login in Termux."
@@ -1350,6 +1572,12 @@ def main():
             expect(retry_select).to_be_disabled()
             expect(retry_select).to_contain_text("Branches unavailable")
             expect(branch_retry.locator("#updateTechnicalText")).to_contain_text("GitHub CLI is not authenticated")
+            retry_manage = branch_retry.locator("#studioUpdates .update-controls")
+            expect(retry_manage).not_to_have_attribute("open", "")
+            expect(branch_retry.locator("#checkUpdates")).to_be_hidden()
+            retry_manage.locator(":scope > summary").click()
+            expect(retry_manage).to_have_attribute("open", "")
+            expect(branch_retry.locator("#checkUpdates")).to_be_visible()
             server.update_branch_error = ""
             branch_retry.locator("#checkUpdates").click()
             expect(retry_select).to_be_enabled(timeout=5000)
@@ -1365,6 +1593,12 @@ def main():
             expect(source_switch.locator("#studioUpdates")).to_be_visible()
             expect(source_branch).to_contain_text("main")
             expect(source_switch.locator("#updateBranchMeta")).to_contain_text("Last updated")
+            source_manage = source_switch.locator("#studioUpdates .update-controls")
+            expect(source_manage).not_to_have_attribute("open", "")
+            expect(source_switch.locator("#checkUpdates")).to_be_hidden()
+            source_manage.locator(":scope > summary").click()
+            expect(source_manage).to_have_attribute("open", "")
+            expect(source_switch.locator("#checkUpdates")).to_be_visible()
             initial_branch_list_calls = server.update_branch_list_calls
             server.update_source_branches = [
                 {"name": "main", "sha": "a" * 40, "installed": True, "last_commit_at": "2026-11-06T08:15:00Z", "message": "Latest main commit"},

@@ -294,3 +294,43 @@ The operation dock's three controls were visually noisy when displayed together 
 ## 2026-11-08 follow-up — operation feedback belongs to its screen
 
 The shared operation dock is now a transient progress indicator, not a second diagnostics toolbar. Branch fetch, APK install and APK copy already have dedicated screen-level diagnostics and copy-log controls, so the generic dock is hidden as soon as those jobs become terminal; their own branch/transfer feedback remains the source of truth. Successful operations also leave their contextual success state on the originating screen and automatically hide the generic dock (the Studio self-update keeps its short restart state until reload). For operations without a dedicated diagnostics surface, **View output** appears only when non-empty output exists, **Copy logs** is shown only inside expanded output, and **Dismiss** is shown only for a terminal failure/unknown result. This prevents completed Copy APK cards from displaying a duplicate View output / Copy logs / Dismiss row above the existing Transfer output section.
+
+
+---
+
+## 2026-11-11 — Product-wide Studio UX overhaul
+
+**Implementation branch:** `feat/studio-11-out-of-10-ux-overhaul`  
+**Base:** `main` at `9a09cf9ff333eb0a98dcdc40c7577b38936f6f1a`  
+**Scope:** all five build stages, header/update controls, project management, Java selection, Workspace Tools, Backup & Restore, dashboard asset delivery, installer/self-updater integration and browser regressions.
+
+### Product and visual changes
+
+- Replaced the tall Studio Updates panel with a compact source-status row. Branch selection, update checks, last-updated information and technical update details now live inside an expandable **Manage** surface.
+- Moved project removal out of the primary project actions and into a clearly labelled **Project actions** disclosure. The existing confirmation, active-job guard and non-destructive removal behavior remain unchanged.
+- Reworded the Project, Branch, Prepare and Build stages in task-oriented language. Project safety is explained as a separate working copy rather than leading with Git worktree terminology.
+- Reduced the workflow stepper height and added a progress track whose accessible label announces the current step.
+- Reframed the three execution modes around where the build runs. The Java panel is hidden for GitHub Actions and loaded only when a local execution mode is selected. Java compatibility diagnostics remain available on demand.
+- Rebuilt Backup & Restore into separate expandable Create and Restore flows. The default view now prioritizes encryption/passphrase safety and the user action. Backup inventory, restore internals, toolchain verification and fresh-install recovery instructions are progressive disclosures; all existing input IDs and API actions are retained.
+- Applied one product-level visual language across surfaces, typography, controls, cards, status states, spacing, responsive layouts, dialogs, focus treatments and reduced-motion behavior in both themes.
+
+### Runtime and delivery changes
+
+- Extracted the dashboard's stylesheet into `web/studio.css` and its runtime into `web/studio.js`; `web/index.html` now owns semantic layout and references those versioned assets.
+- Added loopback-server routes for both assets with explicit MIME types and no-cache headers. The server continues to expose only fixed static asset paths and the existing API allowlist.
+- Updated the installer to stage CSS and JavaScript with the rest of the runtime in the same rollback-aware transaction.
+- Updated the self-updater's required archive manifest, validation and staging map so the new assets are validated and rolled back with the server and dashboard.
+- Restricted per-response CSP nonces to inline script/style tags; the same-origin external runtime is allowed by the existing `'self'` policy without a needless nonce.
+
+### Regression coverage
+
+- Added browser checks for the JDK panel's visibility when switching between local and GitHub build modes.
+- Added mobile and desktop Backup & Restore navigation, default disclosure state, passphrase field visibility, inventory expansion, restore expansion, development-tool disclosure and horizontal-overflow checks, with additional screenshots.
+- Added server tests for separately served CSS/JS MIME types, cache policy, CSP and HTML references.
+- Extended installer smoke checks to prove both assets are installed and restored by a failed staged upgrade.
+- Extended updater fixtures and rollback/installation assertions to include both assets.
+- Updated local verification to syntax-check the external dashboard runtime directly.
+
+### Verification boundary
+
+Repository-level checks are being run against this branch after the complete file and test updates. CI/browser screenshots do not certify actual Android rendering, TalkBack, APK hand-off or restore-on-device behavior. Complete `docs/DEVICE-ACCEPTANCE.md` on the target Termux device before calling this release device-verified.

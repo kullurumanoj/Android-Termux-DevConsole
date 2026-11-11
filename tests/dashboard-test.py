@@ -187,6 +187,14 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         with urllib.request.urlopen(base + "/", timeout=2) as response:
             html = response.read().decode("utf-8")
             dashboard_csp = response.headers.get("Content-Security-Policy", "")
+        with urllib.request.urlopen(base + "/studio.css", timeout=2) as response:
+            studio_css = response.read().decode("utf-8")
+            assert response.headers.get("Content-Type", "").startswith("text/css")
+            assert response.headers.get("Cache-Control") == "no-cache"
+        with urllib.request.urlopen(base + "/studio.js", timeout=2) as response:
+            studio_js = response.read().decode("utf-8")
+            assert response.headers.get("Content-Type", "").startswith("application/javascript")
+            assert response.headers.get("Cache-Control") == "no-cache"
         with urllib.request.urlopen(base + "/offline.html", timeout=2) as response:
             offline_html = response.read().decode("utf-8")
             offline_csp = response.headers.get("Content-Security-Policy", "")
@@ -209,9 +217,14 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         token = html.split(marker, 1)[1].split('"', 1)[0]
         dashboard_nonce = dashboard_csp.split("nonce-", 1)[1].split("'", 1)[0]
         offline_nonce = offline_csp.split("nonce-", 1)[1].split("'", 1)[0]
-        assert dashboard_nonce and f'<script nonce="{dashboard_nonce}">' in html
-        assert f'<style id="studio-polish" nonce="{dashboard_nonce}">' in html
+        assert dashboard_nonce and f"nonce-{dashboard_nonce}" in dashboard_csp
+        assert '<link rel="stylesheet" href="/studio.css">' in html
+        assert '<script src="/studio.js" defer></script>' in html
+        assert "<style" not in html and "<script nonce=" not in html
+        assert "function renderMode()" in studio_js and "backupRestoreDetails" not in studio_js
+        assert "--dc-accent:#087b65" in studio_css and ".backup-flow-card" in studio_css
         assert offline_nonce and f'<style nonce="{offline_nonce}">' in offline_html
+        html += "\n" + studio_js + "\n" + studio_css
         for policy in (dashboard_csp, offline_csp):
             assert "unsafe-inline" not in policy and "frame-ancestors 'none'" in policy
             assert "script-src-attr 'none'" in policy and "style-src-attr 'none'" in policy
@@ -229,6 +242,15 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert ".style.color" not in html and ".style.minWidth" not in html
         assert 'id="deviceSetupCard"' in html and 'id="enableTermuxFileSharing"' in html
         assert 'id="jdkPanel"' in html and 'id="jdkSelection"' in html
+        assert 'Java compatibility details' in html and 'class="technical-disclosure jdk-technical"' in html
+        assert 'id="studioUpdates"' in html and '<details class="update-controls">' in html
+        assert 'id="removeProject"' in html and 'class="project-management-details"' in html
+        assert 'id="backupCreateDetails"' in html and 'id="backupRestoreDetails"' in html
+        assert 'id="toolchainDoctorDetails"' in html and 'class="backup-inventory"' in html
+        assert 'id="backupDestinationPath"' in html and 'id="backupRestorePassphrase"' in html
+        assert '--dc-accent:#087b65' in html and '.backup-flow-card' in html
+        assert '$("jdkPanel").classList.toggle("hidden",executionMode==="github")' in html
+        assert '$("stepper").style.setProperty("--step-progress"' in html
         assert 'async function loadJdkSettings(force=false)' in html
         assert 'async function saveJdkPreference()' in html
         assert 'id="releaseSigningPanel"' in html and 'id="configureReleaseKey"' in html
@@ -260,7 +282,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert "Open DevConsole in separate browser tabs" not in html
         assert 'class="stats sync-stats hidden" id="syncStats"' in html
         assert 'class="notice hidden" id="modeNote"' in html
-        assert 'classList.toggle("hidden",executionMode!=="online")' in html
+        assert '$("modeNote").classList.toggle("hidden",executionMode==="github")' in html
         assert 'function enhanceAllSelects(){document.querySelectorAll("select")' in html
         assert 'id="operationDetailsToggle"' in html and 'class="btn ghost small hidden" id="operationDetailsToggle"' in html
         assert 'id="operationCopyLog"' in html and 'class="operation-log-head"' in html
@@ -341,8 +363,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'backup|restore|doctor)' in launcher_source
         assert 'dashboard_api_compatible() {' in launcher_source
         assert 'dashboard_api_compatible "$url"' in launcher_source
-        assert "older than the installed dashboard files" in launcher_source
-        assert 'id="utilityModeBar"' in html and 'TOOLS MODE' in html
+        assert "complete dashboard API and UI assets" in launcher_source
+        assert '("/studio.css", "text/css")' in launcher_source
+        assert '("/studio.js", "application/javascript")' in launcher_source
+        assert "Required dashboard asset is missing or empty" in launcher_source
+        assert 'id="utilityModeBar"' in html and 'WORKSPACE' in html
         assert 'id="toolsHeaderBack"' in html and 'function setAppView(view)' in html
         assert 'data-app-view="tools"' in html and 'Back to build workflow' in html
         assert '#projectSummary .card-copy' in html and 'overflow-wrap:anywhere' in html

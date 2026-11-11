@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+      - feat/studio-11-out-of-10-ux-overhaul
+      - feat/studio-11-out-of-10-ux-overhaul
   pull_request:
     branches:
       - main

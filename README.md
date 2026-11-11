@@ -1,6 +1,6 @@
 # Android Termux DevConsole
 
-A reusable, local-first Termux dashboard for Android/Gradle projects. It manages multiple repositories through local profiles and supports isolated Git worktrees, Debug/Release builds, signing-mode selection, APK installer hand-off, and optional GitHub SSH setup. The primary interface is a touch-friendly mobile browser dashboard; a legacy terminal menu remains available for advanced setup.
+A reusable, local-first Termux dashboard for Android/Gradle projects. It manages multiple repositories through local profiles and supports isolated Git worktrees, Debug/Release builds, signing-mode selection, APK installer hand-off, and optional GitHub SSH setup. The primary interface is a touch-friendly mobile browser dashboard, with layout and runtime split into web/index.html, web/studio.css and web/studio.js; a legacy terminal menu remains available for advanced setup.
 
 ## Source repository
 
@@ -27,13 +27,13 @@ The console is generic tooling; individual Android apps are profiles. One instal
 
 ### Project profile management
 
-Use **Import from GitHub** to add a repository as a DevConsole project profile. Use **Remove selected project** to unregister a selected profile when you no longer want it in the console. Removal is confirmed and blocked while that project has a queued or running operation. It deletes only the DevConsole project profile and its per-project signing-settings record; it does not delete the source checkout, build worktree, APK/AAB outputs, build history or actual keystore file. The remaining profiles stay available, and the active profile pointer moves to another project when necessary. The launcher checks the running server's API capabilities before reusing it; after upgrading an already-running installation, wait for active jobs to finish, then run `android-devconsole --web-stop` followed by `android-devconsole --web` to load the new server safely.
+Use **Import from GitHub** to add a repository as a DevConsole project profile. Open **Project actions → Remove project** to unregister a selected profile when you no longer want it in the console. Removal is confirmed and blocked while that project has a queued or running operation. It deletes only the DevConsole project profile and its per-project signing-settings record; it does not delete the source checkout, build worktree, APK/AAB outputs, build history or actual keystore file. The remaining profiles stay available, and the active profile pointer moves to another project when necessary. The launcher checks the running server's API capabilities before reusing it; after upgrading an already-running installation, wait for active jobs to finish, then run `android-devconsole --web-stop` followed by `android-devconsole --web` to load the new server safely.
 
 ### Project-aware JDK selection
 
 Local builds use **Auto** JDK selection for every project by default. Before Gradle starts, DevConsole reads that project's Gradle Wrapper version, detects its Android Gradle Plugin version and checks the JDK runtime range supported by the wrapper. It selects the newest compatible JDK that passes executable `java`, `javac`, compile/run and (when present) `jlink` checks. A broken JDK is skipped, even when `java -version` alone appears to work.
 
-The JDK selection is stored per project profile, not globally. Use **Step 4 → Project JDK → Manual project override** only when a project needs a specific installed JDK; DevConsole only allows a healthy JDK that is compatible with that project. Existing profiles default to Auto. The original Termux `JAVA_HOME` is not blindly reused, and the dashboard resolves JDK afresh for every local Debug, Validate and Release build.
+The JDK selection is stored per project profile, not globally. Use **Step 4 → Java version → Choose a version manually** only when a project needs a specific installed JDK; DevConsole only allows a healthy JDK that is compatible with that project. Existing profiles default to Auto. The original Termux `JAVA_HOME` is not blindly reused, and the dashboard resolves JDK afresh for every local Debug, Validate and Release build.
 
 Gradle runtime JDK, Java compilation toolchains and Kotlin bytecode targets are treated separately. A declared Java toolchain is reported independently; a Kotlin `jvmTarget` is a bytecode setting and does not force the JVM that starts Gradle. GitHub Actions builds continue to use the JDK configured by the selected workflow.
 
