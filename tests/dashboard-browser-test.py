@@ -69,6 +69,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             page = (WEB / "index.html").read_text(encoding="utf-8").replace("__DEVCONSOLE_TOKEN__", TOKEN)
             return self.send_payload(200, page, "text/html; charset=utf-8")
         static = {
+            # Studio's production dashboard is split into external assets. The browser
+            # fixture must serve the same files or Chromium silently renders raw HTML.
+            "/studio.css": (WEB / "studio.css", "text/css; charset=utf-8"),
+            "/studio.js": (WEB / "studio.js", "application/javascript; charset=utf-8"),
             "/offline.html": (ROOT / "web" / "offline.html", "text/html; charset=utf-8"),
             "/sw.js": (WEB / "sw.js", "application/javascript; charset=utf-8"),
             "/manifest.webmanifest": (WEB / "manifest.webmanifest", "application/manifest+json; charset=utf-8"),
@@ -378,6 +382,10 @@ def main():
             restore_page.goto(base, wait_until="networkidle")
             expect(restore_page.locator("#step1")).to_be_visible()
             expect(restore_page.locator("#progressPanel")).to_be_hidden()
+            assert restore_page.evaluate("getComputedStyle(document.querySelector('.hidden')).display") == "none", (
+                "the external Studio stylesheet must load and apply the hidden-state utility"
+            )
+            expect(restore_page.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
             assert restore_page.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") is None
 
             # A remembered terminal run belongs to this tab and must not be replaced by another tab's newer run.
