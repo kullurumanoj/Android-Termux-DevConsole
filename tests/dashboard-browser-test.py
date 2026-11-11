@@ -1335,7 +1335,6 @@ def main():
             assert dark_history_palette["artifact"]["color"] == "rgb(237, 240, 243)"
             theme.select_option("light")
             expect(theme).to_have_value("light")
-            expect(theme).to_have_value("light")
             expect(history_artifact_item).to_have_css("border-color", "rgb(220, 230, 224)")
             light_history_palette = mobile.evaluate("""() => {
                 const panel = document.querySelector("#historyView .history-panel");
