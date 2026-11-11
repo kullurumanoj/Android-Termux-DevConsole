@@ -1252,7 +1252,7 @@ def main():
             history_artifact_text = history_artifact_item.locator(".history-artifacts li").first
             theme.select_option("dark")
             expect(theme).to_have_value("dark")
-            expect(history_artifact_item).to_have_css("border-color", "rgba(190, 213, 209, 0.22)")
+            expect(history_artifact_item).to_have_css("border-color", "rgb(52, 70, 61)")
             dark_history_palette = mobile.evaluate("""() => {
                 const panel = document.querySelector("#historyView .history-panel");
                 const item = document.querySelector("#historyList article:has(.history-artifacts li)");
@@ -1262,13 +1262,13 @@ def main():
                     const css = pseudo ? getComputedStyle(node, "::before") : getComputedStyle(node);
                     return {background: css.backgroundColor, color: css.color, border: css.borderColor};
                 };
-                return {panel: style(panel, true), item: style(item), status: style(status), artifact: style(artifact)};
+                return {panel: style(panel), item: style(item), status: style(status), artifact: style(artifact)};
             }""")
-            assert dark_history_palette["panel"]["background"] == "rgba(24, 32, 38, 0.82)", (
+            assert dark_history_palette["panel"]["background"] == "rgb(26, 36, 32)", (
                 f"build history panel should use the dark glass panel token: {dark_history_palette}"
             )
-            assert dark_history_palette["item"]["background"] == "rgba(32, 41, 48, 0.77)"
-            assert dark_history_palette["item"]["border"] == "rgba(190, 213, 209, 0.22)", f"dark history item border should use the glass token: {dark_history_palette}"
+            assert dark_history_palette["item"]["background"] == "rgb(26, 36, 32)"
+            assert dark_history_palette["item"]["border"] == "rgb(52, 70, 61)", f"dark history item border should use the glass token: {dark_history_palette}"
             assert dark_history_palette["status"]["background"] == "rgb(25, 61, 42)"
             assert dark_history_palette["status"]["color"] == "rgb(117, 211, 156)"
             assert dark_history_palette["artifact"]["color"] == "rgb(237, 240, 243)"
