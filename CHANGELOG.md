@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — TUR-aware JDK recovery and diagnostics
+
+- Detect enabled TUR APT components, identify when the main `tur` component is missing, and show the standard repository recovery steps when the project-compatible OpenJDK package cannot be discovered.
+- Refuse to repeat a no-op installation of an already-installed OpenJDK version whose compiler health check failed; choose another published compatible JDK when available.
+- Preserve actionable `java`, `javac`, `jlink`, compile and runtime probe output, and show rejected JDK candidate reasons in the Step 4 dashboard.
+- Bumped the JDK helper API so existing Termux installations atomically refresh the updated resolver; added regression coverage for TUR component parsing and failed-JDK package selection.
+
+
 ## Unreleased — Product-wide Studio UX and runtime refactor
 
 - Reworked the five-stage mobile build workflow, compacted Studio source-update controls, moved project removal into a secondary action disclosure, and made the active workflow step easier to scan.
