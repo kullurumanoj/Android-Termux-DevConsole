@@ -1030,7 +1030,7 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
  .update-controls>summary{min-height:36px;padding:7px 10px}.update-actions{grid-template-columns:minmax(0,1fr) auto;gap:6px}.update-actions #updateBranchPicker{grid-column:1/-1}.update-actions #checkUpdates,.update-actions #applyUpdate{width:100%}
  .update-controls-body{width:min(360px,calc(100vw - 24px));right:-1px}
  .stepper{min-height:58px;margin-bottom:9px;padding:4px 2px;gap:1px;border-radius:13px}.stepper::before{left:9%;right:9%;top:19px}
- .stepmark{min-height:48px;padding:2px 0;gap:2px}.stepmark .num{width:28px;height:28px}.stepmark .stepname{font-size:9px;letter-spacing:-.15px}
+ .stepmark{min-height:56px;padding:2px 0;gap:2px}.stepmark .num{width:28px;height:28px}.stepmark .stepname{font-size:9px;letter-spacing:-.15px}
  .panel{padding:18px 15px;border-radius:21px}.heading{font-size:26px}.lead{font-size:12px;margin-bottom:14px}
  .card{padding:13px;margin:9px 0;border-radius:15px}.section-label{margin-top:12px}.navrow{margin-top:15px;padding-top:12px}.navrow .btn{min-width:0;flex:1}
  .project-management-content{right:auto;left:0}.mode-grid{grid-template-columns:1fr;gap:7px;margin:10px 0}
