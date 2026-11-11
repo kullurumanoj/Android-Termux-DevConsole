@@ -98,7 +98,7 @@ class UpdateSupportTests(unittest.TestCase):
     def test_check_for_updates_compares_source_commits(self):
         with tempfile.TemporaryDirectory() as temp:
             state = Path(temp) / "install-state"
-            source_root = root / "source-checkout"
+            source_root = Path(temp) / "source-checkout"
             source_root.mkdir()
             state.write_text(
                 "UPDATE_BRANCH=main\nINSTALLED_SHA=" + "b" * 40
