@@ -115,15 +115,29 @@
  const PROJECT_STORAGE_KEY="devconsole.selectedProjectSlug";
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
  let selectedProfileSlug="",projectSelectionPromise=null,projectSelectionSlug="";
- try{selectedProfileSlug=sessionStorage.getItem(PROJECT_STORAGE_KEY)||"";}catch(_){}
+ function readLocalValue(key){try{return localStorage.getItem(key)||"";}catch(_){return "";}}
+ function readSessionValue(key){try{return sessionStorage.getItem(key)||"";}catch(_){return "";}}
+ function writeLocalValue(key,value){try{if(value)localStorage.setItem(key,value);else localStorage.removeItem(key);}catch(_){}}
+ function writeSessionValue(key,value){try{if(value)sessionStorage.setItem(key,value);else sessionStorage.removeItem(key);}catch(_){}}
+ selectedProfileSlug=readSessionValue(PROJECT_STORAGE_KEY)||readLocalValue(PROJECT_STORAGE_KEY);
  function setSelectedProject(slug){
   selectedProfileSlug=slug||"";
-  try{if(selectedProfileSlug)sessionStorage.setItem(PROJECT_STORAGE_KEY,selectedProfileSlug);else sessionStorage.removeItem(PROJECT_STORAGE_KEY);}catch(_){}
+  writeLocalValue(PROJECT_STORAGE_KEY,selectedProfileSlug);
+  writeSessionValue(PROJECT_STORAGE_KEY,selectedProfileSlug);
  }
- function buildJobStorageKey(){return BUILD_JOB_STORAGE_KEY+"."+selectedProfileSlug;}
- function rememberBuildJob(jobId){try{sessionStorage.setItem(buildJobStorageKey(),jobId);}catch(_){}}
- function rememberedBuildJob(){try{return sessionStorage.getItem(buildJobStorageKey())||"";}catch(_){return "";}}
- function forgetBuildJob(){try{sessionStorage.removeItem(buildJobStorageKey());}catch(_){}}
+ function buildJobStorageKey(slug=selectedProfileSlug){return BUILD_JOB_STORAGE_KEY+"."+slug;}
+ function rememberBuildJob(jobId){
+  const key=buildJobStorageKey();
+  writeLocalValue(key,jobId||"");
+  writeSessionValue(key,jobId||"");
+ }
+ function rememberedBuildJob(){const key=buildJobStorageKey();return readLocalValue(key)||readSessionValue(key);}
+ function forgetBuildJobForProject(slug){
+  const key=buildJobStorageKey(slug);
+  writeLocalValue(key,"");
+  writeSessionValue(key,"");
+ }
+ function forgetBuildJob(){forgetBuildJobForProject(selectedProfileSlug);}
  function isTerminalJob(status){return ["completed","failed","cancelled","interrupted"].includes(status);}
  async function api(path,options={}){
   const headers={"X-DevConsole-Token":token,...(options.headers||{})};
@@ -412,7 +426,7 @@ function formatBytes(bytes){
   button.disabled=true;feedback.textContent="Removing project profile…";
   try{
    const result=await api("/api/projects/remove",{method:"POST",body:JSON.stringify({slug})});
-   try{sessionStorage.removeItem(BUILD_JOB_STORAGE_KEY+"."+slug);}catch(_){}
+   forgetBuildJobForProject(slug);
    if(selectedProfileSlug===slug){
     setSelectedProject("");
     activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";jobDone=false;lastBuildStatus="";
@@ -667,6 +681,7 @@ function formatBytes(bytes){
   activeJob=purpose==="build"?started.job_id:null;lastJobId=started.job_id;lastJobPurpose=purpose;lastLog="";
   if(purpose==="build"){
    rememberBuildJob(started.job_id);
+   showStep(4,false);
    $("buildLog").textContent="Waiting for the build worker…";
    $("cancelBuild").disabled=false;
    $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
@@ -727,24 +742,43 @@ function formatBytes(bytes){
    }
   }catch(error){if(purpose==="build")buildFailure(error.message,true);else operationFailure(error.message,true,purpose);throw error;}finally{polling=false;pollingJobId="";}
  }
- async function restoreBuildProgress(){
+ async function restoreBuildProgress(activeOnly=false){
   if(polling&&activeJob&&lastJobPurpose==="build"){
-   const current=await api("/api/jobs/"+activeJob);updateJobUi(current.job,"build");return true;
+   const current=await api("/api/jobs/"+activeJob);updateJobUi(current.job,"build");showStep(4,false);return true;
   }
-  // A browser tab may resume only the build ID it stored when that tab started
-  // the job. Never discover another tab's active build from the server-wide list.
   const rememberedId=rememberedBuildJob();
-  if(!rememberedId)return false;
-  let jobData;
-  try{jobData=(await api("/api/jobs/"+rememberedId)).job;}
-  catch(error){
-   if(error.status===404){forgetBuildJob();lastJobId="";return false;}
-   throw error;
+  let jobData=null,jobId="";
+  // The server list is scoped by api() to selectedProfileSlug. Prefer its
+  // newest active build so a fresh tab can recover a job started elsewhere.
+  if(selectedProfileSlug){
+   try{
+    const listing=await api("/api/jobs");
+    const candidates=(Array.isArray(listing.jobs)?listing.jobs:[]).filter(job=>
+     job&&job.profile_slug===selectedProfileSlug&&
+     ["local-build","github-build"].includes(job.action)&&
+     ["queued","running"].includes(job.status)
+    );
+    candidates.sort((a,b)=>Date.parse(b.started_at||"")-Date.parse(a.started_at||""));
+    if(candidates.length){jobData=candidates[0];jobId=String(jobData.id||"");}
+   }catch(error){
+    if(!rememberedId)throw error;
+   }
   }
-  if(!jobData||!["local-build","github-build"].includes(jobData.action)){
-   forgetBuildJob();lastJobId="";return false;
+  // Keep the last result available on a normal startup. Foreground recovery
+  // is active-only so it never hijacks a deliberately started workflow.
+  if(!jobData&&!activeOnly&&rememberedId){
+   try{jobData=(await api("/api/jobs/"+rememberedId)).job;jobId=rememberedId;}
+   catch(error){
+    if(error.status===404){forgetBuildJob();lastJobId="";}
+    else throw error;
+   }
   }
-  const jobId=rememberedId;
+  if(!jobData||!jobId)return false;
+  if(!["local-build","github-build"].includes(jobData.action)){
+   if(jobId===rememberedId)forgetBuildJob();
+   lastJobId="";return false;
+  }
+  rememberBuildJob(jobId);
   activeJob=isTerminalJob(jobData.status)?null:jobId;
   lastJobId=jobId;lastJobPurpose="build";lastBuildJobId=jobId;lastLog=jobData.output||"";lastBuildStatus=jobData.status;
   jobDone=isTerminalJob(jobData.status);
@@ -758,8 +792,8 @@ function formatBytes(bytes){
   renderMode();renderExecution();updateJobUi(jobData,"build");
   renderBuildAvailability();$("viewResult").disabled=!jobDone;
   $("viewResult").textContent=jobDone?"View result":"Build running…";
-  showStep(4);
-  if(!jobDone)pollJob(jobId,"build").catch(error=>{$("quietNotice").textContent=error.message;});
+  showStep(jobDone?5:4,false);
+  if(!jobDone&&!polling)pollJob(jobId,"build").catch(error=>$("quietNotice").textContent=error.message);
   return true;
  }
  function updateJobUi(job,purpose){
@@ -1929,6 +1963,15 @@ function formatBytes(bytes){
     .catch(error=>console.warn("Offline recovery page could not be cached",error));
   }
   bind();
+  const resumeVisibleBuild=()=>{
+   if(document.hidden)return;
+   restoreBuildProgress(true).catch(error=>console.warn("Could not resume the active build",error));
+  };
+  document.addEventListener("visibilitychange",resumeVisibleBuild);
+  window.addEventListener("pageshow",resumeVisibleBuild);
+  window.addEventListener("storage",event=>{
+   if(event.key===buildJobStorageKey()&&event.newValue)resumeVisibleBuild();
+  });
   try{await checkServerCompatibility();}catch(error){console.warn("Dashboard API compatibility check failed",error);}
   try{await refreshState();$("branchSelect").value="";selectedBranch="";branchSelectionManual=false;}
   catch(e){$("projectSummary").textContent=e.message;}
