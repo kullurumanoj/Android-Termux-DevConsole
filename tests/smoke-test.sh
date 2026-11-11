@@ -41,6 +41,8 @@ PROFILE="$TMP/termux-home/.config/android-devconsole/profiles/localvault.conf"
 [[ -s "$TMP/prefix/share/android-devconsole/web/server.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/project_import.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/index.html" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/studio.css" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/studio.js" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/manifest.webmanifest" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/tools/gradle_distribution.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/tools/termux_backup.py" ]]
@@ -59,10 +61,14 @@ printf '\n# rollback-upgrade-sentinel\n' >> "$ROLLBACK_SOURCE/web/server.py"
 INSTALL_CLI="$TMP/prefix/bin/android-devconsole"
 INSTALL_SERVER="$TMP/prefix/share/android-devconsole/web/server.py"
 INSTALL_HTML="$TMP/prefix/share/android-devconsole/web/index.html"
+INSTALL_CSS="$TMP/prefix/share/android-devconsole/web/studio.css"
+INSTALL_JS="$TMP/prefix/share/android-devconsole/web/studio.js"
 INSTALL_GRADLE_HELPER="$TMP/prefix/share/android-devconsole/web/tools/gradle_distribution.py"
 BEFORE_CLI="$(sha256sum "$INSTALL_CLI" | cut -d' ' -f1)"
 BEFORE_SERVER="$(sha256sum "$INSTALL_SERVER" | cut -d' ' -f1)"
 BEFORE_HTML="$(sha256sum "$INSTALL_HTML" | cut -d' ' -f1)"
+BEFORE_CSS="$(sha256sum "$INSTALL_CSS" | cut -d' ' -f1)"
+BEFORE_JS="$(sha256sum "$INSTALL_JS" | cut -d' ' -f1)"
 BEFORE_GRADLE_HELPER="$(sha256sum "$INSTALL_GRADLE_HELPER" | cut -d' ' -f1)"
 FAIL_BIN="$TMP/fail-bin"
 mkdir -p "$FAIL_BIN"
@@ -90,6 +96,8 @@ fi
 [[ "$(sha256sum "$INSTALL_CLI" | cut -d' ' -f1)" == "$BEFORE_CLI" ]]
 [[ "$(sha256sum "$INSTALL_SERVER" | cut -d' ' -f1)" == "$BEFORE_SERVER" ]]
 [[ "$(sha256sum "$INSTALL_HTML" | cut -d' ' -f1)" == "$BEFORE_HTML" ]]
+[[ "$(sha256sum "$INSTALL_CSS" | cut -d' ' -f1)" == "$BEFORE_CSS" ]]
+[[ "$(sha256sum "$INSTALL_JS" | cut -d' ' -f1)" == "$BEFORE_JS" ]]
 [[ "$(sha256sum "$INSTALL_GRADLE_HELPER" | cut -d' ' -f1)" == "$BEFORE_GRADLE_HELPER" ]]
 grep -q 'restoring the previous DevConsole runtime' "$TMP/rollback-install.log"
 
