@@ -59,22 +59,11 @@ for name in files:
 '
 
 if command -v node >/dev/null 2>&1; then
-  python3 - "$TMP/dashboard.js" <<'PY'
-import re
-import sys
-from pathlib import Path
-html = Path("web/index.html").read_text(encoding="utf-8")
-scripts = re.findall(r"<script>(.*?)</script>", html, flags=re.DOTALL)
-if len(scripts) != 1:
-    raise SystemExit(f"Expected one inline dashboard script, found {len(scripts)}")
-Path(sys.argv[1]).write_text(scripts[0], encoding="utf-8")
-PY
-  run_check "Dashboard JavaScript syntax" node --check "$TMP/dashboard.js"
+  run_check "Dashboard JavaScript syntax" node --check web/studio.js
   run_check "Service-worker JavaScript syntax" node --check web/sw.js
 else
   skip_check "JavaScript syntax check (install Node.js locally with pkg install nodejs-lts)"
 fi
-
 run_check "Encrypted Termux backup/restore safety tests" python3 tests/backup-test.py
 run_check "AAPT2 compatibility wrapper" bash tests/aapt2-compat-test.sh
 run_check "Installer, dashboard startup/shutdown and signing-profile smoke tests" bash tests/smoke-test.sh
