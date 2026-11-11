@@ -476,6 +476,13 @@ def main():
             update_manage.locator("summary").click()
             expect(update_manage).not_to_have_attribute("open", "")
             expect(mobile.locator("#studioUpdates")).not_to_have_class(re.compile("manage-open"))
+            update_manage.locator("summary").click()
+            mobile.locator("#projectSummary").click()
+            expect(update_manage).not_to_have_attribute("open", "")
+            update_manage.locator("summary").click()
+            mobile.keyboard.press("Escape")
+            expect(update_manage).not_to_have_attribute("open", "")
+            expect(update_manage.locator("summary")).to_be_focused()
             header_layout = mobile.evaluate("""() => {
                 const brand = document.querySelector(".brand").getBoundingClientRect();
                 const actions = document.querySelector(".top-actions").getBoundingClientRect();
