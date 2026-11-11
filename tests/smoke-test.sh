@@ -130,7 +130,33 @@ HOME="$TEST_HOME" PREFIX="$TEST_PREFIX" \
   bash "$TEST_PREFIX/bin/android-devconsole" --web > "$TMP/dashboard-start.log" 2>&1
 HOME="$TEST_HOME" PREFIX="$TEST_PREFIX" \
   XDG_CONFIG_HOME="$TEST_HOME/.config" XDG_STATE_HOME="$TEST_HOME/.local/state" \
-  python3 -c 'import json,urllib.request; d=json.loads(urllib.request.urlopen("http://127.0.0.1:8765/api/health",timeout=3).read()); assert d["app"] == "DevConsole Studio"; assert "encrypted_termux_backup_restore" in d["capabilities"]'
+  python3 - <<'PY'
+import json
+import urllib.request
+
+base = "http://127.0.0.1:8765"
+with urllib.request.urlopen(base + "/api/health", timeout=3) as response:
+    health = json.loads(response.read().decode("utf-8"))
+assert health["app"] == "DevConsole Studio"
+assert "encrypted_termux_backup_restore" in health["capabilities"]
+
+with urllib.request.urlopen(base + "/", timeout=3) as response:
+    html = response.read().decode("utf-8")
+assert '<link rel="stylesheet" href="/studio.css">' in html
+assert '<script src="/studio.js" defer></script>' in html
+
+for path, expected_type, marker in (
+    ("/studio.css", "text/css", ".hidden{display:none!important}"),
+    ("/studio.js", "application/javascript", "function renderProject()"),
+):
+    with urllib.request.urlopen(base + path, timeout=3) as response:
+        payload = response.read().decode("utf-8")
+        assert response.status == 200
+        assert response.headers.get_content_type() == expected_type
+    assert len(payload) > 1000, f"{path} response is unexpectedly small"
+    assert marker in payload, f"{path} is missing a critical dashboard feature"
+print("PASS: production dashboard serves the linked CSS and JavaScript assets with correct content types and workflow behavior.")
+PY
 HOME="$TEST_HOME" PREFIX="$TEST_PREFIX" \
   XDG_CONFIG_HOME="$TEST_HOME/.config" XDG_STATE_HOME="$TEST_HOME/.local/state" \
   bash "$TEST_PREFIX/bin/android-devconsole" --web-stop > /dev/null
