@@ -380,7 +380,7 @@ class ProjectJdkTests(unittest.TestCase):
             "gradle_agp_conflict": False, "daemon_java": None,
             "java_toolchains": [],
         }
-        with self.assertRaisesRegex(ValueError, "No Termux OpenJDK package"):
+        with self.assertRaisesRegex(ValueError, "No usable Termux OpenJDK package"):
             manager._select_termux_openjdk_packages(project, {8: "openjdk-8", 11: "openjdk-11"})
         project["gradle_agp_conflict"] = True
         with self.assertRaisesRegex(ValueError, "mismatch"):
