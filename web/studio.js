@@ -29,6 +29,7 @@
   if(purpose==="import"){host=$("githubImportPanel");before=$("githubImportFeedback");}
   else if(purpose==="source"){host=$("step3");before=$("syncFeedback");}
   else if(purpose==="branch-fetch"){host=$("step2");before=$("branchFetchDetails");}
+  else if(purpose==="jdk-install"){host=$("jdkPanel");before=$("jdkFeedback");}
   else if(purpose==="studio-update"){host=$("studioUpdates");before=$("updateBranchMeta");}
   else if(purpose==="device"){host=$("deviceSetupCard");before=$("deviceSetupFeedback");}
   else if(purpose==="install"||purpose==="copy"){host=$("artifactResultsCard");before=$("installFeedback");}
@@ -51,7 +52,7 @@
  function buildFailure(message,unknown=false){
   const detail=String(message||"Build status could not be confirmed.");$("progressPanel").classList.remove("hidden");$("progressActivity").dataset.state="failed";
   $("progressTitle").textContent=unknown?"Build status unavailable":"Build could not start";$("progressStatus").textContent=unknown?"Unknown":"Failed";$("progressStatus").classList.remove("status-danger","status-success","status-warning");$("progressStatus").classList.add(unknown?"status-warning":"status-danger");
-  $("currentTask").textContent=unknown?"Final build state could not be confirmed":"Build request failed";$("quietNotice").textContent=detail;$("buildLog").textContent=detail;$("startBuild").disabled=false;$("cancelBuild").disabled=true;$("viewResult").disabled=true;$("viewResult").textContent="View result";
+  $("currentTask").textContent=unknown?"Final build state could not be confirmed":"Build request failed";$("quietNotice").textContent=detail;$("buildLog").textContent=detail;renderBuildAvailability();$("cancelBuild").disabled=true;$("viewResult").disabled=true;$("viewResult").textContent="View result";
  }
  function hasInlineOperationDiagnostics(purpose){
   return ["branch-fetch","install","copy"].includes(String(purpose||""));
@@ -83,6 +84,12 @@
   $("operationTitle").textContent=job.label||activeOperationTitle;$("operationStatus").textContent=status==="missing"?"Unknown":friendlyStatus(status);syncOperationControls(purpose,status,hasOutput);let phase=String(job.current_task||"").trim();
   if(purpose==="import"){if(/receiving objects|resolving deltas|remote:|cloning into/i.test(last))phase=last;else if(/detecting|gradle|android project/i.test(last))phase="Detecting the Android Gradle project…";else if(/profile|reus|creat|selected it in studio/i.test(last))phase="Creating or reusing the DevConsole project profile…";else phase=last||"Importing repository and preparing the project profile…";}
   else if(purpose==="studio-update"){phase=/checking/i.test(last)?"Verifying the selected GitHub commit…":/downloading/i.test(last)?"Downloading the DevConsole source archive…":/validat/i.test(last)?"Validating the update…":/installing/i.test(last)?"Installing the CLI and dashboard files…":last||"Applying the selected DevConsole update…";}
+  else if(purpose==="jdk-install"){
+   phase=/refreshing|package indexes|reading package lists/i.test(last)?"Refreshing Termux package indexes…":
+    /finding|available|openjdk versions/i.test(last)?"Checking available OpenJDK packages…":
+    /installing|unpacking|setting up/i.test(last)?"Installing compatible OpenJDK packages…":
+    /verifying|health check|javac|compile-and-run/i.test(last)?"Verifying Java and compiler health…":last||"Installing the project-compatible JDK…";
+  }
   else if(!phase||["Queued","Completed","Failed"].includes(phase))phase=last||"Working in Termux…";
   if(status==="queued")phase="Waiting for a Termux worker to start…";if(status==="completed")phase=purpose==="studio-update"?"Update installed. Studio is restarting…":"";if(status==="failed")phase="Operation failed. Open Live output for details.";
   $("operationTask").textContent=phase;$("operationTask").classList.toggle("hidden",status==="completed"&&purpose!=="studio-update");$("operationElapsed").textContent=formatTime(job.elapsed_seconds);$("operationLastOutput").textContent=last||"The operation is running. Waiting for output…";$("operationLog").textContent=output||"Waiting for output…";if(!$("operationDetails").classList.contains("hidden"))$("operationLog").scrollTop=$("operationLog").scrollHeight;
@@ -104,7 +111,7 @@
  let branchFetchInProgress=false,branchFetchRequired=false,branchFetchMessage="",sourceSyncInProgress=false;
  let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
  let githubRepositories=[],githubImportLoading=false;
- let jdkInspection=null,jdkLastLoadedSlug="",jdkLoading=false,jdkInstalling=false,jdkManagerMissing=false;
+ let jdkInspection=null,jdkLastLoadedSlug="",jdkLoading=false,jdkInstalling=false,jdkRepairing=false,jdkManagerMissing=false,buildSubmitting=false;
  const PROJECT_STORAGE_KEY="devconsole.selectedProjectSlug";
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
  let selectedProfileSlug="",projectSelectionPromise=null,projectSelectionSlug="";
@@ -649,12 +656,12 @@ function formatBytes(bytes){
   jobDone=false;lastBuildStatus="";
   $("progressPanel").classList.add("hidden");
   $("progressActivity").dataset.state="idle";
-  $("startBuild").disabled=false;$("cancelBuild").disabled=true;
+  renderBuildAvailability();$("cancelBuild").disabled=true;
   $("viewResult").disabled=true;$("viewResult").textContent="View result";
  }
  async function runJobRequest(path,payload,purpose){
   if(purpose==="build")resetBuildProgressForNewRun();
-  else beginOperation(purpose,purpose==="import"?"Importing "+(payload.repository||"GitHub repository"):purpose==="source"?"Preparing "+(payload.branch||"selected branch"):purpose==="branch-fetch"?"Refreshing remote branches":"Starting operation…","Submitting the request to Termux…");
+  else beginOperation(purpose,purpose==="import"?"Importing "+(payload.repository||"GitHub repository"):purpose==="source"?"Preparing "+(payload.branch||"selected branch"):purpose==="branch-fetch"?"Refreshing remote branches":purpose==="jdk-install"?"Installing compatible JDK":"Starting operation…",purpose==="jdk-install"?"Refreshing Termux package indexes and checking the required OpenJDK packages…":"Submitting the request to Termux…");
   let started;try{started=await api(path,{method:"POST",body:JSON.stringify(payload||{})});}
   catch(error){if(purpose==="build")buildFailure(error.message);else operationFailure(error.message,false,purpose);throw error;}
   activeJob=purpose==="build"?started.job_id:null;lastJobId=started.job_id;lastJobPurpose=purpose;lastLog="";
@@ -693,7 +700,7 @@ function formatBytes(bytes){
        activeJob=null;forgetBuildJob();lastJobId="";lastLog="";jobDone=false;lastBuildStatus="";
        $("progressTitle").textContent="Build status unavailable";$("progressStatus").textContent="Unknown";
        $("buildLog").textContent=message;$("quietNotice").textContent=message;
-       $("startBuild").disabled=false;$("viewResult").disabled=true;$("viewResult").textContent="View result";$("cancelBuild").disabled=true;
+       renderBuildAvailability();$("viewResult").disabled=true;$("viewResult").textContent="View result";$("cancelBuild").disabled=true;
       }else if(purpose==="source"){
        $("syncState").textContent="Status unknown";$("syncFeedback").textContent=message;$("continue3").disabled=true;
       }else if(purpose==="branch-fetch")$("branchNotice").textContent=message;
@@ -711,7 +718,7 @@ function formatBytes(bytes){
      if(purpose==="build"){
       jobDone=true;activeJob=null;lastBuildStatus=job.status;rememberBuildJob(jobId);await loadHistory().catch(()=>{});
       await refreshState().catch(()=>{});
-      $("startBuild").disabled=false;$("viewResult").disabled=false;$("viewResult").textContent="View result";
+      renderBuildAvailability();$("viewResult").disabled=false;$("viewResult").textContent="View result";
       $("quietNotice").textContent=job.status==="completed"?"Build finished. Review the logs, then open the result.":"Build ended with status: "+job.status+". Review the logs before proceeding.";
      }
      return job;
@@ -749,7 +756,7 @@ function formatBytes(bytes){
   if(["build","validate","release"].includes(operation)){$("buildKind").value=operation;syncCustomSelect($("buildKind"));}
   $("progressPanel").classList.remove("hidden");
   renderMode();renderExecution();updateJobUi(jobData,"build");
-  $("startBuild").disabled=!jobDone;$("viewResult").disabled=!jobDone;
+  renderBuildAvailability();$("viewResult").disabled=!jobDone;
   $("viewResult").textContent=jobDone?"View result":"Build running…";
   showStep(4);
   if(!jobDone)pollJob(jobId,"build").catch(error=>{$("quietNotice").textContent=error.message;});
@@ -772,7 +779,7 @@ function formatBytes(bytes){
    $("liveLogMeta").textContent=logLines?logLines+" lines · updated live":"Waiting for task output";
    const age=job.last_output_at?Math.max(0,Math.floor((Date.now()-new Date(job.last_output_at).getTime())/1000)):0;
    $("quietNotice").textContent=job.status==="running"&&age>45?"No recent build output. Gradle may be resolving dependencies or waiting on a task; the build can still be active.":"";
-   $("cancelBuild").disabled=terminal;$("viewResult").disabled=!terminal;$("viewResult").textContent=terminal?"View result":"Build running…";$("startBuild").disabled=!terminal;
+   $("cancelBuild").disabled=terminal;$("viewResult").disabled=!terminal;$("viewResult").textContent=terminal?"View result":"Build running…";renderBuildAvailability();
    const tone=job.status==="failed"?"status-danger":job.status==="completed"?"status-success":"status-warning";
    $("progressStatus").classList.remove("status-danger","status-success","status-warning");$("progressStatus").classList.add(tone);
   }else if(purpose==="source"){
@@ -831,6 +838,37 @@ function formatBytes(bytes){
    $("continue3").disabled=!synced;
   }
  }
+ function projectHasMissingJdkToolchain(inspection){
+  return !!inspection&&(inspection.warnings||[]).some(item=>String(item).startsWith("Project toolchain JDK(s) not currently installed:"));
+ }
+ function renderBuildAvailability(){
+  const button=$("startBuild");if(!button)return;
+  const local=executionMode!=="github",task=$("buildKind").value;
+  const selection=$("jdkSelection").value||((profile&&profile.jdk_selection)||"auto");
+  const savedSelection=(profile&&profile.jdk_selection)||"auto";
+  const selectedHome=selection==="custom"?$("jdkHomeSelect").value:"";
+  const savedHome=(profile&&profile.jdk_home)||"";
+  let reason="";
+  if(buildSubmitting||(activeJob&&!jobDone))reason="A build is already running.";
+  else if(!profile||!selectedProfileSlug)reason="Select a project before starting a build.";
+  else if(local){
+   if(jdkLoading||jdkInstalling||jdkRepairing)reason=jdkInstalling?"Wait for JDK installation and verification to finish.":"Wait for automatic JDK detection to finish.";
+   else if(!jdkInspection||jdkLastLoadedSlug!==selectedProfileSlug)reason="Wait for automatic JDK detection to finish.";
+   else if(!jdkInspection.ok||!jdkInspection.selected)reason="Install or select a healthy JDK compatible with this project's Gradle requirements.";
+   else if(projectHasMissingJdkToolchain(jdkInspection))reason="Install the missing Java toolchain before starting a build.";
+   else if(selection!==savedSelection||(selection==="custom"&&selectedHome!==savedHome))reason="Save the changed JDK preference before starting a build.";
+  }
+  if(!reason&&task==="release"&&local&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))
+   reason="Configure and enable the existing production signing key before a local Release build.";
+  if(!reason&&!local&&!$("workflowSelect").value)reason="Select a GitHub Actions workflow before starting a build.";
+  if(!reason&&!local&&task==="release"&&profile){
+   const releaseRef=(profile.github_release_ref||"main").trim()||"main";
+   if(profile.branch!==releaseRef)reason="Select the configured GitHub Release branch before starting this build.";
+  }
+  button.disabled=!!reason;
+  button.setAttribute("aria-disabled",String(!!reason));
+  button.title=reason||"Start the selected build.";
+ }
  function renderJdkSettings(){
   const panel=$("jdkPanel");
   if(!panel)return;
@@ -860,6 +898,7 @@ function formatBytes(bytes){
     :"JDK compatibility will be checked when this step opens.";
    $("saveJdkPreference").classList.add("hidden");
    $("installCompatibleJdk").classList.add("hidden");
+   renderBuildAvailability();
    return;
   }
   const project=inspection.project||{};
@@ -902,14 +941,15 @@ function formatBytes(bytes){
   $("saveJdkPreference").classList.toggle("hidden",!changed);
   $("saveJdkPreference").disabled=!changed||jdkLoading||(mode==="custom"&&!homeSelect.value);
   $("saveJdkPreference").textContent="Save JDK preference";
+  renderBuildAvailability();
  }
  async function loadJdkSettings(force=false){
-  if(!selectedProfileSlug||!profile)return null;
-  if(jdkLoading)return null;
+  if(!selectedProfileSlug||!profile){renderBuildAvailability();return null;}
+  if(jdkLoading){renderBuildAvailability();return null;}
   if(!force&&jdkInspection&&jdkLastLoadedSlug===selectedProfileSlug){renderJdkSettings();return jdkInspection;}
   const expected=selectedProfileSlug;
   jdkLoading=true;$("jdkFeedback").textContent="Checking installed JDKs and this project Gradle requirements…";
-  $("jdkStatus").textContent="Checking…";$("saveJdkPreference").disabled=true;
+  $("jdkStatus").textContent="Checking…";$("saveJdkPreference").disabled=true;renderBuildAvailability();
   try{
    const data=await api("/api/jdk");
    if(expected!==selectedProfileSlug)return null;
@@ -929,11 +969,12 @@ function formatBytes(bytes){
    return null;
   }finally{
    jdkLoading=false;
-   if(expected===selectedProfileSlug)renderJdkSettings();
+   if(expected===selectedProfileSlug)renderJdkSettings();else renderBuildAvailability();
   }
  }
  async function repairJdkManager(){
   const button=$("repairJdkManager");button.disabled=true;button.textContent="Repairing…";
+  jdkRepairing=true;renderBuildAvailability();
   $("jdkFeedback").textContent="Restoring the JDK manager from the recorded DevConsole source checkout…";
   try{
    const result=await api("/api/jdk/repair",{method:"POST",body:"{}"});
@@ -947,8 +988,8 @@ function formatBytes(bytes){
    $("jdkFeedback").textContent=error.message;
    renderJdkSettings();
   }finally{
-   button.disabled=false;button.textContent="Repair DevConsole JDK tools";
-   renderJdkSettings();
+   jdkRepairing=false;button.disabled=false;button.textContent="Repair DevConsole JDK tools";
+   renderJdkSettings();renderBuildAvailability();
   }
  }
  async function installCompatibleJdk(){
@@ -959,7 +1000,7 @@ function formatBytes(bytes){
    "Install compatible JDK","Install JDK"
   );
   if(!accepted)return;
-  jdkInstalling=true;$("installCompatibleJdk").disabled=true;
+  jdkInstalling=true;$("installCompatibleJdk").disabled=true;renderBuildAvailability();
   $("jdkFeedback").textContent="Installing the project-compatible Termux OpenJDK package(s)…";
   try{
    const job=await runJobRequest("/api/jdk/install",{},"jdk-install");
@@ -976,7 +1017,7 @@ function formatBytes(bytes){
    $("jdkFeedback").textContent=error.message;
    throw error;
   }finally{
-   jdkInstalling=false;renderJdkSettings();
+   jdkInstalling=false;renderJdkSettings();renderBuildAvailability();
   }
  }
  async function saveJdkPreference(){
@@ -1003,22 +1044,23 @@ function formatBytes(bytes){
   $("modeNote").textContent="Online builds can download missing Gradle dependencies. Offline builds use what is already cached on this phone.";$("modeNote").classList.toggle("hidden",executionMode==="github");
   if(executionMode!=="github"&&profile&&!jdkInspection&&!jdkLoading)loadJdkSettings().catch(error=>{const feedback=$("jdkFeedback");if(feedback)feedback.textContent=error.message;});
   if(executionMode==="github"&&!workflowsLoaded){workflowsLoaded=true;loadWorkflows();}
+  renderBuildAvailability();
  }
  async function loadWorkflows(){
   $("workflowSelect").innerHTML='<option value="">Loading workflows…</option>';
   try{
    const data=await api("/api/workflows");$("workflowSelect").innerHTML="";
-   if(!data.available){const opt=document.createElement("option");opt.value="";opt.textContent="Unavailable";$("workflowSelect").append(opt);syncCustomSelect($("workflowSelect"));$("workflowHint").textContent=data.error||"GitHub Actions unavailable.";return;}
+   if(!data.available){const opt=document.createElement("option");opt.value="";opt.textContent="Unavailable";$("workflowSelect").append(opt);syncCustomSelect($("workflowSelect"));$("workflowHint").textContent=data.error||"GitHub Actions unavailable.";renderBuildAvailability();return;}
    data.workflows.forEach(w=>{const opt=document.createElement("option");opt.value=w.path;opt.textContent=w.name;opt.title=w.path;$("workflowSelect").append(opt);});syncCustomSelect($("workflowSelect"));$("workflowFilePath").textContent=$("workflowSelect").value||"Select a workflow to see its file path.";
    $("workflowHint").textContent=data.workflows.length?data.workflows.length+" workflow(s) available. Select the workflow that builds this project.":"No workflows were found in this repository.";
-  }catch(e){$("workflowHint").textContent=e.message;}
+   renderBuildAvailability();
+  }catch(e){$("workflowHint").textContent=e.message;renderBuildAvailability();}
  }
  function renderReleaseSigning(){
   const panel=$("releaseSigningPanel"),release=$("buildKind").value==="release";
   panel.classList.toggle("hidden",!release);
   if(!release){
-   // Leaving Release must also clear the release-only disabled state.
-   $("startBuild").disabled=false;
+   renderBuildAvailability();
    return;
   }
   const hasKey=!!(profile&&profile.local_keystore_configured);
@@ -1046,7 +1088,7 @@ function formatBytes(bytes){
     $("releaseSigningContext").textContent="This project's GitHub Release ref is configured as "+releaseRef+". Select that branch for a GitHub Release, or build the selected branch locally.";
    }
   }
-  $("startBuild").disabled=release&&executionMode!=="github"&&(!hasKey||!localMode);
+  renderBuildAvailability();
  }
  function renderExecution(){
   $("executionTitle").textContent=executionLabels[executionMode]+" · "+$("buildKind").selectedOptions[0].textContent;
@@ -1054,47 +1096,55 @@ function formatBytes(bytes){
   $("executionBranch").textContent="Branch: "+(profile?profile.branch:selectedBranch);
   renderJdkSettings();
   renderReleaseSigning();
+  renderBuildAvailability();
   // Runtime fields: profile.build_dir and profile.network_mode are the server-side build context.
  }
  async function startBuild(inputs){
-  const task=$("buildKind").value,workflow=$("workflowSelect").value;
-  if(executionMode!=="github"){
-   const inspection=await loadJdkSettings(!jdkInspection||jdkLastLoadedSlug!==selectedProfileSlug);
-   if(!inspection||!inspection.ok)throw new Error((inspection&&inspection.error)||"A compatible, healthy JDK is required for local Gradle builds. Use Repair DevConsole JDK tools if the manager is missing.");
-   const missingToolchain=(inspection.warnings||[]).some(item=>String(item).startsWith("Project toolchain JDK(s) not currently installed:"));
-   if(missingToolchain)throw new Error("This project needs an additional Java toolchain JDK. Use Install compatible JDK in the Project JDK panel before building.");
-   const selectedMode=$("jdkSelection").value||"auto",savedMode=(profile&&profile.jdk_selection)||"auto";
-   const selectedHome=selectedMode==="custom"?$("jdkHomeSelect").value:"";
-   if(selectedMode!==savedMode||(selectedMode==="custom"&&selectedHome!==(profile.jdk_home||"")))
-    throw new Error("Save the changed JDK preference before starting the build.");
-  }
-  if(executionMode==="github"&&!workflow)throw new Error("Select a GitHub Actions workflow.");
-  if(task==="release"&&executionMode==="github"&&profile){
-   const releaseRef=(profile.github_release_ref||"main").trim()||"main";
-   if(profile.branch!==releaseRef)throw new Error("This project's GitHub Release ref is configured as "+releaseRef+". Select that branch or change GITHUB_RELEASE_REF in the project profile.");
-  }
-  if(executionMode!=="github"&&task==="release"&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))throw new Error("Release signing is not ready. Configure the existing production keystore in the Release signing section above, then enable Local Termux signing.");
-  $("startBuild").disabled=true;$("viewResult").disabled=true;$("viewResult").textContent="Build running…";
+  if(buildSubmitting||(activeJob&&!jobDone))return null;
+  buildSubmitting=true;renderBuildAvailability();
   try{
-   const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[]},"build");
-   if(job.status==="missing")return job;
-   $("progressTitle").textContent=job.status==="completed"?"Build completed":job.status==="cancelled"?"Build cancelled":job.status==="failed"?"Build failed":"Build ended · "+job.status;
-   $("viewResult").disabled=false;return job;
-  }catch(error){
-   if(!activeJob){
-    forgetBuildJob();lastJobId="";lastLog="";lastBuildStatus="";jobDone=false;
-    $("progressTitle").textContent="Build was not started";
-    $("progressStatus").textContent="Not started";
-    $("progressStatus").classList.remove("status-success","status-warning");
-    $("progressStatus").classList.add("status-danger");
-    $("currentTask").textContent="Submission failed";$("elapsed").textContent="00:00";
-    $("lastOutput").textContent="—";$("exitCode").textContent="—";
-    $("buildLog").textContent="The new build could not be started.\n\n"+error.message;
-    $("quietNotice").textContent="No current build is running. Correct the issue and try again.";
-    $("cancelBuild").disabled=true;$("viewResult").disabled=true;
+   const task=$("buildKind").value,workflow=$("workflowSelect").value;
+   if(executionMode!=="github"){
+    const inspection=await loadJdkSettings(!jdkInspection||jdkLastLoadedSlug!==selectedProfileSlug);
+    if(!inspection||!inspection.ok)throw new Error((inspection&&inspection.error)||"A compatible, healthy JDK is required for local Gradle builds. Use Repair DevConsole JDK tools if the manager is missing.");
+    const missingToolchain=projectHasMissingJdkToolchain(inspection);
+    if(missingToolchain)throw new Error("This project needs an additional Java toolchain JDK. Use Install compatible JDK in the Project JDK panel before building.");
+    const selectedMode=$("jdkSelection").value||"auto",savedMode=(profile&&profile.jdk_selection)||"auto";
+    const selectedHome=selectedMode==="custom"?$("jdkHomeSelect").value:"";
+    if(selectedMode!==savedMode||(selectedMode==="custom"&&selectedHome!==(profile.jdk_home||"")))
+     throw new Error("Save the changed JDK preference before starting the build.");
    }
-   throw error;
-  }finally{if(jobDone||!activeJob)$("startBuild").disabled=false;}
+   if(executionMode==="github"&&!workflow)throw new Error("Select a GitHub Actions workflow.");
+   if(task==="release"&&executionMode==="github"&&profile){
+    const releaseRef=(profile.github_release_ref||"main").trim()||"main";
+    if(profile.branch!==releaseRef)throw new Error("This project's GitHub Release ref is configured as "+releaseRef+". Select that branch or change GITHUB_RELEASE_REF in the project profile.");
+   }
+   if(executionMode!=="github"&&task==="release"&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))throw new Error("Release signing is not ready. Configure the existing production keystore in the Release signing section above, then enable Local Termux signing.");
+   $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
+   try{
+    const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[]},"build");
+    if(job.status==="missing")return job;
+    $("progressTitle").textContent=job.status==="completed"?"Build completed":job.status==="cancelled"?"Build cancelled":job.status==="failed"?"Build failed":"Build ended · "+job.status;
+    $("viewResult").disabled=false;return job;
+   }catch(error){
+    if(!activeJob){
+     forgetBuildJob();lastJobId="";lastLog="";lastBuildStatus="";jobDone=false;
+     $("progressTitle").textContent="Build was not started";
+     $("progressStatus").textContent="Not started";
+     $("progressStatus").classList.remove("status-success","status-warning");
+     $("progressStatus").classList.add("status-danger");
+     $("currentTask").textContent="Submission failed";$("elapsed").textContent="00:00";
+     $("lastOutput").textContent="—";$("exitCode").textContent="—";
+     $("buildLog").textContent="The new build could not be started.\n\n"+error.message;
+     $("quietNotice").textContent="No current build is running. Correct the issue and try again.";
+     $("cancelBuild").disabled=true;$("viewResult").disabled=true;
+    }
+    throw error;
+   }
+  }finally{
+   buildSubmitting=false;
+   renderBuildAvailability();
+  }
  }
  async function cancelBuild(){
   if(!activeJob)return;$("cancelBuild").disabled=true;
@@ -1795,14 +1845,14 @@ function formatBytes(bytes){
       const data=await api("/api/jobs/"+jobId),job=data.job;updateJobUi(job,"build");
       if(isTerminalJob(job.status)){
        jobDone=true;lastBuildStatus=job.status;lastLog=job.output||lastLog;activeJob=null;rememberBuildJob(jobId);await loadHistory().catch(()=>{});
-       $("startBuild").disabled=false;$("viewResult").disabled=false;$("viewResult").textContent="View result";
+       renderBuildAvailability();$("viewResult").disabled=false;$("viewResult").textContent="View result";
       }else if(!polling)pollJob(jobId,"build").catch(error=>{$("quietNotice").textContent=error.message;});
      }catch(error){
       if(error.status!==404)throw error;
       forgetBuildJob();activeJob=null;lastJobId="";lastLog="";jobDone=false;lastBuildStatus="";
       const message="The previous build record is no longer available, usually because Studio restarted. Check Termux/Gradle output before starting another build.";
       $("progressTitle").textContent="Build status unavailable";$("progressStatus").textContent="Unknown";$("buildLog").textContent=message;$("quietNotice").textContent=message;
-      $("startBuild").disabled=false;$("viewResult").disabled=true;$("viewResult").textContent="View result";$("cancelBuild").disabled=true;
+      renderBuildAvailability();$("viewResult").disabled=true;$("viewResult").textContent="View result";$("cancelBuild").disabled=true;
       await restoreBuildProgress();
      }
     }else await restoreBuildProgress();
