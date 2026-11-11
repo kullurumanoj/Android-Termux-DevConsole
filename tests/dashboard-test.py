@@ -282,7 +282,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert "Open DevConsole in separate browser tabs" not in html
         assert 'class="stats sync-stats hidden" id="syncStats"' in html
         assert 'class="notice hidden" id="modeNote"' in html
-        assert 'classList.toggle("hidden",executionMode!=="online")' in html
+        assert '$("modeNote").classList.toggle("hidden",executionMode==="github")' in html
         assert 'function enhanceAllSelects(){document.querySelectorAll("select")' in html
         assert 'id="operationDetailsToggle"' in html and 'class="btn ghost small hidden" id="operationDetailsToggle"' in html
         assert 'id="operationCopyLog"' in html and 'class="operation-log-head"' in html
