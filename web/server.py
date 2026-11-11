@@ -764,7 +764,7 @@ def _write_profile_values(profile_path: Path, updates: dict[str, str]) -> None:
         raise
 
 
-JDK_MANAGER_API_VERSION = 2
+JDK_MANAGER_API_VERSION = 3
 
 
 def _jdk_manager_is_current(candidate: Path) -> bool:
