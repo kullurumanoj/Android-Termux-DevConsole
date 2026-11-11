@@ -141,6 +141,8 @@ class ProjectJdkTests(unittest.TestCase):
                 result = manager.resolve(str(project))
             self.assertFalse(result["ok"])
             self.assertIn("javac compile probe failed", result["candidates"][0]["reason"])
+            self.assertIn("simulated javac failure", result["candidates"][0]["reason"])
+            self.assertIn("simulated javac failure", result["error"])
 
 
 
@@ -153,7 +155,7 @@ class ProjectJdkTests(unittest.TestCase):
             source_file = source_tools / "jdk_manager.py"
             source_file.write_text(
                 '"""Test JDK helper."""\n'
-                "JDK_MANAGER_API_VERSION = 2\n",
+                "JDK_MANAGER_API_VERSION = 3\n",
                 encoding="utf-8",
             )
             config_root = root / "config"
@@ -171,7 +173,7 @@ class ProjectJdkTests(unittest.TestCase):
             self.assertEqual(repaired, installed_root / "tools" / "jdk_manager.py")
             self.assertEqual(
                 repaired.read_text(encoding="utf-8"),
-                '"""Test JDK helper."""\nJDK_MANAGER_API_VERSION = 2\n',
+                '"""Test JDK helper."""\nJDK_MANAGER_API_VERSION = 3\n',
             )
             self.assertEqual(repaired.stat().st_mode & 0o777, 0o644)
 
@@ -183,7 +185,7 @@ class ProjectJdkTests(unittest.TestCase):
             source_tools.mkdir(parents=True)
             source_file = source_tools / "jdk_manager.py"
             source_file.write_text(
-                '"""Current helper."""\nJDK_MANAGER_API_VERSION = 2\n',
+                '"""Current helper."""\nJDK_MANAGER_API_VERSION = 3\n',
                 encoding="utf-8",
             )
             config_root = root / "config"
@@ -204,7 +206,7 @@ class ProjectJdkTests(unittest.TestCase):
                 config_root, install_root=installed_root
             )
             self.assertEqual(repaired, destination)
-            self.assertIn("JDK_MANAGER_API_VERSION = 2", destination.read_text(encoding="utf-8"))
+            self.assertIn("JDK_MANAGER_API_VERSION = 3", destination.read_text(encoding="utf-8"))
             self.assertNotIn("Old helper", destination.read_text(encoding="utf-8"))
             self.assertTrue(dashboard_server._jdk_manager_is_current(destination))
 
@@ -257,6 +259,49 @@ class ProjectJdkTests(unittest.TestCase):
             manager._select_termux_openjdk_packages(project, packages),
             ["openjdk-21"],
         )
+
+    def test_tur_component_detection_rejects_on_device_flat_suite_without_main_component(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            prefix = Path(temporary)
+            sources = prefix / "etc" / "apt" / "sources.list.d"
+            sources.mkdir(parents=True)
+            tur_list = sources / "tur.list"
+            tur_list.write_text(
+                "deb https://tur.kcubeterm.com tur-packages/tur-on-device\\n",
+                encoding="utf-8",
+            )
+            self.assertNotIn("tur", manager._termux_tur_components(prefix))
+            tur_list.write_text(
+                "deb https://tur.kcubeterm.com tur-packages tur tur-on-device tur-continuous\\n",
+                encoding="utf-8",
+            )
+            self.assertIn("tur", manager._termux_tur_components(prefix))
+            self.assertIn("tur-on-device", manager._termux_tur_components(prefix))
+
+    def test_package_selection_skips_an_installed_jdk_that_failed_health_checks(self):
+        project = {
+            "minimum_java": 17, "gradle_version": "9.5.0",
+            "gradle_agp_conflict": False, "daemon_java": None,
+            "java_toolchains": [],
+        }
+        packages = {21: "openjdk-21", 26: "openjdk-26"}
+        self.assertEqual(
+            manager._select_termux_openjdk_packages(
+                project, packages, unusable_runtime_majors={21}
+            ),
+            ["openjdk-26"],
+        )
+
+    def test_package_selection_does_not_reinstall_only_available_broken_jdk(self):
+        project = {
+            "minimum_java": 17, "gradle_version": "9.5.0",
+            "gradle_agp_conflict": False, "daemon_java": None,
+            "java_toolchains": [],
+        }
+        with self.assertRaisesRegex(ValueError, "failed the JDK health check"):
+            manager._select_termux_openjdk_packages(
+                project, {21: "openjdk-21"}, unusable_runtime_majors={21}
+            )
 
     def test_termux_installer_includes_explicit_java_toolchains(self):
         project = {
