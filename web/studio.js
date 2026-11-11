@@ -1249,6 +1249,11 @@ function formatBytes(bytes){
  function renderResult(){
   const status=lastJobPurpose==="build"?lastBuildStatus:"";
   const success=status==="completed";
+  const remoteRunUrl=safeGitHubRunUrl(lastBuildRemoteUrl);
+  const remoteCard=$("githubResultCard"),remoteLink=$("githubResultUrl");
+  remoteCard.classList.toggle("hidden",!remoteRunUrl||!success);
+  if(remoteRunUrl){remoteLink.href=remoteRunUrl;remoteLink.textContent="Open matching workflow run";}
+  else remoteLink.removeAttribute("href");
   $("resultHeading").textContent=success?"Build completed":status==="cancelled"?"Build cancelled":status==="failed"?"Build failed":"Build result";
   $("resultHeading").classList.remove("result-heading-success","result-heading-danger","result-heading-warning");
   $("resultHeading").classList.add(success?"result-heading-success":status==="failed"?"result-heading-danger":"result-heading-warning");
@@ -1266,7 +1271,11 @@ function formatBytes(bytes){
   $("installRelease").disabled=!(profile&&profile.release_apk&&profile.release_apk.exists);
   $("installDiagnostics").classList.add("hidden");$("installFeedback").classList.add("hidden");
   const availableCount=renderArtifactActions();
-  if(success)$("resultSummary").textContent=availableCount===0?"Build completed, but no APK is currently available. Check build diagnostics.":`Build completed. ${availableCount===1?"One APK is":availableCount+" APKs are"} available to export.`;
+  if(success)$("resultSummary").textContent=remoteRunUrl
+   ?"Build completed on GitHub Actions. Open the matching workflow run to view its artifacts."
+   :availableCount===0?"Build completed, but no APK or AAB was produced. Check build diagnostics."
+   :availableCount===1?"Build completed. One artifact is available."
+   :"Build completed. "+availableCount+" artifacts are available.";
   $("resultLog").textContent=lastLog||"No logs for this operation.";
   const lines=String(lastLog||"").split(/\r?\n/).filter(Boolean).length;
   $("resultLogMeta").textContent=lines?lines+" lines · saved locally":"No log output";
@@ -1317,6 +1326,33 @@ function formatBytes(bytes){
    setInstallFeedbackTone("warn");$("installFeedback").textContent="Could not copy "+label+" to Downloads. See Transfer diagnostics.";
    setArtifactCopyFeedback(kind,"Copy failed. Check Transfer diagnostics for details.","warning");$("installLog").textContent=error.message;
   }finally{button.disabled=!(artifact&&artifact.exists);}
+ }
+ async function downloadCurrentArtifact(label,button){
+  const index=lastBuildArtifacts.findIndex(record=>record&&record.label===label&&
+   typeof record.filename==="string"&&typeof record.relative_path==="string");
+  if(lastBuildStatus!=="completed"||!lastBuildJobId||index<0)
+   throw new Error(label+" is not available from the latest successful build.");
+  if(lastBuildRemoteUrl)
+   throw new Error("This artifact belongs to a GitHub Actions run. Open the matching workflow run to download it.");
+  const record=lastBuildArtifacts[index],previousDisabled=button.disabled;
+  button.disabled=true;
+  try{
+   const response=await fetch("/api/history/"+encodeURIComponent(lastBuildJobId)+"/artifacts/"+index,{
+    method:"GET",headers:{"X-DevConsole-Token":token},cache:"no-store"
+   });
+   if(!response.ok){
+    let message="Could not download "+label+".";
+    try{const payload=await response.json();if(payload&&payload.error)message=payload.error;}catch(_){}
+    throw new Error(message);
+   }
+   const blob=await response.blob();
+   if(!blob.size)throw new Error("The downloaded "+label+" was empty.");
+   const objectUrl=URL.createObjectURL(blob),anchor=document.createElement("a");
+   anchor.href=objectUrl;anchor.download=record.filename;anchor.rel="noopener";
+   document.body.append(anchor);anchor.click();anchor.remove();
+   window.setTimeout(()=>URL.revokeObjectURL(objectUrl),1500);
+   notify(label+" download started.","success");
+  }finally{button.disabled=previousDisabled;}
  }
  async function fetchFullLogs(){
   const buildLogId=lastBuildJobId||(lastJobPurpose==="build"?lastJobId:"");
