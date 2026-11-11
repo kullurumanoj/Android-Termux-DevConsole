@@ -315,24 +315,26 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self.server.job_poll_sequences[job["id"]] = list(poll_statuses)
             self.jobs[job["id"]] = job
             self.history.append(job)
-            self.history.append({
-                "id": "github-build-browser-1", "action": "github-build",
-                "label": "GitHub Actions: build", "status": "completed",
-                "started_at": stamp, "finished_at": stamp, "exit_code": 0,
-                "current_task": "Build completed", "last_output_at": stamp, "elapsed_seconds": 4,
-                "mode": "github", "profile_name": PROFILE["name"], "branch": "main", "commit": "b" * 40,
-                "remote_run_id": "123456789",
-                "remote_run_url": "https://github.com/example/android-app/actions/runs/123456789",
-                "artifacts": [], "output": "Workflow completed.",
-            })
-            self.history.append({
-                "id": "invalid-run-browser-1", "action": "github-build",
-                "label": "Invalid run link fixture", "status": "completed",
-                "started_at": stamp, "finished_at": stamp, "exit_code": 0,
-                "mode": "github", "profile_name": PROFILE["name"], "branch": "main", "commit": "c" * 40,
-                "remote_run_id": "987654321",
-                "remote_run_url": "javascript:alert(1)", "artifacts": [],
-            })
+            if not any(item.get("id") == "github-build-browser-1" for item in self.history):
+                self.history.append({
+                    "id": "github-build-browser-1", "action": "github-build",
+                    "label": "GitHub Actions: build", "status": "completed",
+                    "started_at": stamp, "finished_at": stamp, "exit_code": 0,
+                    "current_task": "Build completed", "last_output_at": stamp, "elapsed_seconds": 4,
+                    "mode": "github", "profile_name": PROFILE["name"], "branch": "main", "commit": "b" * 40,
+                    "remote_run_id": "123456789",
+                    "remote_run_url": "https://github.com/example/android-app/actions/runs/123456789",
+                    "artifacts": [], "output": "Workflow completed.",
+                })
+            if not any(item.get("id") == "invalid-run-browser-1" for item in self.history):
+                self.history.append({
+                    "id": "invalid-run-browser-1", "action": "github-build",
+                    "label": "Invalid run link fixture", "status": "completed",
+                    "started_at": stamp, "finished_at": stamp, "exit_code": 0,
+                    "mode": "github", "profile_name": PROFILE["name"], "branch": "main", "commit": "c" * 40,
+                    "remote_run_id": "987654321",
+                    "remote_run_url": "javascript:alert(1)", "artifacts": [],
+                })
             return self.send_payload(200, {"job_id": job["id"]})
         if path == "/api/history/clear":
             count = len(self.history)
