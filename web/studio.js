@@ -99,6 +99,7 @@
   });
  }
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
+ const executionLabels={offline:"On this phone · Offline",online:"On this phone · Online",github:"GitHub Actions"};
  let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false;
  let branchFetchInProgress=false,branchFetchRequired=false,branchFetchMessage="",sourceSyncInProgress=false;
  let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
@@ -1039,8 +1040,8 @@ function formatBytes(bytes){
   $("startBuild").disabled=release&&executionMode!=="github"&&(!hasKey||!localMode);
  }
  function renderExecution(){
-  $("executionTitle").textContent=labels[executionMode]+" · "+$("buildKind").selectedOptions[0].textContent;
-  $("executionSub").textContent=executionMode==="github"?"Runs remotely on GitHub Actions.":"Runs Gradle locally in the selected isolated worktree.";
+  $("executionTitle").textContent=executionLabels[executionMode]+" · "+$("buildKind").selectedOptions[0].textContent;
+  $("executionSub").textContent=executionMode==="github"?"Builds remotely on GitHub.":"Builds a separate working copy on this phone.";
   $("executionBranch").textContent="Branch: "+(profile?profile.branch:selectedBranch);
   renderJdkSettings();
   renderReleaseSigning();
