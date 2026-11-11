@@ -472,7 +472,7 @@ def main():
             project_safety_notice = mobile.locator("#step1 .notice")
             expect(project_safety_notice).to_be_visible()
             expect(project_safety_notice).to_contain_text("Builds use a separate working copy")
-            expect(project_safety_notice).to_contain_text("original checkout stays untouched")
+            expect(project_safety_notice).to_contain_text("do not switch or reset your source folder")
             mobile.evaluate("navigator.serviceWorker.ready.then(() => true)")
             mobile.reload(wait_until="networkidle")
             mobile.wait_for_function("!!navigator.serviceWorker.controller", timeout=10000)
