@@ -239,7 +239,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'const studioVisible=n===1' in html and '$("studioUpdates").setAttribute("aria-hidden",studioVisible?"false":"true")' in html
         assert '$("studioUpdates").classList.add("hidden")' in html
         assert '"/api/update-branches"' in html and '"/api/update-check?branch="+encodeURIComponent(selectedBranch)' in html
-        assert 'JSON.stringify({branch:target,commit_sha:updateCommit})' in html
+        assert 'postWithQueue("/api/update",{branch:target,commit_sha:updateCommit},"DevConsole update")' in html
         assert ".style.color" not in html and ".style.minWidth" not in html
         assert 'id="deviceSetupCard"' in html and 'id="enableTermuxFileSharing"' in html
         assert 'id="jdkPanel"' in html and 'id="jdkSelection"' in html
