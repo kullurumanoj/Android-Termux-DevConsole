@@ -132,6 +132,16 @@ class ProjectJdkTests(unittest.TestCase):
             self.assertTrue(result["ok"], result["error"])
             self.assertEqual(result["selected"]["major"], 21)
 
+    def test_failed_jdk_keeps_major_inferred_from_home_name(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary) / "java-21-openjdk"
+            (home / "bin").mkdir(parents=True)
+            record = manager._probe_jdk(home)
+            self.assertFalse(record["healthy"])
+            self.assertEqual(record["major"], 21)
+            self.assertEqual(record["version"], "21")
+            self.assertIn("bin/java and bin/javac", record["reason"])
+
     def test_javac_compile_failure_rejects_partial_jdk(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
