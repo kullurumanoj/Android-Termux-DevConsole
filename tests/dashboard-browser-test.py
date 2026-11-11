@@ -436,7 +436,7 @@ def main():
             expect(mobile.locator("#projectSummary details")).to_have_count(0)
             expect(mobile.locator("#projectSummary .project-repository")).to_be_visible()
             expect(mobile.locator("#projectSummary .project-summary-meta")).to_be_visible()
-            expect(profile_trigger).to_have_accessible_name("Configured project Browser QA Project · Active")
+            expect(profile_trigger).to_have_accessible_name("Project Browser QA Project · Active")
             profile_trigger.focus()
             profile_trigger.press("ArrowDown")
             profile_menu = mobile.locator("#profileSelectPickerMenu")
