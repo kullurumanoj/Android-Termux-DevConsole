@@ -1066,7 +1066,7 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 :root[data-theme="dark"] .stepmark{background:transparent;border-color:transparent}
 :root[data-theme="dark"] .stepmark.active{background:var(--dc-accent-soft);border-color:transparent}
 :root[data-theme="dark"] .stepmark .num{background:var(--dc-surface);border-color:var(--dc-line-strong);color:var(--dc-muted);box-shadow:0 0 0 3px var(--dc-surface)}
-:root[data-theme="dark"] .stepmark.active .num{background:var(--dc-accent);border-color:var(--dc-accent);color:#10251c;box-shadow:0 0 0 3px var(--dc-surface)}
+:root[data-theme="dark"] .stepmark.active .num{background:var(--dc-accent);border-color:var(--dc-accent);color:#10211f;box-shadow:0 0 0 3px var(--dc-surface)}
 :root[data-theme="dark"] .mode-choice{background:var(--dc-surface);border-color:var(--dc-line)}
 :root[data-theme="dark"] .mode-choice.selected{background:var(--dc-accent-soft);border-color:var(--dc-accent)}
 :root[data-theme="dark"] .backup-flow-card{background:var(--dc-surface);border-color:var(--dc-line)}
