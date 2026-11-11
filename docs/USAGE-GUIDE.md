@@ -111,9 +111,9 @@ Refreshing the page reconnects to the exact build ID saved by that browser tab; 
 
 ### Step 5 — Result
 
-After the job reaches a terminal state, tap **View result**. Review its status, exit code, elapsed time, branch, commit and saved log.
+After the job reaches a terminal state, tap **View result**. Review its status, elapsed time, branch, short commit and artifacts produced by this build. Full logs and absolute build paths stay collapsed until you open their technical details.
 
-For local builds, successful APK output is copied to Android Downloads when shared-storage access is ready. The exported filename includes the app version. The original build output stays in the worktree. On the Result screen, only APK variants that exist in the project worktree are shown. Missing variants are omitted rather than displayed as disabled cards. Full output paths are hidden under **Advanced file details**. If the APK exists but Downloads access is not ready, Studio shows the Termux storage setup steps beside the action. Successful copies are confirmed with a green status message; failures and setup warnings use clear warning/error feedback.
+For local builds, successful APK output is copied to Android Downloads when shared-storage access is ready. The exported filename includes the app version. The original build output stays in the worktree. The Result screen lists only artifacts recorded for the latest successful build: Debug APK, Release APK and Release AAB. A Release AAB has a download action for Play Console and is not installable directly on the phone. Failed or cancelled builds do not show older files left in the worktree as if they came from the current run. Missing variants are omitted. Absolute build paths are tucked under collapsed **Technical details** disclosures with separate Copy path controls. If an APK exists but Downloads access is not ready, Studio shows the Termux storage setup steps beside the action. Successful copies are confirmed with a green status message; failures and setup warnings use clear warning/error feedback.
 
 - **Copy Debug to Downloads** or **Copy Release to Downloads** retries an export for a variant that is available.
 - **Try Open Installer** asks Termux to hand an available APK to Android. This optional action needs `termux-tools` (`termux-open`). Without it, open the versioned APK from Android Downloads instead. A successful hand-off is not proof that the app was installed.
@@ -140,7 +140,7 @@ Studio keeps the latest 60 local and GitHub build records across server restarts
 
 For local builds, use **Download** beside a listed APK/AAB to retrieve the artifact from its recorded worktree. The server revalidates the path before serving it. For GitHub builds, use **Open GitHub Actions run** to visit the exact run matched to that dispatch; remote artifacts remain on GitHub.
 
-Use **Refresh** to reload records. **Clear history** removes saved build records and their matching DevConsole logs; it does not delete APK/AAB outputs in worktrees or Downloads. Logs for non-build DevConsole operations are preserved. History keeps the 60 most recent builds independently of other operation records.
+Use the header **Refresh workspace** control to reload the selected project state, active build status and recent build history. It does not fetch remote branches or check DevConsole source updates. Use **Fetch branches** for remote Git changes and **Check** in the DevConsole update panel for source updates. Use **Refresh** on the Recent builds page to reload records. **Clear history** removes saved build records and their matching DevConsole logs; it does not delete APK/AAB outputs in worktrees or Downloads. Logs for non-build DevConsole operations are preserved. History keeps the 60 most recent builds independently of other operation records.
 
 ### Backup & Restore
 
