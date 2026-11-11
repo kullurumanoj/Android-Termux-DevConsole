@@ -1929,9 +1929,9 @@ function formatBytes(bytes){
     .catch(error=>console.warn("Offline recovery page could not be cached",error));
   }
   bind();
-  let resumeBuildCheck=null;
+  let resumeBuildCheck=null,studioReady=false;
   const resumeCurrentTabBuild=()=>{
-   if(document.hidden||resumeBuildCheck)return;
+   if(!studioReady||document.hidden||resumeBuildCheck)return;
    resumeBuildCheck=restoreBuildProgress()
     .catch(error=>console.warn("Could not resume this tab's build",error))
     .finally(()=>{resumeBuildCheck=null;});
@@ -1946,6 +1946,7 @@ function formatBytes(bytes){
   try{restored=await restoreBuildProgress();}
   catch(e){$("quietNotice").textContent="Could not restore build progress: "+e.message;}
   if(!restored)showStep(1,false);
+  studioReady=true;
   loadUpdateBranches();
  }
  init();
