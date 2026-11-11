@@ -1575,9 +1575,6 @@ def main():
             expect(branch_retry.locator("#updateTechnicalText")).to_contain_text("GitHub CLI is not authenticated")
             retry_manage = branch_retry.locator("#studioUpdates .update-controls")
             expect(retry_manage).not_to_have_attribute("open", "")
-            expect(branch_retry.locator("#checkUpdates")).to_be_hidden()
-            retry_manage.locator(":scope > summary").click()
-            expect(retry_manage).to_have_attribute("open", "")
             expect(branch_retry.locator("#checkUpdates")).to_be_visible()
             server.update_branch_error = ""
             branch_retry.locator("#checkUpdates").click()
@@ -1596,9 +1593,6 @@ def main():
             expect(source_switch.locator("#updateBranchMeta")).to_contain_text("Last updated")
             source_manage = source_switch.locator("#studioUpdates .update-controls")
             expect(source_manage).not_to_have_attribute("open", "")
-            expect(source_switch.locator("#checkUpdates")).to_be_hidden()
-            source_manage.locator(":scope > summary").click()
-            expect(source_manage).to_have_attribute("open", "")
             expect(source_switch.locator("#checkUpdates")).to_be_visible()
             initial_branch_list_calls = server.update_branch_list_calls
             server.update_source_branches = [
@@ -1612,6 +1606,8 @@ def main():
             expect(source_switch.locator("#updateBranchCount")).to_have_text("3 branches")
             assert server.update_branch_list_calls > initial_branch_list_calls, "Check must request a fresh GitHub branch list"
             assert server.last_checked_update_branch == "main", "Check must update-check the still-selected branch"
+            source_manage.locator(":scope > summary").click()
+            expect(source_manage).to_have_attribute("open", "")
             source_branch.click()
             branch_menu = source_switch.locator("#updateBranchMenu")
             expect(branch_menu).to_be_visible()
