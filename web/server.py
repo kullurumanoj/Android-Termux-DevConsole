@@ -1030,6 +1030,8 @@ class Handler(BaseHTTPRequestHandler):
             tag, attributes = match.group(1), match.group(2)
             if re.search(r"\bnonce\s*=", attributes, flags=re.I):
                 return match.group(0)
+            if tag.lower() == "script" and re.search(r"\bsrc\s*=", attributes, flags=re.I):
+                return match.group(0)
             return f'<{tag}{attributes} nonce="{nonce}">'
         html = re.sub(r"<(script|style)(\b[^>]*)>", add_nonce, html, flags=re.I)
         policy = ("default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; "
