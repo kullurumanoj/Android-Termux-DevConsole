@@ -319,7 +319,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'class="artifact-path-detail hidden" id="aabArtifactDetails"' in html
         assert 'id="aabArtifactCard"' in html and 'id="downloadAab"' in html
         assert 'async function downloadCurrentArtifact(label,button)' in html
-        assert 'api("/api/history/"+encodeURIComponent(lastBuildJobId)+"/artifacts/"+index' in html
+        assert 'fetch("/api/history/"+encodeURIComponent(lastBuildJobId)+"/artifacts/"+index' in html
         assert 'id="githubResultCard"' in html and 'id="githubResultUrl"' in html
         assert 'return readyCount;' in html
         assert 'theme-select-picker' not in html and 'theme-menu-open' not in html
