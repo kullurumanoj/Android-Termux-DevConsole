@@ -40,6 +40,14 @@ Gradle runtime JDK, Java compilation toolchains and Kotlin bytecode targets are 
 When the installed JDK helper is missing or has an older API than the dashboard requires, DevConsole restores it atomically from the source checkout recorded by the installer. The helper carries an explicit API version, so an older copy cannot be mistaken for a usable one. The self-updater also includes this helper in every update, preventing the dashboard and its runtime tools from drifting out of sync.
 
 If no compatible JDK or declared Java toolchain is installed, Step 4 offers **Install compatible JDK**. After explicit confirmation, DevConsole refreshes Termux package indexes, discovers the OpenJDK packages available in the configured repositories, and installs only versions compatible with the project's Gradle runtime and declared Java toolchains. A pinned Gradle daemon JVM is respected. This does not run `pkg upgrade`, change project Gradle/AGP versions, or modify project source files. Package installation requires network access and is serialized against other DevConsole operations because Termux packages are shared across all projects.
+If Termux only exposes the TUR `tur-on-device` repository component, it will not see packages in TUR's main `tur` component (including the current `openjdk-26` package). When the installer reports that the only installed OpenJDK failed its compiler health check, inspect `$PREFIX/etc/apt/sources.list.d/tur.list`. The standard TUR source is:
+
+```bash
+deb https://tur.kcubeterm.com tur-packages tur tur-on-device tur-continuous
+```
+
+To restore the standard repository configuration, run `pkg install tur-repo`, then `pkg reinstall tur-repo`, followed by `pkg update` and `pkg search openjdk`. Back up a customised `tur.list` before reinstalling the repository package. DevConsole detects this missing component and reports the recovery commands instead of repeatedly requesting an already-installed, unhealthy JDK package.
+
 ### Run multiple projects at once
 
 Open the DevConsole dashboard in separate browser tabs. Choose a different project profile in each tab; each tab remembers its own selection and build history. DevConsole starts with **five simultaneous project jobs** enabled by default. Configure the limit from 1 to 10 in **Workspace tools → Advanced settings**; one active operation per project is always enforced. DevConsole serializes operations for the same project so that two builds cannot race over one build worktree. The CLI workers are pinned to the selected profile and do not change the terminal's global active project.
