@@ -363,7 +363,10 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'backup|restore|doctor)' in launcher_source
         assert 'dashboard_api_compatible() {' in launcher_source
         assert 'dashboard_api_compatible "$url"' in launcher_source
-        assert "older than the installed dashboard files" in launcher_source
+        assert "complete dashboard API and UI assets" in launcher_source
+        assert '("/studio.css", "text/css")' in launcher_source
+        assert '("/studio.js", "application/javascript")' in launcher_source
+        assert "Required dashboard asset is missing or empty" in launcher_source
         assert 'id="utilityModeBar"' in html and 'WORKSPACE' in html
         assert 'id="toolsHeaderBack"' in html and 'function setAppView(view)' in html
         assert 'data-app-view="tools"' in html and 'Back to build workflow' in html
