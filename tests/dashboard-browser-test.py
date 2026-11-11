@@ -1551,7 +1551,7 @@ def main():
             inventory.locator("summary").click()
             expect(inventory.locator(".backup-inventory-content")).to_be_visible()
             restore_details = backup_page.locator("#backupRestoreDetails")
-            restore_details.locator("summary").click()
+            restore_details.locator(":scope > summary.backup-flow-summary").click()
             expect(backup_page.locator("#backupLocalPath")).to_be_visible()
             expect(backup_page.locator("#backupRestorePassphrase")).to_be_visible()
             expect(backup_page.locator("#toolchainDoctorDetails")).not_to_have_attribute("open", "")
