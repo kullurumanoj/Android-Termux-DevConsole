@@ -103,4 +103,18 @@ if 'button.disabled=!!reason;' not in RUNTIME or '$("startBuild").disabled=' in 
     raise SystemExit("Only the central readiness renderer may change the Start build disabled state.")
 if 'else if(purpose==="jdk-install"){host=$("jdkPanel");before=$("jdkFeedback");}' not in RUNTIME:
     raise SystemExit("JDK install progress must render inside the Java version panel.")
-print("PASS: operation tracking, JDK readiness gating, contextual JDK progress, streamed import and disclosures.")
+if "localStorage.getItem(key)" not in RUNTIME or "localStorage.setItem(key,value)" not in RUNTIME:
+    raise SystemExit("Project and build resume pointers must survive a fresh browser tab.")
+if 'const listing=await api("/api/jobs")' not in RUNTIME:
+    raise SystemExit("Build recovery must discover active jobs from the server when the tab pointer is missing.")
+if 'job.profile_slug===selectedProfileSlug' not in RUNTIME:
+    raise SystemExit("Active build recovery must remain scoped to the selected project.")
+if '["local-build","github-build"].includes(job.action)' not in RUNTIME:
+    raise SystemExit("Only local and GitHub build jobs may be auto-resumed.")
+if "showStep(4,false);" not in RUNTIME:
+    raise SystemExit("An accepted build and a foreground resume must navigate to the live Build step.")
+if 'document.addEventListener("visibilitychange",resumeVisibleBuild)' not in RUNTIME or 'window.addEventListener("pageshow",resumeVisibleBuild)' not in RUNTIME:
+    raise SystemExit("Returning to Studio must reconcile active build state.")
+if 'window.addEventListener("storage",event=>' not in RUNTIME:
+    raise SystemExit("Other tabs must notice a newly started build for the same project.")
+print("PASS: operation tracking, readiness gating, persistent cross-tab build recovery, automatic Build navigation, contextual progress and disclosures.")
