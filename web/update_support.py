@@ -20,7 +20,7 @@ REPOSITORY = "kullurumanoj/Android-Termux-DevConsole"
 API_ROOT = f"https://api.github.com/repos/{REPOSITORY}"
 MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
 MAX_FILE_BYTES = 2 * 1024 * 1024
-REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/project_import.py", "web/index.html", "web/offline.html", "web/sw.js", "web/update_support.py", "web/manifest.webmanifest", "web/app-icon.svg", "tools/gradle_distribution.py", "tools/jdk_manager.py", "tools/termux_backup.py")
+REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/project_import.py", "web/index.html", "web/studio.css", "web/studio.js", "web/offline.html", "web/sw.js", "web/update_support.py", "web/manifest.webmanifest", "web/app-icon.svg", "tools/gradle_distribution.py", "tools/jdk_manager.py", "tools/termux_backup.py")
 
 
 class UpdateError(RuntimeError):
@@ -275,16 +275,15 @@ def _read_archive_files(archive_data: bytes) -> dict[str, bytes]:
 
 
 
-def _validate_javascript_sources(html_text: str, service_worker_text: str, log) -> None:
-    """Syntax-check dashboard JavaScript with Node.js when available."""
+def _validate_javascript_sources(dashboard_text: str, service_worker_text: str, log) -> None:
+    """Syntax-check the external dashboard runtime and service worker when Node.js is available."""
     node = shutil.which("node")
     if not node:
         log("Node.js unavailable; repository CI performs the mandatory JavaScript syntax check.")
         return
-    scripts = re.findall(r"<script\b[^>]*>(.*?)</script\s*>", html_text, flags=re.I | re.S)
-    if len(scripts) != 1:
-        raise UpdateError(f"Expected exactly one inline dashboard script; found {len(scripts)}.")
-    for label, source in (("dashboard", scripts[0]), ("service worker", service_worker_text)):
+    if not dashboard_text.strip():
+        raise UpdateError("The downloaded dashboard runtime is empty.")
+    for label, source in (("dashboard", dashboard_text), ("service worker", service_worker_text)):
         with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as stream:
             stream.write(source)
             stream.flush()
@@ -326,6 +325,8 @@ def apply_update(
         project_import_text = files["web/project_import.py"].decode("utf-8")
         update_text = files["web/update_support.py"].decode("utf-8")
         html_text = files["web/index.html"].decode("utf-8")
+        studio_css_text = files["web/studio.css"].decode("utf-8")
+        studio_js_text = files["web/studio.js"].decode("utf-8")
         offline_text = files["web/offline.html"].decode("utf-8")
         service_worker_text = files["web/sw.js"].decode("utf-8")
         manifest_text = files["web/manifest.webmanifest"].decode("utf-8")
@@ -347,11 +348,15 @@ def apply_update(
         compile(termux_backup_text, "termux_backup.py", "exec")
         if "<!doctype html>" not in html_text.lower():
             raise UpdateError("The downloaded dashboard HTML did not pass validation.")
+        if '<link rel="stylesheet" href="/studio.css">' not in html_text or '<script src="/studio.js" defer></script>' not in html_text:
+            raise UpdateError("The dashboard must load its versioned CSS and JavaScript assets.")
+        if not studio_css_text.strip():
+            raise UpdateError("The downloaded Studio stylesheet is empty.")
         if "<!doctype html>" not in offline_text.lower() or "DevConsole is not running" not in offline_text:
             raise UpdateError("The downloaded offline recovery page did not pass validation.")
         if "addEventListener" not in service_worker_text or "offline.html" not in service_worker_text:
             raise UpdateError("The downloaded offline service worker did not pass validation.")
-        _validate_javascript_sources(html_text, service_worker_text, log)
+        _validate_javascript_sources(studio_js_text, service_worker_text, log)
 
         # A locally installed Studio UI can be newer than the selected source
         # branch. Refuse a downgrade before staging or replacing any runtime file.
@@ -377,6 +382,8 @@ def apply_update(
         server_path.parent / "tools" / "jdk_manager.py": files["tools/jdk_manager.py"],
         server_path.parent / "tools" / "termux_backup.py": files["tools/termux_backup.py"],
         html_path: files["web/index.html"],
+        server_path.with_name("studio.css"): files["web/studio.css"],
+        server_path.with_name("studio.js"): files["web/studio.js"],
         server_path.with_name("offline.html"): files["web/offline.html"],
         server_path.with_name("sw.js"): files["web/sw.js"],
         server_path.with_name("manifest.webmanifest"): files["web/manifest.webmanifest"],
