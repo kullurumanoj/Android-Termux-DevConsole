@@ -828,8 +828,15 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 .inline-guidance-copy{font-size:11.5px;line-height:1.5}.inline-guidance-copy p{margin:0}.inline-guidance-copy ul{margin:4px 0 0;padding-left:18px}
 .workflow-file-inline{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 9px;margin:7px 0 0;color:var(--muted);font-size:10.5px}.workflow-file-inline code{min-width:0;overflow-wrap:anywhere;color:var(--text)}
 .diagnostic-panel{margin:10px 0 0;padding-top:9px;border-top:1px solid var(--line)}.diagnostic-label{margin-bottom:6px;color:var(--muted);font-size:10px;font-weight:850;letter-spacing:.05em;text-transform:uppercase}.diagnostic-panel .log{margin:0;min-height:70px;max-height:190px}
-.artifact-path-detail{margin-top:9px;padding-top:8px;border-top:1px solid var(--line)}.artifact-path-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.artifact-path-heading .btn{min-height:34px;padding:5px 8px;font-size:10px}
-.artifact-path{margin-top:5px;padding:0;border:0;background:transparent;color:var(--muted);font-size:10px;line-height:1.45;overflow-wrap:anywhere;word-break:break-word}
+.artifact-path-detail{margin-top:9px;padding-top:8px;border-top:1px solid var(--line)}
+.artifact-path-detail>summary{display:flex;align-items:center;gap:8px;min-height:38px;padding:5px 0;color:var(--accent-strong);font-size:11px;font-weight:800;list-style:none;cursor:pointer}
+.artifact-path-detail>summary::-webkit-details-marker{display:none}
+.artifact-path-detail>summary::after{content:"Show";margin-left:auto;padding:3px 8px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:10px;font-weight:750}
+.artifact-path-detail[open]>summary::after{content:"Hide"}
+.artifact-path-detail>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+.artifact-path-content{padding:0 1px 3px}
+.artifact-path-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.artifact-path-heading .btn{min-height:34px;padding:5px 8px;font-size:10px}
+.artifact-path{display:block;margin-top:5px;padding:0;border:0;background:transparent;color:var(--muted);font-size:10px;line-height:1.45;overflow-wrap:anywhere;word-break:break-word}
 .history-technical-meta{font-size:10px;opacity:.9}.history-log-toggle{min-height:36px;padding:6px 0;border:0;background:transparent;color:var(--accent-strong);font-size:11px;font-weight:800;text-align:left}.history-log pre{margin-top:5px}
 .settings summary:after{content:"Open";float:right;margin-left:auto;padding:3px 8px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:10px;font-weight:750}.settings[open] summary:after{content:"Close"}
 .settings summary{list-style:none}.settings summary::-webkit-details-marker{display:none}
@@ -970,7 +977,10 @@ input::placeholder{color:var(--dc-muted);opacity:.82}
 .project-actions{align-items:flex-start;gap:9px}.project-management-details{position:relative}
 .project-management-details>summary{display:flex;align-items:center;min-height:42px;padding:8px 12px;border:1px solid var(--dc-line);border-radius:11px;background:var(--dc-surface-soft);font-size:11px;font-weight:800;list-style:none;cursor:pointer}
 .project-management-details>summary::-webkit-details-marker{display:none}
-.project-management-content{display:grid;gap:6px;position:absolute;top:calc(100% + 7px);right:0;z-index:30;width:min(260px,calc(100vw - 48px));padding:12px;border:1px solid var(--dc-line);border-radius:13px;background:var(--dc-surface);box-shadow:var(--dc-shadow)}
+.project-management-details>summary::after{content:"Open";margin-left:auto;padding:3px 8px;border:1px solid var(--dc-line);border-radius:999px;color:var(--dc-muted);font-size:10px;font-weight:750}
+.project-management-details[open]>summary::after{content:"Close"}
+.project-management-details>summary:focus-visible,.update-controls>summary:focus-visible{outline:2px solid var(--dc-accent);outline-offset:2px;border-radius:10px}
+.project-management-content{display:grid;gap:6px;position:absolute;top:calc(100% + 7px);right:0;z-index:50;width:min(260px,calc(100vw - 48px));padding:12px;border:1px solid var(--dc-line);border-radius:13px;background:var(--dc-surface);box-shadow:var(--dc-shadow)}
 .project-management-content p{margin:0;color:var(--dc-muted);font-size:11px;line-height:1.45}.project-management-content .btn{width:100%}
 #projectSummary{padding:17px}#projectSummary .card-title{font-size:16px}
 .mode-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}
@@ -1092,3 +1102,10 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 :root[data-theme="dark"] .backup-flow-card{background:var(--dc-surface);border-color:var(--dc-line)}
 :root[data-theme="dark"] .backup-flow-body{border-color:var(--dc-line)}
 :root[data-theme="dark"] .backup-safety-note{background:#3a2e1e;border-color:#624d30;color:#ecd09d}
+
+
+/* Workspace refresh is a state reload, not a browser reload or remote Git fetch. */
+@keyframes dc-refresh-spin{to{transform:rotate(360deg)}}
+.iconbtn[aria-busy="true"]{cursor:progress;opacity:.82}
+.iconbtn[aria-busy="true"] .icon{animation:dc-refresh-spin .9s linear infinite}
+@media(prefers-reduced-motion:reduce){.iconbtn[aria-busy="true"] .icon{animation:none}}
