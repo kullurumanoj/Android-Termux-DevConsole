@@ -34,6 +34,8 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parent
 HTML_PATH = ROOT / "index.html"
+CSS_PATH = ROOT / "studio.css"
+SCRIPT_PATH = ROOT / "studio.js"
 OFFLINE_HTML_PATH = ROOT / "offline.html"
 SERVICE_WORKER_PATH = ROOT / "sw.js"
 MANIFEST_PATH = ROOT / "manifest.webmanifest"
@@ -1428,6 +1430,14 @@ class Handler(BaseHTTPRequestHandler):
             except OSError: self._json(500,{"error":"Dashboard assets are missing. Run install.sh again."}); return
             html,csp_value=self._html_with_nonce(html)
             self._send(200,html.encode("utf-8"),"text/html; charset=utf-8",{"Content-Security-Policy":csp_value}); return
+        if path=="/studio.css":
+            try: payload=CSS_PATH.read_bytes()
+            except OSError: self._json(404,{"error":"Studio stylesheet is missing. Run install.sh again."}); return
+            self._send(200,payload,"text/css; charset=utf-8",{"Cache-Control":"no-cache"}); return
+        if path=="/studio.js":
+            try: payload=SCRIPT_PATH.read_bytes()
+            except OSError: self._json(404,{"error":"Studio dashboard runtime is missing. Run install.sh again."}); return
+            self._send(200,payload,"application/javascript; charset=utf-8",{"Cache-Control":"no-cache"}); return
         if path=="/manifest.webmanifest":
             try: payload=MANIFEST_PATH.read_bytes()
             except OSError: self._json(404,{"error":"App manifest is missing. Run install.sh again."}); return
