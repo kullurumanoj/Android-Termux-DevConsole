@@ -1929,14 +1929,19 @@ function formatBytes(bytes){
   $("installRelease").onclick=()=>runInstall("installrelease");
   $("copyDebug").onclick=()=>copyApk("debug");
   $("copyRelease").onclick=()=>copyApk("release");
-  $("copyDebugPath").onclick=()=>copyText(profile&&profile.debug_apk&&profile.debug_apk.path).then(()=>notify("Debug APK path copied.","success")).catch(error=>notify(error.message,"error"));
-  $("copyReleasePath").onclick=()=>copyText(profile&&profile.release_apk&&profile.release_apk.path).then(()=>notify("Release APK path copied.","success")).catch(error=>notify(error.message,"error"));
+  $("copyDebugPath").onclick=()=>copyText($("debugPath").textContent).then(()=>notify("Debug APK path copied.","success")).catch(error=>notify(error.message,"error"));
+  $("copyReleasePath").onclick=()=>copyText($("releasePath").textContent).then(()=>notify("Release APK path copied.","success")).catch(error=>notify(error.message,"error"));
+  $("copyAabPath").onclick=()=>copyText($("aabPath").textContent).then(()=>notify("Release AAB path copied.","success")).catch(error=>notify(error.message,"error"));
+  $("downloadAab").onclick=()=>downloadCurrentArtifact("Release AAB",$("downloadAab")).catch(error=>notify(error.message,"error"));
   $("copyResultLog").onclick=()=>copyLogs().catch(e=>notify(e.message));$("shareResultLog").onclick=shareLogs;
   $("buildAgain").onclick=()=>{synced=true;showStep(4);};
   $("newWorkflow").onclick=()=>{clearBuildResumeStateForNewWorkflow();synced=false;selectedBranch=profile?profile.branch:"";showStep(1);};
   $("refreshHistory").onclick=()=>loadHistory();
   $("clearHistory").onclick=()=>clearHistory().catch(error=>notify(error.message,"error"));
   $("refresh").onclick=async()=>{
+   const button=$("refresh");
+   if(workspaceRefreshInProgress)return;
+   workspaceRefreshInProgress=true;button.disabled=true;button.setAttribute("aria-busy","true");button.title="Refreshing workspace…";
    try{
     await refreshState();await loadHistory();
     if(activeJob&&lastJobPurpose==="build"){
@@ -1949,7 +1954,7 @@ function formatBytes(bytes){
       }else if(!polling)pollJob(jobId,"build").catch(error=>{$("quietNotice").textContent=error.message;});
      }catch(error){
       if(error.status!==404)throw error;
-      forgetBuildJob();activeJob=null;lastJobId="";lastLog="";jobDone=false;lastBuildStatus="";
+      forgetBuildJob();activeJob=null;lastJobId="";lastLog="";jobDone=false;lastBuildStatus="";lastBuildArtifacts=[];lastBuildRemoteUrl="";
       const message="The previous build record is no longer available, usually because Studio restarted. Check Termux/Gradle output before starting another build.";
       $("progressTitle").textContent="Build status unavailable";$("progressStatus").textContent="Unknown";$("buildLog").textContent=message;$("quietNotice").textContent=message;
       renderBuildAvailability();$("viewResult").disabled=true;$("viewResult").textContent="View result";$("cancelBuild").disabled=true;
@@ -1959,10 +1964,29 @@ function formatBytes(bytes){
     if(activeStep===2)await loadBranches(false);
     if(activeStep===4)renderExecution();
    }catch(e){notify("Refresh failed: "+e.message);}
+   finally{
+    workspaceRefreshInProgress=false;button.disabled=false;button.removeAttribute("aria-busy");
+    button.title="Refresh project state, build status and recent builds";
+   }
   };
   $("checkUpdates").onclick=()=>checkUpdates(true);$("applyUpdate").onclick=applyUpdate;
   const updateControls=$("studioUpdates").querySelector(".update-controls");
+  const projectActions=document.querySelector(".project-management-details");
   updateControls.addEventListener("toggle",()=> $("studioUpdates").classList.toggle("manage-open",updateControls.open));
+  document.addEventListener("pointerdown",event=>{
+   if(projectActions&&projectActions.open&&!projectActions.contains(event.target))projectActions.open=false;
+   if(updateControls&&updateControls.open&&!updateControls.contains(event.target))updateControls.open=false;
+  });
+  document.addEventListener("keydown",event=>{
+   if(event.key!=="Escape")return;
+   if(projectActions&&projectActions.open){
+    event.preventDefault();closeProjectActionMenu(true);event.stopImmediatePropagation();return;
+   }
+   if(updateControls&&updateControls.open&&!(event.target instanceof Element&&event.target.closest("#updateBranchMenu"))){
+    event.preventDefault();updateControls.open=false;const summary=updateControls.querySelector("summary");if(summary)summary.focus();
+    event.stopImmediatePropagation();
+   }
+  });
   $("updateBranch").onclick=()=>{if($("updateBranchMenu").classList.contains("hidden"))openSourceBranchMenu();else closeSourceBranchMenu(false);};
   $("updateBranch").addEventListener("keydown",event=>{if(event.key==="ArrowDown"){event.preventDefault();openSourceBranchMenu();}});
   $("updateBranchMenu").addEventListener("keydown",event=>{if(event.key==="Escape"){event.preventDefault();closeSourceBranchMenu(true);}});
