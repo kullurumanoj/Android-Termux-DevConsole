@@ -471,7 +471,7 @@ def main():
             assert server.project_remove_requests == 0, "cancelling project removal must not call the remove API"
             project_safety_notice = mobile.locator("#step1 .notice")
             expect(project_safety_notice).to_be_visible()
-            expect(project_safety_notice).to_contain_text("Builds use a separate worktree")
+            expect(project_safety_notice).to_contain_text("Builds use a separate working copy")
             expect(project_safety_notice).to_contain_text("original checkout stays untouched")
             mobile.evaluate("navigator.serviceWorker.ready.then(() => true)")
             mobile.reload(wait_until="networkidle")
