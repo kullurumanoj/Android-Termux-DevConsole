@@ -1108,7 +1108,7 @@ def main():
             expect(jdk_panel).to_be_hidden()  # GitHub Actions does not expose local Java controls.
             mobile.locator('input[name="executionMode"][value="offline"]').check()
             expect(jdk_panel).to_be_visible()
-            expect(mobile.locator("#jdkFeedback")).to_contain_text("Java")
+            expect(mobile.locator("#jdkFeedback")).to_contain_text("Project-compatible JDK detected.")
             assert mobile.locator("#stepper").get_attribute("aria-label").endswith("Build")
             mobile.screenshot(path=str(artifacts / "studio-jdk-mobile.png"), full_page=True)
             mobile.locator('input[name="executionMode"][value="github"]').check()
@@ -1274,20 +1274,21 @@ def main():
             assert dark_history_palette["artifact"]["color"] == "rgb(237, 240, 243)"
             theme.select_option("light")
             expect(theme).to_have_value("light")
-            expect(history_artifact_item).to_have_css("border-color", "rgba(139, 160, 164, 0.4)")
+            expect(history_artifact_item).to_have_css("border-color", "rgb(220, 230, 224)")
             light_history_palette = mobile.evaluate("""() => {
                 const panel = document.querySelector("#historyView .history-panel");
                 const item = document.querySelector("#historyList article:has(.history-artifacts li)");
                 const status = item.querySelector(".history-status");
                 const artifact = item.querySelector(".history-artifacts li");
-                const style = (node, pseudo = false) => {
-                    const css = pseudo ? getComputedStyle(node, "::before") : getComputedStyle(node);
-                    return {background: css.backgroundColor, color: css.color};
+                const style = node => {
+                    const css = getComputedStyle(node);
+                    return {background: css.backgroundColor, color: css.color, border: css.borderColor};
                 };
-                return {panel: style(panel, true), item: style(item), status: style(status), artifact: style(artifact)};
+                return {panel: style(panel), item: style(item), status: style(status), artifact: style(artifact)};
             }""")
-            assert light_history_palette["panel"]["background"] == "rgba(255, 255, 255, 0.76)"
-            assert light_history_palette["item"]["background"] == "rgba(255, 255, 255, 0.68)"
+            assert light_history_palette["panel"]["background"] == "rgb(255, 255, 255)"
+            assert light_history_palette["item"]["background"] == "rgb(255, 255, 255)"
+            assert light_history_palette["item"]["border"] == "rgb(220, 230, 224)"
             assert light_history_palette["status"]["background"] == "rgb(232, 245, 237)"
             assert light_history_palette["status"]["color"] == "rgb(24, 115, 79)"
             assert light_history_palette["artifact"]["color"] == "rgb(32, 38, 45)"
@@ -1381,7 +1382,7 @@ def main():
             backup_page.set_viewport_size({"width": 1365, "height": 900})
             assert backup_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "backup screen overflows on desktop"
             backup_page.screenshot(path=str(artifacts / "studio-backup-desktop.png"), full_page=True)
-            backup_page.locator("#workspaceTools").click()
+            backup_page.locator('#backupView [data-tool-home]').click()
             expect(backup_page.locator("#utilityHome")).to_be_visible()
             backup_page.close()
 
