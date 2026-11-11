@@ -419,6 +419,42 @@ def main():
             mobile = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
             mobile.goto(base, wait_until="networkidle")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
+            update_manage = mobile.locator("#studioUpdates .update-controls")
+            expect(update_manage).not_to_have_attribute("open", "")
+            update_manage.locator("summary").click()
+            expect(update_manage).to_have_attribute("open", "")
+            expect(mobile.locator("#studioUpdates")).to_have_class(re.compile("manage-open"))
+            manage_layer = mobile.locator("#studioUpdates").evaluate("""host => {
+                const menu = host.querySelector(".update-controls-body");
+                const stepper = document.querySelector("#stepper");
+                const a = menu.getBoundingClientRect(), b = stepper.getBoundingClientRect();
+                const left = Math.max(a.left, b.left), right = Math.min(a.right, b.right);
+                const top = Math.max(a.top, b.top), bottom = Math.min(a.bottom, b.bottom);
+                const overlapsWorkflow = right > left && bottom > top;
+                const probe = overlapsWorkflow
+                    ? document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
+                    : null;
+                return {
+                    zIndex: Number(getComputedStyle(host).zIndex),
+                    overlapsWorkflow,
+                    hitInsideManage: !!probe && menu.contains(probe),
+                    hit: probe ? (probe.id || probe.className || probe.tagName) : null,
+                    menuRect: {left:a.left, right:a.right, top:a.top, bottom:a.bottom},
+                    workflowRect: {left:b.left, right:b.right, top:b.top, bottom:b.bottom}
+                };
+            }""")
+            assert manage_layer["zIndex"] > 1000, (
+                f"expanded mobile Manage panel must be lifted above workflow stacking contexts: {manage_layer}"
+            )
+            assert manage_layer["overlapsWorkflow"], (
+                f"mobile Manage panel should overlap the workflow area when expanded: {manage_layer}"
+            )
+            assert manage_layer["hitInsideManage"], (
+                f"Manage panel must receive pointer hits where it overlaps the workflow: {manage_layer}"
+            )
+            update_manage.locator("summary").click()
+            expect(update_manage).not_to_have_attribute("open", "")
+            expect(mobile.locator("#studioUpdates")).not_to_have_class(re.compile("manage-open"))
             header_layout = mobile.evaluate("""() => {
                 const brand = document.querySelector(".brand").getBoundingClientRect();
                 const actions = document.querySelector(".top-actions").getBoundingClientRect();
@@ -1410,6 +1446,38 @@ def main():
             desktop = browser.new_page(viewport={"width": 1365, "height": 900}, device_scale_factor=1)
             desktop.goto(base, wait_until="networkidle")
             expect(desktop.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
+            desktop_manage = desktop.locator("#studioUpdates .update-controls")
+            desktop_manage.locator("summary").click()
+            expect(desktop_manage).to_have_attribute("open", "")
+            expect(desktop.locator("#studioUpdates")).to_have_class(re.compile("manage-open"))
+            desktop_manage_layer = desktop.locator("#studioUpdates").evaluate("""host => {
+                const menu = host.querySelector(".update-controls-body");
+                const stepper = document.querySelector("#stepper");
+                const a = menu.getBoundingClientRect(), b = stepper.getBoundingClientRect();
+                const left = Math.max(a.left, b.left), right = Math.min(a.right, b.right);
+                const top = Math.max(a.top, b.top), bottom = Math.min(a.bottom, b.bottom);
+                const overlapsWorkflow = right > left && bottom > top;
+                const probe = overlapsWorkflow
+                    ? document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
+                    : null;
+                return {
+                    zIndex: Number(getComputedStyle(host).zIndex),
+                    overlapsWorkflow,
+                    hitInsideManage: !!probe && menu.contains(probe),
+                    hit: probe ? (probe.id || probe.className || probe.tagName) : null,
+                    menuRect: {left:a.left, right:a.right, top:a.top, bottom:a.bottom},
+                    workflowRect: {left:b.left, right:b.right, top:b.top, bottom:b.bottom}
+                };
+            }""")
+            assert desktop_manage_layer["zIndex"] > 1000, (
+                f"desktop Manage panel must be lifted above workflow stacking contexts: {desktop_manage_layer}"
+            )
+            assert desktop_manage_layer["overlapsWorkflow"] and desktop_manage_layer["hitInsideManage"], (
+                f"desktop Manage panel should receive pointer hits over the workflow: {desktop_manage_layer}"
+            )
+            desktop_manage.locator("summary").click()
+            expect(desktop_manage).not_to_have_attribute("open", "")
+            expect(desktop.locator("#studioUpdates")).not_to_have_class(re.compile("manage-open"))
             desktop.screenshot(path=str(artifacts / "studio-desktop.png"), full_page=True)
             assert desktop.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "desktop viewport overflows horizontally"
             assert desktop.locator(".stepmark").count() == 5
