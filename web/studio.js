@@ -1977,7 +1977,9 @@ function formatBytes(bytes){
   const updateControls=$("studioUpdates").querySelector(".update-controls");
   const projectActions=document.querySelector(".project-management-details");
   updateControls.addEventListener("toggle",()=> $("studioUpdates").classList.toggle("manage-open",updateControls.open));
-  document.addEventListener("pointerdown",event=>{
+  // Close after the outside target receives its click; closing on pointerdown can reflow
+  // a normal-flow disclosure before the browser dispatches the click to a control below it.
+  document.addEventListener("click",event=>{
    if(projectActions&&projectActions.open&&!projectActions.contains(event.target))projectActions.open=false;
    if(updateControls&&updateControls.open&&!updateControls.contains(event.target))updateControls.open=false;
   });
