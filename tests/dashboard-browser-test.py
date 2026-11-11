@@ -1572,6 +1572,12 @@ def main():
             expect(retry_select).to_be_disabled()
             expect(retry_select).to_contain_text("Branches unavailable")
             expect(branch_retry.locator("#updateTechnicalText")).to_contain_text("GitHub CLI is not authenticated")
+            retry_manage = branch_retry.locator("#studioUpdates .update-controls")
+            expect(retry_manage).not_to_have_attribute("open", "")
+            expect(branch_retry.locator("#checkUpdates")).to_be_hidden()
+            retry_manage.locator(":scope > summary").click()
+            expect(retry_manage).to_have_attribute("open", "")
+            expect(branch_retry.locator("#checkUpdates")).to_be_visible()
             server.update_branch_error = ""
             branch_retry.locator("#checkUpdates").click()
             expect(retry_select).to_be_enabled(timeout=5000)
@@ -1587,6 +1593,12 @@ def main():
             expect(source_switch.locator("#studioUpdates")).to_be_visible()
             expect(source_branch).to_contain_text("main")
             expect(source_switch.locator("#updateBranchMeta")).to_contain_text("Last updated")
+            source_manage = source_switch.locator("#studioUpdates .update-controls")
+            expect(source_manage).not_to_have_attribute("open", "")
+            expect(source_switch.locator("#checkUpdates")).to_be_hidden()
+            source_manage.locator(":scope > summary").click()
+            expect(source_manage).to_have_attribute("open", "")
+            expect(source_switch.locator("#checkUpdates")).to_be_visible()
             initial_branch_list_calls = server.update_branch_list_calls
             server.update_source_branches = [
                 {"name": "main", "sha": "a" * 40, "installed": True, "last_commit_at": "2026-11-06T08:15:00Z", "message": "Latest main commit"},
