@@ -267,12 +267,12 @@ class ProjectJdkTests(unittest.TestCase):
             sources.mkdir(parents=True)
             tur_list = sources / "tur.list"
             tur_list.write_text(
-                "deb https://tur.kcubeterm.com tur-packages tur-on-device\\n",
+                "deb https://tur.kcubeterm.com tur-packages tur-on-device\n",
                 encoding="utf-8",
             )
             self.assertNotIn("tur", manager._termux_tur_components(prefix))
             tur_list.write_text(
-                "deb https://tur.kcubeterm.com tur-packages tur tur-on-device tur-continuous\\n",
+                "deb https://tur.kcubeterm.com tur-packages tur tur-on-device tur-continuous\n",
                 encoding="utf-8",
             )
             self.assertIn("tur", manager._termux_tur_components(prefix))
@@ -311,7 +311,7 @@ class ProjectJdkTests(unittest.TestCase):
             source_file = sources / "tur.list"
             for scheme in ("https", "http"):
                 source_file.write_text(
-                    f"deb {scheme}://tur.kcubeterm.com tur-packages tur tur-on-device\\n",
+                    f"deb {scheme}://tur.kcubeterm.com tur-packages tur tur-on-device\n",
                     encoding="utf-8",
                 )
                 self.assertIn("tur", manager._termux_tur_components(prefix))
