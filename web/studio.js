@@ -1171,29 +1171,74 @@ function formatBytes(bytes){
   catch(e){$("quietNotice").textContent=e.message;$("cancelBuild").disabled=false;}
  }
  function renderArtifactActions(){
-   const entries=[{kind:"debug",artifact:profile&&profile.debug_apk,button:"copyDebug",hint:"debugCopyHint"},{kind:"release",artifact:profile&&profile.release_apk,button:"copyRelease",hint:"releaseCopyHint"}];
-   let readyCount=0;
-   for(const item of entries){
-    const ready=!!(item.artifact&&item.artifact.exists),button=$(item.button),hint=$(item.hint),prefix=item.kind,suffix=prefix==="debug"?"Debug":"Release",card=$(prefix+"ArtifactCard");
-     if(card)card.classList.toggle("hidden",!ready);
-    const status=$(prefix+"ArtifactStatus"),meta=$(prefix+"ArtifactMeta"),pathButton=$("copy"+suffix+"Path"),pathRow=$(prefix+"ArtifactDetails"),fullPath=item.artifact&&item.artifact.path||"";
-     if(pathRow)pathRow.classList.toggle("hidden",!fullPath);
-    const filename=fullPath.split(/[\\/]/).filter(Boolean).pop()||"";
-    button.disabled=!ready;button.classList.toggle("green",ready);button.classList.toggle("secondary",!ready);button.classList.remove("ghost");
-    if(status){status.textContent=ready?"Ready":"Not built";status.classList.remove("status-result-success","status-result-warning");status.classList.add(ready?"status-result-success":"status-result-warning");}
-    if(meta)meta.textContent=ready?filename+" · "+formatBytes(item.artifact.size||0):"Build this variant to generate an APK";
-    if(pathButton)pathButton.disabled=!fullPath;
-    $(prefix+"Path").textContent=fullPath||"Not configured";
-    if(!ready){hint.textContent="Not built yet. Build a "+suffix+" APK to enable these actions.";hint.className="artifact-action-hint missing";}
-    else if(deviceReadiness&&!deviceReadiness.downloads_ready){hint.textContent="APK ready. Enable Downloads access in Pre-build checks to export it.";hint.className="artifact-action-hint warning";}
-    else if(deviceReadiness&&deviceReadiness.downloads_ready){hint.textContent="Ready to copy into Android Downloads. Android will ask before installation.";hint.className="artifact-action-hint ready";}
-    else{hint.textContent="APK ready. Downloads access will be checked when you copy it.";hint.className="artifact-action-hint ready";}
-    if(ready)readyCount++;
+  const artifacts=Array.isArray(lastBuildArtifacts)?lastBuildArtifacts:[];
+  const entries=[
+   {kind:"debug",label:"Debug APK",profileArtifact:profile&&profile.debug_apk,button:"copyDebug",hint:"debugCopyHint",pathRow:"debugArtifactDetails",pathText:"debugPath",pathButton:"copyDebugPath"},
+   {kind:"release",label:"Release APK",profileArtifact:profile&&profile.release_apk,button:"copyRelease",hint:"releaseCopyHint",pathRow:"releaseArtifactDetails",pathText:"releasePath",pathButton:"copyReleasePath"},
+   {kind:"aab",label:"Release AAB",profileArtifact:profile&&profile.release_aab,button:"downloadAab",hint:"aabCopyHint",pathRow:"aabArtifactDetails",pathText:"aabPath",pathButton:"copyAabPath"}
+  ];
+  let readyCount=0;
+  for(const item of entries){
+   const recordIndex=artifacts.findIndex(record=>record&&record.label===item.label&&
+    typeof record.filename==="string"&&typeof record.relative_path==="string"&&
+    Number.isFinite(Number(record.size_bytes)));
+   const record=recordIndex>=0?artifacts[recordIndex]:null;
+   const ready=lastBuildStatus==="completed"&&!!record;
+   const card=$(item.kind+"ArtifactCard"),button=$(item.button),hint=$(item.hint);
+   if(card)card.classList.toggle("hidden",!ready);
+   const status=$(item.kind+"ArtifactStatus"),meta=$(item.kind+"ArtifactMeta");
+   const fullPath=ready&&item.profileArtifact&&typeof item.profileArtifact.path==="string"
+    ?item.profileArtifact.path
+    :ready&&profile&&profile.build_dir?String(profile.build_dir).replace(/[\\/]+$/,"")+"/"+record.relative_path:"";
+   const pathRow=$(item.pathRow),pathButton=$(item.pathButton);
+   if(pathRow){pathRow.classList.toggle("hidden",!ready||!fullPath);pathRow.open=false;}
+   if(pathButton)pathButton.disabled=!ready||!fullPath;
+   const pathText=$(item.pathText);if(pathText)pathText.textContent=fullPath||"Not available";
+   if(button){
+    button.disabled=!ready;
+    button.classList.toggle("green",ready);
+    button.classList.toggle("secondary",!ready);
+    button.classList.remove("ghost");
    }
-   $("artifactOverviewStatus").textContent=readyCount?readyCount+" available":"None available";
-   $("artifactOverview").textContent=readyCount===2?"Debug and Release APKs are available to export.":readyCount===1?"One APK is available to export from this project worktree.":"No APK files are currently available in this project worktree.";
-   return readyCount;
+   if(status){
+    status.textContent=ready?"Ready":"Not built";
+    status.classList.remove("status-result-success","status-result-warning");
+    status.classList.add(ready?"status-result-success":"status-result-warning");
+   }
+   if(meta)meta.textContent=ready?record.filename+" · "+formatBytes(Number(record.size_bytes)||0):
+    (item.kind==="aab"?"Build a Release AAB to enable download":"Build this variant to generate an APK");
+   if(!ready){
+    hint.textContent=lastBuildStatus==="completed"
+     ?"The latest build did not produce this artifact."
+     :"Only outputs from the latest successful build are shown here.";
+    hint.className="artifact-action-hint missing";
+   }else if(item.kind==="aab"){
+    hint.textContent="Ready for Google Play Console. An AAB cannot be installed directly on your phone.";
+    hint.className="artifact-action-hint ready";
+   }else if(deviceReadiness&&!deviceReadiness.downloads_ready){
+    hint.textContent="APK ready. Enable Downloads access in Device readiness to export it.";
+    hint.className="artifact-action-hint warning";
+   }else if(deviceReadiness&&deviceReadiness.downloads_ready){
+    hint.textContent="Ready to copy into Android Downloads. Android will ask before installation.";
+    hint.className="artifact-action-hint ready";
+   }else{
+    hint.textContent="APK ready. Downloads access will be checked when you copy it.";
+    hint.className="artifact-action-hint ready";
+   }
+   if(ready)readyCount++;
   }
+  const remoteCompleted=lastBuildStatus==="completed"&&!!lastBuildRemoteUrl;
+  $("artifactOverviewStatus").textContent=remoteCompleted?"GitHub Actions":readyCount?readyCount+" available":"None available";
+  $("artifactOverview").textContent=remoteCompleted
+   ?"This build completed on GitHub Actions. Open the matching workflow run below to review its artifacts."
+   :readyCount===1?"1 artifact from the latest successful build is available."
+   :readyCount>1?readyCount+" artifacts from the latest successful build are available."
+   :lastBuildStatus==="failed"||lastBuildStatus==="cancelled"||lastBuildStatus==="interrupted"
+    ?"The latest build did not complete. Outputs from earlier builds are not shown as current results; use Recent builds to revisit older build records."
+    :lastBuildStatus==="completed"?"The latest build completed, but no APK or AAB output was found. Check build diagnostics."
+    :"No artifacts from a successful build are available yet.";
+  return readyCount;
+ }
   function setInstallFeedbackTone(tone){
   const node=$("installFeedback");node.classList.remove("ok","warn");if(tone)node.classList.add(tone);
  }
