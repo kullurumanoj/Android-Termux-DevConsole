@@ -2033,6 +2033,11 @@ class Handler(BaseHTTPRequestHandler):
         env=os.environ.copy(); env["ANDROID_DEVCONSOLE_NONINTERACTIVE"]="1"
         env["ANDROID_DEVCONSOLE_CONFIRM"]="1" if confirmed else "0"
         env["ANDROID_DEVCONSOLE_GRADLE_MODE"]=network_mode
+        if action in ("build", "validate", "release"):
+            # Some Termux SDK tools are static ET_EXEC binaries. The default
+            # termux-exec system-linker interception rejects them with
+            # "has unexpected e_type: 2"; let the Android kernel launch them.
+            env["TERMUX_EXEC__SYSTEM_LINKER_EXEC__MODE"] = "disable"
         if profile_slug: env["ANDROID_DEVCONSOLE_PROFILE_SLUG"] = profile_slug
         try:
             code=self._run_stream(job_id,[self.server.cli_path,"--web-action",action],cwd=str(Path.home()),env=env,input_text=input_blob)
