@@ -26,6 +26,8 @@ required_behaviours = (
     'beginOperation(purpose,purpose==="import"',
     'beginOperation("install","Opening Android Package Installer for "+label',
     'pollJob(started.job_id,"install")',
+    'else if(purpose==="jdk-install"){host=$("jdkPanel");before=$("jdkFeedback");}',
+    'purpose==="jdk-install"?"Installing compatible JDK"',
 )
 for behaviour in required_behaviours:
     if behaviour not in APP:
@@ -89,4 +91,16 @@ if 'id="branchCurrent"' in HTML:
     raise SystemExit("The active branch row should be the sole Current target indicator.")
 if 'classList.toggle("hidden",status==="completed"&&purpose!=="studio-update")' not in APP:
     raise SystemExit("Completed operations should not render a duplicate task sentence.")
-print("PASS: operation tracking, streamed import, progressive disclosures and visible inline guidance.")
+if 'id="startBuild" type="button" disabled aria-disabled="true"' not in HTML:
+    raise SystemExit("Start build must begin disabled until readiness has been established.")
+if "function renderBuildAvailability()" not in RUNTIME:
+    raise SystemExit("Start build must use a single central readiness decision.")
+if "jdkLoading||jdkInstalling||jdkRepairing" not in RUNTIME:
+    raise SystemExit("JDK detection, install and repair must block local builds.")
+if "jdkLastLoadedSlug!==selectedProfileSlug" not in RUNTIME:
+    raise SystemExit("The JDK inspection must belong to the currently selected project.")
+if 'button.disabled=!!reason;' not in RUNTIME or '$("startBuild").disabled=' in RUNTIME:
+    raise SystemExit("Only the central readiness renderer may change the Start build disabled state.")
+if 'else if(purpose==="jdk-install"){host=$("jdkPanel");before=$("jdkFeedback");}' not in RUNTIME:
+    raise SystemExit("JDK install progress must render inside the Java version panel.")
+print("PASS: operation tracking, JDK readiness gating, contextual JDK progress, streamed import and disclosures.")
