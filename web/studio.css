@@ -1025,7 +1025,7 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 @media(max-width:700px){
  body{padding:calc(10px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
  .top{margin-bottom:9px}.logo{width:40px;height:40px;border-radius:13px}.title{font-size:18px}.subtitle{font-size:10px}
- .top-actions{gap:2px;padding:2px}.iconbtn{min-width:40px;min-height:40px}.theme-control{min-height:40px;padding:0 7px}
+ .top-actions{gap:2px;padding:2px}.iconbtn{min-width:44px;min-height:44px}.theme-control{min-height:44px;padding:0 7px}
  .updatebar{gap:7px;padding:8px 9px;margin-bottom:8px;border-radius:13px}.update-intro{display:grid;gap:1px}.update-title{font-size:9px}.update-copy{font-size:11px}
  .update-controls>summary{min-height:36px;padding:7px 10px}.update-actions{grid-template-columns:minmax(0,1fr) auto;gap:6px}.update-actions #updateBranchPicker{grid-column:1/-1}.update-actions #checkUpdates,.update-actions #applyUpdate{width:100%}
  .update-controls-body{width:min(360px,calc(100vw - 24px));right:-1px}
