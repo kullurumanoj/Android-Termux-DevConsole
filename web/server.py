@@ -1042,13 +1042,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send(self, status: int, payload: bytes, content_type: str, extra: dict | None = None):
         self.send_response(status); self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(payload))); self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(payload)))
+        cache_control = next((value for key, value in (extra or {}).items() if key.lower() == "cache-control"), "no-store")
+        self.send_header("Cache-Control", cache_control)
         self.send_header("X-Content-Type-Options", "nosniff"); self.send_header("Referrer-Policy", "no-referrer")
         csp_value = next((value for key, value in (extra or {}).items() if key.lower() == "content-security-policy"), DEFAULT_CSP)
         self.send_header("Content-Security-Policy", csp_value)
         if extra:
             for key, value in extra.items():
-                if key.lower() != "content-security-policy": self.send_header(key, value)
+                if key.lower() not in ("content-security-policy", "cache-control"): self.send_header(key, value)
         self.end_headers(); self.wfile.write(payload)
 
     def _json(self, status: int, obj: dict):
