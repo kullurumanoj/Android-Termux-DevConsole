@@ -248,7 +248,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="backupCreateDetails"' in html and 'id="backupRestoreDetails"' in html
         assert 'id="toolchainDoctorDetails"' in html and 'class="backup-inventory"' in html
         assert 'id="backupDestinationPath"' in html and 'id="backupRestorePassphrase"' in html
-        assert 'studio-ux-overhaul' in html and '--dc-accent:#087b65' in html
+        assert '--dc-accent:#087b65' in html and '.backup-flow-card' in html
         assert '$("jdkPanel").classList.toggle("hidden",executionMode==="github")' in html
         assert '$("stepper").style.setProperty("--step-progress"' in html
         assert 'async function loadJdkSettings(force=false)' in html
