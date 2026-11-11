@@ -954,7 +954,7 @@ input::placeholder{color:var(--dc-muted);opacity:.82}
 .hint{font-size:11.5px;line-height:1.5;color:var(--dc-muted)}
 .notice{padding:12px 14px;border:1px solid var(--dc-line);border-radius:13px;background:var(--dc-surface-soft);color:var(--dc-muted);font-size:12px;line-height:1.5}
 .notice.warn{background:#fff7e9;border-color:#f0d9b3;color:#79541f}.notice.ok{background:#eaf6ee;border-color:#c6e5cf;color:#27613e}
-:root[data-theme="dark"] .notice.warn{background:#3a2e1e;border-color:#624d30;color:#ecd09d}:root[data-theme="dark"] .notice.ok{background:#1d3929;border-color:#335a40;color:#b2dfbe}
+:root[data-theme="dark"] .notice.warn{background:rgba(146,96,29,.20);border-color:rgba(224,171,91,.34);color:#e8c890}:root[data-theme="dark"] .notice.ok{background:#1d3929;border-color:#335a40;color:#b2dfbe}
 .project-safety-note{display:flex;align-items:flex-start;gap:9px;background:var(--dc-accent-soft);border-color:color-mix(in srgb,var(--dc-accent) 22%,var(--dc-line));color:var(--dc-ink)}
 .project-safety-note svg{color:var(--dc-accent);margin-top:2px}.project-safety-note strong{color:var(--dc-accent-strong)}
 .project-actions{align-items:flex-start;gap:9px}.project-management-details{position:relative}
