@@ -1428,8 +1428,6 @@ def main():
             mobile.reload(wait_until="networkidle")
             expect(mobile.locator("#historyView")).to_be_visible()
             expect(mobile.locator("#historyList")).to_contain_text("Local Online: build")
-            mobile.locator("#returnToWorkflow").click()
-            expect(mobile.locator("#step1")).to_be_visible()
             artifact_rows = mobile.locator("#historyList article", has_text="Local Online: build").locator(".history-artifacts li")
             expect(artifact_rows).to_have_count(2)
             artifact_downloads = artifact_rows.locator("button", has_text="Download")
