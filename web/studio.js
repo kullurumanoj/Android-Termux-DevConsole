@@ -873,6 +873,15 @@ function formatBytes(bytes){
   $("jdkDetails").style.whiteSpace="pre-line";
   const warnings=inspection.warnings||[];
   if(warnings.length)$("jdkDetails").textContent+="\n"+warnings.join("\n");
+  const rejectedCandidates=candidates.filter(item=>!item.healthy||!item.compatible).slice(0,4);
+  if(rejectedCandidates.length){
+   const details=rejectedCandidates.map(item=>{
+    const version=item.version||item.major||"unknown";
+    const reason=!item.healthy?(item.reason||"JDK health check failed."):(item.compatibility_reason||"Not compatible with this project.");
+    return "Java "+version+" · "+item.home+": "+reason;
+   });
+   $("jdkDetails").textContent+="\nJDK candidate diagnostics:\n"+details.join("\n");
+  }
   const missingToolchain=(inspection.warnings||[]).some(item=>String(item).startsWith("Project toolchain JDK(s) not currently installed:"));
   const needsJdkInstall=!inspection.ok||missingToolchain;
   if(inspection.ok&&!missingToolchain){
