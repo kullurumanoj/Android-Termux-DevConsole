@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — JDK-gated local builds and contextual JDK progress
+
+- Keep Start build disabled until the selected project's JDK detection and verification are complete; continue blocking for missing toolchains, unsaved JDK preferences, active installation/repair, Release signing prerequisites and unavailable GitHub workflows.
+- Centralize Start build readiness so build refresh, failure, recovery and Release UI updates cannot accidentally re-enable local builds before Java is ready.
+- Mount Termux JDK installation and its streamed output inside the Java version panel instead of the generic bottom-of-Step-4 operation location.
+
+
 ## Unreleased — Compact source update controls and pinned JDK diagnostics
 
 - Move Check and Update into the always-visible Studio update row; keep branch selection, last-updated metadata and technical details inside a compact Manage popover.
