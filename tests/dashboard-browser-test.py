@@ -1273,12 +1273,60 @@ def main():
                 const artifact = item.querySelector(".history-artifacts li");
                 const style = (node, pseudo = false) => {
                     const css = pseudo ? getComputedStyle(node, "::before") : getComputedStyle(node);
-                    return {background: css.backgroundColor, color: css.color, border: css.borderColor};
+                    return {
+                        background: css.backgroundColor,
+                        color: css.color,
+                        border: css.borderColor,
+                        opacity: css.opacity,
+                        display: css.display,
+                        visibility: css.visibility,
+                        content: css.content,
+                        position: css.position,
+                        zIndex: css.zIndex
+                    };
                 };
-                return {panel: style(panel), item: style(item), status: style(status), artifact: style(artifact)};
+                const rect = panel.getBoundingClientRect();
+                const probe = document.elementFromPoint(rect.left + 8, rect.top + 8);
+                return {
+                    panel: style(panel),
+                    panelSurface: style(panel, true),
+                    item: style(item),
+                    status: style(status),
+                    artifact: style(artifact),
+                    surfaceRect: (() => {
+                        const css = getComputedStyle(panel, "::before");
+                        return {
+                            width: css.width,
+                            height: css.height,
+                            top: css.top,
+                            right: css.right,
+                            bottom: css.bottom,
+                            left: css.left,
+                            pointerEvents: css.pointerEvents
+                        };
+                    })(),
+                    panelRect: {width: rect.width, height: rect.height},
+                    hitTestInsidePanel: !!probe && (probe === panel || panel.contains(probe))
+                };
             }""")
-            assert dark_history_palette["panel"]["background"] == "rgb(26, 36, 32)", (
-                f"build history panel should use the dark glass panel token: {dark_history_palette}"
+            assert dark_history_palette["panel"]["background"] == "rgba(0, 0, 0, 0)", (
+                f"glass host should remain transparent so its backdrop layer supplies the visible surface: {dark_history_palette}"
+            )
+            assert dark_history_palette["panelSurface"]["background"] == "rgb(26, 36, 32)", (
+                f"build history visible glass layer should use the dark surface token: {dark_history_palette}"
+            )
+            assert dark_history_palette["panelSurface"]["display"] != "none"
+            assert dark_history_palette["panelSurface"]["visibility"] == "visible"
+            assert float(dark_history_palette["panelSurface"]["opacity"]) > 0
+            assert dark_history_palette["panelSurface"]["content"] == '""'
+            assert dark_history_palette["panelSurface"]["position"] == "absolute"
+            assert dark_history_palette["surfaceRect"]["width"] != "0px"
+            assert dark_history_palette["surfaceRect"]["height"] != "0px"
+            assert dark_history_palette["surfaceRect"]["pointerEvents"] == "none"
+            assert dark_history_palette["panelRect"]["width"] > 0
+            assert dark_history_palette["panelRect"]["height"] > 0
+            assert dark_history_palette["hitTestInsidePanel"], (
+                f"history panel should retain its interactive contents above a non-interactive glass surface: {dark_history_palette}"
             )
             assert dark_history_palette["item"]["background"] == "rgb(26, 36, 32)"
             assert dark_history_palette["item"]["border"] == "rgb(52, 70, 61)", f"dark history item border should use the glass token: {dark_history_palette}"
@@ -1286,6 +1334,7 @@ def main():
             assert dark_history_palette["status"]["color"] == "rgb(117, 211, 156)"
             assert dark_history_palette["artifact"]["color"] == "rgb(237, 240, 243)"
             theme.select_option("light")
+            expect(theme).to_have_value("light")
             expect(theme).to_have_value("light")
             expect(history_artifact_item).to_have_css("border-color", "rgb(220, 230, 224)")
             light_history_palette = mobile.evaluate("""() => {
