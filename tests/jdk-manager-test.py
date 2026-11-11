@@ -303,6 +303,30 @@ class ProjectJdkTests(unittest.TestCase):
                 project, {21: "openjdk-21"}, unusable_runtime_majors={21}
             )
 
+    def test_tur_component_url_matcher_accepts_standard_http_and_https_source_urls(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            prefix = Path(temporary)
+            sources = prefix / "etc" / "apt" / "sources.list.d"
+            sources.mkdir(parents=True)
+            source_file = sources / "tur.list"
+            for scheme in ("https", "http"):
+                source_file.write_text(
+                    f"deb {scheme}://tur.kcubeterm.com tur-packages tur tur-on-device\\n",
+                    encoding="utf-8",
+                )
+                self.assertIn("tur", manager._termux_tur_components(prefix))
+
+    def test_package_selection_rejects_a_pinned_broken_runtime_jdk(self):
+        project = {
+            "minimum_java": 17, "gradle_version": "9.5.0",
+            "gradle_agp_conflict": False, "daemon_java": 21,
+            "java_toolchains": [],
+        }
+        with self.assertRaisesRegex(ValueError, "failed the JDK health check"):
+            manager._select_termux_openjdk_packages(
+                project, {21: "openjdk-21"}, unusable_runtime_majors={21}
+            )
+
     def test_termux_installer_includes_explicit_java_toolchains(self):
         project = {
             "minimum_java": 17, "gradle_version": "9.3.1",
