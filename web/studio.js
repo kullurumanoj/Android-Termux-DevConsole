@@ -24,6 +24,7 @@
  }
 
  let activeOperationTitle="",activeOperationPurpose="",activeOperationJobId="",lastBuildJobId="";
+ let lastBuildArtifacts=[],lastBuildRemoteUrl="",workspaceRefreshInProgress=false;
  function mountOperationDock(purpose){
   const dock=$("operationDock");let host=null,before=null;
   if(purpose==="import"){host=$("githubImportPanel");before=$("githubImportFeedback");}
@@ -125,6 +126,10 @@
  function rememberedBuildJob(){try{return sessionStorage.getItem(buildJobStorageKey())||"";}catch(_){return "";}}
  function forgetBuildJob(){try{sessionStorage.removeItem(buildJobStorageKey());}catch(_){}}
  function isTerminalJob(status){return ["completed","failed","cancelled","interrupted"].includes(status);}
+ function safeGitHubRunUrl(value){
+  const candidate=String(value||"").trim();
+  return /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/actions\/runs\/[0-9]+\/?$/.test(candidate)?candidate:"";
+ }
  async function api(path,options={}){
   const headers={"X-DevConsole-Token":token,...(options.headers||{})};
   if(options.body && !(options.body instanceof Blob)) headers["Content-Type"]="application/json";
@@ -396,6 +401,12 @@ function formatBytes(bytes){
   if(previous && [...select.options].some(o=>o.value===previous))select.value=previous;
   renderProject();return profile;
  }
+ function closeProjectActionMenu(restoreFocus=false){
+  const disclosure=document.querySelector(".project-management-details");
+  if(!disclosure)return;
+  disclosure.open=false;
+  if(restoreFocus){const summary=disclosure.querySelector("summary");if(summary)summary.focus();}
+ }
  async function removeSelectedProject(){
   const slug=$("profileSelect").value;
   if(!slug){notify("Choose a configured project first.");return;}
@@ -405,9 +416,12 @@ function formatBytes(bytes){
   }
   const option=$("profileSelect").selectedOptions[0];
   const projectName=option?option.textContent.replace(/\s+·\s+Active$/,""):slug;
-  if(!(await confirmAction(
+  closeProjectActionMenu(false);
+  const confirmed=await confirmAction(
    "Remove "+projectName+" from DevConsole? This removes its project profile and DevConsole signing-settings record only. The original source checkout, build worktree, APK/AAB outputs, actual keystore files and saved build history will remain on disk.",
-   "Remove project from DevConsole","Remove project")))return;
+   "Remove project from DevConsole","Remove project");
+  closeProjectActionMenu(true);
+  if(!confirmed)return;
   const button=$("removeProject"),feedback=$("removeProjectFeedback");
   button.disabled=true;feedback.textContent="Removing project profile…";
   try{
@@ -555,6 +569,7 @@ function formatBytes(bytes){
   projectSelectionSlug=slug;
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";jobDone=false;lastBuildStatus="";
   branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;branchFetchRequired=false;branchFetchMessage="";sourceSyncInProgress=false;synced=false;
+  lastBuildArtifacts=[];lastBuildRemoteUrl="";lastBuildJobId="";
   $("removeProject").disabled=true;$("continue1").disabled=true;
   const selectedOption=$("profileSelect").selectedOptions[0];
   $("projectSummary").textContent="Loading "+(selectedOption?selectedOption.textContent.replace(" · Active",""):slug)+" project details…";
@@ -633,7 +648,7 @@ function formatBytes(bytes){
  function resetBuildProgressForNewRun(){
   activeOperationJobId="";lastBuildJobId="";
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="build";
-  lastBuildStatus="queued";jobDone=false;forgetBuildJob();
+  lastBuildStatus="queued";lastBuildArtifacts=[];lastBuildRemoteUrl="";jobDone=false;forgetBuildJob();
   $("progressPanel").classList.remove("hidden");
   $("progressActivity").dataset.state="queued";
   $("progressTitle").textContent="Submitting build…";
@@ -652,7 +667,7 @@ function formatBytes(bytes){
   // A new workflow clears this project's last-build pointer; prior results remain in Build history.
   forgetBuildJob();
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";
-  jobDone=false;lastBuildStatus="";
+  jobDone=false;lastBuildStatus="";lastBuildArtifacts=[];lastBuildRemoteUrl="";lastBuildJobId="";
   $("progressPanel").classList.add("hidden");
   $("progressActivity").dataset.state="idle";
   renderBuildAvailability();$("cancelBuild").disabled=true;
@@ -747,6 +762,8 @@ function formatBytes(bytes){
   const jobId=rememberedId;
   activeJob=isTerminalJob(jobData.status)?null:jobId;
   lastJobId=jobId;lastJobPurpose="build";lastBuildJobId=jobId;lastLog=jobData.output||"";lastBuildStatus=jobData.status;
+  lastBuildArtifacts=Array.isArray(jobData.artifacts)?jobData.artifacts.slice():[];
+  lastBuildRemoteUrl=safeGitHubRunUrl(jobData.remote_run_url);
   jobDone=isTerminalJob(jobData.status);
   const label=(jobData.label||"").toLowerCase();
   if(jobData.action==="github-build")executionMode="github";
@@ -765,6 +782,8 @@ function formatBytes(bytes){
  function updateJobUi(job,purpose){
   if(purpose!=="install"&&purpose!=="device"&&purpose!=="copy")lastLog=job.output||lastLog;
   if(purpose==="build"){
+   lastBuildArtifacts=Array.isArray(job.artifacts)?job.artifacts.slice():[];
+   lastBuildRemoteUrl=safeGitHubRunUrl(job.remote_run_url);
    lastBuildStatus=job.status;lastLog=job.output||lastLog;
    const terminal=isTerminalJob(job.status);
    $("progressPanel").classList.remove("hidden");$("progressActivity").dataset.state=job.status||"running";
