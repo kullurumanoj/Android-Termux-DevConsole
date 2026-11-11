@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — Compact source update controls and pinned JDK diagnostics
+
+- Move Check and Update into the always-visible Studio update row; keep branch selection, last-updated metadata and technical details inside a compact Manage popover.
+- Keep Check available when branch discovery fails so users can retry without opening Manage.
+- Infer a JDK major from conventional installation-directory names when executables fail before reporting a version, allowing the resolver to identify the actual pinned-JDK failure and avoid a repeated no-op package install.
+
+
 ## Unreleased — TUR-aware JDK recovery and diagnostics
 
 - Detect enabled TUR APT components, identify when the main `tur` component is missing, and show the standard repository recovery steps when the project-compatible OpenJDK package cannot be discovered.
