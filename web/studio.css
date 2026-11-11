@@ -1069,6 +1069,13 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 :root[data-theme="dark"] .stepmark{background:transparent;border-color:transparent}
 :root[data-theme="dark"] .stepmark.active{background:var(--dc-accent-soft);border-color:transparent}
 :root[data-theme="dark"] .stepmark .num{background:var(--dc-surface);border-color:var(--dc-line-strong);color:var(--dc-muted);box-shadow:0 0 0 3px var(--dc-surface)}
+:root:not([data-theme="dark"]) .field,
+:root:not([data-theme="dark"]) select,
+:root:not([data-theme="dark"]) input[type="text"],
+:root:not([data-theme="dark"]) input[type="password"],
+:root:not([data-theme="dark"]) input[type="search"]{
+ background:rgba(255,255,255,.86);
+}
 :root[data-theme="dark"] .stepmark.active .num{background:var(--dc-accent);border-color:var(--dc-accent);color:#10211f;box-shadow:0 0 0 3px var(--dc-surface)}
 :root[data-theme="dark"] .mode-choice{background:var(--dc-surface);border-color:var(--dc-line)}
 :root[data-theme="dark"] .mode-choice.selected{background:var(--dc-accent-soft);border-color:var(--dc-accent)}
