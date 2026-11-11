@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — Tab-isolated navigation and build-run recovery
+
+- Persist workflow/tool navigation and the selected project in browser-tab session state. Restore the last screen when a tab is reopened: Build reattaches by its run ID, while Home remains Home during background status recovery.
+- Keep a unique server-generated job/run ID per build and restore only the ID belonging to the current tab and selected project. Treat the server's job record as the source of truth; preserve an ID through transient connection loss and show an unknown state instead of claiming a stale run is still active.
+- Detect duplicated tabs that copied session storage and assign the new tab a fresh identity, navigation state and build pointer so it cannot inherit or redirect to the original tab's workflow.
+- Keep polling and UI recovery tab-local, and add regression coverage for Home/Build restoration, duplicate-tab isolation, independent run IDs and a long-running build not blocking another project's build.
+
 ## Unreleased — Resource-scoped operation scheduling and GitHub import concurrency
 
 - Replace the blanket job exclusion with project-scoped, independent and global operation locks. Different projects can continue building in parallel; same-project work is serialized; shared Termux maintenance remains exclusive.

@@ -3,6 +3,32 @@
  const $=id=>document.getElementById(id);
 
  const THEME_STORAGE_KEY="devconsole.colorTheme";
+ const NAVIGATION_STORAGE_KEY="devconsole.navigationState.v1";
+ const TAB_ID_STORAGE_KEY="devconsole.browserTabId.v1";
+ function createClientId(){
+  try{if(window.crypto&&typeof window.crypto.randomUUID==="function")return window.crypto.randomUUID();}catch(_){}
+  return "tab-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2)+"-"+Math.random().toString(36).slice(2);
+ }
+ let browserTabId="";
+ try{browserTabId=sessionStorage.getItem(TAB_ID_STORAGE_KEY)||"";}catch(_){}
+ if(!browserTabId){browserTabId=createClientId();try{sessionStorage.setItem(TAB_ID_STORAGE_KEY,browserTabId);}catch(_){}}
+ const tabInstanceId=createClientId();
+ let tabPresenceChannel=null;
+ try{if(typeof BroadcastChannel==="function")tabPresenceChannel=new BroadcastChannel("devconsole-studio-tab-presence");}catch(_){}
+ let duplicatedTabContext=false;
+ if(tabPresenceChannel){
+  tabPresenceChannel.addEventListener("message",event=>{
+   const message=event.data||{};
+   if(message.type==="hello"&&message.tabId===browserTabId&&message.instanceId!==tabInstanceId){
+    tabPresenceChannel.postMessage({type:"claim",tabId:browserTabId,instanceId:tabInstanceId,targetInstanceId:message.instanceId});
+   }else if(message.type==="claim"&&message.tabId===browserTabId&&message.targetInstanceId===tabInstanceId){
+    duplicatedTabContext=true;
+   }
+  });
+  window.addEventListener("pagehide",event=>{
+   if(!event.persisted)try{tabPresenceChannel.close();}catch(_){}
+  });
+ }
  function readThemePreference(){
   try{const saved=localStorage.getItem(THEME_STORAGE_KEY);return ["light","dark","system"].includes(saved)?saved:"system";}
   catch(_){return "system";}
@@ -51,7 +77,7 @@
   $("operationDetails").classList.add("hidden");$("operationDetailsToggle").classList.add("hidden");$("operationDetailsToggle").textContent="View output";$("operationDetailsToggle").setAttribute("aria-expanded","false");$("operationCopyLog").classList.add("hidden");$("operationDismiss").classList.add("hidden");
  }
  function buildFailure(message,unknown=false){
-  const detail=String(message||"Build status could not be confirmed.");$("progressPanel").classList.remove("hidden");$("progressActivity").dataset.state="failed";
+  const detail=String(message||"Build status could not be confirmed.");$("progressPanel").classList.remove("hidden");$("progressActivity").dataset.state=unknown?"unknown":"failed";
   $("progressTitle").textContent=unknown?"Build status unavailable":"Build could not start";$("progressStatus").textContent=unknown?"Unknown":"Failed";$("progressStatus").classList.remove("status-danger","status-success","status-warning");$("progressStatus").classList.add(unknown?"status-warning":"status-danger");
   $("currentTask").textContent=unknown?"Final build state could not be confirmed":"Build request failed";$("quietNotice").textContent=detail;$("buildLog").textContent=detail;renderBuildAvailability();$("cancelBuild").disabled=true;$("viewResult").disabled=true;$("viewResult").textContent="View result";
  }
@@ -117,6 +143,40 @@
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
  let selectedProfileSlug="",projectSelectionPromise=null,projectSelectionSlug="";
  try{selectedProfileSlug=sessionStorage.getItem(PROJECT_STORAGE_KEY)||"";}catch(_){}
+ function persistTabNavigation(state){
+  try{sessionStorage.setItem(NAVIGATION_STORAGE_KEY,JSON.stringify({version:1,...state}));}catch(_){}
+ }
+ function rememberedTabNavigation(){
+  try{
+   const state=JSON.parse(sessionStorage.getItem(NAVIGATION_STORAGE_KEY)||"null");
+   if(!state||state.version!==1)return {view:"workflow",step:1};
+   if(state.view==="tools"&&["utilityHome","guideView","deviceChecksView","historyView","advancedView","backupView"].includes(state.utilityView)){
+    return {view:"tools",utilityView:state.utilityView,step:Number.isInteger(state.step)&&state.step>=1&&state.step<=5?state.step:1};
+   }
+   if(state.view==="workflow"&&Number.isInteger(state.step)&&state.step>=1&&state.step<=5)return {view:"workflow",step:state.step};
+  }catch(_){}
+  return {view:"workflow",step:1};
+ }
+ async function ensureUniqueBrowserTabContext(){
+  if(tabPresenceChannel){
+   try{tabPresenceChannel.postMessage({type:"hello",tabId:browserTabId,instanceId:tabInstanceId});}catch(_){}
+   await new Promise(resolve=>setTimeout(resolve,180));
+  }
+  if(!duplicatedTabContext)return false;
+  browserTabId=createClientId();
+  try{
+   sessionStorage.setItem(TAB_ID_STORAGE_KEY,browserTabId);
+   for(let i=sessionStorage.length-1;i>=0;i--){
+    const key=sessionStorage.key(i)||"";
+    if(key===PROJECT_STORAGE_KEY||key===NAVIGATION_STORAGE_KEY||key.startsWith(BUILD_JOB_STORAGE_KEY+"."))sessionStorage.removeItem(key);
+   }
+  }catch(_){}
+  selectedProfileSlug="";
+  activeStep=1;
+  activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";jobDone=false;lastBuildStatus="";
+  lastBuildArtifacts=[];lastBuildRemoteUrl="";lastBuildJobId="";
+  return true;
+ }
  function setSelectedProject(slug){
   selectedProfileSlug=slug||"";
   try{if(selectedProfileSlug)sessionStorage.setItem(PROJECT_STORAGE_KEY,selectedProfileSlug);else sessionStorage.removeItem(PROJECT_STORAGE_KEY);}catch(_){}
@@ -178,10 +238,11 @@
     const symbol=button.querySelector("use");if(symbol)symbol.setAttribute("href",tools?"#i-arrow-left":"#i-sliders");
    }
   }
-  function showStep(n,focusHeading=true){
+  function showStep(n,focusHeading=true,persistNavigation=true){
    closeAllCustomSelects(false);
    setAppView("workflow");
    activeStep=n;
+   if(persistNavigation)persistTabNavigation({view:"workflow",step:n});
    if(n===4&&executionMode!=="github")loadJdkSettings().catch(error=>{const feedback=$("jdkFeedback");if(feedback)feedback.textContent=error.message;});
    const studioVisible=n===1;
    $("studioUpdates").classList.toggle("hidden",!studioVisible);
@@ -214,11 +275,12 @@
    const heading=document.querySelector("#step"+n+" .heading");
    if(heading&&focusHeading){heading.setAttribute("tabindex","-1");heading.focus({preventScroll:true});}
   }
-  function showToolsView(viewId="utilityHome"){
+  function showToolsView(viewId="utilityHome",persistNavigation=true){
    closeAllCustomSelects(false);
    setAppView("tools");
    const allowedViews=new Set(["utilityHome","guideView","deviceChecksView","historyView","advancedView","backupView"]);
    const target=allowedViews.has(viewId)?viewId:"utilityHome";
+   if(persistNavigation)persistTabNavigation({view:"tools",utilityView:target,step:activeStep});
    $("studioUpdates").classList.add("hidden");$("studioUpdates").setAttribute("aria-hidden","true");
    closeSourceBranchMenu(false);
    $("workspace-content").classList.add("hidden");$("workspace-content").setAttribute("aria-hidden","true");
@@ -238,7 +300,7 @@
    if(target==="advancedView")loadConcurrencySettings();
   }
   function openWorkspaceTools(){showToolsView("utilityHome");}
-  function friendlyStatus(value){const key=String(value||"").toLowerCase();return ({queued:"Queued",running:"Running",completed:"Completed",failed:"Failed",cancelled:"Cancelled",interrupted:"Interrupted",prepared:"Ready"})[key]||"Status unavailable";}
+  function friendlyStatus(value){const key=String(value||"").toLowerCase();return ({queued:"Queued",running:"Running",completed:"Completed",failed:"Failed",cancelled:"Cancelled",interrupted:"Interrupted",unknown:"Unknown",prepared:"Ready"})[key]||"Status unavailable";}
   function shortRevision(value){const raw=String(value||"").trim();return raw?raw.slice(0,8):"—";}
   function technicalField(label,value){const row=document.createElement("div");row.className="technical-field";const title=document.createElement("span");title.className="technical-field-label";title.textContent=label;const content=document.createElement("code");content.className="technical-value";content.textContent=value||"Not configured";row.append(title,content);return row;}
   async function copyText(value){const content=String(value||"");if(!content)throw new Error("There is no path to copy.");if(navigator.clipboard&&navigator.clipboard.writeText){try{await navigator.clipboard.writeText(content);return;}catch(_){}}const field=document.createElement("textarea");field.value=content;field.setAttribute("readonly","");field.style.position="fixed";field.style.opacity="0";field.style.pointerEvents="none";document.body.append(field);field.select();const copied=document.execCommand&&document.execCommand("copy");field.remove();if(!copied)throw new Error("Clipboard access is unavailable. Select the path in Technical details to copy it.");}
@@ -747,7 +809,18 @@ function formatBytes(bytes){
      if(consecutiveErrors>=20)throw new Error("Could not reconnect to this job after repeated attempts. The job may still be running; use Refresh to reconnect. "+error.message);
      await new Promise(resolve=>setTimeout(resolve,1200));continue;
     }
-    const job=data.job;if(purpose==="build")activeJob=jobId;else updateOperation(job,purpose);updateJobUi(job,purpose);
+    const job=data.job;
+    if(purpose==="build"){
+     const knownStatus=["queued","running","completed","failed","cancelled","interrupted"].includes(job.status);
+     if(!knownStatus){
+      activeJob=null;lastBuildStatus="unknown";jobDone=false;
+      buildFailure("DevConsole returned an unrecognized build state. The saved run ID is retained so this tab can check again.",true);
+      renderBuildAvailability();
+      return {status:"unknown",job_id:jobId,output:job.output||""};
+     }
+     activeJob=job.status==="queued"||job.status==="running"?jobId:null;
+    }else updateOperation(job,purpose);
+    updateJobUi(job,purpose);
     if(isTerminalJob(job.status)){
      if(purpose!=="install"&&purpose!=="device"&&purpose!=="copy")lastLog=job.output||lastLog;
      if(purpose==="build"){
@@ -760,12 +833,21 @@ function formatBytes(bytes){
     }
     await new Promise(resolve=>setTimeout(resolve,900));
    }
-  }catch(error){if(purpose==="build")buildFailure(error.message,true);else operationFailure(error.message,true,purpose);throw error;}finally{polling=false;pollingJobId="";}
+  }catch(error){
+   if(purpose==="build"){
+    buildFailure(error.message,true);
+    // A lost dashboard connection is not proof that Gradle is still running.
+    // Keep the run ID for a later reattach, but release this tab's local UI guard.
+    activeJob=null;lastBuildStatus="unknown";$("cancelBuild").disabled=true;
+    renderBuildAvailability();
+   }else operationFailure(error.message,true,purpose);
+   throw error;
+  }finally{polling=false;pollingJobId="";}
  }
  async function restoreBuildProgress(){
-  if(polling&&activeJob&&lastJobPurpose==="build"){
-   const current=await api("/api/jobs/"+activeJob);updateJobUi(current.job,"build");showStep(4,false);return true;
-  }
+  // Always reconcile against the server by this tab's remembered run ID, even
+  // when an existing poll loop is still alive after the app was backgrounded.
+  // A different tab's active job is never discovered from the server-wide list.
   // A browser tab may resume only the build ID stored in that tab's session.
   // Do not discover jobs from the server-wide list: other tabs may own other builds.
   const rememberedId=rememberedBuildJob();
@@ -780,7 +862,8 @@ function formatBytes(bytes){
    forgetBuildJob();lastJobId="";return false;
   }
   const jobId=rememberedId;
-  activeJob=isTerminalJob(jobData.status)?null:jobId;
+  const serverReportsActive=jobData.status==="queued"||jobData.status==="running";
+  activeJob=serverReportsActive?jobId:null;
   lastJobId=jobId;lastJobPurpose="build";lastBuildJobId=jobId;lastLog=jobData.output||"";lastBuildStatus=jobData.status;
   lastBuildArtifacts=Array.isArray(jobData.artifacts)?jobData.artifacts.slice():[];
   lastBuildRemoteUrl=safeGitHubRunUrl(jobData.remote_run_url);
@@ -795,8 +878,9 @@ function formatBytes(bytes){
   renderMode();renderExecution();updateJobUi(jobData,"build");
   renderBuildAvailability();$("viewResult").disabled=!jobDone;
   $("viewResult").textContent=jobDone?"View result":"Build running…";
-  showStep(4,false);
-  if(!jobDone&&!polling)pollJob(jobId,"build").catch(error=>{$("quietNotice").textContent=error.message;});
+  if(serverReportsActive&&!polling)pollJob(jobId,"build").catch(error=>{
+   $("quietNotice").textContent=error.message;
+  });
   return true;
  }
  function updateJobUi(job,purpose){
@@ -818,7 +902,10 @@ function formatBytes(bytes){
    $("liveLogMeta").textContent=logLines?logLines+" lines · updated live":"Waiting for task output";
    const age=job.last_output_at?Math.max(0,Math.floor((Date.now()-new Date(job.last_output_at).getTime())/1000)):0;
    $("quietNotice").textContent=job.status==="running"&&age>45?"No recent build output. Gradle may be resolving dependencies or waiting on a task; the build can still be active.":"";
-   $("cancelBuild").disabled=terminal;$("viewResult").disabled=!terminal;$("viewResult").textContent=terminal?"View result":"Build running…";renderBuildAvailability();
+   const active=job.status==="queued"||job.status==="running";
+   $("cancelBuild").disabled=!active;$("viewResult").disabled=!terminal;
+   $("viewResult").textContent=terminal?"View result":active?"Build running…":"Status unavailable";
+   renderBuildAvailability();
    const tone=job.status==="failed"?"status-danger":job.status==="completed"?"status-success":"status-warning";
    $("progressStatus").classList.remove("status-danger","status-success","status-warning");$("progressStatus").classList.add(tone);
   }else if(purpose==="source"){
@@ -2069,6 +2156,7 @@ function formatBytes(bytes){
   return true;
  }
  async function init(){
+  await ensureUniqueBrowserTabContext();
   enhanceAllSelects();
   if("serviceWorker" in navigator){
    navigator.serviceWorker.register("/sw.js",{scope:"/",updateViaCache:"none"})
@@ -2088,10 +2176,13 @@ function formatBytes(bytes){
   try{await refreshState();$("branchSelect").value="";selectedBranch="";branchSelectionManual=false;}
   catch(e){$("projectSummary").textContent=e.message;}
   renderMode();renderExecution();
-  let restored=false;
-  try{restored=await restoreBuildProgress();}
+  const navigation=rememberedTabNavigation();
+  try{await restoreBuildProgress();}
   catch(e){$("quietNotice").textContent="Could not restore build progress: "+e.message;}
-  if(!restored)showStep(1,false);
+  if(navigation.view==="tools"){
+   activeStep=navigation.step;
+   showToolsView(navigation.utilityView,false);
+  }else showStep(navigation.step,false,false);
   studioReady=true;
   loadUpdateBranches();
  }

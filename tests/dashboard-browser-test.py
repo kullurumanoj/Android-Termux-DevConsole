@@ -85,8 +85,9 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self.send_payload(200, file_path.read_bytes(), mime, cache_control)
         if path == "/api/health":
             return self.send_payload(200, {
-                "ok": True, "app": "DevConsole Studio", "api_version": 2,
-                "capabilities": ["project_profile_removal", "configurable_project_concurrency"],
+                "ok": True, "app": "DevConsole Studio", "api_version": 3,
+                "capabilities": ["project_profile_removal", "configurable_project_concurrency",
+                                 "operation_scoped_locking", "queued_job_admission"],
                 "active_project_jobs": 0,
             })
         if path.startswith("/api/") and not self.authorized():
@@ -409,15 +410,21 @@ def main():
             expect(restore_page.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
             assert restore_page.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") is None
 
-            # A remembered terminal run belongs to this tab and must not be replaced by another tab's newer run.
-            restore_page.evaluate("sessionStorage.setItem('devconsole.lastBuildJobId.browser-qa', 'build-previous-failed')")
+            # Navigation is tab-scoped too: restore the build screen only when this
+            # same tab last had the Build screen open.
+            restore_page.evaluate("""() => {
+                sessionStorage.setItem('devconsole.navigationState.v1', JSON.stringify({
+                    version: 1, view: 'workflow', step: 4
+                }));
+                sessionStorage.setItem('devconsole.lastBuildJobId.browser-qa', 'build-previous-failed');
+            }""")
             restore_page.reload(wait_until="networkidle")
             expect(restore_page.locator("#step4")).to_be_visible()
             expect(restore_page.locator("#progressStatus")).to_have_text("Failed")
             expect(restore_page.locator("#buildLog")).to_contain_text("PREVIOUS RUN FAILURE")
             assert restore_page.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") == "build-previous-failed"
 
-            # A tab that remembers the running build reconnects to that exact job after reload.
+            # A tab that remembers a running build reconnects to that exact run ID.
             restore_page.evaluate("sessionStorage.setItem('devconsole.lastBuildJobId.browser-qa', 'build-current-running')")
             restore_page.reload(wait_until="networkidle")
             expect(restore_page.locator("#step4")).to_be_visible()
@@ -426,12 +433,66 @@ def main():
             expect(restore_page.locator("#currentTask")).to_have_text("Packaging app")
             expect(restore_page.locator("#buildLog")).to_contain_text("CURRENT ACTIVE BUILD OUTPUT")
 
+            # Minimizing/reopening while on Home must preserve Home while reconnecting
+            # in the background; the stored run ID is not discarded or shown in another tab.
+            restore_page.evaluate("""() => sessionStorage.setItem(
+                'devconsole.navigationState.v1',
+                JSON.stringify({version: 1, view: 'workflow', step: 1})
+            )""")
+            restore_page.reload(wait_until="networkidle")
+            expect(restore_page.locator("#step1")).to_be_visible()
+            expect(restore_page.locator("#step4")).to_have_attribute("aria-hidden", "true")
+            restore_page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            expect(restore_page.locator("#step1")).to_be_visible()
+            assert restore_page.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") == "build-current-running"
+
+            # Returning the same tab to Build restores the very same run.
+            restore_page.evaluate("""() => sessionStorage.setItem(
+                'devconsole.navigationState.v1',
+                JSON.stringify({version: 1, view: 'workflow', step: 4})
+            )""")
+            restore_page.reload(wait_until="networkidle")
+            expect(restore_page.locator("#step4")).to_be_visible()
+            expect(restore_page.locator("#progressStatus")).to_have_text("Running")
+            expect(restore_page.locator("#buildLog")).to_contain_text("CURRENT ACTIVE BUILD OUTPUT")
+
             second_tab = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
             second_tab.goto(base, wait_until="networkidle")
             expect(second_tab.locator("#step1")).to_be_visible()
             expect(second_tab.locator("#progressPanel")).to_be_hidden()
             assert second_tab.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") is None
+            assert second_tab.evaluate("sessionStorage.getItem('devconsole.navigationState.v1')") is None
             second_tab.close()
+
+            # Duplicating a tab can copy sessionStorage in Chromium. Detect that
+            # collision and give the new tab fresh navigation/run state.
+            duplicate_context = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+            duplicate_seed = [
+                ["devconsole.browserTabId.v1", "duplicate-session-tab"],
+                ["devconsole.selectedProjectSlug", "browser-qa"],
+                ["devconsole.navigationState.v1", json.dumps({"version": 1, "view": "workflow", "step": 4})],
+                ["devconsole.lastBuildJobId.browser-qa", "build-current-running"],
+            ]
+            seed_script = "for (const [key, value] of " + json.dumps(duplicate_seed) + ") sessionStorage.setItem(key, value);"
+            original_tab = duplicate_context.new_page()
+            original_tab.add_init_script(seed_script)
+            original_tab.goto(base, wait_until="networkidle")
+            expect(original_tab.locator("#step4")).to_be_visible()
+            duplicate_tab = duplicate_context.new_page()
+            duplicate_tab.add_init_script(seed_script)
+            duplicate_tab.goto(base, wait_until="networkidle")
+            duplicate_tab.wait_for_function(
+                "sessionStorage.getItem('devconsole.navigationState.v1') === null",
+                timeout=5000,
+            )
+            expect(duplicate_tab.locator("#step1")).to_be_visible()
+            expect(duplicate_tab.locator("#step4")).to_have_attribute("aria-hidden", "true")
+            assert duplicate_tab.evaluate("sessionStorage.getItem('devconsole.navigationState.v1')") is None
+            assert duplicate_tab.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") is None
+            assert duplicate_tab.evaluate("sessionStorage.getItem('devconsole.browserTabId.v1')") != "duplicate-session-tab"
+            expect(original_tab.locator("#step4")).to_be_visible()
+            duplicate_context.close()
+
             restore_page.close()
             StudioHandler.jobs = {}
             StudioHandler.history = []
@@ -1364,6 +1425,11 @@ def main():
             expect(mobile.locator("#advancedView")).to_have_attribute("aria-hidden", "true")
             expect(mobile.locator("#historyList")).to_contain_text("Local Online: build")
             expect(mobile.locator("#historyList")).to_contain_text("app-debug.apk")
+            mobile.reload(wait_until="networkidle")
+            expect(mobile.locator("#historyView")).to_be_visible()
+            expect(mobile.locator("#historyList")).to_contain_text("Local Online: build")
+            mobile.locator("#returnToWorkflow").click()
+            expect(mobile.locator("#step1")).to_be_visible()
             artifact_rows = mobile.locator("#historyList article", has_text="Local Online: build").locator(".history-artifacts li")
             expect(artifact_rows).to_have_count(2)
             artifact_downloads = artifact_rows.locator("button", has_text="Download")
@@ -1867,10 +1933,13 @@ def main():
             expect(build_retry_page.locator("#buildLog")).to_contain_text("CURRENT RUN OUTPUT")
             expect(build_retry_page.locator("#buildLog")).not_to_contain_text("PREVIOUS RUN FAILURE")
 
-            # Returning to the original tab must restore that tab's remembered build.
+            # Lifecycle recovery refreshes the run but never overrides the tab's chosen screen.
             build_retry_page.locator("#back4").click()
             expect(build_retry_page.locator("#step3")).to_be_visible()
             build_retry_page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            expect(build_retry_page.locator("#step3")).to_be_visible()
+            expect(build_retry_page.locator("#step4")).to_have_attribute("aria-hidden", "true")
+            build_retry_page.locator("#continue3").click()
             expect(build_retry_page.locator("#step4")).to_be_visible()
             assert build_retry_page.evaluate(
                 "sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')"

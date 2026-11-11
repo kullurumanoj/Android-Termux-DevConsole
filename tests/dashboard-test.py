@@ -645,6 +645,33 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
             cancelled_job = wait_job(base, token, active_id, timeout=8)
             assert cancelled_job["status"] == "cancelled", f"{slug} job did not cancel safely"
 
+        # A single long-running/stuck build must not hold a product-wide build
+        # lock. A different project can start and complete while it is still alive.
+        stuck_build_id = request(base, token, "/api/build?profile=test", {
+            "task": "validate", "mode": "online", "branch": "main", "inputs": []
+        }, "POST")["job_id"]
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            stuck_build = request(base, token, "/api/jobs/" + stuck_build_id)["job"]
+            if stuck_build["status"] == "running" and "LONG_JOB_STARTED" in stuck_build["output"]:
+                break
+            time.sleep(0.1)
+        else:
+            raise AssertionError("stuck-build fixture did not start")
+
+        parallel_build_id = request(base, token, "/api/build?profile=parallel", {
+            "task": "build", "mode": "online", "branch": "main", "inputs": []
+        }, "POST")["job_id"]
+        assert parallel_build_id != stuck_build_id, "every build must receive a unique run ID"
+        parallel_build_result = wait_job(base, token, parallel_build_id, timeout=8)
+        assert parallel_build_result["status"] == "completed"
+        assert "BUILD_DONE" in parallel_build_result["output"]
+        assert request(base, token, "/api/jobs/" + stuck_build_id)["job"]["status"] == "running", (
+            "the first build should remain active while the other project finishes"
+        )
+        request(base, token, "/api/jobs/" + stuck_build_id + "/cancel", {}, "POST")
+        assert wait_job(base, token, stuck_build_id, timeout=8)["status"] == "cancelled"
+
         # An unrelated project-scoped operation queues behind the same project,
         # while independent Termux file operations can still run concurrently.
         scope_build_id = request(base, token, "/api/build?profile=test", {

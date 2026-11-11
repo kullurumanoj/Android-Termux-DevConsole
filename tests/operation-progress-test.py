@@ -120,4 +120,17 @@ if "let resumeBuildCheck=null,studioReady=false;" not in RUNTIME or "if(!studioR
     raise SystemExit("Foreground recovery must wait until initial page restoration is complete.")
 if "restoreBuildProgress()" not in RUNTIME:
     raise SystemExit("The same-tab resume handler must use the tab's remembered build ID.")
-print("PASS: operation tracking, readiness gating, tab-isolated build recovery, automatic Build navigation, contextual progress and disclosures.")
+if 'const NAVIGATION_STORAGE_KEY="devconsole.navigationState.v1"' not in RUNTIME or 'sessionStorage.setItem(NAVIGATION_STORAGE_KEY' not in RUNTIME:
+    raise SystemExit("Workflow and utility navigation must persist in this tab's sessionStorage.")
+if 'rememberedTabNavigation()' not in RUNTIME or 'showStep(navigation.step,false,false)' not in RUNTIME:
+    raise SystemExit("A restored tab must return to its own last screen instead of always opening Build.")
+restore_function = RUNTIME[RUNTIME.index("async function restoreBuildProgress"):RUNTIME.index("function updateJobUi")]
+if "showStep(4,false)" in restore_function:
+    raise SystemExit("Restoring a build ID must not redirect a tab that was on Home or another screen.")
+if 'const serverReportsActive=jobData.status==="queued"||jobData.status==="running";' not in restore_function:
+    raise SystemExit("Only server-reported queued/running jobs may be treated as active during recovery.")
+if "await ensureUniqueBrowserTabContext()" not in RUNTIME or "BroadcastChannel" not in RUNTIME or "duplicatedTabContext" not in RUNTIME:
+    raise SystemExit("Duplicated tabs must be isolated when their browser copies sessionStorage.")
+if 'const active=job.status==="queued"||job.status==="running";' not in RUNTIME:
+    raise SystemExit("The cancel control must reflect the actual server status rather than stale UI state.")
+print("PASS: operation tracking, readiness gating, per-tab navigation and run recovery, duplicate-tab isolation, automatic Build navigation, contextual progress and disclosures.")

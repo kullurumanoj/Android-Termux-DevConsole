@@ -30,7 +30,7 @@ except ImportError:
     def validate_repository(value):
         return _project_import_not_installed()
 
-    def import_repository(config_root, repository, emit=None):
+    def import_repository(config_root, repository, emit=None, **_kwargs):
         return _project_import_not_installed()
 
 ROOT = Path(__file__).resolve().parent
