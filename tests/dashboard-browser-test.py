@@ -452,6 +452,7 @@ def main():
             assert manage_layer["hitInsideManage"], (
                 f"Manage panel must receive pointer hits where it overlaps the workflow: {manage_layer}"
             )
+            mobile.screenshot(path=str(artifacts / "studio-manage-mobile.png"), full_page=True)
             update_manage.locator("summary").click()
             expect(update_manage).not_to_have_attribute("open", "")
             expect(mobile.locator("#studioUpdates")).not_to_have_class(re.compile("manage-open"))
@@ -1323,9 +1324,15 @@ def main():
                 };
                 const rect = panel.getBoundingClientRect();
                 const probe = document.elementFromPoint(rect.left + 8, rect.top + 8);
+                const tokenProbe = document.createElement("span");
+                tokenProbe.style.backgroundColor = "var(--glass-panel)";
+                document.body.append(tokenProbe);
+                const panelSurfaceToken = getComputedStyle(tokenProbe).backgroundColor;
+                tokenProbe.remove();
                 return {
                     panel: style(panel),
                     panelSurface: style(panel, true),
+                    panelSurfaceToken,
                     item: style(item),
                     status: style(status),
                     artifact: style(artifact),
@@ -1348,8 +1355,13 @@ def main():
             assert dark_history_palette["panel"]["background"] == "rgba(0, 0, 0, 0)", (
                 f"glass host should remain transparent so its backdrop layer supplies the visible surface: {dark_history_palette}"
             )
-            assert dark_history_palette["panelSurface"]["background"] == "rgb(26, 36, 32)", (
-                f"build history visible glass layer should use the dark surface token: {dark_history_palette}"
+            assert dark_history_palette["panelSurface"]["background"] == dark_history_palette["panelSurfaceToken"], (
+                f"build history visible glass layer should match the shared translucent glass-panel token: {dark_history_palette}"
+            )
+            dark_panel_alpha = (dark_history_palette["panelSurface"]["background"].rsplit(",", 1)[-1]
+                                .strip().rstrip(")"))
+            assert float(dark_panel_alpha) < 1, (
+                f"dark history panel should retain its translucent glass fill: {dark_history_palette}"
             )
             assert dark_history_palette["panelSurface"]["display"] != "none"
             assert dark_history_palette["panelSurface"]["visibility"] == "visible"
@@ -1475,6 +1487,7 @@ def main():
             assert desktop_manage_layer["overlapsWorkflow"] and desktop_manage_layer["hitInsideManage"], (
                 f"desktop Manage panel should receive pointer hits over the workflow: {desktop_manage_layer}"
             )
+            desktop.screenshot(path=str(artifacts / "studio-manage-desktop.png"), full_page=True)
             desktop_manage.locator("summary").click()
             expect(desktop_manage).not_to_have_attribute("open", "")
             expect(desktop.locator("#studioUpdates")).not_to_have_class(re.compile("manage-open"))
