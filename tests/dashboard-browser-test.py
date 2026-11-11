@@ -1757,7 +1757,7 @@ def main():
                 {
                     "id": "build-browser-current-run", "status": "queued", "exit_code": None,
                     "current_task": "Waiting for build worker", "elapsed_seconds": 0,
-                    "output": "", "poll_statuses": ["queued", "running", "completed"],
+                    "output": "", "poll_statuses": ["queued", "running", "running", "running", "running", "running", "completed"],
                 },
             ]
             build_retry_page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
@@ -1782,6 +1782,16 @@ def main():
             expect(build_retry_page.locator("#currentTask")).to_have_text("Packaging app")
             expect(build_retry_page.locator("#buildLog")).to_contain_text("CURRENT RUN OUTPUT")
             expect(build_retry_page.locator("#buildLog")).not_to_contain_text("PREVIOUS RUN FAILURE")
+
+            # Returning to the original tab must restore that tab's remembered build.
+            build_retry_page.locator("#back4").click()
+            expect(build_retry_page.locator("#step3")).to_be_visible()
+            build_retry_page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            expect(build_retry_page.locator("#step4")).to_be_visible()
+            assert build_retry_page.evaluate(
+                "sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')"
+            ) == "build-browser-current-run"
+
             expect(build_retry_page.locator("#progressStatus")).not_to_have_class(re.compile("status-danger"))
             expect(build_retry_page.locator("#viewResult")).to_be_disabled()
             expect(build_retry_page.locator("#startBuild")).to_be_disabled()

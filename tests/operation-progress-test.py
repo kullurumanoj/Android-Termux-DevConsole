@@ -103,4 +103,21 @@ if 'button.disabled=!!reason;' not in RUNTIME or '$("startBuild").disabled=' in 
     raise SystemExit("Only the central readiness renderer may change the Start build disabled state.")
 if 'else if(purpose==="jdk-install"){host=$("jdkPanel");before=$("jdkFeedback");}' not in RUNTIME:
     raise SystemExit("JDK install progress must render inside the Java version panel.")
-print("PASS: operation tracking, JDK readiness gating, contextual JDK progress, streamed import and disclosures.")
+resume_storage = RUNTIME[RUNTIME.index("const PROJECT_STORAGE_KEY="):RUNTIME.index("function isTerminalJob(status)")]
+if "sessionStorage.setItem(buildJobStorageKey(),jobId)" not in resume_storage:
+    raise SystemExit("Build job IDs must remain in per-tab sessionStorage.")
+if "localStorage" in resume_storage:
+    raise SystemExit("Project selection and build-job pointers must not leak across tabs.")
+if 'const listing=await api("/api/jobs")' in RUNTIME or 'api("/api/jobs")' in RUNTIME:
+    raise SystemExit("A tab must never discover or attach to another tab's active jobs.")
+if 'window.addEventListener("storage"' in RUNTIME:
+    raise SystemExit("Build recovery must not react to another tab's storage changes.")
+if 'rememberBuildJob(started.job_id);\n   showStep(4,false);' not in RUNTIME:
+    raise SystemExit("An accepted build must navigate immediately to its Build screen.")
+if 'document.addEventListener("visibilitychange",resumeCurrentTabBuild)' not in RUNTIME or 'window.addEventListener("pageshow",resumeCurrentTabBuild)' not in RUNTIME:
+    raise SystemExit("Returning to the same tab must reconcile its remembered build.")
+if "let resumeBuildCheck=null,studioReady=false;" not in RUNTIME or "if(!studioReady||document.hidden||resumeBuildCheck)return;" not in RUNTIME:
+    raise SystemExit("Foreground recovery must wait until initial page restoration is complete.")
+if "restoreBuildProgress()" not in RUNTIME:
+    raise SystemExit("The same-tab resume handler must use the tab's remembered build ID.")
+print("PASS: operation tracking, readiness gating, tab-isolated build recovery, automatic Build navigation, contextual progress and disclosures.")

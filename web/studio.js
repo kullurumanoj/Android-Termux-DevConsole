@@ -649,8 +649,7 @@ function formatBytes(bytes){
   $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
  }
  function clearBuildResumeStateForNewWorkflow(){
-  // An explicit new workflow dismisses only this tab's automatic resume pointer.
-  // Keep the completed build and its artifacts available in Build history.
+  // A new workflow clears this project's last-build pointer; prior results remain in Build history.
   forgetBuildJob();
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";
   jobDone=false;lastBuildStatus="";
@@ -667,6 +666,7 @@ function formatBytes(bytes){
   activeJob=purpose==="build"?started.job_id:null;lastJobId=started.job_id;lastJobPurpose=purpose;lastLog="";
   if(purpose==="build"){
    rememberBuildJob(started.job_id);
+   showStep(4,false);
    $("buildLog").textContent="Waiting for the build worker…";
    $("cancelBuild").disabled=false;
    $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
@@ -729,10 +729,10 @@ function formatBytes(bytes){
  }
  async function restoreBuildProgress(){
   if(polling&&activeJob&&lastJobPurpose==="build"){
-   const current=await api("/api/jobs/"+activeJob);updateJobUi(current.job,"build");return true;
+   const current=await api("/api/jobs/"+activeJob);updateJobUi(current.job,"build");showStep(4,false);return true;
   }
-  // A browser tab may resume only the build ID it stored when that tab started
-  // the job. Never discover another tab's active build from the server-wide list.
+  // A browser tab may resume only the build ID stored in that tab's session.
+  // Do not discover jobs from the server-wide list: other tabs may own other builds.
   const rememberedId=rememberedBuildJob();
   if(!rememberedId)return false;
   let jobData;
@@ -758,8 +758,8 @@ function formatBytes(bytes){
   renderMode();renderExecution();updateJobUi(jobData,"build");
   renderBuildAvailability();$("viewResult").disabled=!jobDone;
   $("viewResult").textContent=jobDone?"View result":"Build running…";
-  showStep(4);
-  if(!jobDone)pollJob(jobId,"build").catch(error=>{$("quietNotice").textContent=error.message;});
+  showStep(4,false);
+  if(!jobDone&&!polling)pollJob(jobId,"build").catch(error=>{$("quietNotice").textContent=error.message;});
   return true;
  }
  function updateJobUi(job,purpose){
@@ -1929,6 +1929,15 @@ function formatBytes(bytes){
     .catch(error=>console.warn("Offline recovery page could not be cached",error));
   }
   bind();
+  let resumeBuildCheck=null,studioReady=false;
+  const resumeCurrentTabBuild=()=>{
+   if(!studioReady||document.hidden||resumeBuildCheck)return;
+   resumeBuildCheck=restoreBuildProgress()
+    .catch(error=>console.warn("Could not resume this tab's build",error))
+    .finally(()=>{resumeBuildCheck=null;});
+  };
+  document.addEventListener("visibilitychange",resumeCurrentTabBuild);
+  window.addEventListener("pageshow",resumeCurrentTabBuild);
   try{await checkServerCompatibility();}catch(error){console.warn("Dashboard API compatibility check failed",error);}
   try{await refreshState();$("branchSelect").value="";selectedBranch="";branchSelectionManual=false;}
   catch(e){$("projectSummary").textContent=e.message;}
@@ -1937,6 +1946,7 @@ function formatBytes(bytes){
   try{restored=await restoreBuildProgress();}
   catch(e){$("quietNotice").textContent="Could not restore build progress: "+e.message;}
   if(!restored)showStep(1,false);
+  studioReady=true;
   loadUpdateBranches();
  }
  init();
