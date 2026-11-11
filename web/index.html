@@ -910,6 +910,158 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 }
 
 </style>
+<style id="studio-ux-overhaul">
+/* DevConsole Studio — unified product layer. Existing API selectors and job IDs remain owned by the runtime. */
+:root{
+ --dc-canvas:#f4f7f5;--dc-surface:#fff;--dc-surface-soft:#f8faf9;--dc-surface-muted:#eef3f0;
+ --dc-line:#dce6e0;--dc-line-strong:#c8d7ce;--dc-ink:#172821;--dc-muted:#63756c;
+ --dc-accent:#087b65;--dc-accent-strong:#056451;--dc-accent-soft:#e7f4ef;
+ --dc-shadow:0 12px 34px rgba(25,53,41,.075);--dc-shadow-soft:0 4px 16px rgba(25,53,41,.055);
+ --dc-radius-xl:26px;--dc-radius-lg:18px;--dc-radius-md:14px;color-scheme:light;
+}
+:root[data-theme="dark"]{
+ --dc-canvas:#111916;--dc-surface:#1a2420;--dc-surface-soft:#202c27;--dc-surface-muted:#26342e;
+ --dc-line:#34463d;--dc-line-strong:#43594d;--dc-ink:#edf5ef;--dc-muted:#a6b8ad;
+ --dc-accent:#7bd0b4;--dc-accent-strong:#9be1c9;--dc-accent-soft:#243d33;
+ --dc-shadow:0 16px 38px rgba(0,0,0,.26);--dc-shadow-soft:0 5px 18px rgba(0,0,0,.18);color-scheme:dark;
+}
+html{scroll-padding-top:18px}body{background:var(--dc-canvas);color:var(--dc-ink);font-size:15px;line-height:1.5}body[data-app-view="tools"]{background:var(--dc-canvas)}
+.wrap{width:min(100%,1040px);max-width:1040px}.top{gap:12px;margin:0 0 12px;align-items:center}.brand{gap:11px}
+.logo{width:44px;height:44px;border-radius:14px;box-shadow:0 5px 15px rgba(8,123,101,.16)}
+.title{font-size:20px;letter-spacing:-.65px;color:var(--dc-ink)}.subtitle{font-size:11.5px;color:var(--dc-muted)}
+.top-actions{padding:3px;gap:5px;border:1px solid var(--dc-line);border-radius:16px;background:var(--dc-surface);box-shadow:var(--dc-shadow-soft)}
+.iconbtn,.theme-control{min-height:42px;min-width:42px;border-color:transparent;border-radius:12px;background:transparent;box-shadow:none;color:var(--dc-ink)}
+.iconbtn:hover,.theme-control:hover{background:var(--dc-surface-muted)}.theme-control{padding:0 9px;gap:7px}.theme-control [data-select-label]{font-size:12px;font-weight:700}
+.updatebar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 12px;margin:0 0 10px;border:1px solid var(--dc-line);border-radius:16px;background:var(--dc-surface);box-shadow:var(--dc-shadow-soft)}
+.updatebar-top{display:contents}.update-intro{display:flex;align-items:center;gap:9px;min-width:0}
+.update-title{font-size:11px;font-weight:850;letter-spacing:.03em;text-transform:uppercase;color:var(--dc-muted);white-space:nowrap}
+.update-copy{font-size:12px;line-height:1.35;margin:0;color:var(--dc-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.update-controls{position:relative;min-width:0}
+.update-controls>summary{display:flex;align-items:center;justify-content:center;min-height:36px;padding:7px 12px;list-style:none;border:1px solid var(--dc-line);border-radius:11px;background:var(--dc-surface-soft);color:var(--dc-ink);font-size:11px;font-weight:800;cursor:pointer}
+.update-controls>summary::-webkit-details-marker{display:none}.update-controls[open]>summary{border-color:var(--dc-accent);background:var(--dc-accent-soft);color:var(--dc-accent-strong)}
+.update-controls-body{position:absolute;right:0;top:calc(100% + 8px);z-index:1200;width:min(430px,calc(100vw - 32px));display:grid;gap:9px;padding:12px;border:1px solid var(--dc-line);border-radius:16px;background:var(--dc-surface);box-shadow:0 18px 42px rgba(10,30,20,.16)}
+.update-actions{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:7px;margin:0}.update-actions .branch-picker{min-width:0}.update-actions .btn{white-space:nowrap}.selected-branch-meta{font-size:11px;color:var(--dc-muted)}.update-technical{margin:0}
+.stepper{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:0 0 12px;padding:6px 5px;border:1px solid var(--dc-line);border-radius:16px;background:var(--dc-surface);box-shadow:var(--dc-shadow-soft)}
+.stepper::before{content:"";position:absolute;z-index:-1;left:9%;right:9%;top:22px;height:2px;border-radius:9px;background:linear-gradient(90deg,var(--dc-accent) 0%,var(--dc-accent) var(--step-progress,0%),var(--dc-line) var(--step-progress,0%),var(--dc-line) 100%)}
+.stepmark{min-width:0;min-height:54px;padding:3px 2px;gap:3px;border:1px solid transparent;border-radius:11px;background:transparent;box-shadow:none;color:var(--dc-muted)}
+.stepmark .num{width:32px;height:32px;border:1px solid var(--dc-line-strong);border-radius:50%;background:var(--dc-surface);color:var(--dc-muted);box-shadow:0 0 0 3px var(--dc-surface)}
+.stepmark .stepname{font-size:10px;line-height:1.1;font-weight:750;color:var(--dc-muted)}
+.stepmark.active{background:var(--dc-accent-soft);border-color:transparent;transform:none;box-shadow:none}.stepmark.active::after{display:none}
+.stepmark.active .num{background:var(--dc-accent);border-color:var(--dc-accent);color:#fff;transform:none;box-shadow:0 0 0 3px var(--dc-surface)}
+.stepmark.active .stepname{color:var(--dc-accent-strong)}.stepmark.done .num{background:var(--dc-accent-soft);border-color:var(--dc-accent);color:var(--dc-accent-strong)}
+.stepmark.done{background:transparent;border-color:transparent;color:var(--dc-accent-strong)}
+.panel{max-width:960px;min-height:0;padding:clamp(20px,3vw,32px);border:1px solid var(--dc-line);border-radius:var(--dc-radius-xl);background:var(--dc-surface);box-shadow:var(--dc-shadow)}
+.kicker{font-size:10px;letter-spacing:1.1px;color:var(--dc-accent);font-weight:850}
+.heading{font-size:clamp(25px,3vw,32px);line-height:1.12;letter-spacing:-.9px;font-weight:850;margin:6px 0 8px;color:var(--dc-ink)}
+.lead{font-size:13px;line-height:1.55;color:var(--dc-muted);margin:0 0 17px;max-width:720px}
+.section-label{font-size:12px;font-weight:800;color:var(--dc-ink);margin:14px 0 7px}
+.card,.history-panel,.settings,.setting-block{border:1px solid var(--dc-line);border-radius:var(--dc-radius-lg);background:var(--dc-surface);box-shadow:none}
+.card{padding:16px;margin:10px 0}.card-title{font-size:14px;font-weight:850;letter-spacing:-.15px;color:var(--dc-ink)}.card-copy{font-size:12px;line-height:1.55;color:var(--dc-muted)}
+.pill{border-color:var(--dc-line);background:var(--dc-surface-muted);color:var(--dc-muted);font-size:10px;font-weight:800}
+.field,select,input[type=text],input[type=password],input[type=search]{min-height:48px;border:1px solid var(--dc-line-strong);border-radius:12px;background:var(--dc-surface);color:var(--dc-ink);box-shadow:none;font-size:14px}
+.field:focus,select:focus,input[type=text]:focus,input[type=password]:focus,input[type=search]:focus{border-color:var(--dc-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--dc-accent) 15%,transparent)}
+input::placeholder{color:var(--dc-muted);opacity:.82}
+.btn{min-height:46px;padding:10px 16px;border:1px solid transparent;border-radius:12px;background:var(--dc-accent);color:#fff;font-size:12px;font-weight:850;box-shadow:0 4px 10px rgba(8,123,101,.12);letter-spacing:0}
+.btn:hover:not(:disabled){filter:brightness(.97);transform:translateY(-1px)}.btn:active:not(:disabled){transform:translateY(0) scale(.99)}
+.btn.secondary{border-color:var(--dc-line);background:var(--dc-surface);color:var(--dc-ink);box-shadow:none}.btn.ghost{border-color:transparent;background:transparent;color:var(--dc-muted);box-shadow:none}
+.btn.danger{background:#b4434d;color:#fff;box-shadow:none}.btn.amber{background:#a96c27;color:#fff;box-shadow:none}.btn.green{background:var(--dc-accent);color:#fff}.btn.small{min-height:42px;padding:8px 12px;font-size:11px}
+.navrow{gap:9px;margin-top:18px;padding-top:14px;border-color:var(--dc-line)}.navrow .btn{min-width:120px}
+.hint{font-size:11.5px;line-height:1.5;color:var(--dc-muted)}
+.notice{padding:12px 14px;border:1px solid var(--dc-line);border-radius:13px;background:var(--dc-surface-soft);color:var(--dc-muted);font-size:12px;line-height:1.5}
+.notice.warn{background:#fff7e9;border-color:#f0d9b3;color:#79541f}.notice.ok{background:#eaf6ee;border-color:#c6e5cf;color:#27613e}
+:root[data-theme="dark"] .notice.warn{background:#3a2e1e;border-color:#624d30;color:#ecd09d}:root[data-theme="dark"] .notice.ok{background:#1d3929;border-color:#335a40;color:#b2dfbe}
+.project-safety-note{display:flex;align-items:flex-start;gap:9px;background:var(--dc-accent-soft);border-color:color-mix(in srgb,var(--dc-accent) 22%,var(--dc-line));color:var(--dc-ink)}
+.project-safety-note svg{color:var(--dc-accent);margin-top:2px}.project-safety-note strong{color:var(--dc-accent-strong)}
+.project-actions{align-items:flex-start;gap:9px}.project-management-details{position:relative}
+.project-management-details>summary{display:flex;align-items:center;min-height:42px;padding:8px 12px;border:1px solid var(--dc-line);border-radius:11px;background:var(--dc-surface-soft);font-size:11px;font-weight:800;list-style:none;cursor:pointer}
+.project-management-details>summary::-webkit-details-marker{display:none}
+.project-management-content{display:grid;gap:6px;position:absolute;top:calc(100% + 7px);right:0;z-index:30;width:min(260px,calc(100vw - 48px));padding:12px;border:1px solid var(--dc-line);border-radius:13px;background:var(--dc-surface);box-shadow:var(--dc-shadow)}
+.project-management-content p{margin:0;color:var(--dc-muted);font-size:11px;line-height:1.45}.project-management-content .btn{width:100%}
+#projectSummary{padding:17px}#projectSummary .card-title{font-size:16px}
+.mode-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}
+.mode-choice{display:flex;align-items:flex-start;gap:9px;min-height:92px;padding:13px;border:1px solid var(--dc-line);border-radius:15px;background:var(--dc-surface);box-shadow:none}
+.mode-choice input{accent-color:var(--dc-accent);margin-top:3px}.mode-choice strong{display:block;font-size:12px;line-height:1.3;color:var(--dc-ink)}
+.mode-choice small{display:block;margin-top:5px;font-size:11px;line-height:1.4;color:var(--dc-muted)}
+.mode-choice.selected{border-color:var(--dc-accent);background:var(--dc-accent-soft);box-shadow:inset 0 0 0 1px var(--dc-accent)}.mode-choice.selected strong{color:var(--dc-accent-strong)}
+#jdkPanel{display:grid;gap:12px;padding:16px;margin-top:12px}.jdk-heading{display:flex;align-items:flex-start;gap:10px}
+.jdk-heading-copy .card-title{font-size:15px}.jdk-heading-copy .card-copy{max-width:520px}.jdk-status{flex:none}
+.jdk-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.technical-disclosure{min-width:0;padding:0;border:1px solid var(--dc-line);border-radius:12px;background:var(--dc-surface-soft)}
+.technical-disclosure>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:43px;padding:10px 12px;list-style:none;color:var(--dc-muted);font-size:11px;font-weight:800;cursor:pointer}
+.technical-disclosure>summary::-webkit-details-marker{display:none}.technical-disclosure>summary::after{content:"+";font-size:17px;font-weight:500;color:var(--dc-accent)}
+.technical-disclosure[open]>summary::after{content:"−"}.technical-disclosure>.jdk-details,.technical-disclosure>p{margin:0 12px 12px}
+.jdk-actions{gap:8px}.jdk-actions .btn{flex:1 1 180px}.jdk-feedback{font-size:11.5px;color:var(--dc-muted)}
+.workflow-file-inline{padding:8px 10px;border-radius:10px;background:var(--dc-surface-soft)}
+.progress{border:1px solid var(--dc-line);border-radius:15px;background:var(--dc-surface-soft)}.progress .log,.log{border:1px solid var(--dc-line);border-radius:11px;background:#14211c;color:#e4eee7}
+#utilities-content{max-width:960px;padding:clamp(18px,3vw,30px);background:var(--dc-surface);border:1px solid var(--dc-line);border-top:1px solid var(--dc-line);box-shadow:var(--dc-shadow)}
+.utility-mode-bar{margin:0 0 16px;padding:9px 11px;border:1px solid var(--dc-line);border-radius:13px;background:var(--dc-surface-soft)}
+.utility-mode-tag{min-height:24px;padding:3px 8px;border-color:var(--dc-line);border-radius:7px;color:var(--dc-muted);font-size:9px;letter-spacing:.8px}.utility-mode-note{font-size:11px;color:var(--dc-muted)}
+.utility-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.utility-option{min-height:82px;display:grid;grid-template-columns:42px minmax(0,1fr) 14px;align-items:center;gap:11px;padding:13px;border:1px solid var(--dc-line);border-radius:15px;background:var(--dc-surface);box-shadow:none}
+.utility-option:hover{border-color:var(--dc-accent);background:var(--dc-surface-soft);transform:translateY(-1px)}
+.utility-option-icon{width:40px;height:40px;display:grid;place-items:center;border-radius:12px;background:var(--dc-accent-soft);color:var(--dc-accent)}
+.utility-option strong{display:block;font-size:12px;font-weight:850;color:var(--dc-ink)}.utility-option small{display:block;margin-top:4px;font-size:10.5px;line-height:1.4;color:var(--dc-muted)}
+.utility-arrow{color:var(--dc-muted)}.history-panel{padding:14px}
+.history-item{padding:13px;border:1px solid var(--dc-line);border-radius:13px;background:var(--dc-surface)}.history-item:hover{border-color:var(--dc-line-strong);box-shadow:var(--dc-shadow-soft)}
+.history-name{font-size:12px;font-weight:850}.history-meta{font-size:10.5px;color:var(--dc-muted)}.history-status{font-size:10px;font-weight:850}
+.settings summary{min-height:46px;font-size:12px;font-weight:800}
+.backup-safety-note{padding:13px 14px;margin:12px 0}.backup-safety-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.backup-safety-heading strong{font-size:13px;color:inherit}.backup-safety-note>p{margin:5px 0 0}
+.backup-safety-tag{padding:4px 8px;border:1px solid color-mix(in srgb,currentColor 22%,transparent);border-radius:99px;font-size:9px;font-weight:850;letter-spacing:.04em;text-transform:uppercase}
+.backup-inventory{margin-top:8px;border-top:1px solid color-mix(in srgb,currentColor 20%,transparent);padding-top:8px}
+.backup-inventory>summary{font-size:11px;font-weight:850;cursor:pointer;list-style:none}.backup-inventory>summary::-webkit-details-marker{display:none}
+.backup-inventory-content p{margin:7px 0 0;font-size:11px;line-height:1.5}
+.backup-flow-card{padding:0;overflow:visible}.backup-flow-card[open]{border-color:var(--dc-line-strong)}
+.backup-flow-summary{display:flex;align-items:center;gap:12px;min-height:72px;padding:13px 15px;list-style:none;cursor:pointer}
+.backup-flow-summary::-webkit-details-marker{display:none}
+.backup-flow-icon{width:42px;height:42px;flex:none;display:grid;place-items:center;border-radius:13px;background:var(--dc-accent-soft);color:var(--dc-accent)}
+.backup-restore-icon{background:var(--dc-surface-muted);color:var(--dc-muted)}
+.backup-flow-title{display:grid;gap:3px;min-width:0;flex:1}.backup-flow-title strong{font-size:14px;color:var(--dc-ink)}
+.backup-flow-title small{font-size:11px;line-height:1.4;color:var(--dc-muted)}
+.backup-flow-chevron{font-size:23px;color:var(--dc-muted);transition:transform .18s ease}.backup-flow-card[open] .backup-flow-chevron{transform:rotate(90deg)}
+.backup-flow-body{display:grid;gap:2px;padding:0 15px 16px;border-top:1px solid var(--dc-line)}
+.backup-flow-body>.card-copy{margin:12px 0 4px}.backup-flow-body .section-label{margin-top:11px}.backup-flow-body .hint{margin:6px 0}
+.backup-primary-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:13px}.backup-primary-actions .btn{width:100%;white-space:normal}
+.optional-label{font-weight:600;color:var(--dc-muted);font-size:10px}
+.backup-restore-technical,.backup-doctor-details,.backup-recovery-details{margin-top:10px}
+.backup-restore-technical>p,.backup-recovery-details>p{font-size:11px;line-height:1.55;color:var(--dc-muted)}
+.backup-doctor-content{display:grid;gap:8px;padding:0 12px 12px}.backup-doctor-content .card-title{margin-top:4px}.backup-doctor-content .card-copy{margin:0}
+.backup-location-row{grid-template-columns:minmax(0,1fr) auto auto;gap:7px}
+.backup-folder-dialog{background:var(--dc-surface);color:var(--dc-ink)}
+.backup-folder-item{border-color:var(--dc-line);border-radius:11px;background:var(--dc-surface-soft);color:var(--dc-ink)}
+.backup-folder-item:hover,.backup-folder-item:focus-visible{border-color:var(--dc-accent);background:var(--dc-accent-soft)}
+.guide-section h2,.guide-section h3{color:var(--dc-ink)}.guide-section p,.guide-section li{font-size:12px;line-height:1.6;color:var(--dc-muted)}
+.modal{max-width:min(560px,calc(100vw - 28px));padding:20px;border:1px solid var(--dc-line);border-radius:20px;background:var(--dc-surface);color:var(--dc-ink);box-shadow:0 24px 70px rgba(0,0,0,.25)}
+.modal::backdrop{background:rgba(7,22,15,.42);backdrop-filter:blur(4px)}.modal h3{font-size:18px;letter-spacing:-.3px;color:var(--dc-ink)}.modal p{font-size:12px;line-height:1.55;color:var(--dc-muted)}
+.toast{border:1px solid var(--dc-line);border-radius:13px;box-shadow:var(--dc-shadow)}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--dc-accent) 48%,transparent)!important;outline-offset:3px!important}
+button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
+@media(min-width:900px){#step1,#step2,#step3,#step4,#step5{max-width:900px;margin-left:auto;margin-right:auto}}
+@media(max-width:700px){
+ body{padding:calc(10px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+ .top{margin-bottom:9px}.logo{width:40px;height:40px;border-radius:13px}.title{font-size:18px}.subtitle{font-size:10px}
+ .top-actions{gap:2px;padding:2px}.iconbtn{min-width:40px;min-height:40px}.theme-control{min-height:40px;padding:0 7px}
+ .updatebar{gap:7px;padding:8px 9px;margin-bottom:8px;border-radius:13px}.update-intro{display:grid;gap:1px}.update-title{font-size:9px}.update-copy{font-size:11px}
+ .update-controls>summary{min-height:36px;padding:7px 10px}.update-actions{grid-template-columns:minmax(0,1fr) auto;gap:6px}.update-actions #updateBranchPicker{grid-column:1/-1}.update-actions #checkUpdates,.update-actions #applyUpdate{width:100%}
+ .update-controls-body{width:min(360px,calc(100vw - 24px));right:-1px}
+ .stepper{min-height:58px;margin-bottom:9px;padding:4px 2px;gap:1px;border-radius:13px}.stepper::before{left:9%;right:9%;top:19px}
+ .stepmark{min-height:48px;padding:2px 0;gap:2px}.stepmark .num{width:28px;height:28px}.stepmark .stepname{font-size:9px;letter-spacing:-.15px}
+ .panel{padding:18px 15px;border-radius:21px}.heading{font-size:26px}.lead{font-size:12px;margin-bottom:14px}
+ .card{padding:13px;margin:9px 0;border-radius:15px}.section-label{margin-top:12px}.navrow{margin-top:15px;padding-top:12px}.navrow .btn{min-width:0;flex:1}
+ .project-management-content{right:auto;left:0}.mode-grid{grid-template-columns:1fr;gap:7px;margin:10px 0}
+ .mode-choice{min-height:0;padding:11px 12px;border-radius:12px}.mode-choice small{margin-top:3px}
+ .jdk-settings-grid{grid-template-columns:1fr}.jdk-actions{display:grid;grid-template-columns:minmax(0,1fr)}.jdk-actions .btn{width:100%;min-height:44px}
+ .utility-mode-bar{align-items:flex-start;flex-direction:column}.utility-mode-bar .btn{width:100%}
+ .utility-options{grid-template-columns:1fr}.utility-option{min-height:72px;padding:11px}
+ .backup-flow-summary{min-height:68px;padding:11px}.backup-flow-body{padding:0 12px 13px}
+ .backup-location-row{grid-template-columns:minmax(0,1fr) auto}.backup-location-row .field{grid-column:1/-1}.backup-location-row .btn{min-height:42px}
+ .backup-primary-actions{grid-template-columns:1fr}.backup-primary-actions .btn{min-height:46px}
+ .backup-folder-location{align-items:flex-start;flex-direction:column}.backup-folder-location .btn{width:100%}.history-controls{flex-wrap:wrap}
+}
+@media(max-width:360px){.title{font-size:16px}.top-actions{gap:0}.theme-control [data-select-label]{display:none}.stepmark .stepname{font-size:8px}.panel{padding:16px 12px}.update-title{display:none}}
+@media(max-height:520px) and (orientation:landscape){body{padding-top:8px;padding-bottom:12px}.top{margin-bottom:6px}.stepper{min-height:48px;margin-bottom:7px}.stepmark{min-height:42px}.stepper::before{top:17px}.panel{padding:14px 18px;min-height:0}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.backup-flow-chevron{transition:none}}
+</style>
 </head>
 <body data-app-view="workflow">
 <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -934,7 +1086,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 <a class="skip-link" href="#workspace-content">Skip to workflow</a>
 <div class="wrap">
 <header class="top">
- <div class="brand"><div class="logo"><svg class="logo-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-terminal"></use></svg></div><div><div class="title">DevConsole Studio</div><div class="subtitle" id="appContextSubtitle">Android build workspace · Termux local</div></div></div>
+ <div class="brand"><div class="logo"><svg class="logo-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-terminal"></use></svg></div><div><div class="title">DevConsole Studio</div><div class="subtitle" id="appContextSubtitle">Build Android apps from your phone</div></div></div>
  <div class="top-actions">
   <div class="theme-control"><svg class="icon" aria-hidden="true"><use href="#i-sun"></use></svg><span id="themeSelectLabel" data-select-label>Appearance</span>
    <select id="themeSelect" aria-label="Color theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
@@ -943,25 +1095,32 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
   <button class="iconbtn" id="workspaceTools" aria-label="Open workspace tools" title="Workspace tools"><svg class="icon large" aria-hidden="true"><use href="#i-sliders"></use></svg></button>
  </div>
 </header>
-<section class="updatebar" id="studioUpdates" aria-label="Studio updates">
- <div class="update-intro"><div class="update-title">Studio updates</div><div class="update-copy" id="updateText" aria-live="polite">Checking source version…</div></div>
- <div class="update-actions">
-  <div class="branch-picker" id="updateBranchPicker">
-   <button class="branch-picker-trigger" id="updateBranch" type="button" aria-label="DevConsole source branch" aria-haspopup="menu" aria-expanded="false" disabled>
-    <svg class="icon branch-trigger-icon" aria-hidden="true"><use href="#i-git-branch"></use></svg>
-    <span class="branch-trigger-copy"><strong id="updateBranchLabel">Loading branches…</strong><small id="updateBranchSubtext">Private repository branches</small></span>
-    <svg class="icon branch-trigger-caret" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
-   </button>
-   <div class="branch-picker-menu hidden" id="updateBranchMenu" role="menu" aria-label="DevConsole source branches">
-    <div class="branch-picker-heading"><strong>DevConsole source</strong><span id="updateBranchCount">Loading…</span></div>
-    <div id="updateBranchOptions" class="branch-picker-options"></div>
+<section class="updatebar" id="studioUpdates" aria-label="DevConsole source updates">
+ <div class="updatebar-top">
+  <div class="update-intro"><div class="update-title">DevConsole</div><div class="update-copy" id="updateText" aria-live="polite">Checking for updates…</div></div>
+  <details class="update-controls">
+   <summary aria-label="Manage DevConsole source and updates">Manage</summary>
+   <div class="update-controls-body">
+    <div class="update-actions">
+     <div class="branch-picker" id="updateBranchPicker">
+      <button class="branch-picker-trigger" id="updateBranch" type="button" aria-label="DevConsole source branch" aria-haspopup="menu" aria-expanded="false" disabled>
+       <svg class="icon branch-trigger-icon" aria-hidden="true"><use href="#i-git-branch"></use></svg>
+       <span class="branch-trigger-copy"><strong id="updateBranchLabel">Loading branches…</strong><small id="updateBranchSubtext">Installed source</small></span>
+       <svg class="icon branch-trigger-caret" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
+      </button>
+      <div class="branch-picker-menu hidden" id="updateBranchMenu" role="menu" aria-label="DevConsole source branches">
+       <div class="branch-picker-heading"><strong>DevConsole source</strong><span id="updateBranchCount">Loading…</span></div>
+       <div id="updateBranchOptions" class="branch-picker-options"></div>
+      </div>
+     </div>
+     <button class="btn secondary small" id="checkUpdates"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Check</button>
+     <button class="btn green small hidden" id="applyUpdate"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Update</button>
+    </div>
+    <div class="selected-branch-meta" id="updateBranchMeta">Last updated —</div>
+    <div class="inline-guidance update-technical hidden" id="updateTechnicalDetails"><div class="diagnostic-label">Update details</div><p id="updateTechnicalText">No source version details.</p></div>
    </div>
-  </div>
-  <button class="btn secondary small" id="checkUpdates"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Check</button>
-  <button class="btn green small hidden" id="applyUpdate"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Update</button>
+  </details>
  </div>
- <div class="selected-branch-meta" id="updateBranchMeta">Last updated —</div>
-  <div class="inline-guidance update-technical hidden" id="updateTechnicalDetails"><div class="diagnostic-label">Update details</div><p id="updateTechnicalText">No source version details.</p></div>
 </section>
 <nav class="stepper" id="stepper" aria-label="Build workflow">
  <div class="stepmark active" data-step="1"><span class="num"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg></span><span class="stepname">Project</span></div>
@@ -972,11 +1131,18 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 </nav>
 <main class="panel" id="workspace-content" tabindex="-1">
 <section class="step-panel" id="step1">
- <div class="kicker">Step 1 of 5 · Workspace</div><h1 class="heading">Choose a project</h1>
- <label class="section-label" for="profileSelect">Configured project</label><select id="profileSelect"><option>Loading projects…</option></select>
- <div class="actions">
+ <div class="kicker">Step 1 of 5 · Project</div><h1 class="heading">Choose a project</h1>
+ <p class="lead">Select the Android app you want to work on, or import another repository.</p>
+ <label class="section-label" for="profileSelect">Project</label><select id="profileSelect"><option>Loading projects…</option></select>
+ <div class="actions project-actions">
   <button class="btn secondary small" id="openGitHubImport" type="button">Import from GitHub</button>
-  <button class="btn danger small" id="removeProject" type="button">Remove selected project</button>
+  <details class="project-management-details">
+   <summary>Project actions</summary>
+   <div class="project-management-content">
+    <button class="btn danger small" id="removeProject" type="button">Remove project</button>
+    <p>Unregisters this project from DevConsole. Your source files, build outputs and keystore files stay on the phone.</p>
+   </div>
+  </details>
  </div>
  <p class="hint" id="removeProjectFeedback" role="status" aria-live="polite"></p>
  <div class="card hidden" id="githubImportPanel">
@@ -987,15 +1153,16 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  </div>
  <div class="card" id="projectSummary"><div class="card-title">Project details</div><p class="card-copy">Loading your local Termux configuration.</p></div>
  
- <div class="notice"><svg class="icon small" aria-hidden="true"><use href="#i-shield"></use></svg> Builds use a separate worktree. Your original checkout stays untouched.</div>
+ <div class="notice project-safety-note"><svg class="icon small" aria-hidden="true"><use href="#i-shield"></use></svg><span><strong>Your original project stays safe.</strong> Builds use a separate working copy and do not switch or reset your source folder.</span></div>
  
  <div class="navrow"><span class="pill"><span class="dot"></span> Local workspace</span><button class="btn" id="continue1">Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step2">
- <div class="kicker">Step 2 of 5 · Source selection</div><h1 class="heading">Select a branch</h1>
- <div class="actions"><button class="btn secondary small" id="fetchBranches"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Fetch branches</button></div>
- <label class="section-label" for="branchSelect">Search branches</label>
- <input id="branchSelect" type="search" placeholder="Type a branch name…" autocomplete="off" list="branchOptions"><datalist id="branchOptions"></datalist>
+ <div class="kicker">Step 2 of 5 · Branch</div><h1 class="heading">Choose a branch</h1>
+ <p class="lead">Pick the version of your project you want to build. Your original checkout will not be switched.</p>
+ <div class="actions"><button class="btn secondary small" id="fetchBranches"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Refresh branches</button></div>
+ <label class="section-label" for="branchSelect">Find a branch</label>
+ <input id="branchSelect" type="search" placeholder="Search branch names…" autocomplete="off" list="branchOptions"><datalist id="branchOptions"></datalist>
  <div class="branch-list" id="branchList"><div class="card-copy">Loading branches…</div></div>
  <div class="notice hidden" id="branchNotice" aria-live="polite"></div>
   <div class="diagnostic-panel hidden" id="branchFetchDetails"><div class="diagnostic-log-head"><div class="diagnostic-label">Fetch output</div><button class="btn ghost small" id="copyBranchFetchLog" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy log</button></div><pre class="log" id="branchFetchDiagnostic">No fetch details.</pre></div>
@@ -1003,53 +1170,58 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  <div class="navrow"><button class="btn secondary" data-back="1">Back</button><button class="btn" id="continue2" disabled>Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step3">
- <div class="kicker">Step 3 of 5 · Build source</div><h1 class="heading">Prepare the build source</h1>
+ <div class="kicker">Step 3 of 5 · Prepare</div><h1 class="heading">Prepare your project</h1>
+ <p class="lead">DevConsole prepares a separate working copy for this build. Your original project folder stays untouched.</p>
  <div class="card"><div class="row"><div><div class="card-title" id="syncBranch">Selected branch</div><p class="card-copy" id="syncProject">Project</p></div><span class="pill" id="syncState">Not prepared</span></div>
-  <div class="stats sync-stats hidden" id="syncStats"><div class="stat"><span>Source revision</span><strong id="sourceHead">—</strong></div><div class="stat"><span>Build revision</span><strong id="worktreeHead">—</strong></div><div class="stat"><span>Last successful sync</span><time id="syncTimestamp">Never synced</time></div></div>
+  <div class="stats sync-stats hidden" id="syncStats"><div class="stat"><span>Source version</span><strong id="sourceHead">—</strong></div><div class="stat"><span>Build version</span><strong id="worktreeHead">—</strong></div><div class="stat"><span>Last successful sync</span><time id="syncTimestamp">Never synced</time></div></div>
   <span class="hidden" id="sourceHeadFull">Not available</span><span class="hidden" id="worktreeHeadFull">Not available</span>
  </div>
  
- <button class="btn block" id="syncSource"><svg class="icon" aria-hidden="true"><use href="#i-sync"></use></svg>Fetch &amp; prepare build worktree</button><div id="syncFeedback" class="hint hidden" aria-live="polite"></div>
+ <button class="btn block" id="syncSource"><svg class="icon" aria-hidden="true"><use href="#i-sync"></use></svg>Prepare build copy</button><div id="syncFeedback" class="hint hidden" aria-live="polite"></div>
  <div class="navrow"><button class="btn secondary" data-back="2">Back</button><button class="btn" id="continue3" disabled>Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step4">
- <div class="kicker">Step 4 of 5 · Build &amp; execution</div><h1 class="heading">Configure and run the build</h1>
+ <div class="kicker">Step 4 of 5 · Build</div><h1 class="heading">Build your app</h1>
+ <p class="lead">Choose where the build runs, then select what you want DevConsole to create.</p>
   <div class="mode-grid">
-  <label class="mode-choice" id="modeOffline"><input type="radio" name="executionMode" value="offline"><span><strong>Local Offline</strong><small>On this phone · cached dependencies only</small></span></label>
-  <label class="mode-choice selected" id="modeOnline"><input type="radio" name="executionMode" value="online" checked><span><strong>Local Online</strong><small>On this phone · can download dependencies</small></span></label>
-  <label class="mode-choice" id="modeGithub"><input type="radio" name="executionMode" value="github"><span><strong>GitHub Actions</strong><small>On a GitHub-hosted runner</small></span></label>
+  <label class="mode-choice" id="modeOffline"><input type="radio" name="executionMode" value="offline"><span><strong>On this phone · Offline</strong><small>Uses dependencies already downloaded</small></span></label>
+  <label class="mode-choice selected" id="modeOnline"><input type="radio" name="executionMode" value="online" checked><span><strong>On this phone · Online</strong><small>Can download missing dependencies</small></span></label>
+  <label class="mode-choice" id="modeGithub"><input type="radio" name="executionMode" value="github"><span><strong>GitHub Actions</strong><small>Builds remotely on GitHub</small></span></label>
  </div>
  <div class="notice hidden" id="modeNote" role="note">Local Online can download missing Gradle dependencies. Use it when a dependency is not already cached on this phone.</div>
  <section class="card jdk-panel" id="jdkPanel">
   <div class="jdk-heading">
    <div class="jdk-heading-copy">
-    <div class="card-title">Project JDK</div>
-    <p class="card-copy">Choose automatic compatibility checks or a manual JDK for this project. DevConsole verifies Java before every local build.</p>
+    <div class="card-title">Java version</div>
+    <p class="card-copy">DevConsole selects a Java version compatible with this project's Gradle setup. Automatic selection is recommended.</p>
    </div>
    <span class="pill jdk-status" id="jdkStatus">Not checked</span>
   </div>
   <div class="jdk-settings-grid">
    <div class="jdk-setting">
-    <label class="section-label" for="jdkSelection">JDK selection</label>
-    <select id="jdkSelection"><option value="auto">Auto-select compatible JDK</option><option value="custom">Manual project override</option></select>
+    <label class="section-label" for="jdkSelection">Java selection</label>
+    <select id="jdkSelection"><option value="auto">Automatic (recommended)</option><option value="custom">Choose a version manually</option></select>
    </div>
    <div class="jdk-setting hidden" id="jdkOverrideBlock">
-    <label class="section-label" for="jdkHomeSelect">Compatible installed JDK</label>
+    <label class="section-label" for="jdkHomeSelect">Installed Java version</label>
     <select id="jdkHomeSelect"><option value="">Choose a compatible JDK</option></select>
    </div>
   </div>
-  <div class="jdk-details" id="jdkDetails" role="status" aria-live="polite">JDK compatibility will be checked when this step opens.</div>
+  <details class="technical-disclosure jdk-technical">
+   <summary>Java compatibility details</summary>
+   <div class="jdk-details" id="jdkDetails" role="status" aria-live="polite">Java compatibility will be checked when this step opens.</div>
+  </details>
   <div class="jdk-actions">
-   <button class="btn secondary hidden" id="repairJdkManager" type="button">Repair DevConsole JDK tools</button>
-   <button class="btn hidden" id="installCompatibleJdk" type="button">Install compatible JDK</button>
-   <button class="btn secondary hidden" id="saveJdkPreference" type="button">Save JDK preference</button>
+   <button class="btn secondary hidden" id="repairJdkManager" type="button">Repair Java tools</button>
+   <button class="btn hidden" id="installCompatibleJdk" type="button">Install Java version</button>
+   <button class="btn secondary hidden" id="saveJdkPreference" type="button">Save Java preference</button>
   </div>
-  <p class="jdk-feedback" id="jdkFeedback" role="status" aria-live="polite">JDKs are installed only after you choose Install compatible JDK and confirm.</p>
+  <p class="jdk-feedback" id="jdkFeedback" role="status" aria-live="polite">No Java packages are installed without your confirmation.</p>
  </section>
  
  <div id="workflowPanel" class="card hidden"><label class="section-label" for="workflowSelect">GitHub Actions workflow</label><select id="workflowSelect"><option value="">Loading workflows…</option></select><div class="workflow-file-inline"><span>Workflow file</span><code class="technical-value" id="workflowFilePath">Select a workflow to see its file path.</code></div><p class="hint" id="workflowHint">GitHub CLI must be installed and authenticated in Termux.</p><button class="btn secondary small" id="reloadWorkflows">Refresh workflows</button></div>
  
- <label class="section-label" for="buildKind">Build operation</label>
+ <label class="section-label" for="buildKind">What do you want to build?</label>
  <select id="buildKind"><option value="build">Debug APK</option><option value="validate">Validation (tests, lint and build)</option><option value="release">Release APK · signed</option></select>
  <div class="card hidden" id="releaseSigningPanel">
   <div class="row"><div><div class="card-title">Release signing</div><p class="card-copy">Use the same production key as the installed app.</p></div><span class="pill" id="releaseSigningStatus">Setup required</span></div>
@@ -1113,73 +1285,106 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 
 <main class="panel hidden" id="utilities-content" tabindex="-1" aria-label="Workspace tools">
  <div class="utility-mode-bar" id="utilityModeBar">
-  <div class="utility-mode-copy"><span class="utility-mode-tag">TOOLS MODE</span><span class="utility-mode-note">Build workflow paused · workspace settings and maintenance</span></div>
+  <div class="utility-mode-copy"><span class="utility-mode-tag">WORKSPACE</span><span class="utility-mode-note">Setup, activity and maintenance</span></div>
   <button class="btn secondary small" id="toolsHeaderBack" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-arrow-left"></use></svg>Back to workflow</button>
  </div>
  <section class="utility-view" id="utilityHome">
-  <div class="kicker">Workspace tools</div><h1 class="heading" tabindex="-1">Manage your workspace</h1>
-  <p class="lead">Setup checks, previous builds and optional integrations live here, separate from your build workflow.</p>
+  <div class="kicker">Workspace tools</div><h1 class="heading" tabindex="-1">Workspace tools</h1>
+  <p class="lead">Manage your projects, backups, build history and device settings.</p>
   <div class="utility-options">
    <button class="utility-option" id="openGuideTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-book-open"></use></svg></span><span><strong>How to use Studio</strong><small>Step-by-step help for projects, branches, builds, signing and APK installation.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
-   <button class="utility-option" id="openDeviceTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-shield"></use></svg></span><span><strong>Pre-build checks</strong><small>Termux tools, Java, storage access and APK hand-off readiness.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
-   <button class="utility-option" id="openHistoryTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-history"></use></svg></span><span><strong>Build history</strong><small>Browse previous builds, download APK/AAB files and inspect saved logs.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
-   <button class="utility-option" id="openAdvancedTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-sliders"></use></svg></span><span><strong>Advanced settings</strong><small>GitHub signing secrets, SSH and optional remote connectivity.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
-   <button class="utility-option" id="openBackupTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-shield"></use></svg></span><span><strong>Backup &amp; Restore</strong><small>Manually create encrypted local snapshots or upload them to your private GitHub backup repository.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
+   <button class="utility-option" id="openDeviceTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-shield"></use></svg></span><span><strong>Device readiness</strong><small>See whether this phone is ready to build and install apps.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
+   <button class="utility-option" id="openHistoryTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-history"></use></svg></span><span><strong>Recent builds</strong><small>Find past builds, download artifacts and revisit saved logs.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
+   <button class="utility-option" id="openAdvancedTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-sliders"></use></svg></span><span><strong>Advanced settings</strong><small>Configure optional GitHub signing and connection settings.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
+   <button class="utility-option" id="openBackupTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-shield"></use></svg></span><span><strong>Backup &amp; Restore</strong><small>Create or restore an encrypted copy of your Termux development environment.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
   </div>
   <div class="navrow"><button class="btn secondary" id="returnToWorkflow">Back to workflow</button></div>
  </section>
  <section class="utility-view hidden" id="backupView">
   <div class="kicker">Workspace tools · Data protection</div><h1 class="heading" tabindex="-1">Backup &amp; Restore</h1>
   <p class="lead">Create a portable encrypted snapshot manually before uninstalling Termux. Backups are never scheduled or uploaded automatically.</p>
-  <div class="notice warn"><strong>Included by default:</strong> projects and Git history, Termux configuration and package inventory, Android SDK platforms/Build Tools/command-line tools, custom ARM64 AAPT2 and zipalign alternatives, original Google binaries, verified Gradle distribution ZIPs and extracted distributions, Java/Javac selection, GitHub CLI credentials, SSH keys and signing keystores. Dependency caches, daemon state and generated build outputs remain excluded. The archive is encrypted locally with GPG AES-256. Keep the passphrase somewhere safe; it cannot be recovered.</div>
-  <section class="card" aria-labelledby="backupCreateHeading">
-   <div class="card-title" id="backupCreateHeading">Create a snapshot</div>
-   <p class="card-copy">Choose where the encrypted local copy is saved. GitHub backup uses the same folder for its local copy before uploading the encrypted archive to a private repository.</p>
-   <label class="section-label" for="backupDestinationPath">Local backup folder</label>
-   <div class="backup-location-row">
-    <input class="field" id="backupDestinationPath" type="text" placeholder="Blank = ~/storage/shared/TermuxPortable" autocomplete="off" spellcheck="false">
-    <button class="btn secondary" id="chooseBackupFolder" type="button">Browse</button>
-    <button class="btn ghost" id="backupDefaultFolder" type="button">Default</button>
+  <div class="notice warn backup-safety-note">
+   <div class="backup-safety-heading"><strong>Your backup is encrypted</strong><span class="backup-safety-tag">Private by default</span></div>
+   <p>It contains project files and sensitive access material, including signing keys and credentials. Keep your passphrase safe: it cannot be recovered.</p>
+   <details class="backup-inventory">
+    <summary>See what is included and excluded</summary>
+    <div class="backup-inventory-content">
+     <p><strong>Included:</strong> projects and Git history, Termux configuration and package inventory, Android SDK platforms and Build Tools, custom ARM64 AAPT2 and zipalign alternatives, original Google binaries, verified Gradle distributions, Java/Javac selection, GitHub CLI credentials, SSH keys and signing keystores.</p>
+     <p><strong>Excluded:</strong> dependency caches, daemon state, temporary data and generated build outputs.</p>
+     <p><strong>Protection:</strong> local GPG AES-256 encryption, SHA-256 integrity verification and authenticated restore.</p>
+    </div>
+   </details>
+  </div>
+  <details class="card backup-flow-card" id="backupCreateDetails" open aria-labelledby="backupCreateHeading">
+   <summary class="backup-flow-summary">
+    <span class="backup-flow-icon"><svg class="icon large" aria-hidden="true"><use href="#i-shield"></use></svg></span>
+    <span class="backup-flow-title"><strong id="backupCreateHeading">Create a backup</strong><small>Save an encrypted copy on your phone or in your private GitHub repository</small></span>
+    <span class="backup-flow-chevron" aria-hidden="true">›</span>
+   </summary>
+   <div class="backup-flow-body">
+    <p class="card-copy">Choose a folder that remains available if Termux is reinstalled. GitHub backup also saves a local copy in this folder.</p>
+    <label class="section-label" for="backupDestinationPath">Save backup to</label>
+    <div class="backup-location-row">
+     <input class="field" id="backupDestinationPath" type="text" placeholder="Default: TermuxPortable in shared storage" autocomplete="off" spellcheck="false">
+     <button class="btn secondary" id="chooseBackupFolder" type="button">Browse</button>
+     <button class="btn ghost" id="backupDefaultFolder" type="button">Default</button>
+    </div>
+    <p class="hint">Choose an existing folder or enter a new folder path inside Android shared storage.</p>
+    <label class="section-label" for="backupRepo">Private GitHub repository <span class="optional-label">Optional for local backup</span></label>
+    <input class="field" id="backupRepo" type="text" placeholder="Default: your-account/termux-devconsole-backups" autocomplete="off" spellcheck="false">
+    <label class="section-label" for="backupPassphrase">Create an encryption passphrase</label>
+    <input class="field" id="backupPassphrase" type="password" autocomplete="new-password" placeholder="At least 12 characters">
+    <label class="section-label" for="backupPassphraseConfirm">Confirm passphrase</label>
+    <input class="field" id="backupPassphraseConfirm" type="password" autocomplete="new-password" placeholder="Enter it again">
+    <div class="actions backup-primary-actions">
+     <button class="btn secondary" id="backupLocalButton" type="button">Create local backup</button>
+     <button class="btn green" id="backupGithubButton" type="button">Back up to private GitHub</button>
+    </div>
+    <p class="hint" id="backupCreateFeedback" role="status" aria-live="polite">Both actions are manual. GitHub backup creates a private repository when needed and refuses to upload if it is public.</p>
    </div>
-   <p class="hint">Choose an existing folder or enter a new folder path. It must be inside Android shared storage so the backup survives a Termux reinstall.</p>
-   <label class="section-label" for="backupRepo">Private GitHub backup repository (owner/name)</label>
-   <input class="field" id="backupRepo" type="text" placeholder="Default: your-account/termux-devconsole-backups" autocomplete="off" spellcheck="false">
-   <label class="section-label" for="backupPassphrase">Encryption passphrase</label>
-   <input class="field" id="backupPassphrase" type="password" autocomplete="new-password" placeholder="At least 12 characters">
-   <label class="section-label" for="backupPassphraseConfirm">Confirm encryption passphrase</label>
-   <input class="field" id="backupPassphraseConfirm" type="password" autocomplete="new-password" placeholder="Enter the same passphrase again">
-   <div class="actions">
-    <button class="btn secondary" id="backupLocalButton" type="button">Create local backup</button>
-    <button class="btn green" id="backupGithubButton" type="button">Back up to private GitHub</button>
+  </details>
+  <details class="card backup-flow-card" id="backupRestoreDetails" aria-labelledby="backupRestoreHeading">
+   <summary class="backup-flow-summary">
+    <span class="backup-flow-icon backup-restore-icon"><svg class="icon large" aria-hidden="true"><use href="#i-refresh"></use></svg></span>
+    <span class="backup-flow-title"><strong id="backupRestoreHeading">Restore a backup</strong><small>Recover your Termux environment from an encrypted snapshot</small></span>
+    <span class="backup-flow-chevron" aria-hidden="true">›</span>
+   </summary>
+   <div class="backup-flow-body">
+    <p class="card-copy">Choose a saved snapshot and enter the passphrase used when it was created. DevConsole verifies the archive before restoring files.</p>
+    <label class="section-label" for="backupLocalPath">Local backup file or folder</label>
+    <div class="backup-location-row">
+     <input class="field" id="backupLocalPath" type="text" placeholder="Default: newest snapshot in TermuxPortable" autocomplete="off" spellcheck="false">
+     <button class="btn secondary" id="chooseRestoreFolder" type="button">Browse</button>
+    </div>
+    <p class="hint">Choose a snapshot file or a folder. When a folder is selected, DevConsole uses its newest snapshot.</p>
+    <label class="section-label" for="backupGithubTag">GitHub backup release tag <span class="optional-label">Optional</span></label>
+    <input class="field" id="backupGithubTag" type="text" placeholder="Blank uses the newest published backup" autocomplete="off" spellcheck="false">
+    <label class="section-label" for="backupRestorePassphrase">Backup passphrase</label>
+    <input class="field" id="backupRestorePassphrase" type="password" autocomplete="current-password" placeholder="Enter the original passphrase">
+    <div class="actions backup-primary-actions">
+     <button class="btn secondary" id="restoreLocalButton" type="button">Restore local backup</button>
+     <button class="btn amber" id="restoreGithubButton" type="button">Restore from GitHub</button>
+    </div>
+    <p class="hint" id="backupRestoreFeedback" role="status" aria-live="polite">For GitHub restore, sign in with <code>gh auth login</code> first. You can also use <code>android-devconsole restore github</code> from a fresh Termux install.</p>
+    <details class="technical-disclosure backup-restore-technical">
+     <summary>How restore is verified</summary>
+     <p>DevConsole checks the SHA-256 checksum and GPG authentication before writing files. The Android SDK is restored into a staging directory and checked against its manifest and native-tool hashes before a rollback-aware swap. Saved packages are reinstalled from current repositories; package versions are not pinned to historical builds.</p>
+    </details>
+    <details class="technical-disclosure backup-doctor-details" id="toolchainDoctorDetails">
+     <summary>Run a post-restore toolchain check</summary>
+     <div class="backup-doctor-content">
+      <div class="card-title" id="toolchainDoctorHeading">Development tools check</div>
+      <p class="card-copy">Checks Java, Android SDK components, Build Tools, AAPT2, zipalign, apksigner, D8 and cached Gradle distributions. It does not download a Gradle distribution automatically.</p>
+      <div class="actions"><button class="btn secondary" id="doctorToolchainButton" type="button">Check development tools</button></div>
+      <p class="hint" id="doctorToolchainFeedback" role="status" aria-live="polite">For a project-specific build test, use <code>android-devconsole doctor --toolchain --project PATH --build-test</code> in Termux.</p>
+     </div>
+    </details>
+    <details class="technical-disclosure backup-recovery-details">
+     <summary>Recovery after reinstalling Termux</summary>
+     <p>Before uninstalling Termux, confirm that the encrypted archive and the copied <code>termux_backup.py</code> restore utility are both present in Android shared storage. Reinstall Termux, run <code>termux-setup-storage</code>, install <code>python</code> and <code>gnupg</code>, then run <code>python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local</code>. The restore utility works without the cached dashboard, a DevConsole clone or GitHub login. Also verify the GitHub Release when using GitHub backup.</p>
+    </details>
    </div>
-   <p class="hint" id="backupCreateFeedback" role="status" aria-live="polite">Both backup actions are manual. GitHub backup creates a private repository when needed and refuses to upload if it is public.</p>
-  </section>
-  <section class="card" aria-labelledby="backupRestoreHeading">
-   <div class="card-title" id="backupRestoreHeading">Restore a snapshot</div>
-   <p class="card-copy">Restore verifies the SHA-256 checksum and GPG authentication before writing files. The Android SDK is extracted to a staging directory and checked against its manifest and native-tool hashes before an atomic swap; the previous SDK is retained for rollback until validation passes. HOME files use safe, per-file replacement. Saved packages are reinstalled from current repositories, Gradle distributions are checksum-checked, and a toolchain doctor runs automatically. Package versions are not pinned to historical builds.</p>
-   <label class="section-label" for="backupLocalPath">Local snapshot file or folder (optional)</label>
-   <div class="backup-location-row">
-    <input class="field" id="backupLocalPath" type="text" placeholder="Blank = newest snapshot in TermuxPortable" autocomplete="off" spellcheck="false">
-    <button class="btn secondary" id="chooseRestoreFolder" type="button">Browse folder</button>
-   </div>
-   <p class="hint">Enter a snapshot file path or browse to a folder. When a folder is selected, DevConsole restores its newest snapshot.</p>
-   <label class="section-label" for="backupGithubTag">GitHub Release tag (optional)</label>
-   <input class="field" id="backupGithubTag" type="text" placeholder="Blank = newest published backup" autocomplete="off" spellcheck="false">
-   <label class="section-label" for="backupRestorePassphrase">Snapshot encryption passphrase</label>
-   <input class="field" id="backupRestorePassphrase" type="password" autocomplete="current-password" placeholder="Enter the passphrase used when backing up">
-   <div class="actions">
-    <button class="btn secondary" id="restoreLocalButton" type="button">Restore local snapshot</button>
-    <button class="btn amber" id="restoreGithubButton" type="button">Restore from GitHub</button>
-   </div>
-   <p class="hint" id="backupRestoreFeedback" role="status" aria-live="polite">For GitHub restore, authenticate with <code>gh auth login</code> first. You can also use <code>android-devconsole restore github</code> from a fresh Termux install.</p>
-  </section>
-  <section class="card" aria-labelledby="toolchainDoctorHeading">
-   <div class="card-title" id="toolchainDoctorHeading">Post-restore toolchain verification</div>
-   <p class="card-copy">Checks ARM64 architecture, Java and Javac, Android 36, Build Tools 36.0.0, SDK Manager, AAPT2 resource compilation, zipalign alignment, apksigner, D8, SDK metadata, the Gradle AAPT2 override and cached Gradle distributions. It never downloads a Gradle distribution automatically.</p>
-   <div class="actions"><button class="btn secondary" id="doctorToolchainButton" type="button">Run toolchain doctor</button></div>
-   <p class="hint" id="doctorToolchainFeedback" role="status" aria-live="polite">For a real app build test, use <code>android-devconsole doctor --toolchain --project PATH --build-test</code> in Termux.</p>
-  </section>
-  <div class="notice">Before uninstalling Termux, confirm the encrypted archive and the copied <code>termux_backup.py</code> restore utility are both present in Android shared storage. Reinstall Termux, run <code>termux-setup-storage</code>, install <code>python</code> and <code>gnupg</code>, then run <code>python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local</code>. This works without the cached page, a DevConsole clone or GitHub login. Also verify the GitHub Release when using GitHub backup.</div>
+  </details>
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
  </section>
  <section class="utility-view hidden" id="guideView">
@@ -1244,7 +1449,7 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
    <h3>Pre-build checks</h3><p>Shows Java, keytool, GitHub CLI, SSH, Termux file-sharing and Downloads readiness. <strong>Enable APK hand-off</strong> is optional and changes the Termux <code>allow-external-apps</code> setting only after confirmation; consider its security implications.</p>
    <h3>Build history</h3><p>Keeps the latest 60 local and GitHub build records across Studio restarts. Local APK/AAB artifacts can be downloaded from their recorded worktree. GitHub records link to the exact matched Actions run; remote artifacts remain on GitHub. Clear history removes build records and matching logs only; other operation logs and APK/AAB build outputs are preserved.</p>
    <h3>Backup &amp; Restore</h3><p>Use Workspace tools → Backup &amp; Restore to manually create a GPG AES-256 encrypted snapshot in Android shared storage or upload the same encrypted archive to a private GitHub Release. Full backup is the default and includes projects, Git history, Termux configuration and package inventory, the complete installed Android SDK under <code>$PREFIX/opt/android-sdk</code> (including custom ARM64 binaries and original preserved Google binaries), verified Gradle distribution ZIPs and extracted distributions, Java/Javac selection, GitHub CLI credentials, SSH keys and signing keystores. Gradle dependency caches, daemon state, build outputs and temporary data remain excluded. Backup estimates the input size and checks free space before starting. SHA-256/GPG checks, SDK staging and rollback run during restore, followed by the automatic toolchain doctor. Each backup copies a standalone restore utility into Android shared storage. After reinstalling Termux, run <code>termux-setup-storage</code>, install <code>python</code> and <code>gnupg</code>, then run <code>python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local</code>. Use <code>python "$HOME/storage/shared/TermuxPortable/termux_backup.py" doctor --toolchain</code> after recovery. The Termux Android app and other Android APK applications are not included. See the separate Termux backup guide for details.</p>
-   <h3>Advanced settings</h3><p>Contains optional GitHub secrets and SSH operations. You can upload signing secrets after validating a local key, test the dedicated GitHub SSH key, change a source remote to the DevConsole SSH alias after confirmation, and check release workflow status. Generating the SSH key is available from <code>android-devconsole --terminal</code>; add only its public <code>.pub</code> key to GitHub.</p>
+   <h3>Advanced settings</h3><p>Contains optional GitHub signing and SSH operations. You can upload signing secrets after validating a local key, test the dedicated GitHub SSH key, change a source remote to the DevConsole SSH alias after confirmation, and check release workflow status. Generating the SSH key is available from <code>android-devconsole --terminal</code>; add only its public <code>.pub</code> key to GitHub.</p>
   </section>
   <section class="card guide-section" id="guide-updates">
    <h2>6. Appearance, updates and offline recovery</h2>
@@ -1558,6 +1763,8 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
    playEntrance($("workspace-content"),"surface-enter");
    playEntrance($("step"+n),"step-enter");
    const workflowPosition=n;
+   $("stepper").style.setProperty("--step-progress",((n-1)/4*100)+"%");
+   $("stepper").setAttribute("aria-label","Build workflow, step "+n+" of 5: "+(["","Project","Branch","Prepare","Build","Result"][n]||"Current step"));
    document.querySelectorAll(".stepmark").forEach(node=>{
     const k=Number(node.dataset.step);node.classList.toggle("active",k===workflowPosition);node.classList.toggle("done",k<workflowPosition);
     if(k===workflowPosition)node.setAttribute("aria-current","step");else node.removeAttribute("aria-current");
@@ -2361,7 +2568,8 @@ function formatBytes(bytes){
   document.querySelectorAll(".mode-choice").forEach(n=>n.classList.toggle("selected",n.querySelector("input").value===executionMode));
   document.querySelector('input[name="executionMode"][value="'+executionMode+'"]').checked=true;
   $("workflowPanel").classList.toggle("hidden",executionMode!=="github");
-  $("modeNote").textContent="Local Online can download missing Gradle dependencies. Use it when a dependency is not already cached on this phone.";$("modeNote").classList.toggle("hidden",executionMode!=="online");
+  $("jdkPanel").classList.toggle("hidden",executionMode==="github");
+  $("modeNote").textContent="Online builds can download missing Gradle dependencies. Offline builds use what is already cached on this phone.";$("modeNote").classList.toggle("hidden",executionMode==="github");
   if(executionMode==="github"&&!workflowsLoaded){workflowsLoaded=true;loadWorkflows();}
  }
  async function loadWorkflows(){
