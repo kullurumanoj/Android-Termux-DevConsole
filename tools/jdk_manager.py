@@ -472,7 +472,7 @@ def _termux_tur_components(prefix: Path | None = None) -> set[str]:
     components: set[str] = set()
 
     def is_tur_uri(value: str) -> bool:
-        return bool(re.match(r"^https?://tur\\.kcubeterm\\.com/?$", value.strip(), re.I))
+        return value.strip().lower().rstrip("/") in ("https://tur.kcubeterm.com", "http://tur.kcubeterm.com")
 
     for source_file in source_files:
         try:
@@ -539,7 +539,7 @@ def _select_termux_openjdk_packages(
         if daemon_java:
             if int(daemon_java) < minimum or (maximum is not None and int(daemon_java) > maximum):
                 raise ValueError("The project's pinned Gradle daemon JDK is outside its supported Java range.")
-            runtime_options = [int(daemon_java)] if int(daemon_java) in packages else []
+            runtime_options = [int(daemon_java)] if int(daemon_java) in packages and int(daemon_java) not in unusable_runtime else []
         else:
             runtime_options = [
                 major for major in packages
