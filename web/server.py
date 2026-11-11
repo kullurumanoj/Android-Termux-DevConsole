@@ -1861,38 +1861,40 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("The selected JDK path is invalid.")
                 if selection == "custom" and (not jdk_home or not Path(jdk_home).expanduser().is_absolute()):
                     raise ValueError("Choose an absolute path for the manual JDK override.")
-                state, values, profile_path = self._profile_or_error(profile_slug)
-                slug = state["slug"]
                 with JOB_START_LOCK:
-                    with JOBS_LOCK:
-                        active = [
-                            job for job in JOBS.values()
-                            if job.get("status") in ("queued", "running")
-                            and _safe_job_context(job.get("context", {})).get("profile_slug") == slug
-                        ]
-                    if active:
-                        raise OperationBusyError("This project's build or operation is still running. Change its JDK setting after it finishes.")
-                    if selection == "custom":
-                        manager = _jdk_manager_path(self.server.config_root)
-                        if manager is None:
-                            raise FileNotFoundError("The project JDK manager is not installed. Update DevConsole and run bash install.sh again.")
-                        project = _jdk_project_directory(values, state)
-                        check = subprocess.run(
-                            [sys.executable, str(manager), "inspect", "--project", str(project),
-                             "--selection", "custom", "--jdk-home", jdk_home, "--json"],
-                            capture_output=True, text=True, encoding="utf-8", errors="replace",
-                            timeout=90, check=False,
-                        )
-                        try:
-                            checked = json.loads(check.stdout)
-                        except json.JSONDecodeError as exc:
-                            raise RuntimeError("JDK manager returned an invalid response. " + (check.stderr or check.stdout)[:1000]) from exc
-                        if not checked.get("ok"):
-                            raise ValueError(checked.get("error") or "The selected JDK is not compatible with this project.")
-                    _write_profile_values(profile_path, {
-                        "JDK_SELECTION": selection,
-                        "JDK_HOME": jdk_home if selection == "custom" else "",
-                    })
+                    # Serialize profile writes with GitHub import/reuse and project removal.
+                    with PROJECT_REGISTRY_LOCK:
+                        state, values, profile_path = self._profile_or_error(profile_slug)
+                        slug = state["slug"]
+                        with JOBS_LOCK:
+                            active = [
+                                job for job in JOBS.values()
+                                if job.get("status") in ("queued", "running")
+                                and _safe_job_context(job.get("context", {})).get("profile_slug") == slug
+                            ]
+                        if active:
+                            raise OperationBusyError("This project's build or operation is still running. Change its JDK setting after it finishes.")
+                        if selection == "custom":
+                            manager = _jdk_manager_path(self.server.config_root)
+                            if manager is None:
+                                raise FileNotFoundError("The project JDK manager is not installed. Update DevConsole and run bash install.sh again.")
+                            project = _jdk_project_directory(values, state)
+                            check = subprocess.run(
+                                [sys.executable, str(manager), "inspect", "--project", str(project),
+                                 "--selection", "custom", "--jdk-home", jdk_home, "--json"],
+                                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                timeout=90, check=False,
+                            )
+                            try:
+                                checked = json.loads(check.stdout)
+                            except json.JSONDecodeError as exc:
+                                raise RuntimeError("JDK manager returned an invalid response. " + (check.stderr or check.stdout)[:1000]) from exc
+                            if not checked.get("ok"):
+                                raise ValueError(checked.get("error") or "The selected JDK is not compatible with this project.")
+                        _write_profile_values(profile_path, {
+                            "JDK_SELECTION": selection,
+                            "JDK_HOME": jdk_home if selection == "custom" else "",
+                        })
                 updated_state, updated_values, _ = self._profile_or_error(slug)
                 result = _inspect_project_jdk(updated_values, updated_state)
                 self._json(200, {"saved": True, **result})
