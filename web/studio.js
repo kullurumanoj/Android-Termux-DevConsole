@@ -24,6 +24,7 @@
  }
 
  let activeOperationTitle="",activeOperationPurpose="",activeOperationJobId="",lastBuildJobId="";
+ let lastBuildArtifacts=[],lastBuildRemoteUrl="",workspaceRefreshInProgress=false;
  function mountOperationDock(purpose){
   const dock=$("operationDock");let host=null,before=null;
   if(purpose==="import"){host=$("githubImportPanel");before=$("githubImportFeedback");}
@@ -125,6 +126,10 @@
  function rememberedBuildJob(){try{return sessionStorage.getItem(buildJobStorageKey())||"";}catch(_){return "";}}
  function forgetBuildJob(){try{sessionStorage.removeItem(buildJobStorageKey());}catch(_){}}
  function isTerminalJob(status){return ["completed","failed","cancelled","interrupted"].includes(status);}
+ function safeGitHubRunUrl(value){
+  const candidate=String(value||"").trim();
+  return /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/actions\/runs\/[0-9]+\/?$/.test(candidate)?candidate:"";
+ }
  async function api(path,options={}){
   const headers={"X-DevConsole-Token":token,...(options.headers||{})};
   if(options.body && !(options.body instanceof Blob)) headers["Content-Type"]="application/json";
@@ -396,6 +401,12 @@ function formatBytes(bytes){
   if(previous && [...select.options].some(o=>o.value===previous))select.value=previous;
   renderProject();return profile;
  }
+ function closeProjectActionMenu(restoreFocus=false){
+  const disclosure=document.querySelector(".project-management-details");
+  if(!disclosure)return;
+  disclosure.open=false;
+  if(restoreFocus){const summary=disclosure.querySelector("summary");if(summary)summary.focus();}
+ }
  async function removeSelectedProject(){
   const slug=$("profileSelect").value;
   if(!slug){notify("Choose a configured project first.");return;}
@@ -405,9 +416,12 @@ function formatBytes(bytes){
   }
   const option=$("profileSelect").selectedOptions[0];
   const projectName=option?option.textContent.replace(/\s+·\s+Active$/,""):slug;
-  if(!(await confirmAction(
+  closeProjectActionMenu(false);
+  const confirmed=await confirmAction(
    "Remove "+projectName+" from DevConsole? This removes its project profile and DevConsole signing-settings record only. The original source checkout, build worktree, APK/AAB outputs, actual keystore files and saved build history will remain on disk.",
-   "Remove project from DevConsole","Remove project")))return;
+   "Remove project from DevConsole","Remove project");
+  closeProjectActionMenu(true);
+  if(!confirmed)return;
   const button=$("removeProject"),feedback=$("removeProjectFeedback");
   button.disabled=true;feedback.textContent="Removing project profile…";
   try{
@@ -416,6 +430,10 @@ function formatBytes(bytes){
    if(selectedProfileSlug===slug){
     setSelectedProject("");
     activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";jobDone=false;lastBuildStatus="";
+    lastBuildArtifacts=[];lastBuildRemoteUrl="";lastBuildJobId="";
+    forgetBuildJob();
+    $("progressPanel").classList.add("hidden");
+    $("viewResult").disabled=true;$("viewResult").textContent="View result";
     branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;
     branchFetchRequired=false;branchFetchMessage="";sourceSyncInProgress=false;synced=false;
    }
@@ -555,6 +573,7 @@ function formatBytes(bytes){
   projectSelectionSlug=slug;
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";jobDone=false;lastBuildStatus="";
   branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;branchFetchRequired=false;branchFetchMessage="";sourceSyncInProgress=false;synced=false;
+  lastBuildArtifacts=[];lastBuildRemoteUrl="";lastBuildJobId="";
   $("removeProject").disabled=true;$("continue1").disabled=true;
   const selectedOption=$("profileSelect").selectedOptions[0];
   $("projectSummary").textContent="Loading "+(selectedOption?selectedOption.textContent.replace(" · Active",""):slug)+" project details…";
@@ -633,7 +652,7 @@ function formatBytes(bytes){
  function resetBuildProgressForNewRun(){
   activeOperationJobId="";lastBuildJobId="";
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="build";
-  lastBuildStatus="queued";jobDone=false;forgetBuildJob();
+  lastBuildStatus="queued";lastBuildArtifacts=[];lastBuildRemoteUrl="";jobDone=false;forgetBuildJob();
   $("progressPanel").classList.remove("hidden");
   $("progressActivity").dataset.state="queued";
   $("progressTitle").textContent="Submitting build…";
@@ -652,7 +671,7 @@ function formatBytes(bytes){
   // A new workflow clears this project's last-build pointer; prior results remain in Build history.
   forgetBuildJob();
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";
-  jobDone=false;lastBuildStatus="";
+  jobDone=false;lastBuildStatus="";lastBuildArtifacts=[];lastBuildRemoteUrl="";lastBuildJobId="";
   $("progressPanel").classList.add("hidden");
   $("progressActivity").dataset.state="idle";
   renderBuildAvailability();$("cancelBuild").disabled=true;
@@ -747,6 +766,8 @@ function formatBytes(bytes){
   const jobId=rememberedId;
   activeJob=isTerminalJob(jobData.status)?null:jobId;
   lastJobId=jobId;lastJobPurpose="build";lastBuildJobId=jobId;lastLog=jobData.output||"";lastBuildStatus=jobData.status;
+  lastBuildArtifacts=Array.isArray(jobData.artifacts)?jobData.artifacts.slice():[];
+  lastBuildRemoteUrl=safeGitHubRunUrl(jobData.remote_run_url);
   jobDone=isTerminalJob(jobData.status);
   const label=(jobData.label||"").toLowerCase();
   if(jobData.action==="github-build")executionMode="github";
@@ -765,6 +786,8 @@ function formatBytes(bytes){
  function updateJobUi(job,purpose){
   if(purpose!=="install"&&purpose!=="device"&&purpose!=="copy")lastLog=job.output||lastLog;
   if(purpose==="build"){
+   lastBuildArtifacts=Array.isArray(job.artifacts)?job.artifacts.slice():[];
+   lastBuildRemoteUrl=safeGitHubRunUrl(job.remote_run_url);
    lastBuildStatus=job.status;lastLog=job.output||lastLog;
    const terminal=isTerminalJob(job.status);
    $("progressPanel").classList.remove("hidden");$("progressActivity").dataset.state=job.status||"running";
@@ -1152,29 +1175,74 @@ function formatBytes(bytes){
   catch(e){$("quietNotice").textContent=e.message;$("cancelBuild").disabled=false;}
  }
  function renderArtifactActions(){
-   const entries=[{kind:"debug",artifact:profile&&profile.debug_apk,button:"copyDebug",hint:"debugCopyHint"},{kind:"release",artifact:profile&&profile.release_apk,button:"copyRelease",hint:"releaseCopyHint"}];
-   let readyCount=0;
-   for(const item of entries){
-    const ready=!!(item.artifact&&item.artifact.exists),button=$(item.button),hint=$(item.hint),prefix=item.kind,suffix=prefix==="debug"?"Debug":"Release",card=$(prefix+"ArtifactCard");
-     if(card)card.classList.toggle("hidden",!ready);
-    const status=$(prefix+"ArtifactStatus"),meta=$(prefix+"ArtifactMeta"),pathButton=$("copy"+suffix+"Path"),pathRow=$(prefix+"ArtifactDetails"),fullPath=item.artifact&&item.artifact.path||"";
-     if(pathRow)pathRow.classList.toggle("hidden",!fullPath);
-    const filename=fullPath.split(/[\\/]/).filter(Boolean).pop()||"";
-    button.disabled=!ready;button.classList.toggle("green",ready);button.classList.toggle("secondary",!ready);button.classList.remove("ghost");
-    if(status){status.textContent=ready?"Ready":"Not built";status.classList.remove("status-result-success","status-result-warning");status.classList.add(ready?"status-result-success":"status-result-warning");}
-    if(meta)meta.textContent=ready?filename+" · "+formatBytes(item.artifact.size||0):"Build this variant to generate an APK";
-    if(pathButton)pathButton.disabled=!fullPath;
-    $(prefix+"Path").textContent=fullPath||"Not configured";
-    if(!ready){hint.textContent="Not built yet. Build a "+suffix+" APK to enable these actions.";hint.className="artifact-action-hint missing";}
-    else if(deviceReadiness&&!deviceReadiness.downloads_ready){hint.textContent="APK ready. Enable Downloads access in Pre-build checks to export it.";hint.className="artifact-action-hint warning";}
-    else if(deviceReadiness&&deviceReadiness.downloads_ready){hint.textContent="Ready to copy into Android Downloads. Android will ask before installation.";hint.className="artifact-action-hint ready";}
-    else{hint.textContent="APK ready. Downloads access will be checked when you copy it.";hint.className="artifact-action-hint ready";}
-    if(ready)readyCount++;
+  const artifacts=Array.isArray(lastBuildArtifacts)?lastBuildArtifacts:[];
+  const entries=[
+   {kind:"debug",label:"Debug APK",profileArtifact:profile&&profile.debug_apk,button:"copyDebug",hint:"debugCopyHint",pathRow:"debugArtifactDetails",pathText:"debugPath",pathButton:"copyDebugPath"},
+   {kind:"release",label:"Release APK",profileArtifact:profile&&profile.release_apk,button:"copyRelease",hint:"releaseCopyHint",pathRow:"releaseArtifactDetails",pathText:"releasePath",pathButton:"copyReleasePath"},
+   {kind:"aab",label:"Release AAB",profileArtifact:profile&&profile.release_aab,button:"downloadAab",hint:"aabCopyHint",pathRow:"aabArtifactDetails",pathText:"aabPath",pathButton:"copyAabPath"}
+  ];
+  let readyCount=0;
+  for(const item of entries){
+   const recordIndex=artifacts.findIndex(record=>record&&record.label===item.label&&
+    typeof record.filename==="string"&&typeof record.relative_path==="string"&&
+    Number.isFinite(Number(record.size_bytes)));
+   const record=recordIndex>=0?artifacts[recordIndex]:null;
+   const ready=lastBuildStatus==="completed"&&!!record;
+   const card=$(item.kind+"ArtifactCard"),button=$(item.button),hint=$(item.hint);
+   if(card)card.classList.toggle("hidden",!ready);
+   const status=$(item.kind+"ArtifactStatus"),meta=$(item.kind+"ArtifactMeta");
+   const fullPath=ready&&item.profileArtifact&&typeof item.profileArtifact.path==="string"
+    ?item.profileArtifact.path
+    :ready&&profile&&profile.build_dir?String(profile.build_dir).replace(/[\\/]+$/,"")+"/"+record.relative_path:"";
+   const pathRow=$(item.pathRow),pathButton=$(item.pathButton);
+   if(pathRow){pathRow.classList.toggle("hidden",!ready||!fullPath);pathRow.open=false;}
+   if(pathButton)pathButton.disabled=!ready||!fullPath;
+   const pathText=$(item.pathText);if(pathText)pathText.textContent=fullPath||"Not available";
+   if(button){
+    button.disabled=!ready;
+    button.classList.toggle("green",ready);
+    button.classList.toggle("secondary",!ready);
+    button.classList.remove("ghost");
    }
-   $("artifactOverviewStatus").textContent=readyCount?readyCount+" available":"None available";
-   $("artifactOverview").textContent=readyCount===2?"Debug and Release APKs are available to export.":readyCount===1?"One APK is available to export from this project worktree.":"No APK files are currently available in this project worktree.";
-   return readyCount;
+   if(status){
+    status.textContent=ready?"Ready":"Not built";
+    status.classList.remove("status-result-success","status-result-warning");
+    status.classList.add(ready?"status-result-success":"status-result-warning");
+   }
+   if(meta)meta.textContent=ready?record.filename+" · "+formatBytes(Number(record.size_bytes)||0):
+    (item.kind==="aab"?"Build a Release AAB to enable download":"Build this variant to generate an APK");
+   if(!ready){
+    hint.textContent=lastBuildStatus==="completed"
+     ?"The latest build did not produce this artifact."
+     :"Only outputs from the latest successful build are shown here.";
+    hint.className="artifact-action-hint missing";
+   }else if(item.kind==="aab"){
+    hint.textContent="Ready for Google Play Console. An AAB cannot be installed directly on your phone.";
+    hint.className="artifact-action-hint ready";
+   }else if(deviceReadiness&&!deviceReadiness.downloads_ready){
+    hint.textContent="APK ready. Enable Downloads access in Device readiness to export it.";
+    hint.className="artifact-action-hint warning";
+   }else if(deviceReadiness&&deviceReadiness.downloads_ready){
+    hint.textContent="Ready to copy into Android Downloads. Android will ask before installation.";
+    hint.className="artifact-action-hint ready";
+   }else{
+    hint.textContent="APK ready. Downloads access will be checked when you copy it.";
+    hint.className="artifact-action-hint ready";
+   }
+   if(ready)readyCount++;
   }
+  const remoteCompleted=lastBuildStatus==="completed"&&!!lastBuildRemoteUrl;
+  $("artifactOverviewStatus").textContent=remoteCompleted?"GitHub Actions":readyCount?readyCount+" available":"None available";
+  $("artifactOverview").textContent=remoteCompleted
+   ?"This build completed on GitHub Actions. Open the matching workflow run below to review its artifacts."
+   :readyCount===1?"1 artifact from the latest successful build is available."
+   :readyCount>1?readyCount+" artifacts from the latest successful build are available."
+   :lastBuildStatus==="failed"||lastBuildStatus==="cancelled"||lastBuildStatus==="interrupted"
+    ?"The latest build did not complete. Outputs from earlier builds are not shown as current results; use Recent builds to revisit older build records."
+    :lastBuildStatus==="completed"?"The latest build completed, but no APK or AAB output was found. Check build diagnostics."
+    :"No artifacts from a successful build are available yet.";
+  return readyCount;
+ }
   function setInstallFeedbackTone(tone){
   const node=$("installFeedback");node.classList.remove("ok","warn");if(tone)node.classList.add(tone);
  }
@@ -1185,6 +1253,11 @@ function formatBytes(bytes){
  function renderResult(){
   const status=lastJobPurpose==="build"?lastBuildStatus:"";
   const success=status==="completed";
+  const remoteRunUrl=safeGitHubRunUrl(lastBuildRemoteUrl);
+  const remoteCard=$("githubResultCard"),remoteLink=$("githubResultUrl");
+  remoteCard.classList.toggle("hidden",!remoteRunUrl||!success);
+  if(remoteRunUrl){remoteLink.href=remoteRunUrl;remoteLink.textContent="Open matching workflow run";}
+  else remoteLink.removeAttribute("href");
   $("resultHeading").textContent=success?"Build completed":status==="cancelled"?"Build cancelled":status==="failed"?"Build failed":"Build result";
   $("resultHeading").classList.remove("result-heading-success","result-heading-danger","result-heading-warning");
   $("resultHeading").classList.add(success?"result-heading-success":status==="failed"?"result-heading-danger":"result-heading-warning");
@@ -1202,7 +1275,11 @@ function formatBytes(bytes){
   $("installRelease").disabled=!(profile&&profile.release_apk&&profile.release_apk.exists);
   $("installDiagnostics").classList.add("hidden");$("installFeedback").classList.add("hidden");
   const availableCount=renderArtifactActions();
-  if(success)$("resultSummary").textContent=availableCount===0?"Build completed, but no APK is currently available. Check build diagnostics.":`Build completed. ${availableCount===1?"One APK is":availableCount+" APKs are"} available to export.`;
+  if(success)$("resultSummary").textContent=remoteRunUrl
+   ?"Build completed on GitHub Actions. Open the matching workflow run to view its artifacts."
+   :availableCount===0?"Build completed, but no APK or AAB was produced. Check build diagnostics."
+   :availableCount===1?"Build completed. One artifact is available."
+   :"Build completed. "+availableCount+" artifacts are available.";
   $("resultLog").textContent=lastLog||"No logs for this operation.";
   const lines=String(lastLog||"").split(/\r?\n/).filter(Boolean).length;
   $("resultLogMeta").textContent=lines?lines+" lines · saved locally":"No log output";
@@ -1253,6 +1330,33 @@ function formatBytes(bytes){
    setInstallFeedbackTone("warn");$("installFeedback").textContent="Could not copy "+label+" to Downloads. See Transfer diagnostics.";
    setArtifactCopyFeedback(kind,"Copy failed. Check Transfer diagnostics for details.","warning");$("installLog").textContent=error.message;
   }finally{button.disabled=!(artifact&&artifact.exists);}
+ }
+ async function downloadCurrentArtifact(label,button){
+  const index=lastBuildArtifacts.findIndex(record=>record&&record.label===label&&
+   typeof record.filename==="string"&&typeof record.relative_path==="string");
+  if(lastBuildStatus!=="completed"||!lastBuildJobId||index<0)
+   throw new Error(label+" is not available from the latest successful build.");
+  if(lastBuildRemoteUrl)
+   throw new Error("This artifact belongs to a GitHub Actions run. Open the matching workflow run to download it.");
+  const record=lastBuildArtifacts[index],previousDisabled=button.disabled;
+  button.disabled=true;
+  try{
+   const response=await fetch("/api/history/"+encodeURIComponent(lastBuildJobId)+"/artifacts/"+index,{
+    method:"GET",headers:{"X-DevConsole-Token":token},cache:"no-store"
+   });
+   if(!response.ok){
+    let message="Could not download "+label+".";
+    try{const payload=await response.json();if(payload&&payload.error)message=payload.error;}catch(_){}
+    throw new Error(message);
+   }
+   const blob=await response.blob();
+   if(!blob.size)throw new Error("The downloaded "+label+" was empty.");
+   const objectUrl=URL.createObjectURL(blob),anchor=document.createElement("a");
+   anchor.href=objectUrl;anchor.download=record.filename;anchor.rel="noopener";
+   document.body.append(anchor);anchor.click();anchor.remove();
+   window.setTimeout(()=>URL.revokeObjectURL(objectUrl),1500);
+   notify(label+" download started.","success");
+  }finally{button.disabled=previousDisabled;}
  }
  async function fetchFullLogs(){
   const buildLogId=lastBuildJobId||(lastJobPurpose==="build"?lastJobId:"");
@@ -1829,14 +1933,19 @@ function formatBytes(bytes){
   $("installRelease").onclick=()=>runInstall("installrelease");
   $("copyDebug").onclick=()=>copyApk("debug");
   $("copyRelease").onclick=()=>copyApk("release");
-  $("copyDebugPath").onclick=()=>copyText(profile&&profile.debug_apk&&profile.debug_apk.path).then(()=>notify("Debug APK path copied.","success")).catch(error=>notify(error.message,"error"));
-  $("copyReleasePath").onclick=()=>copyText(profile&&profile.release_apk&&profile.release_apk.path).then(()=>notify("Release APK path copied.","success")).catch(error=>notify(error.message,"error"));
+  $("copyDebugPath").onclick=()=>copyText($("debugPath").textContent).then(()=>notify("Debug APK path copied.","success")).catch(error=>notify(error.message,"error"));
+  $("copyReleasePath").onclick=()=>copyText($("releasePath").textContent).then(()=>notify("Release APK path copied.","success")).catch(error=>notify(error.message,"error"));
+  $("copyAabPath").onclick=()=>copyText($("aabPath").textContent).then(()=>notify("Release AAB path copied.","success")).catch(error=>notify(error.message,"error"));
+  $("downloadAab").onclick=()=>downloadCurrentArtifact("Release AAB",$("downloadAab")).catch(error=>notify(error.message,"error"));
   $("copyResultLog").onclick=()=>copyLogs().catch(e=>notify(e.message));$("shareResultLog").onclick=shareLogs;
   $("buildAgain").onclick=()=>{synced=true;showStep(4);};
   $("newWorkflow").onclick=()=>{clearBuildResumeStateForNewWorkflow();synced=false;selectedBranch=profile?profile.branch:"";showStep(1);};
   $("refreshHistory").onclick=()=>loadHistory();
   $("clearHistory").onclick=()=>clearHistory().catch(error=>notify(error.message,"error"));
   $("refresh").onclick=async()=>{
+   const button=$("refresh");
+   if(workspaceRefreshInProgress)return;
+   workspaceRefreshInProgress=true;button.disabled=true;button.setAttribute("aria-busy","true");button.title="Refreshing workspace…";
    try{
     await refreshState();await loadHistory();
     if(activeJob&&lastJobPurpose==="build"){
@@ -1849,7 +1958,7 @@ function formatBytes(bytes){
       }else if(!polling)pollJob(jobId,"build").catch(error=>{$("quietNotice").textContent=error.message;});
      }catch(error){
       if(error.status!==404)throw error;
-      forgetBuildJob();activeJob=null;lastJobId="";lastLog="";jobDone=false;lastBuildStatus="";
+      forgetBuildJob();activeJob=null;lastJobId="";lastLog="";jobDone=false;lastBuildStatus="";lastBuildArtifacts=[];lastBuildRemoteUrl="";
       const message="The previous build record is no longer available, usually because Studio restarted. Check Termux/Gradle output before starting another build.";
       $("progressTitle").textContent="Build status unavailable";$("progressStatus").textContent="Unknown";$("buildLog").textContent=message;$("quietNotice").textContent=message;
       renderBuildAvailability();$("viewResult").disabled=true;$("viewResult").textContent="View result";$("cancelBuild").disabled=true;
@@ -1859,10 +1968,31 @@ function formatBytes(bytes){
     if(activeStep===2)await loadBranches(false);
     if(activeStep===4)renderExecution();
    }catch(e){notify("Refresh failed: "+e.message);}
+   finally{
+    workspaceRefreshInProgress=false;button.disabled=false;button.removeAttribute("aria-busy");
+    button.title="Refresh project state, build status and recent builds";
+   }
   };
   $("checkUpdates").onclick=()=>checkUpdates(true);$("applyUpdate").onclick=applyUpdate;
   const updateControls=$("studioUpdates").querySelector(".update-controls");
+  const projectActions=document.querySelector(".project-management-details");
   updateControls.addEventListener("toggle",()=> $("studioUpdates").classList.toggle("manage-open",updateControls.open));
+  // Close after the outside target receives its click; closing on pointerdown can reflow
+  // a normal-flow disclosure before the browser dispatches the click to a control below it.
+  document.addEventListener("click",event=>{
+   if(projectActions&&projectActions.open&&!projectActions.contains(event.target))projectActions.open=false;
+   if(updateControls&&updateControls.open&&!updateControls.contains(event.target))updateControls.open=false;
+  });
+  document.addEventListener("keydown",event=>{
+   if(event.key!=="Escape")return;
+   if(projectActions&&projectActions.open){
+    event.preventDefault();closeProjectActionMenu(true);event.stopImmediatePropagation();return;
+   }
+   if(updateControls&&updateControls.open&&!(event.target instanceof Element&&event.target.closest("#updateBranchMenu"))){
+    event.preventDefault();updateControls.open=false;const summary=updateControls.querySelector("summary");if(summary)summary.focus();
+    event.stopImmediatePropagation();
+   }
+  });
   $("updateBranch").onclick=()=>{if($("updateBranchMenu").classList.contains("hidden"))openSourceBranchMenu();else closeSourceBranchMenu(false);};
   $("updateBranch").addEventListener("keydown",event=>{if(event.key==="ArrowDown"){event.preventDefault();openSourceBranchMenu();}});
   $("updateBranchMenu").addEventListener("keydown",event=>{if(event.key==="Escape"){event.preventDefault();closeSourceBranchMenu(true);}});

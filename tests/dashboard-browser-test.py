@@ -36,6 +36,7 @@ PROFILE = {
     "local_keystore_alias": "",
     "debug_apk": {"path": "/tmp/android-app/app/build/outputs/apk/debug/app-debug.apk", "exists": True, "size": 81920},
     "release_apk": {"path": "/tmp/android-app/app/build/outputs/apk/release/app-release.apk", "exists": False},
+    "release_aab": {"path": "/tmp/android-app/app/build/outputs/bundle/release/app-release.aab", "exists": True, "size": 90112},
 }
 
 
@@ -91,8 +92,14 @@ class StudioHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/") and not self.authorized():
             return self.send_payload(403, {"error": "Unauthorized"})
         if path == "/api/state":
+            delay = float(getattr(self.server, "next_state_delay", 0) or 0)
+            if delay:
+                self.server.next_state_delay = 0
+                time.sleep(delay)
             requested = parse_qs(urlparse(self.path).query).get("profile", [""])[0]
-            if requested == "second-project":
+            removed = getattr(self.server, "removed_projects", set())
+            visible_profiles = [item for item in PROFILE["profiles"] if item["slug"] not in removed]
+            if requested == "second-project" and requested not in removed:
                 selected_profile = {
                     **PROFILE,
                     "name": "Second Project",
@@ -100,10 +107,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                     "repo": "example/second-app",
                     "project_dir": "/tmp/second-app",
                     "build_dir": "/tmp/second-app/.devconsole-worktree",
-                    "profiles": PROFILE["profiles"],
+                    "profiles": visible_profiles,
                 }
             else:
-                selected_profile = PROFILE
+                selected_profile = {**PROFILE, "profiles": visible_profiles}
             return self.send_payload(200, {"profile": selected_profile, "port": self.server.server_port})
         if path == "/api/settings":
             return self.send_payload(200, {
@@ -181,6 +188,14 @@ class StudioHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"browser-test")
             return
+        if path == "/api/history/build-browser-1/artifacts/1":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", 'attachment; filename="app-release.aab"')
+            self.send_header("Content-Length", "16")
+            self.end_headers()
+            self.wfile.write(b"browser-test-aab")
+            return
         if path.startswith("/api/jobs/"):
             tail = path[len("/api/jobs/"):]
             job_id, _, suffix = tail.partition("/")
@@ -213,6 +228,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     PROFILE["last_sync_at"] = job.get("finished_at") or job.get("last_output_at") or stamp
                     PROFILE["last_sync_branch"] = job.get("branch", "")
                 elif job["status"] in ("failed", "cancelled", "interrupted"):
+                    job["artifacts"] = []
                     job["current_task"] = "Build " + job["status"]
                     job["output"] = "CURRENT RUN " + job["status"].upper()
                     job["exit_code"] = 1 if job["status"] == "failed" else None
@@ -231,6 +247,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         stamp = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
         if path == "/api/projects/remove":
             self.server.project_remove_requests = getattr(self.server, "project_remove_requests", 0) + 1
+            self.server.removed_projects.add(body.get("slug", ""))
             return self.send_payload(200, {
                 "removed": True, "slug": body.get("slug", ""),
                 "name": "Browser QA Project",
@@ -298,24 +315,26 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self.server.job_poll_sequences[job["id"]] = list(poll_statuses)
             self.jobs[job["id"]] = job
             self.history.append(job)
-            self.history.append({
-                "id": "github-build-browser-1", "action": "github-build",
-                "label": "GitHub Actions: build", "status": "completed",
-                "started_at": stamp, "finished_at": stamp, "exit_code": 0,
-                "current_task": "Build completed", "last_output_at": stamp, "elapsed_seconds": 4,
-                "mode": "github", "profile_name": PROFILE["name"], "branch": "main", "commit": "b" * 40,
-                "remote_run_id": "123456789",
-                "remote_run_url": "https://github.com/example/android-app/actions/runs/123456789",
-                "artifacts": [], "output": "Workflow completed.",
-            })
-            self.history.append({
-                "id": "invalid-run-browser-1", "action": "github-build",
-                "label": "Invalid run link fixture", "status": "completed",
-                "started_at": stamp, "finished_at": stamp, "exit_code": 0,
-                "mode": "github", "profile_name": PROFILE["name"], "branch": "main", "commit": "c" * 40,
-                "remote_run_id": "987654321",
-                "remote_run_url": "javascript:alert(1)", "artifacts": [],
-            })
+            if not any(item.get("id") == "github-build-browser-1" for item in self.history):
+                self.history.append({
+                    "id": "github-build-browser-1", "action": "github-build",
+                    "label": "GitHub Actions: build", "status": "completed",
+                    "started_at": stamp, "finished_at": stamp, "exit_code": 0,
+                    "current_task": "Build completed", "last_output_at": stamp, "elapsed_seconds": 4,
+                    "mode": "github", "profile_name": PROFILE["name"], "branch": "main", "commit": "b" * 40,
+                    "remote_run_id": "123456789",
+                    "remote_run_url": "https://github.com/example/android-app/actions/runs/123456789",
+                    "artifacts": [], "output": "Workflow completed.",
+                })
+            if not any(item.get("id") == "invalid-run-browser-1" for item in self.history):
+                self.history.append({
+                    "id": "invalid-run-browser-1", "action": "github-build",
+                    "label": "Invalid run link fixture", "status": "completed",
+                    "started_at": stamp, "finished_at": stamp, "exit_code": 0,
+                    "mode": "github", "profile_name": PROFILE["name"], "branch": "main", "commit": "c" * 40,
+                    "remote_run_id": "987654321",
+                    "remote_run_url": "javascript:alert(1)", "artifacts": [],
+                })
             return self.send_payload(200, {"job_id": job["id"]})
         if path == "/api/history/clear":
             count = len(self.history)
@@ -341,6 +360,8 @@ def main():
     server.last_update_request = {}
     server.concurrency_limit = 5
     server.project_remove_requests = 0
+    server.removed_projects = set()
+    server.next_state_delay = 0
     server.update_branch_error = ""
     server.update_source_branches = [
         {"name": "main", "sha": "a" * 40, "installed": True, "last_commit_at": "2026-11-04T08:15:00Z", "message": "Update Studio source picker"},
@@ -419,6 +440,16 @@ def main():
             mobile = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
             mobile.goto(base, wait_until="networkidle")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
+            refresh_button = mobile.locator("#refresh")
+            expect(refresh_button).to_have_accessible_name("Refresh workspace")
+            expect(refresh_button).to_have_attribute("title", "Refresh project state, build status and recent builds")
+            server.next_state_delay = 0.25
+            refresh_button.click()
+            expect(refresh_button).to_be_disabled()
+            expect(refresh_button).to_have_attribute("aria-busy", "true")
+            expect(refresh_button).to_have_attribute("title", "Refreshing workspace…")
+            expect(refresh_button).to_be_enabled(timeout=5000)
+            expect(refresh_button).not_to_have_attribute("aria-busy", "true")
             update_manage = mobile.locator("#studioUpdates .update-controls")
             expect(update_manage).not_to_have_attribute("open", "")
             update_manage.locator("summary").click()
@@ -447,6 +478,13 @@ def main():
             update_manage.locator("summary").click()
             expect(update_manage).not_to_have_attribute("open", "")
             expect(mobile.locator("#studioUpdates")).not_to_have_class(re.compile("manage-open"))
+            update_manage.locator("summary").click()
+            mobile.locator("#projectSummary").click()
+            expect(update_manage).not_to_have_attribute("open", "")
+            update_manage.locator("summary").click()
+            mobile.keyboard.press("Escape")
+            expect(update_manage).not_to_have_attribute("open", "")
+            expect(update_manage.locator("summary")).to_be_focused()
             header_layout = mobile.evaluate("""() => {
                 const brand = document.querySelector(".brand").getBoundingClientRect();
                 const actions = document.querySelector(".top-actions").getBoundingClientRect();
@@ -497,6 +535,30 @@ def main():
             mobile.locator('#confirmDialog button[value="cancel"]').click()
             expect(mobile.locator("#confirmDialog")).not_to_be_visible()
             assert server.project_remove_requests == 0, "cancelling project removal must not call the remove API"
+            expect(project_actions).not_to_have_attribute("open", "")
+            project_actions.locator("summary").click()
+            mobile.keyboard.press("Escape")
+            expect(project_actions).not_to_have_attribute("open", "")
+            expect(project_actions.locator("summary")).to_be_focused()
+            project_actions.locator("summary").click()
+            mobile.locator("#stepper").click()
+            expect(project_actions).not_to_have_attribute("open", "")
+            profile_trigger.click()
+            profile_menu.locator('[data-value="second-project"]').click()
+            expect(profile_select).to_have_value("second-project")
+            expect(mobile.locator("#projectSummary .card-title")).to_have_text("Second Project")
+            project_actions.locator("summary").click()
+            expect(project_actions).to_have_attribute("open", "")
+            mobile.locator("#removeProject").click()
+            expect(project_actions).not_to_have_attribute("open", "")
+            expect(mobile.locator("#confirmDialog")).to_be_visible()
+            mobile.locator('#confirmDialog button[value="confirm"]').click()
+            expect(mobile.locator("#confirmDialog")).not_to_be_visible()
+            expect(project_actions).not_to_have_attribute("open", "")
+            expect(mobile.locator("#profileSelect option")).to_have_count(1)
+            expect(profile_select).to_have_value("browser-qa")
+            expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
+            assert server.project_remove_requests == 1, "confirming project removal must call the remove API exactly once"
             project_safety_notice = mobile.locator("#step1 .notice")
             expect(project_safety_notice).to_be_visible()
             expect(project_safety_notice).to_contain_text("Builds use a separate working copy")
@@ -1232,19 +1294,30 @@ def main():
             mobile.locator("#viewResult").click()
             expect(mobile.locator("#resultHeading")).to_have_text("Build completed")
             expect(mobile.locator("#resultLogDetails")).not_to_have_attribute("open", "")
-            expect(mobile.locator("#artifactOverviewStatus")).to_have_text("1 available")
-            expect(mobile.locator("#artifactOverview")).to_contain_text("One APK")
-            expect(mobile.locator("#resultSummary")).to_contain_text("One APK is available")
-            expect(mobile.locator("#artifactResultsCard .artifact-entry:visible")).to_have_count(1)
+            expect(mobile.locator("#artifactOverviewStatus")).to_have_text("2 available")
+            expect(mobile.locator("#artifactOverview")).to_contain_text("2 artifacts from the latest successful build")
+            expect(mobile.locator("#resultSummary")).to_contain_text("2 artifacts are available")
+            expect(mobile.locator("#artifactResultsCard .artifact-entry:visible")).to_have_count(2)
             expect(mobile.locator("#artifactLearnMore")).to_be_visible()
             expect(mobile.locator("#artifactLearnMore")).to_contain_text("Copy keeps the build output unchanged")
             debug_path_details = mobile.locator("#debugArtifactDetails")
             expect(debug_path_details).to_be_visible()
             expect(debug_path_details).to_have_class(re.compile("artifact-path-detail"))
+            expect(debug_path_details.locator("summary")).to_be_visible()
+            expect(debug_path_details.locator("#debugPath")).to_be_hidden()
+            debug_path_details.locator("summary").click()
             expect(debug_path_details.locator("#debugPath")).to_be_visible()
             expect(debug_path_details.locator("#debugPath")).to_contain_text("app-debug.apk")
             expect(debug_path_details.locator("#copyDebugPath")).to_be_enabled()
             expect(mobile.locator("#releaseArtifactDetails")).to_be_hidden()
+            expect(mobile.locator("#aabArtifactCard")).to_be_visible()
+            expect(mobile.locator("#aabArtifactMeta")).to_contain_text("app-release.aab")
+            expect(mobile.locator("#downloadAab")).to_be_enabled()
+            expect(mobile.locator("#aabCopyHint")).to_contain_text("cannot be installed directly")
+            with mobile.expect_download() as aab_download_info:
+                mobile.locator("#downloadAab").click()
+            aab_download = aab_download_info.value
+            assert aab_download.suggested_filename == "app-release.aab"
             expect(mobile.locator("#resultStatus")).to_have_class(re.compile("status-result-success"))
             assert mobile.locator("#copyDebug").evaluate("(node) => node.classList.contains('green')")
             expect(mobile.locator("#copyDebug")).to_be_enabled()
@@ -1262,6 +1335,17 @@ def main():
             expect(mobile.locator("#installDiagnostics")).to_be_visible()
             expect(mobile.locator("#copyInstallLog")).to_be_visible()
             expect(mobile.locator("#installLog")).not_to_be_empty()
+            mobile.locator("#buildAgain").click()
+            expect(mobile.locator("#step4")).to_be_visible()
+            server.build_scenarios.append({"poll_statuses": ["queued", "running", "failed"]})
+            mobile.locator("#startBuild").click()
+            expect(mobile.locator("#progressStatus")).to_have_text("Failed", timeout=8000)
+            mobile.locator("#viewResult").click()
+            expect(mobile.locator("#resultHeading")).to_have_text("Build failed")
+            expect(mobile.locator("#artifactResultsCard .artifact-entry:visible")).to_have_count(0)
+            expect(mobile.locator("#artifactOverview")).to_contain_text("Outputs from earlier builds are not shown as current results")
+            expect(mobile.locator("#debugArtifactCard")).to_be_hidden()
+            expect(mobile.locator("#aabArtifactCard")).to_be_hidden()
             mobile.locator("#newWorkflow").click()
             expect(mobile.locator("#step1")).to_be_visible()
             assert mobile.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") is None, (

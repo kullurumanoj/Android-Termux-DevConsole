@@ -292,6 +292,12 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'function shouldHideTerminalOperation(purpose,status)' in html
         assert 'd.classList.toggle("hidden",shouldHideTerminalOperation(purpose,status))' in html
         assert 'const canInspectOutput=!!hasOutput&&!inlineDiagnostics' in html
+        assert 'function closeProjectActionMenu(restoreFocus=false)' in html
+        assert 'closeProjectActionMenu(true)' in html
+        assert 'projectActions&&projectActions.open&&!projectActions.contains(event.target)' in html
+        assert 'workspaceRefreshInProgress=true' in html
+        assert 'button.setAttribute("aria-busy","true")' in html
+        assert 'safeGitHubRunUrl(value)' in html
         assert '$("operationDismiss").classList.toggle("hidden",!failed||inlineDiagnostics)' in html
         assert 'themeSelect.addEventListener("change",()=>applyTheme(themeSelect.value,true))' in html
         assert '.theme-control .studio-select-trigger' in html
@@ -305,10 +311,16 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="continue5"' not in html
         assert 'data-step="4"' in html and 'data-step="5"' in html
         assert 'const workflowPosition=n;' in html
-        assert 'const ready=!!(item.artifact&&item.artifact.exists)' in html
-        assert 'card.classList.toggle("hidden",!ready)' in html
+        assert 'const ready=lastBuildStatus==="completed"&&!!record' in html
+        assert 'record.label===item.label' in html
+        assert 'lastBuildArtifacts=Array.isArray(job.artifacts)?job.artifacts.slice():[]' in html
         assert 'class="artifact-path-detail hidden" id="debugArtifactDetails"' in html
         assert 'class="artifact-path-detail hidden" id="releaseArtifactDetails"' in html
+        assert 'class="artifact-path-detail hidden" id="aabArtifactDetails"' in html
+        assert 'id="aabArtifactCard"' in html and 'id="downloadAab"' in html
+        assert 'async function downloadCurrentArtifact(label,button)' in html
+        assert 'fetch("/api/history/"+encodeURIComponent(lastBuildJobId)+"/artifacts/"+index' in html
+        assert 'id="githubResultCard"' in html and 'id="githubResultUrl"' in html
         assert 'return readyCount;' in html
         assert 'theme-select-picker' not in html and 'theme-menu-open' not in html
         assert "Operation completed successfully." not in html
