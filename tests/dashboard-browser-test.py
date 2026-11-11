@@ -797,7 +797,7 @@ def main():
             expect(mobile.locator("#workspace-content")).to_have_attribute("aria-hidden", "true")
             expect(mobile.locator("#stepper")).not_to_be_visible()
             expect(mobile.locator("#utilityModeBar")).to_be_visible()
-            expect(mobile.locator("#utilityModeBar")).to_contain_text("TOOLS MODE")
+            expect(mobile.locator("#utilityModeBar")).to_contain_text("WORKSPACE")
             expect(mobile.locator("#workspaceTools")).to_have_attribute("aria-label", "Back to build workflow")
             expect(mobile.locator("body")).to_have_attribute("data-app-view", "tools")
             tools_panel_style = mobile.locator("#utilities-content").evaluate(
