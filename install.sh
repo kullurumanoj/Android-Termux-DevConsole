@@ -145,7 +145,7 @@ if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 fi
 compat_wrapper="$(printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$SHARE_DIR/tools/setup-aapt2-compat.sh")"
 shortcut_content="$(printf '#!/data/data/com.termux/files/usr/bin/bash\nexec %q --web\n' "$BIN_DIR/android-devconsole")"
-[[ "$ROOT" != *
+state_content="$(printf 'UPDATE_BRANCH=%s\nINSTALLED_SHA=%s\n' "$UPDATE_BRANCH" "$INSTALLED_SHA")"
 
 stage_install_copy "$ROOT/bin/android-devconsole" "$BIN_DIR/android-devconsole" 755
 stage_install_copy "$ROOT/web/server.py" "$SHARE_DIR/server.py" 644
