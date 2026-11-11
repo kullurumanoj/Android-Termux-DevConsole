@@ -389,8 +389,8 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="maxConcurrentJobs"' in html and 'id="saveConcurrencySettings"' in html
         assert 'async function loadConcurrencySettings()' in html
         assert 'async function saveConcurrencySettings()' in html
-         assert 'async function postWithQueue(path,payload,label)' in html
-         assert 'queue_when_busy:true' in html
+        assert 'async function postWithQueue(path,payload,label)' in html
+        assert 'queue_when_busy:true' in html
         restore_start = html.index('async function restoreBuildProgress()')
         restore_end = html.index('function updateJobUi(job,purpose)', restore_start)
         restore_logic = html[restore_start:restore_end]
