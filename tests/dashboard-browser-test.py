@@ -1104,6 +1104,16 @@ def main():
                 "whiteSpace": "nowrap", "overflow": "hidden", "textOverflow": "ellipsis"
             }, f"long selected values should truncate without stretching dropdown controls: {workflow_value_metrics}"
             expect(mobile.locator("#step4")).to_be_visible()
+            jdk_panel = mobile.locator("#jdkPanel")
+            expect(jdk_panel).to_be_hidden()  # GitHub Actions does not expose local Java controls.
+            mobile.locator('input[name="executionMode"][value="offline"]').check()
+            expect(jdk_panel).to_be_visible()
+            expect(mobile.locator("#jdkFeedback")).to_contain_text("Java")
+            assert mobile.locator("#stepper").get_attribute("aria-label").endswith("Build")
+            mobile.screenshot(path=str(artifacts / "studio-jdk-mobile.png"), full_page=True)
+            mobile.locator('input[name="executionMode"][value="github"]').check()
+            expect(jdk_panel).to_be_hidden()
+            expect(mobile.locator("#workflowPanel")).to_be_visible()
             build_trigger = mobile.locator("#buildKindPickerTrigger")
             build_trigger.click()
             build_menu = mobile.locator("#buildKindPickerMenu")
@@ -1341,6 +1351,39 @@ def main():
             desktop.screenshot(path=str(artifacts / "studio-desktop.png"), full_page=True)
             assert desktop.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "desktop viewport overflows horizontally"
             assert desktop.locator(".stepmark").count() == 5
+
+            # Backup & Restore is intentionally progressive: essential safety first, technical detail on demand.
+            backup_page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
+            backup_page.goto(base, wait_until="networkidle")
+            backup_page.locator("#workspaceTools").click()
+            backup_page.locator("#openBackupTools").click()
+            expect(backup_page.locator("#backupView")).to_be_visible()
+            expect(backup_page.locator(".backup-safety-note")).to_contain_text("Your backup is encrypted")
+            expect(backup_page.locator(".backup-safety-note")).to_contain_text("passphrase")
+            expect(backup_page.locator("#backupCreateDetails")).to_have_attribute("open", "")
+            expect(backup_page.locator("#backupRestoreDetails")).not_to_have_attribute("open", "")
+            expect(backup_page.locator("#backupDestinationPath")).to_be_visible()
+            expect(backup_page.locator("#backupPassphrase")).to_be_visible()
+            expect(backup_page.locator("#backupLocalPath")).to_be_hidden()
+            assert backup_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "backup screen overflows on mobile"
+            backup_page.screenshot(path=str(artifacts / "studio-backup-mobile.png"), full_page=True)
+            inventory = backup_page.locator(".backup-inventory")
+            expect(inventory).not_to_have_attribute("open", "")
+            inventory.locator("summary").click()
+            expect(inventory.locator(".backup-inventory-content")).to_be_visible()
+            restore_details = backup_page.locator("#backupRestoreDetails")
+            restore_details.locator("summary").click()
+            expect(backup_page.locator("#backupLocalPath")).to_be_visible()
+            expect(backup_page.locator("#backupRestorePassphrase")).to_be_visible()
+            expect(backup_page.locator("#toolchainDoctorDetails")).not_to_have_attribute("open", "")
+            backup_page.locator("#toolchainDoctorDetails summary").click()
+            expect(backup_page.locator("#doctorToolchainButton")).to_be_visible()
+            backup_page.set_viewport_size({"width": 1365, "height": 900})
+            assert backup_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "backup screen overflows on desktop"
+            backup_page.screenshot(path=str(artifacts / "studio-backup-desktop.png"), full_page=True)
+            backup_page.locator("#workspaceTools").click()
+            expect(backup_page.locator("#utilityHome")).to_be_visible()
+            backup_page.close()
 
             # A failed branch discovery must keep its actionable error visible, and Check must retry discovery.
             server.update_branch_error = "GitHub CLI is not authenticated. Run gh auth login in Termux."
