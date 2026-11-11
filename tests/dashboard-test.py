@@ -187,6 +187,14 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         with urllib.request.urlopen(base + "/", timeout=2) as response:
             html = response.read().decode("utf-8")
             dashboard_csp = response.headers.get("Content-Security-Policy", "")
+        with urllib.request.urlopen(base + "/studio.css", timeout=2) as response:
+            studio_css = response.read().decode("utf-8")
+            assert response.headers.get("Content-Type", "").startswith("text/css")
+            assert response.headers.get("Cache-Control") == "no-cache"
+        with urllib.request.urlopen(base + "/studio.js", timeout=2) as response:
+            studio_js = response.read().decode("utf-8")
+            assert response.headers.get("Content-Type", "").startswith("application/javascript")
+            assert response.headers.get("Cache-Control") == "no-cache"
         with urllib.request.urlopen(base + "/offline.html", timeout=2) as response:
             offline_html = response.read().decode("utf-8")
             offline_csp = response.headers.get("Content-Security-Policy", "")
@@ -209,9 +217,14 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         token = html.split(marker, 1)[1].split('"', 1)[0]
         dashboard_nonce = dashboard_csp.split("nonce-", 1)[1].split("'", 1)[0]
         offline_nonce = offline_csp.split("nonce-", 1)[1].split("'", 1)[0]
-        assert dashboard_nonce and f'<script nonce="{dashboard_nonce}">' in html
-        assert f'<style id="studio-polish" nonce="{dashboard_nonce}">' in html
+        assert dashboard_nonce and f"nonce-{dashboard_nonce}" in dashboard_csp
+        assert '<link rel="stylesheet" href="/studio.css">' in html
+        assert '<script src="/studio.js" defer></script>' in html
+        assert "<style" not in html and "<script nonce=" not in html
+        assert "function renderMode()" in studio_js and "backupRestoreDetails" not in studio_js
+        assert "--dc-accent:#087b65" in studio_css and ".backup-flow-card" in studio_css
         assert offline_nonce and f'<style nonce="{offline_nonce}">' in offline_html
+        html += "\n" + studio_js + "\n" + studio_css
         for policy in (dashboard_csp, offline_csp):
             assert "unsafe-inline" not in policy and "frame-ancestors 'none'" in policy
             assert "script-src-attr 'none'" in policy and "style-src-attr 'none'" in policy
