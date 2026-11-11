@@ -16,7 +16,7 @@ from typing import Any
 
 
 # Bump whenever the installed helper's CLI/API contract changes.
-JDK_MANAGER_API_VERSION = 2
+JDK_MANAGER_API_VERSION = 3
 
 
 MIN_GRADLE_FOR_JAVA = {
@@ -166,6 +166,17 @@ def _candidate_roots(extra_home: str = "") -> list[Path]:
     return roots
 
 
+def _brief_process_failure(result: subprocess.CompletedProcess[str], limit: int = 420) -> str:
+    """Keep actionable stderr/stdout when a native JDK executable aborts."""
+    output = "\n".join(
+        part.strip() for part in (result.stderr or "", result.stdout or "") if part and part.strip()
+    )
+    output = " | ".join(line.strip() for line in output.splitlines() if line.strip())
+    detail = output[:limit]
+    suffix = "…" if len(output) > limit else ""
+    return f"exit code {result.returncode}" + (f": {detail}{suffix}" if detail else "")
+
+
 def _probe_jdk(home: Path) -> dict[str, Any]:
     result: dict[str, Any] = {
         "home": str(home), "healthy": False, "version": None, "major": None,
@@ -183,21 +194,30 @@ def _probe_jdk(home: Path) -> dict[str, Any]:
         java_result = _capture([str(java), "-version"])
         javac_result = _capture([str(javac), "-version"])
         if java_result.returncode or javac_result.returncode:
-            result["reason"] = "java or javac failed its version check."
+            failures = []
+            if java_result.returncode:
+                failures.append("java -version " + _brief_process_failure(java_result))
+            if javac_result.returncode:
+                failures.append("javac -version " + _brief_process_failure(javac_result))
+            result["reason"] = "; ".join(failures)
             return result
         java_text = java_result.stdout + java_result.stderr
         javac_text = javac_result.stdout + javac_result.stderr
         java_major = _parse_java_major(java_text)
         javac_major = _parse_java_major(javac_text)
         if not java_major or not javac_major or java_major != javac_major:
-            result["reason"] = "java and javac versions are missing or do not match."
+            result["reason"] = (
+                "java and javac versions are missing or do not match "
+                f"(java output: {(java_text or 'empty')[:180]!r}; "
+                f"javac output: {(javac_text or 'empty')[:180]!r})."
+            )
             return result
         result["major"] = java_major
         result["version"] = _version_text(_version_tuple(str(java_major)))
         if jlink:
             jlink_result = _capture([str(jlink), "--version"])
             if jlink_result.returncode:
-                result["reason"] = "jlink failed its execution check."
+                result["reason"] = "jlink execution probe failed: " + _brief_process_failure(jlink_result)
                 return result
         # A real compile-and-run probe catches half-working JDK packages where
         # java starts but javac fails during native registration or compilation.
@@ -211,12 +231,14 @@ def _probe_jdk(home: Path) -> dict[str, Any]:
             )
             compiled = _capture([str(javac), "-d", str(root), str(source)], timeout=25)
             if compiled.returncode:
-                detail = (compiled.stderr or compiled.stdout).strip().splitlines()
-                result["reason"] = "javac compile probe failed" + (": " + detail[0][:160] if detail else ".")
+                result["reason"] = "javac compile probe failed: " + _brief_process_failure(compiled)
                 return result
             executed = _capture([str(java), "-cp", str(root), "DevConsoleJdkProbe"], timeout=15)
             if executed.returncode or executed.stdout.strip() != "jdk-ok":
-                result["reason"] = "java could not run the compiled probe class."
+                result["reason"] = (
+                    "java could not run the compiled probe class: "
+                    + _brief_process_failure(executed)
+                )
                 return result
         result["healthy"] = True
         result["reason"] = "java, javac and compile/run probe passed" + ("; jlink passed" if jlink else "")
@@ -430,16 +452,80 @@ def _termux_openjdk_packages(search_output: str) -> dict[int, str]:
     return packages
 
 
+def _termux_tur_components(prefix: Path | None = None) -> set[str]:
+    """Read enabled TUR components from legacy .list and Deb822 .sources files."""
+    termux_prefix = prefix or Path(os.environ.get("PREFIX", "/data/data/com.termux/files/usr"))
+    apt_root = termux_prefix / "etc" / "apt"
+    source_files: list[Path] = []
+    legacy_sources = apt_root / "sources.list"
+    if legacy_sources.is_file():
+        source_files.append(legacy_sources)
+    source_dir = apt_root / "sources.list.d"
+    if source_dir.is_dir():
+        try:
+            source_files.extend(
+                path for path in sorted(source_dir.iterdir())
+                if path.is_file() and path.suffix.lower() in (".list", ".sources")
+            )
+        except OSError:
+            pass
+    components: set[str] = set()
+
+    def is_tur_uri(value: str) -> bool:
+        return bool(re.match(r"^https?://tur\\.kcubeterm\\.com/?$", value.strip(), re.I))
+
+    for source_file in source_files:
+        try:
+            content = source_file.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if source_file.suffix.lower() == ".sources":
+            for stanza in re.split(r"\n\s*\n", content):
+                fields: dict[str, str] = {}
+                for line in stanza.splitlines():
+                    match = re.match(r"^\s*([A-Za-z][A-Za-z-]*)\s*:\s*(.*?)\s*$", line)
+                    if match:
+                        key = match.group(1).lower()
+                        fields[key] = (fields.get(key, "") + " " + match.group(2)).strip()
+                if fields.get("enabled", "yes").lower() == "no":
+                    continue
+                uris = fields.get("uris", "").split()
+                suites = fields.get("suites", "").split()
+                if any(is_tur_uri(uri) for uri in uris) and "tur-packages" in suites:
+                    components.update(fields.get("components", "").split())
+            continue
+        for raw_line in content.splitlines():
+            line = raw_line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            tokens = line.split()
+            if not tokens or tokens[0].lower() not in ("deb", "deb-src"):
+                continue
+            index = 1
+            if index < len(tokens) and tokens[index].startswith("["):
+                while index < len(tokens) and not tokens[index].endswith("]"):
+                    index += 1
+                index += 1
+            if index + 1 >= len(tokens):
+                continue
+            uri, suite = tokens[index], tokens[index + 1]
+            if is_tur_uri(uri) and suite == "tur-packages":
+                components.update(tokens[index + 2:])
+    return components
+
+
 def _select_termux_openjdk_packages(
     project: dict[str, Any],
     packages: dict[int, str],
     installed_majors: set[int] | None = None,
+    unusable_runtime_majors: set[int] | None = None,
 ) -> list[str]:
     """Choose only packages still needed after accounting for healthy installed JDKs."""
     if project.get("gradle_agp_conflict"):
         raise ValueError("Fix the project's Android Gradle Plugin and Gradle wrapper mismatch before installing a JDK.")
 
     installed = set(installed_majors or ())
+    unusable_runtime = set(unusable_runtime_majors or ())
     toolchains = {int(value) for value in project.get("java_toolchains", []) if int(value) > 0}
     required = toolchains.difference(installed)
 
@@ -457,13 +543,26 @@ def _select_termux_openjdk_packages(
         else:
             runtime_options = [
                 major for major in packages
-                if major >= minimum and (maximum is None or major <= maximum)
+                if major >= minimum
+                and (maximum is None or major <= maximum)
+                and major not in unusable_runtime
             ]
         if not runtime_options:
             upper = f" through Java {maximum}" if maximum is not None else " or newer"
+            published_options = [
+                major for major in packages
+                if major >= minimum and (maximum is None or major <= maximum)
+            ]
+            previously_failed = sorted(set(published_options).intersection(unusable_runtime))
+            failed_note = (
+                " The only published compatible package version(s) are already installed but failed "
+                "the JDK health check: Java " + ", ".join(map(str, previously_failed)) +
+                ". Refusing to repeat a no-op install."
+            ) if previously_failed else ""
             raise ValueError(
-                f"No Termux OpenJDK package satisfies this project's Java {minimum}+ requirement{upper}. "
-                "Check the Termux repositories or use a compatible manually installed JDK."
+                f"No usable Termux OpenJDK package satisfies this project's Java {minimum}+ requirement{upper}."
+                + failed_note
+                + " Check the configured repositories or use a different healthy JDK."
             )
         required.add(max(runtime_options))
 
@@ -521,9 +620,38 @@ def install_compatible_jdks(project_dir: str) -> int:
     }
     selection_project = dict(project)
     selection_project["runtime_jdk_already_healthy"] = bool(current.get("ok"))
-    selected_packages = _select_termux_openjdk_packages(
-        selection_project, package_map, installed_majors
-    )
+    unusable_runtime_majors = {
+        int(item["major"]) for item in current.get("candidates", [])
+        if item.get("major") and not item.get("healthy")
+    }
+    try:
+        selected_packages = _select_termux_openjdk_packages(
+            selection_project, package_map, installed_majors, unusable_runtime_majors
+        )
+    except ValueError as exc:
+        detail = str(exc)
+        failed_candidates = [
+            item for item in current.get("candidates", [])
+            if not item.get("healthy") and item.get("reason")
+        ]
+        if failed_candidates:
+            detail += "\nInstalled JDK health failures: " + " | ".join(
+                f"Java {item.get('major') or 'unknown'} at {item['home']}: {item['reason']}"
+                for item in failed_candidates[:3]
+            )
+        if "tur" not in _termux_tur_components(prefix):
+            detail += (
+                "\n\nOpenJDK 26 is published in TUR's main 'tur' component, but that component "
+                "is not enabled in this Termux APT configuration. The standard TUR source includes "
+                "'tur', 'tur-on-device' and 'tur-continuous'. Restore it with:"
+                "\n  pkg install tur-repo"
+                "\n  pkg reinstall tur-repo"
+                "\n  pkg update"
+                "\n  pkg search openjdk"
+                "\nThen retry Install compatible JDK. If you customised tur.list, back it up first; "
+                "reinstalling tur-repo restores its standard source configuration."
+            )
+        raise ValueError(detail) from exc
     if not selected_packages:
         print("All required JDKs are already installed. No package changes are needed.", flush=True)
         return 0
@@ -579,6 +707,17 @@ def resolve(project_dir: str, selection: str = "auto", jdk_home: str = "") -> di
             "No installed JDK passed the health and compatibility checks. Install a compatible Termux OpenJDK package, "
             "or choose a healthy JDK directory containing bin/java and bin/javac."
         )
+        if not selected:
+            candidate_diagnostics = []
+            for item in candidates:
+                reason = item.get("reason") if not item.get("healthy") else item.get("compatibility_reason")
+                if reason:
+                    version = item.get("version") or item.get("major") or "unknown"
+                    candidate_diagnostics.append(
+                        f"Java {version} at {item['home']}: {reason}"
+                    )
+            if candidate_diagnostics:
+                error += " JDK candidate diagnostics: " + " | ".join(candidate_diagnostics[:4])
     # Report toolchains separately. They select compilers for individual tasks,
     # not the JVM that starts Gradle. Never silently treat Kotlin target as runtime.
     available = {item.get("major") for item in candidates if item.get("healthy")}
