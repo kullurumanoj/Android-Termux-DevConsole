@@ -103,18 +103,19 @@ if 'button.disabled=!!reason;' not in RUNTIME or '$("startBuild").disabled=' in 
     raise SystemExit("Only the central readiness renderer may change the Start build disabled state.")
 if 'else if(purpose==="jdk-install"){host=$("jdkPanel");before=$("jdkFeedback");}' not in RUNTIME:
     raise SystemExit("JDK install progress must render inside the Java version panel.")
-if "localStorage.getItem(key)" not in RUNTIME or "localStorage.setItem(key,value)" not in RUNTIME:
-    raise SystemExit("Project and build resume pointers must survive a fresh browser tab.")
-if 'const listing=await api("/api/jobs")' not in RUNTIME:
-    raise SystemExit("Build recovery must discover active jobs from the server when the tab pointer is missing.")
-if 'job.profile_slug===selectedProfileSlug' not in RUNTIME:
-    raise SystemExit("Active build recovery must remain scoped to the selected project.")
-if '["local-build","github-build"].includes(job.action)' not in RUNTIME:
-    raise SystemExit("Only local and GitHub build jobs may be auto-resumed.")
-if "showStep(4,false);" not in RUNTIME:
-    raise SystemExit("An accepted build and a foreground resume must navigate to the live Build step.")
-if 'document.addEventListener("visibilitychange",resumeVisibleBuild)' not in RUNTIME or 'window.addEventListener("pageshow",resumeVisibleBuild)' not in RUNTIME:
-    raise SystemExit("Returning to Studio must reconcile active build state.")
-if 'window.addEventListener("storage",event=>' not in RUNTIME:
-    raise SystemExit("Other tabs must notice a newly started build for the same project.")
-print("PASS: operation tracking, readiness gating, persistent cross-tab build recovery, automatic Build navigation, contextual progress and disclosures.")
+resume_storage = RUNTIME[RUNTIME.index("const PROJECT_STORAGE_KEY="):RUNTIME.index("function isTerminalJob(status)")]
+if "sessionStorage.setItem(buildJobStorageKey(),jobId)" not in resume_storage:
+    raise SystemExit("Build job IDs must remain in per-tab sessionStorage.")
+if "localStorage" in resume_storage:
+    raise SystemExit("Project selection and build-job pointers must not leak across tabs.")
+if 'const listing=await api("/api/jobs")' in RUNTIME or 'api("/api/jobs")' in RUNTIME:
+    raise SystemExit("A tab must never discover or attach to another tab's active jobs.")
+if 'window.addEventListener("storage"' in RUNTIME:
+    raise SystemExit("Build recovery must not react to another tab's storage changes.")
+if 'rememberBuildJob(started.job_id);\n   showStep(4,false);' not in RUNTIME:
+    raise SystemExit("An accepted build must navigate immediately to its Build screen.")
+if 'document.addEventListener("visibilitychange",resumeCurrentTabBuild)' not in RUNTIME or 'window.addEventListener("pageshow",resumeCurrentTabBuild)' not in RUNTIME:
+    raise SystemExit("Returning to the same tab must reconcile its remembered build.")
+if "restoreBuildProgress()" not in RUNTIME:
+    raise SystemExit("The same-tab resume handler must use the tab's remembered build ID.")
+print("PASS: operation tracking, readiness gating, tab-isolated build recovery, automatic Build navigation, contextual progress and disclosures.")
