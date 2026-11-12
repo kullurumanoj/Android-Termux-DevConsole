@@ -407,7 +407,7 @@ def main():
                 },
             }
             restore_page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
-            restore_page.goto(base, wait_until="networkidle")
+            restore_page.goto(base, wait_until="load")
             expect(restore_page.locator("#step1")).to_be_visible()
             expect(restore_page.locator("#progressPanel")).to_be_hidden()
             assert restore_page.evaluate("getComputedStyle(document.querySelector('.hidden')).display") == "none", (
@@ -424,7 +424,7 @@ def main():
                 }));
                 sessionStorage.setItem('devconsole.lastBuildJobId.browser-qa', 'build-previous-failed');
             }""")
-            restore_page.reload(wait_until="networkidle")
+            restore_page.reload(wait_until="load")
             expect(restore_page.locator("#step4")).to_be_visible()
             expect(restore_page.locator("#progressStatus")).to_have_text("Failed")
             expect(restore_page.locator("#buildLog")).to_contain_text("PREVIOUS RUN FAILURE")
@@ -432,7 +432,7 @@ def main():
 
             # A tab that remembers a running build reconnects to that exact run ID.
             restore_page.evaluate("sessionStorage.setItem('devconsole.lastBuildJobId.browser-qa', 'build-current-running')")
-            restore_page.reload(wait_until="networkidle")
+            restore_page.reload(wait_until="load")
             expect(restore_page.locator("#step4")).to_be_visible()
             expect(restore_page.locator("#progressStatus")).to_have_text("Running")
             expect(restore_page.locator("#progressTitle")).to_have_text("Local Online: build")
@@ -445,7 +445,7 @@ def main():
                 'devconsole.navigationState.v1',
                 JSON.stringify({version: 1, view: 'workflow', step: 1})
             )""")
-            restore_page.reload(wait_until="networkidle")
+            restore_page.reload(wait_until="load")
             expect(restore_page.locator("#step4")).to_be_visible()
             expect(restore_page.locator("#step1")).to_have_attribute("aria-hidden", "true")
             expect(restore_page.locator("#progressStatus")).to_have_text("Running")
@@ -458,7 +458,7 @@ def main():
                 'devconsole.navigationState.v1',
                 JSON.stringify({version: 1, view: 'workflow', step: 4})
             )""")
-            restore_page.reload(wait_until="networkidle")
+            restore_page.reload(wait_until="load")
             expect(restore_page.locator("#step4")).to_be_visible()
             expect(restore_page.locator("#progressStatus")).to_have_text("Running")
             expect(restore_page.locator("#buildLog")).to_contain_text("CURRENT ACTIVE BUILD OUTPUT")
@@ -477,14 +477,14 @@ def main():
                     profile: 'browser-qa', job_id: 'build-current-running'
                 }]));
             }""")
-            restore_page.reload(wait_until="networkidle")
+            restore_page.reload(wait_until="load")
             expect(restore_page.locator("#step4")).to_be_visible()
             expect(restore_page.locator("#progressStatus")).to_have_text("Running")
             expect(restore_page.locator("#buildLog")).to_contain_text("CURRENT ACTIVE BUILD OUTPUT")
             assert restore_page.evaluate("JSON.parse(sessionStorage.getItem('devconsole.navigationState.v1')).step") == 4
 
             second_tab = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
-            second_tab.goto(base, wait_until="networkidle")
+            second_tab.goto(base, wait_until="load")
             expect(second_tab.locator("#step1")).to_be_visible()
             expect(second_tab.locator("#progressPanel")).to_be_hidden()
             assert second_tab.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") is None
@@ -503,11 +503,11 @@ def main():
             seed_script = "for (const [key, value] of " + json.dumps(duplicate_seed) + ") sessionStorage.setItem(key, value);"
             original_tab = duplicate_context.new_page()
             original_tab.add_init_script(seed_script)
-            original_tab.goto(base, wait_until="networkidle")
+            original_tab.goto(base, wait_until="load")
             expect(original_tab.locator("#step4")).to_be_visible()
             duplicate_tab = duplicate_context.new_page()
             duplicate_tab.add_init_script(seed_script)
-            duplicate_tab.goto(base, wait_until="networkidle")
+            duplicate_tab.goto(base, wait_until="load")
             duplicate_tab.wait_for_function(
                 "sessionStorage.getItem('devconsole.navigationState.v1') === null",
                 timeout=5000,
@@ -526,7 +526,7 @@ def main():
             StudioHandler.job_poll_sequences = {}
 
             mobile = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
-            mobile.goto(base, wait_until="networkidle")
+            mobile.goto(base, wait_until="load")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
             refresh_button = mobile.locator("#refresh")
             expect(refresh_button).to_have_accessible_name("Refresh workspace")
@@ -652,7 +652,7 @@ def main():
             expect(project_safety_notice).to_contain_text("Builds use a separate working copy")
             expect(project_safety_notice).to_contain_text("do not switch or reset your source folder")
             mobile.evaluate("navigator.serviceWorker.ready.then(() => true)")
-            mobile.reload(wait_until="networkidle")
+            mobile.reload(wait_until="load")
             mobile.wait_for_function("!!navigator.serviceWorker.controller", timeout=10000)
             mobile.context.set_offline(True)
             mobile.goto(base + "/", wait_until="domcontentloaded")
@@ -703,7 +703,7 @@ def main():
             )
             mobile.emulate_media(reduced_motion="no-preference")
             mobile.context.set_offline(False)
-            mobile.goto(base, wait_until="networkidle")
+            mobile.goto(base, wait_until="load")
             expect(mobile.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
             mobile.emulate_media(color_scheme="light")
             theme = mobile.locator("#themeSelect")
@@ -969,7 +969,7 @@ def main():
             skip_link = mobile.locator(".skip-link")
             initial_skip_box = skip_link.bounding_box()
             assert initial_skip_box and initial_skip_box["x"] < -1000, "skip link should start off-canvas"
-            mobile.reload(wait_until="networkidle")
+            mobile.reload(wait_until="load")
             skip_link = mobile.locator(".skip-link")
             mobile.keyboard.press("Tab")
             expect(skip_link).to_be_focused()
@@ -1439,7 +1439,7 @@ def main():
             assert mobile.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") is None, (
                 "starting a new workflow must clear the previous build's automatic resume pointer"
             )
-            mobile.reload(wait_until="networkidle")
+            mobile.reload(wait_until="load")
             expect(mobile.locator("#step1")).to_be_visible()
             expect(mobile.locator("#step5")).to_have_attribute("aria-hidden", "true")
             mobile.locator("#refresh").click()
@@ -1452,7 +1452,7 @@ def main():
             expect(mobile.locator("#advancedView")).to_have_attribute("aria-hidden", "true")
             expect(mobile.locator("#historyList")).to_contain_text("Local Online: build")
             expect(mobile.locator("#historyList")).to_contain_text("app-debug.apk")
-            mobile.reload(wait_until="networkidle")
+            mobile.reload(wait_until="load")
             expect(mobile.locator("#historyView")).to_be_visible()
             expect(mobile.locator("#historyList")).to_contain_text("Local Online: build")
             artifact_rows = mobile.locator("#historyList article", has_text="Local Online: build").locator(".history-artifacts li")
@@ -1674,7 +1674,7 @@ def main():
             assert small_touch >= 44, f"theme selector trigger should remain a comfortable touch target: {small_touch}"
 
             desktop = browser.new_page(viewport={"width": 1365, "height": 900}, device_scale_factor=1)
-            desktop.goto(base, wait_until="networkidle")
+            desktop.goto(base, wait_until="load")
             expect(desktop.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
             desktop_manage = desktop.locator("#studioUpdates .update-controls")
             desktop_manage.locator("summary").click()
@@ -1709,7 +1709,7 @@ def main():
 
             # Backup & Restore is intentionally progressive: essential safety first, technical detail on demand.
             backup_page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
-            backup_page.goto(base, wait_until="networkidle")
+            backup_page.goto(base, wait_until="load")
             backup_page.locator("#workspaceTools").click()
             backup_page.locator("#openBackupTools").click()
             expect(backup_page.locator("#backupView")).to_be_visible()
@@ -1743,7 +1743,7 @@ def main():
             # A failed branch discovery must keep its actionable error visible, and Check must retry discovery.
             server.update_branch_error = "GitHub CLI is not authenticated. Run gh auth login in Termux."
             branch_retry = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
-            branch_retry.goto(base, wait_until="networkidle")
+            branch_retry.goto(base, wait_until="load")
             retry_select = branch_retry.locator("#updateBranch")
             expect(retry_select).to_be_disabled()
             expect(retry_select).to_contain_text("Branches unavailable")
@@ -1761,7 +1761,7 @@ def main():
 
             # The source branch picker changes DevConsole itself, not Step 2's project branch.
             source_switch = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
-            source_switch.goto(base, wait_until="networkidle")
+            source_switch.goto(base, wait_until="load")
             source_branch = source_switch.locator("#updateBranch")
             expect(source_switch.locator("#studioUpdates")).to_be_visible()
             expect(source_branch).to_contain_text("main")
@@ -1893,7 +1893,7 @@ def main():
                 PROFILE["local_keystore_configured"] = True
                 PROFILE["signing_mode"] = "local"
                 PROFILE["local_keystore_alias"] = "browser-qa"
-                release_dialog_page.goto(base, wait_until="networkidle")
+                release_dialog_page.goto(base, wait_until="load")
                 release_dialog_page.locator("#continue1").click()
                 release_dialog_page.locator("#branchList .branch-item").first.click()
                 release_dialog_page.locator("#continue2").click()
@@ -1936,7 +1936,7 @@ def main():
                 },
             ]
             build_retry_page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
-            build_retry_page.goto(base, wait_until="networkidle")
+            build_retry_page.goto(base, wait_until="load")
             build_retry_page.locator("#continue1").click()
             build_retry_page.locator("#branchList .branch-item").first.click()
             build_retry_page.locator("#continue2").click()
