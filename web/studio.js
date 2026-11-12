@@ -49,6 +49,56 @@
   setTimeout(()=>node.remove(),6500);
  }
 
+ const CLIENT_DIAGNOSTICS_QUEUE_KEY="devconsole.clientDiagnosticsQueue.v1";
+ let diagnosticsFlushPromise=null;
+ function readClientDiagnosticQueue(){
+  try{const items=JSON.parse(sessionStorage.getItem(CLIENT_DIAGNOSTICS_QUEUE_KEY)||"[]");return Array.isArray(items)?items:[];}catch(_){return [];}
+ }
+ function cleanDiagnosticDetail(value){
+  return String(value||"")
+   .replace(/\b(password|token|secret|authorization|api[-_]?key)\b\s*[:=]\s*[^\s,;]+/gi,"$1=[redacted]")
+   .replace(/https?:\/\/[^\s?#]+\?[^\s#]*/gi,"[URL query redacted]")
+   .replace(/\0/g," ")
+   .slice(0,1200);
+ }
+ function flushClientDiagnostics(){
+  if(diagnosticsFlushPromise)return diagnosticsFlushPromise;
+  diagnosticsFlushPromise=(async()=>{
+   const queued=readClientDiagnosticQueue();
+   if(!queued.length)return;
+   const batch=queued.slice(0,25);
+   try{
+    const response=await fetch("/api/diagnostics/events",{
+     method:"POST",headers:{"X-DevConsole-Token":token,"Content-Type":"application/json"},
+     body:JSON.stringify({events:batch}),cache:"no-store",keepalive:true,
+    });
+    if(!response.ok)return;
+    const current=readClientDiagnosticQueue();
+    try{sessionStorage.setItem(CLIENT_DIAGNOSTICS_QUEUE_KEY,JSON.stringify(current.slice(batch.length)));}catch(_){}
+   }catch(_){}
+  })().finally(()=>{diagnosticsFlushPromise=null;});
+  return diagnosticsFlushPromise;
+ }
+ function recordClientDiagnostic(event,detail=""){
+  const item={event:String(event||"client.event").toLowerCase().replace(/[^a-z0-9_.:-]/g,"_").slice(0,64),detail:cleanDiagnosticDetail(detail),client_at:new Date().toISOString()};
+  try{
+   const queue=readClientDiagnosticQueue();queue.push(item);
+   sessionStorage.setItem(CLIENT_DIAGNOSTICS_QUEUE_KEY,JSON.stringify(queue.slice(-60)));
+  }catch(_){}
+  flushClientDiagnostics();
+ }
+ window.addEventListener("error",event=>{
+  const error=event.error;
+  recordClientDiagnostic("js.error",(event.message||"Script error")+(error&&error.name?" · "+error.name:"")+
+   (Number.isFinite(event.lineno)? " · line "+event.lineno:""));
+ });
+ window.addEventListener("unhandledrejection",event=>{
+  const reason=event.reason;
+  recordClientDiagnostic("js.unhandled_rejection",reason&&reason.message?reason.message:String(reason||"Unhandled rejection"));
+ });
+ window.addEventListener("offline",()=>recordClientDiagnostic("browser.offline","Browser reported network offline."));
+ window.addEventListener("online",()=>{recordClientDiagnostic("browser.online","Browser reported network online.");flushClientDiagnostics();});
+
  let activeOperationTitle="",activeOperationPurpose="",activeOperationJobId="",lastBuildJobId="";
  let lastBuildArtifacts=[],lastBuildRemoteUrl="",workspaceRefreshInProgress=false;
  function mountOperationDock(purpose){
@@ -196,13 +246,19 @@
   const scopedPath=path.startsWith("/api/")&&selectedProfileSlug
    ?path+(path.includes("?")?"&":"?")+"profile="+encodeURIComponent(selectedProfileSlug)
    :path;
-  const response=await fetch(scopedPath,{...options,headers,cache:"no-store"});
+  let response;
+  try{response=await fetch(scopedPath,{...options,headers,cache:"no-store"});}
+  catch(error){
+   recordClientDiagnostic("api.request_failed",(options.method||"GET")+" "+path.split("?")[0]+" · network · "+(error.name||"Error"));
+   throw error;
+  }
   const payload=options.raw?await response.text():await response.json().catch(()=>({error:"Invalid server response"}));
   if(!response.ok){
    const error=new Error((payload&&payload.error)||("HTTP "+response.status));
    error.status=response.status;error.code=payload&&payload.code||"";
    error.canQueue=!!(payload&&payload.can_queue);
    error.blocker=payload&&payload.blocker||null;
+   recordClientDiagnostic("api.request_failed",(options.method||"GET")+" "+path.split("?")[0]+" · HTTP "+response.status+" · "+error.name);
    throw error;
   }
   return payload;
@@ -304,6 +360,29 @@
   function shortRevision(value){const raw=String(value||"").trim();return raw?raw.slice(0,8):"—";}
   function technicalField(label,value){const row=document.createElement("div");row.className="technical-field";const title=document.createElement("span");title.className="technical-field-label";title.textContent=label;const content=document.createElement("code");content.className="technical-value";content.textContent=value||"Not configured";row.append(title,content);return row;}
   async function copyText(value){const content=String(value||"");if(!content)throw new Error("There is no path to copy.");if(navigator.clipboard&&navigator.clipboard.writeText){try{await navigator.clipboard.writeText(content);return;}catch(_){}}const field=document.createElement("textarea");field.value=content;field.setAttribute("readonly","");field.style.position="fixed";field.style.opacity="0";field.style.pointerEvents="none";document.body.append(field);field.select();const copied=document.execCommand&&document.execCommand("copy");field.remove();if(!copied)throw new Error("Clipboard access is unavailable. Select the path in Technical details to copy it.");}
+ async function downloadDiagnosticBundle(button){
+  if(button)button.disabled=true;
+  try{
+   const url="/api/diagnostics/export"+(selectedProfileSlug?"?profile="+encodeURIComponent(selectedProfileSlug):"");
+   const response=await fetch(url,{headers:{"X-DevConsole-Token":token},cache:"no-store"});
+   if(!response.ok){
+    const payload=await response.json().catch(()=>({}));
+    throw new Error(payload.error||("Could not export diagnostics (HTTP "+response.status+")."));
+   }
+   const blob=await response.blob();
+   const objectUrl=URL.createObjectURL(blob);
+   const anchor=document.createElement("a");
+   anchor.href=objectUrl;
+   anchor.download="devconsole-diagnostics-"+new Date().toISOString().replace(/[:.]/g,"-")+".zip";
+   document.body.append(anchor);anchor.click();anchor.remove();
+   window.setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);
+   recordClientDiagnostic("diagnostics.exported","Downloaded diagnostic bundle.");
+   notify("Diagnostic bundle downloaded. Review it before sharing; it excludes signing credentials and project settings.","success");
+  }catch(error){
+   recordClientDiagnostic("diagnostics.export_failed",error.message);
+   notify(error.message,"error");
+  }finally{if(button)button.disabled=false;}
+ }
   function formatTime(seconds){
   const s=Math.max(0,Number(seconds)||0),m=Math.floor(s/60),r=s%60,h=Math.floor(m/60);
   return h?String(h).padStart(2,"0")+":"+String(m%60).padStart(2,"0")+":"+String(r).padStart(2,"0"):String(m).padStart(2,"0")+":"+String(r).padStart(2,"0");
@@ -762,6 +841,7 @@ function formatBytes(bytes){
   catch(error){if(purpose==="build")buildFailure(error.message);else operationFailure(error.message,false,purpose);throw error;}
   activeJob=purpose==="build"?started.job_id:null;lastJobId=started.job_id;lastJobPurpose=purpose;lastLog="";
   if(purpose==="build"){
+   recordClientDiagnostic("build.accepted","job="+started.job_id);
    rememberBuildJob(started.job_id);
    showStep(4,false);
    $("buildLog").textContent="Waiting for the build worker…";
@@ -782,7 +862,12 @@ function formatBytes(bytes){
   try{
    while(true){
     let data;
-    try{data=await api("/api/jobs/"+jobId);consecutiveErrors=0;}
+    try{
+     const hadConnectionErrors=consecutiveErrors>0;
+     data=await api("/api/jobs/"+jobId);
+     if(hadConnectionErrors&&purpose==="build")recordClientDiagnostic("build.connection_restored","job="+jobId+" after "+consecutiveErrors+" failed poll(s)");
+     consecutiveErrors=0;
+    }
     catch(error){
      if(error.status===404){
       const message=purpose==="source"
@@ -805,9 +890,13 @@ function formatBytes(bytes){
       return {status:"missing",output:message,job_id:jobId};
      }
      consecutiveErrors++;
-     if(purpose==="build")$("quietNotice").textContent="Dashboard connection interrupted. Reconnecting to the same build…";
-     if(consecutiveErrors>=20)throw new Error("Could not reconnect to this job after repeated attempts. The job may still be running; use Refresh to reconnect. "+error.message);
-     await new Promise(resolve=>setTimeout(resolve,1200));continue;
+     if(purpose==="build"){
+      if(consecutiveErrors===1)recordClientDiagnostic("build.connection_lost","job="+jobId+" · "+(error.status?"HTTP "+error.status:(error.name||"network error")));
+      $("quietNotice").textContent="Dashboard connection interrupted. Reconnecting to the same build…";
+     }
+     if(consecutiveErrors>=120)throw new Error("Could not reconnect to this job after 10 minutes of retries. The saved run ID is retained; use Reconnect or reload to try again. "+error.message);
+     const retryDelay=Math.min(5000,Math.round(1200*Math.pow(1.22,Math.min(consecutiveErrors-1,8))));
+     await new Promise(resolve=>setTimeout(resolve,retryDelay));continue;
     }
     const job=data.job;
     if(purpose==="build"){
@@ -824,7 +913,9 @@ function formatBytes(bytes){
     if(isTerminalJob(job.status)){
      if(purpose!=="install"&&purpose!=="device"&&purpose!=="copy")lastLog=job.output||lastLog;
      if(purpose==="build"){
-      jobDone=true;activeJob=null;lastBuildStatus=job.status;rememberBuildJob(jobId);await loadHistory().catch(()=>{});
+      jobDone=true;activeJob=null;lastBuildStatus=job.status;rememberBuildJob(jobId);
+      recordClientDiagnostic("build."+job.status,"job="+jobId+" exit="+(job.exit_code===null?"unknown":job.exit_code));
+      await loadHistory().catch(()=>{});
       await refreshState().catch(()=>{});
       renderBuildAvailability();$("viewResult").disabled=false;$("viewResult").textContent="View result";
       $("quietNotice").textContent=job.status==="completed"?"Build finished. Review the logs, then open the result.":"Build ended with status: "+job.status+". Review the logs before proceeding.";
@@ -863,6 +954,7 @@ function formatBytes(bytes){
   }
   const jobId=rememberedId;
   const serverReportsActive=jobData.status==="queued"||jobData.status==="running";
+  recordClientDiagnostic("build.recovered","job="+jobId+" status="+String(jobData.status||"unknown"));
   activeJob=serverReportsActive?jobId:null;
   lastJobId=jobId;lastJobPurpose="build";lastBuildJobId=jobId;lastLog=jobData.output||"";lastBuildStatus=jobData.status;
   lastBuildArtifacts=Array.isArray(jobData.artifacts)?jobData.artifacts.slice():[];
@@ -2147,7 +2239,7 @@ function formatBytes(bytes){
   const response=await fetch("/api/health",{cache:"no-store"});
   if(!response.ok)return false;
   const health=await response.json().catch(()=>({}));
-  const required=["project_profile_removal","configurable_project_concurrency","operation_scoped_locking","queued_job_admission"];
+  const required=["project_profile_removal","configurable_project_concurrency","operation_scoped_locking","queued_job_admission","browser_diagnostics_export"];
   const capabilities=new Set(Array.isArray(health.capabilities)?health.capabilities:[]);
   if(!required.every(capability=>capabilities.has(capability))){
    notify("This dashboard screen is newer than its running server. Finish active jobs, then in Termux run android-devconsole --web-stop followed by android-devconsole --web, and reload this page.","warning");
@@ -2164,10 +2256,19 @@ function formatBytes(bytes){
   }
   bind();
   let resumeBuildCheck=null,studioReady=false;
-  const resumeCurrentTabBuild=()=>{
+  const resumeCurrentTabBuild=event=>{
+   recordClientDiagnostic(event&&event.type==="pageshow"?"page.show":"page.visibility",
+    "visibility="+document.visibilityState+" · step="+activeStep);
    if(!studioReady||document.hidden||resumeBuildCheck)return;
    resumeBuildCheck=restoreBuildProgress()
-    .catch(error=>console.warn("Could not resume this tab's build",error))
+    .then(restored=>{
+     const navigation=rememberedTabNavigation();
+     if(restored&&(activeJob||lastBuildStatus==="interrupted")&&navigation.view==="workflow"&&activeStep!==4){
+      recordClientDiagnostic("build.return_to_screen","Restored the active/interrupted same-tab build.");
+      showStep(4,false);
+     }
+    })
+    .catch(error=>{recordClientDiagnostic("build.resume_failed",error.message);console.warn("Could not resume this tab's build",error);})
     .finally(()=>{resumeBuildCheck=null;});
   };
   document.addEventListener("visibilitychange",resumeCurrentTabBuild);
@@ -2177,13 +2278,17 @@ function formatBytes(bytes){
   catch(e){$("projectSummary").textContent=e.message;}
   renderMode();renderExecution();
   const navigation=rememberedTabNavigation();
-  try{await restoreBuildProgress();}
-  catch(e){$("quietNotice").textContent="Could not restore build progress: "+e.message;}
+  let restoredBuild=false;
+  try{restoredBuild=await restoreBuildProgress();}
+  catch(e){$("quietNotice").textContent="Could not restore build progress: "+e.message;recordClientDiagnostic("build.initial_restore_failed",e.message);}
+  const returnToBuild=restoredBuild&&(!!activeJob||lastBuildStatus==="interrupted")&&navigation.view==="workflow";
   if(navigation.view==="tools"){
    activeStep=navigation.step;
    showToolsView(navigation.utilityView,false);
-  }else showStep(navigation.step,false,false);
+  }else showStep(returnToBuild?4:navigation.step,false,false);
   studioReady=true;
+  recordClientDiagnostic("page.ready","restored="+restoredBuild+" · returnToBuild="+returnToBuild+" · step="+activeStep);
+  flushClientDiagnostics();
   loadUpdateBranches();
  }
  init();
