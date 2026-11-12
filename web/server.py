@@ -1034,11 +1034,13 @@ def _trim_job_log(job: dict) -> None:
             if first_newline >= 0:
                 tail_bytes = tail_bytes[first_newline + 1:]
         tail_bytes = tail_bytes[-keep_bytes:]
-        temporary = log_path.with_name(log_path.name + ".trim")
-        with temporary.open("wb") as output:
+        # Truncate the existing inode in place: the Gradle child and the live
+        # reader already hold file descriptors to it while the build is running.
+        with log_path.open("r+b") as output:
+            output.seek(0)
+            output.truncate(0)
             output.write(marker_bytes + tail_bytes)
-        os.chmod(temporary, 0o600)
-        os.replace(temporary, log_path)
+            output.flush()
         job["log_truncated"] = True
     except OSError:
         # A transient trim failure must not terminate the Gradle worker.
