@@ -2219,7 +2219,7 @@ function formatBytes(bytes){
   window.addEventListener("error",event=>recordClientDiagnostic("window-error",String(event.message||"Browser script error")));
   window.addEventListener("unhandledrejection",event=>recordClientDiagnostic("unhandled-rejection",String(event.reason&&event.reason.message||event.reason||"Unhandled promise rejection")));
   window.addEventListener("offline",()=>{connectionLost=true;pendingBuildScreenRestore=!!rememberedBuildJob();recordClientDiagnostic("browser-offline","The browser reported that network connectivity was lost.");});
-  window.addEventListener("pagehide",event=>{recordClientDiagnostic("pagehide",event.persisted?"page entered back-forward cache":"page is unloading");flushClientDiagnostics();});
+  window.addEventListener("pagehide",event=>{recordClientDiagnostic("pagehide",event.persisted?"page entered back-forward cache":"page is unloading");});
   enhanceAllSelects();
   if("serviceWorker" in navigator){
    navigator.serviceWorker.register("/sw.js",{scope:"/",updateViaCache:"none"})
