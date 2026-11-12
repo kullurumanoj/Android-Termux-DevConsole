@@ -1015,18 +1015,15 @@ def _inspect_project_jdk(
     return payload
 
 
-def _append_job(job: dict, log, text: str) -> None:
-    if not text: return
-    if not text.endswith("\n"): text += "\n"
-
-    # Keep the on-disk log useful but finite. Trim to a recent tail whenever a
-    # write crosses the 4 MiB hard ceiling; the marker makes omitted output clear.
-    log.write(text)
-    log.flush()
-    if os.fstat(log.fileno()).st_size > MAX_DURABLE_LOG_BYTES:
+def _trim_job_log(job: dict) -> None:
+    """Keep the durable job log bounded, preserving its most recent output."""
+    try:
+        log_path = Path(job["log_file"])
+        if log_path.stat().st_size <= MAX_DURABLE_LOG_BYTES:
+            return
         marker_bytes = DURABLE_LOG_TRUNCATION_MARKER.encode("utf-8")
         keep_bytes = MAX_DURABLE_LOG_BYTES - len(marker_bytes)
-        with open(job["log_file"], "rb") as saved_log:
+        with log_path.open("rb") as saved_log:
             saved_log.seek(0, os.SEEK_END)
             current_size = saved_log.tell()
             offset = max(0, current_size - keep_bytes)
@@ -1037,15 +1034,23 @@ def _append_job(job: dict, log, text: str) -> None:
             if first_newline >= 0:
                 tail_bytes = tail_bytes[first_newline + 1:]
         tail_bytes = tail_bytes[-keep_bytes:]
-        tail_text = tail_bytes.decode("utf-8", errors="replace")
-        log.seek(0)
-        log.truncate(0)
-        log.write(DURABLE_LOG_TRUNCATION_MARKER + tail_text)
-        log.flush()
+        temporary = log_path.with_name(log_path.name + ".trim")
+        with temporary.open("wb") as output:
+            output.write(marker_bytes + tail_bytes)
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, log_path)
         job["log_truncated"] = True
+    except OSError:
+        # A transient trim failure must not terminate the Gradle worker.
+        logging.exception("Could not trim the durable output log for job %s", job.get("id", "unknown"))
 
-    # Bound live output by both bytes and lines so one huge Gradle line cannot
-    # inflate the in-memory API response or the dashboard's working set.
+
+def _publish_job_output(job: dict, text: str) -> None:
+    """Publish output already written to disk into the bounded live dashboard tail."""
+    if not text:
+        return
+    if not text.endswith("\n"):
+        text += "\n"
     live_text = text
     live_bytes = live_text.encode("utf-8", errors="replace")
     if len(live_bytes) > MAX_OUTPUT_BYTES:
@@ -1071,6 +1076,18 @@ def _append_job(job: dict, log, text: str) -> None:
         elif last.startswith("> Configure project"): job["current_task"] = "Configure project"
         elif last.startswith("FAILURE:"): job["current_task"] = "Build failed"
         elif last.startswith("BUILD SUCCESSFUL"): job["current_task"] = "Finishing build"
+
+
+def _append_job(job: dict, log, text: str) -> None:
+    """Append generated output to the private log and publish it to the live tail."""
+    if not text:
+        return
+    if not text.endswith("\n"):
+        text += "\n"
+    log.write(text)
+    log.flush()
+    _trim_job_log(job)
+    _publish_job_output(job, text)
 
 class DevConsoleServer(ThreadingHTTPServer):
     daemon_threads = True
@@ -1372,17 +1389,39 @@ class Handler(BaseHTTPRequestHandler):
         _persist_job_index(self.server.state_root)
         with open(job["log_file"], "a", encoding="utf-8") as log:
             os.chmod(job["log_file"], 0o600)
+            start_offset = os.fstat(log.fileno()).st_size
+            # Gradle writes directly to the durable file, not through a pipe owned
+            # by the dashboard process. If Android stops Studio, the child process
+            # can finish writing its complete output instead of receiving SIGPIPE.
             proc = subprocess.Popen(command, cwd=cwd, env=env,
                 stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                stdout=log, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                 errors="replace", bufsize=1, start_new_session=True)
             with JOBS_LOCK: job["process"] = proc
             if input_text is not None and proc.stdin is not None:
                 try: proc.stdin.write(input_text); proc.stdin.flush()
                 except (BrokenPipeError, OSError): pass
                 finally: proc.stdin.close(); input_text = None
-            assert proc.stdout is not None
-            for line in proc.stdout: _append_job(job, log, line.rstrip("\n"))
+            # Tail the file separately for live progress. The process never depends
+            # on this reader remaining alive for its output to be preserved.
+            with open(job["log_file"], "rb") as reader:
+                reader.seek(start_offset)
+                while True:
+                    line = reader.readline()
+                    if line:
+                        _publish_job_output(job, line.decode("utf-8", errors="replace"))
+                        _trim_job_log(job)
+                        try:
+                            current_size = os.path.getsize(job["log_file"])
+                            if reader.tell() > current_size:
+                                reader.seek(current_size)
+                        except OSError:
+                            pass
+                        continue
+                    code = proc.poll()
+                    if code is not None:
+                        break
+                    time.sleep(0.12)
             code = proc.wait()
         with JOBS_LOCK: job["process"] = None
         return code
