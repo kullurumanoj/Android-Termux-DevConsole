@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Loopback-only Android Termux DevConsole Studio workspace server."""
 from __future__ import annotations
-import argparse, base64, json, os, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, uuid
+import argparse, base64, faulthandler, io, json, logging, os, platform, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, uuid, zipfile
 from contextlib import nullcontext
 from collections import deque
 from datetime import datetime, timezone
@@ -80,6 +80,10 @@ MAX_HISTORY_BUILDS = 60
 MAX_HISTORY_OPERATIONS = 40
 MAX_HISTORY_JOBS = MAX_HISTORY_BUILDS + MAX_HISTORY_OPERATIONS
 MAX_HISTORY_INDEX_BYTES = 1024 * 1024
+MAX_CLIENT_DIAGNOSTIC_BYTES = 1024 * 1024
+MAX_DIAGNOSTIC_FILE_BYTES = 512 * 1024
+MAX_DIAGNOSTIC_FILES = 40
+RUNTIME_FAULT_STREAM = None
 DEFAULT_MAX_CONCURRENT_PROJECT_JOBS = 5
 MIN_MAX_CONCURRENT_PROJECT_JOBS = 1
 MAX_MAX_CONCURRENT_PROJECT_JOBS = 10
@@ -1072,9 +1076,19 @@ class DevConsoleServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
+    def handle_error(self, request, client_address):
+        exc_type, exc, _ = sys.exc_info()
+        if exc_type and issubclass(exc_type, (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)):
+            logging.debug("Browser connection closed while serving %s", client_address)
+            return
+        logging.exception("Unhandled HTTP request error from %s", client_address)
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "DevConsoleStudio/3.0"
-    def log_message(self, *_args): return
+    def log_message(self, fmt, *args):
+        message = fmt % args if args else str(fmt)
+        if re.search(r"\\s[45][0-9]{2}\\s", message):
+            logging.warning("HTTP %s", message[:400])
 
     def _html_with_nonce(self, html: str) -> tuple[str, str]:
         nonce = base64.b64encode(secrets.token_bytes(18)).decode("ascii")
@@ -1605,6 +1619,8 @@ class Handler(BaseHTTPRequestHandler):
                                  "shared_storage_backup_locations", "operation_scoped_locking",
                                  "queued_job_admission"],
                 "active_project_jobs": active_jobs,
+                "pid": os.getpid(),
+                "uptime_seconds": max(0, int(time.time() - getattr(self.server, "started_at", time.time()))),
             }); return
         if path=="/":
             try: html=HTML_PATH.read_text(encoding="utf-8").replace("__DEVCONSOLE_TOKEN__",TOKEN)
@@ -1639,6 +1655,8 @@ class Handler(BaseHTTPRequestHandler):
                        {"Cache-Control":"no-cache","Service-Worker-Allowed":"/"}); return
         if path.startswith("/api/") and not self._authorized():
             self._json(403,{"error":"Local dashboard authorization failed. Reopen it from Termux."}); return
+        if path == "/api/diagnostics":
+            self._send_diagnostics_bundle(); return
         try:
             profile_slug = self._requested_profile_slug()
         except ValueError as exc:
@@ -1798,9 +1816,144 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._json(404,{"error":"Not found"})
 
+    def _send_diagnostics_bundle(self):
+        """Download a bounded bundle of server, browser and build logs without signing material."""
+        log_dir = self.server.state_root / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        with JOBS_LOCK:
+            jobs = list(JOBS.values())
+            job_summary = [{
+                "id": str(job.get("id", "")),
+                "action": str(job.get("action", ""))[:64],
+                "label": str(job.get("label", ""))[:160],
+                "status": str(job.get("status", ""))[:32],
+                "started_at": job.get("started_at"),
+                "finished_at": job.get("finished_at"),
+                "current_task": str(job.get("current_task", ""))[:160],
+            } for job in jobs[-MAX_HISTORY_JOBS:]]
+        metadata = {
+            "app": "Android Termux DevConsole Studio",
+            "api_version": 3,
+            "generated_at": now_iso(),
+            "pid": os.getpid(),
+            "python": sys.version.split()[0],
+            "platform": platform.platform(),
+            "uptime_seconds": max(0, int(time.time() - getattr(self.server, "started_at", time.time()))),
+            "jobs": job_summary,
+            "notes": [
+                "Signing passwords and keystore bytes are not intentionally collected by this diagnostics endpoint.",
+                "Browser diagnostics are sent only after the local dashboard reconnects.",
+                "Each included log is limited to its most recent 512 KiB.",
+            ],
+        }
+        priority = ["dashboard-server.log", "dashboard-runtime.log", "dashboard-client.log"]
+        candidates = []
+        seen = set()
+        for name in priority:
+            candidate = log_dir / name
+            if candidate.is_file() and not candidate.is_symlink():
+                candidates.append(candidate); seen.add(candidate.name)
+        try:
+            others = sorted(
+                (path for path in log_dir.glob("*.log") if path.name not in seen and path.is_file() and not path.is_symlink()),
+                key=lambda path: path.stat().st_mtime,
+                reverse=True,
+            )
+        except OSError:
+            others = []
+        candidates.extend(others[:max(0, MAX_DIAGNOSTIC_FILES - len(candidates))])
+        payload = io.BytesIO()
+        with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("diagnostics.json", json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
+            index_path = self.server.state_root / "job-history.json"
+            if index_path.is_file() and not index_path.is_symlink():
+                try:
+                    archive.writestr("job-history.json", index_path.read_bytes()[-MAX_HISTORY_INDEX_BYTES:])
+                except OSError:
+                    pass
+            for candidate in candidates[:MAX_DIAGNOSTIC_FILES]:
+                try:
+                    with candidate.open("rb") as stream:
+                        stream.seek(0, os.SEEK_END)
+                        size = stream.tell()
+                        stream.seek(max(0, size - MAX_DIAGNOSTIC_FILE_BYTES))
+                        content = stream.read(MAX_DIAGNOSTIC_FILE_BYTES)
+                    archive.writestr("logs/" + candidate.name, content)
+                except OSError:
+                    continue
+        self._send(
+            200, payload.getvalue(), "application/zip",
+            {"Content-Disposition": 'attachment; filename="devconsole-diagnostics.zip"'},
+        )
+
     def do_POST(self):
         path=urlparse(self.path).path
         if not self._authorized(): self._json(403,{"error":"Local dashboard authorization failed. Reload the page."}); return
+        if path == "/api/client-diagnostics":
+            try:
+                diagnostic_payload = self._body_json(16 * 1024)
+            except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                self._json(400, {"error": str(exc)}); return
+            client_id = str(diagnostic_payload.get("client_id", ""))
+            events = diagnostic_payload.get("events", [])
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", client_id) or not isinstance(events, list):
+                self._json(400, {"error": "Invalid client diagnostics payload."}); return
+            safe_lines = []
+            for item in events[:25]:
+                if not isinstance(item, dict):
+                    continue
+                event_name = str(item.get("event", ""))[:48]
+                if not re.fullmatch(r"[a-z0-9_-]{1,48}", event_name):
+                    continue
+                detail = re.sub(r"[\\r\\n\\t]+", " ", str(item.get("detail", "")))[:320]
+                profile = str(item.get("profile", ""))
+                if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", profile):
+                    profile = ""
+                job_id = str(item.get("job_id", ""))
+                try:
+                    job_id = str(uuid.UUID(job_id)) if job_id else ""
+                except (ValueError, TypeError, AttributeError):
+                    job_id = ""
+                step = item.get("step")
+                if type(step) is not int or not 1 <= step <= 5:
+                    step = None
+                safe_lines.append(json.dumps({
+                    "server_received_at": now_iso(),
+                    "client_at": str(item.get("at", ""))[:40],
+                    "client_id": client_id,
+                    "event": event_name,
+                    "detail": detail,
+                    "online": item.get("online") if type(item.get("online")) is bool else None,
+                    "visibility": item.get("visibility") if item.get("visibility") in ("visible", "hidden", "prerender", "unloaded") else "",
+                    "view": item.get("view") if item.get("view") in ("workflow", "tools") else "",
+                    "step": step,
+                    "profile": profile,
+                    "job_id": job_id,
+                }, ensure_ascii=False))
+            if not safe_lines:
+                self._json(202, {"accepted": 0}); return
+            log_dir = self.server.state_root / "logs"
+            log_dir.mkdir(parents=True, exist_ok=True)
+            client_log = log_dir / "dashboard-client.log"
+            try:
+                os.chmod(self.server.state_root, 0o700); os.chmod(log_dir, 0o700)
+                with client_log.open("a", encoding="utf-8") as stream:
+                    os.chmod(client_log, 0o600)
+                    stream.write("\n".join(safe_lines) + "\n"); stream.flush()
+                if client_log.stat().st_size > MAX_CLIENT_DIAGNOSTIC_BYTES:
+                    with client_log.open("rb") as stream:
+                        stream.seek(-MAX_CLIENT_DIAGNOSTIC_BYTES, os.SEEK_END)
+                        tail = stream.read()
+                    newline = tail.find(b"\\n")
+                    if newline >= 0:
+                        tail = tail[newline + 1:]
+                    temporary = client_log.with_name(client_log.name + ".tmp")
+                    temporary.write_bytes(b"[Earlier browser diagnostics were trimmed to the most recent 1 MiB.]\\n" + tail)
+                    os.chmod(temporary, 0o600); os.replace(temporary, client_log)
+            except OSError as exc:
+                logging.exception("Could not persist browser diagnostics")
+                self._json(500, {"error": "Could not save browser diagnostics: " + str(exc)}); return
+            self._json(202, {"accepted": len(safe_lines)}); return
         try:
             profile_slug = self._requested_profile_slug()
         except ValueError as exc:
@@ -2325,7 +2478,40 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc: self._finish_job(job_id,1,f"DevConsole update failed: {type(exc).__name__}: {exc}")
 
     @staticmethod
-    def _restart_server(): os.execv(sys.executable,[sys.executable,*sys.argv])
+    def _restart_server():
+        logging.warning("Restarting DevConsole server after a self-update.")
+        os.execv(sys.executable,[sys.executable,*sys.argv])
+
+def _configure_runtime_diagnostics(state_root: Path) -> None:
+    """Capture server crashes, uncaught worker exceptions and termination signals."""
+    global RUNTIME_FAULT_STREAM
+    log_dir = state_root / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    os.chmod(state_root, 0o700); os.chmod(log_dir, 0o700)
+    runtime_log = log_dir / "dashboard-runtime.log"
+    handler = logging.FileHandler(runtime_log, encoding="utf-8")
+    os.chmod(runtime_log, 0o600)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(threadName)s %(message)s",
+        handlers=[handler, logging.StreamHandler(sys.stderr)],
+        force=True,
+    )
+    def uncaught(exc_type, exc_value, exc_traceback):
+        logging.critical("Uncaught main-thread exception", exc_info=(exc_type, exc_value, exc_traceback))
+    sys.excepthook = uncaught
+    if hasattr(threading, "excepthook"):
+        def thread_uncaught(args):
+            logging.error("Uncaught exception in thread %s", args.thread.name if args.thread else "unknown",
+                          exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
+        threading.excepthook = thread_uncaught
+    RUNTIME_FAULT_STREAM = runtime_log.open("a", encoding="utf-8")
+    faulthandler.enable(file=RUNTIME_FAULT_STREAM, all_threads=True)
+    for signum in (signal.SIGTERM, signal.SIGINT):
+        def log_termination(received_signal, _frame):
+            logging.warning("DevConsole server received signal %s; shutting down.", received_signal)
+            raise SystemExit(128 + received_signal)
+        signal.signal(signum, log_termination)
 
 def main():
     parser=argparse.ArgumentParser()
@@ -2337,8 +2523,17 @@ def main():
         raise SystemExit("DevConsole CLI was not found or is not executable. Run install.sh again.")
     server=DevConsoleServer((args.host,args.port),Handler)
     server.cli_path=args.cli; server.config_root=Path(args.config_root); server.state_root=Path(args.state_root)
+    server.started_at=time.time()
+    _configure_runtime_diagnostics(server.state_root)
     _restore_job_index(server.state_root)
+    logging.info("DevConsole Studio starting: pid=%s port=%s python=%s", os.getpid(), args.port, sys.version.split()[0])
     print(f"DevConsole Studio listening on http://127.0.0.1:{args.port}",flush=True)
-    server.serve_forever(poll_interval=0.5)
+    try:
+        server.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        logging.warning("DevConsole server stopped by keyboard interrupt.")
+    finally:
+        server.server_close()
+        logging.info("DevConsole Studio stopped: pid=%s", os.getpid())
 
 if __name__=="__main__": main()
