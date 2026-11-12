@@ -68,7 +68,7 @@ MAX_OUTPUT_BYTES = MAX_RETURNED_LOG_BYTES
 MAX_DURABLE_LOG_BYTES = 4 * 1024 * 1024
 MAX_BROWSER_DIAGNOSTIC_BYTES = 1024 * 1024
 DIAGNOSTIC_LOCK = threading.Lock()
-BROWSER_DIAGNOSTIC_TRUNCATION_MARKER = "[Earlier browser events were trimmed to keep diagnostics within 1 MiB.]\\n"
+BROWSER_DIAGNOSTIC_TRUNCATION_MARKER = "[Earlier browser events were trimmed to keep diagnostics within 1 MiB.]\n"
 DURABLE_LOG_TRUNCATION_MARKER = (
     "[Earlier job output was truncated to keep this saved log within 4 MiB. "
     "The most recent output is retained.]\n"
@@ -1080,7 +1080,7 @@ def _read_tail_bytes(path: Path, limit: int) -> bytes:
             stream.seek(max(0, size - limit))
             payload = stream.read()
         if size > limit:
-            first_newline = payload.find(b"\\n")
+            first_newline = payload.find(b"\n")
             if first_newline >= 0:
                 payload = payload[first_newline + 1:]
         return payload
@@ -1105,12 +1105,12 @@ def _append_browser_diagnostic_events(state_root: Path, events: list) -> int:
                 event = str(item.get("event", ""))[:64]
                 if not re.fullmatch(r"[a-z0-9_.:-]{1,64}", event):
                     continue
-                detail = str(item.get("detail", "")).replace("\\x00", " ")
+                detail = str(item.get("detail", "")).replace("\x00", " ")
                 detail = re.sub(
-                    r"(?i)\\b(password|token|secret|authorization|api[-_]?key)\\b\\s*[:=]\\s*[^\\s,;]+",
-                    r"\\1=[redacted]", detail,
+                    r"(?i)\b(password|token|secret|authorization|api[-_]?key)\b\s*[:=]\s*[^\s,;]+",
+                    r"\1=[redacted]", detail,
                 )[:1200]
-                stream.write(json.dumps({"at": now_iso(), "event": event, "detail": detail}, ensure_ascii=False) + "\\n")
+                stream.write(json.dumps({"at": now_iso(), "event": event, "detail": detail}, ensure_ascii=False) + "\n")
                 accepted += 1
             stream.flush()
             oversized = os.fstat(stream.fileno()).st_size > MAX_BROWSER_DIAGNOSTIC_BYTES
@@ -1853,7 +1853,7 @@ class Handler(BaseHTTPRequestHandler):
             }
             bundle = io.BytesIO()
             with zipfile.ZipFile(bundle, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
-                archive.writestr("summary.json", json.dumps(summary, indent=2, ensure_ascii=False) + "\\n")
+                archive.writestr("summary.json", json.dumps(summary, indent=2, ensure_ascii=False) + "\n")
                 for archive_name, source, limit in (
                     ("logs/dashboard-server.log", logs_dir / "dashboard-server.log", MAX_RETURNED_LOG_BYTES),
                     ("logs/browser-events.log", logs_dir / "browser-events.log", MAX_BROWSER_DIAGNOSTIC_BYTES),
