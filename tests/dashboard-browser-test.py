@@ -87,7 +87,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self.send_payload(200, {
                 "ok": True, "app": "DevConsole Studio", "api_version": 3,
                 "capabilities": ["project_profile_removal", "configurable_project_concurrency",
-                                 "operation_scoped_locking", "queued_job_admission"],
+                                 "operation_scoped_locking", "queued_job_admission",
+                                 "client_diagnostics", "diagnostics_bundle"],
                 "active_project_jobs": 0,
             })
         if path.startswith("/api/") and not self.authorized():
@@ -455,6 +456,26 @@ def main():
             expect(restore_page.locator("#step4")).to_be_visible()
             expect(restore_page.locator("#progressStatus")).to_have_text("Running")
             expect(restore_page.locator("#buildLog")).to_contain_text("CURRENT ACTIVE BUILD OUTPUT")
+
+            # If the browser recorded a dashboard disconnect while this tab owned
+            # a build, reconnecting must restore the Build screen rather than Home.
+            restore_page.evaluate("""() => {
+                sessionStorage.setItem('devconsole.navigationState.v1', JSON.stringify({
+                    version: 1, view: 'workflow', step: 1
+                }));
+                const tabId = sessionStorage.getItem('devconsole.browserTabId.v1');
+                localStorage.setItem('devconsole.clientDiagnostics.v1.' + tabId, JSON.stringify([{
+                    id: 'offline-event', at: '2026-11-12T09:00:00.000Z',
+                    event: 'api-connection-lost', detail: 'Failed to fetch', online: true,
+                    visibility: 'visible', view: 'workflow', step: 4,
+                    profile: 'browser-qa', job_id: 'build-current-running'
+                }]));
+            }""")
+            restore_page.reload(wait_until="networkidle")
+            expect(restore_page.locator("#step4")).to_be_visible()
+            expect(restore_page.locator("#progressStatus")).to_have_text("Running")
+            expect(restore_page.locator("#buildLog")).to_contain_text("CURRENT ACTIVE BUILD OUTPUT")
+            assert restore_page.evaluate("JSON.parse(sessionStorage.getItem('devconsole.navigationState.v1')).step") == 4
 
             second_tab = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
             second_tab.goto(base, wait_until="networkidle")
