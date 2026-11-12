@@ -2232,12 +2232,12 @@ function formatBytes(bytes){
    const shouldReturnToBuild=pendingBuildScreenRestore;
    resumeBuildCheck=restoreBuildProgress()
     .then(restored=>{
-     if(shouldReturnToBuild&&restored&&lastJobPurpose==="build"&&rememberedBuildJob()){
+     if(restored&&lastJobPurpose==="build"&&rememberedBuildJob()){
       pendingBuildScreenRestore=false;
-      if(rememberedTabNavigation().view!=="tools"){
-       recordClientDiagnostic("build-screen-restored","Returned to the interrupted build after the dashboard reconnected.");
-       showStep(4,false);
-      }
+      recordClientDiagnostic("build-screen-restored",shouldReturnToBuild
+       ?"Returned to the interrupted build after the dashboard reconnected."
+       :"Reopened the last build for this browser tab.");
+      showStep(4,false);
      }
     })
     .catch(error=>console.warn("Could not resume this tab's build",error))
@@ -2254,11 +2254,13 @@ function formatBytes(bytes){
   let recoveredAfterDisconnect=false;
   try{
    const restored=await restoreBuildProgress();
-   recoveredAfterDisconnect=startupHadConnectionLoss&&restored&&lastJobPurpose==="build"&&!!rememberedBuildJob();
+   recoveredAfterDisconnect=restored&&lastJobPurpose==="build"&&!!rememberedBuildJob();
   }catch(e){$("quietNotice").textContent="Could not restore build progress: "+e.message;}
-  if(recoveredAfterDisconnect&&navigation.view!=="tools"){
+  if(recoveredAfterDisconnect){
    pendingBuildScreenRestore=false;
-   recordClientDiagnostic("build-screen-restored","Restored this tab to its previous build after reconnecting.");
+   recordClientDiagnostic("build-screen-restored",startupHadConnectionLoss
+    ?"Restored this tab to its previous build after reconnecting."
+    :"Reopened this tab's last build.");
    showStep(4,false);
   }else if(navigation.view==="tools"){
    activeStep=navigation.step;
