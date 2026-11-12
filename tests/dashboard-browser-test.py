@@ -439,17 +439,18 @@ def main():
             expect(restore_page.locator("#currentTask")).to_have_text("Packaging app")
             expect(restore_page.locator("#buildLog")).to_contain_text("CURRENT ACTIVE BUILD OUTPUT")
 
-            # Minimizing/reopening while on Home must preserve Home while reconnecting
-            # in the background; the stored run ID is not discarded or shown in another tab.
+            # A tab that still owns a remembered build must return to Build even
+            # when its saved navigation was Home. The run remains tab-local.
             restore_page.evaluate("""() => sessionStorage.setItem(
                 'devconsole.navigationState.v1',
                 JSON.stringify({version: 1, view: 'workflow', step: 1})
             )""")
             restore_page.reload(wait_until="networkidle")
-            expect(restore_page.locator("#step1")).to_be_visible()
-            expect(restore_page.locator("#step4")).to_have_attribute("aria-hidden", "true")
+            expect(restore_page.locator("#step4")).to_be_visible()
+            expect(restore_page.locator("#step1")).to_have_attribute("aria-hidden", "true")
+            expect(restore_page.locator("#progressStatus")).to_have_text("Running")
             restore_page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
-            expect(restore_page.locator("#step1")).to_be_visible()
+            expect(restore_page.locator("#step4")).to_be_visible()
             assert restore_page.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") == "build-current-running"
 
             # Returning the same tab to Build restores the very same run.
@@ -1957,12 +1958,12 @@ def main():
             expect(build_retry_page.locator("#buildLog")).to_contain_text("CURRENT RUN OUTPUT")
             expect(build_retry_page.locator("#buildLog")).not_to_contain_text("PREVIOUS RUN FAILURE")
 
-            # Lifecycle recovery refreshes the run but never overrides the tab's chosen screen.
+            # Returning to a tab with a remembered active build always reopens Build.
             build_retry_page.locator("#back4").click()
             expect(build_retry_page.locator("#step3")).to_be_visible()
             build_retry_page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
-            expect(build_retry_page.locator("#step3")).to_be_visible()
-            expect(build_retry_page.locator("#step4")).to_have_attribute("aria-hidden", "true")
+            expect(build_retry_page.locator("#step4")).to_be_visible()
+            expect(build_retry_page.locator("#step3")).to_have_attribute("aria-hidden", "true")
             build_retry_page.locator("#continue3").click()
             expect(build_retry_page.locator("#step4")).to_be_visible()
             assert build_retry_page.evaluate(
