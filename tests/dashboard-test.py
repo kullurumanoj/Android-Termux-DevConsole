@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 from datetime import datetime
+import io
 import json
 import os
 import socket
@@ -9,6 +10,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -178,6 +180,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
                     "project_profile_removal", "configurable_project_concurrency",
                     "jdk_manager_self_repair", "termux_jdk_auto_install",
                     "operation_scoped_locking", "queued_job_admission",
+                    "client_diagnostics", "diagnostics_bundle",
                 }.issubset(set(health_payload["capabilities"]))
                 break
             except Exception:
@@ -230,6 +233,29 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
             assert "unsafe-inline" not in policy and "frame-ancestors 'none'" in policy
             assert "script-src-attr 'none'" in policy and "style-src-attr 'none'" in policy
         assert token and "__DEVCONSOLE_TOKEN__" not in html
+
+        client_events = {
+            "client_id": "test-browser-tab",
+            "events": [{
+                "at": "2026-11-12T09:00:00.000Z", "event": "api-connection-lost",
+                "detail": "Failed to fetch", "online": True, "visibility": "visible",
+                "view": "workflow", "step": 4, "profile": "test", "job_id": "",
+            }],
+        }
+        accepted = request(base, token, "/api/client-diagnostics", client_events, "POST")
+        assert accepted["accepted"] == 1
+        client_log = state / "logs" / "dashboard-client.log"
+        assert client_log.is_file() and "api-connection-lost" in client_log.read_text(encoding="utf-8")
+        assert client_log.stat().st_mode & 0o777 == 0o600
+        diagnostics_req = urllib.request.Request(base + "/api/diagnostics", headers={"X-DevConsole-Token": token})
+        with urllib.request.urlopen(diagnostics_req, timeout=5) as diagnostics_response:
+            assert diagnostics_response.headers.get("Content-Type", "").startswith("application/zip")
+            diagnostics_archive = zipfile.ZipFile(io.BytesIO(diagnostics_response.read()))
+        diagnostic_names = set(diagnostics_archive.namelist())
+        assert "diagnostics.json" in diagnostic_names
+        assert "logs/dashboard-runtime.log" in diagnostic_names
+        assert "logs/dashboard-client.log" in diagnostic_names
+        assert "api-connection-lost" in diagnostics_archive.read("logs/dashboard-client.log").decode("utf-8")
         assert "DevConsole Studio" in html and 'id="branchSelect"' in html
         assert 'id="updateBranch"' in html and 'aria-label="DevConsole source branch"' in html
         assert 'id="studioUpdates"' in html and 'id="updateBranchMenu"' in html
