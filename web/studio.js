@@ -218,7 +218,7 @@
    sessionStorage.setItem(TAB_ID_STORAGE_KEY,browserTabId);
    for(let i=sessionStorage.length-1;i>=0;i--){
     const key=sessionStorage.key(i)||"";
-    if(key===PROJECT_STORAGE_KEY||key===NAVIGATION_STORAGE_KEY||key.startsWith(BUILD_JOB_STORAGE_KEY+"."))sessionStorage.removeItem(key);
+    if(key===PROJECT_STORAGE_KEY||key===NAVIGATION_STORAGE_KEY||key===CLIENT_DIAGNOSTICS_QUEUE_KEY||key.startsWith(BUILD_JOB_STORAGE_KEY+"."))sessionStorage.removeItem(key);
    }
   }catch(_){}
   selectedProfileSlug="";
@@ -894,7 +894,7 @@ function formatBytes(bytes){
       if(consecutiveErrors===1)recordClientDiagnostic("build.connection_lost","job="+jobId+" · "+(error.status?"HTTP "+error.status:(error.name||"network error")));
       $("quietNotice").textContent="Dashboard connection interrupted. Reconnecting to the same build…";
      }
-     if(consecutiveErrors>=120)throw new Error("Could not reconnect to this job after 10 minutes of retries. The saved run ID is retained; use Reconnect or reload to try again. "+error.message);
+     if(consecutiveErrors>=120)throw new Error("Could not reconnect to this job after 10 minutes of retries. The saved run ID is retained; refresh or reload this tab to try again. "+error.message);
      const retryDelay=Math.min(5000,Math.round(1200*Math.pow(1.22,Math.min(consecutiveErrors-1,8))));
      await new Promise(resolve=>setTimeout(resolve,retryDelay));continue;
     }
@@ -2124,6 +2124,8 @@ function formatBytes(bytes){
   };
   $("cancelRelease").onclick=()=>$("releaseDialog").close();$("cancelBuild").onclick=cancelBuild;
   $("copyLiveLog").onclick=()=>{lastLog=$("buildLog").textContent;copyLogs().catch(e=>notify(e.message));};
+  $("exportBuildDiagnostics").onclick=event=>downloadDiagnosticBundle(event.currentTarget);
+  $("exportResultDiagnostics").onclick=event=>downloadDiagnosticBundle(event.currentTarget);
   $("installDebug").onclick=()=>runInstall("install");
   $("installRelease").onclick=()=>runInstall("installrelease");
   $("copyDebug").onclick=()=>copyApk("debug");
