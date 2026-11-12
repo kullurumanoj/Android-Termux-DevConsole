@@ -2256,7 +2256,7 @@ function formatBytes(bytes){
   if(recoveredAfterDisconnect&&navigation.view!=="tools"){
    pendingBuildScreenRestore=false;
    recordClientDiagnostic("build-screen-restored","Restored this tab to its previous build after reconnecting.");
-   showStep(4,false,false);
+   showStep(4,false);
   }else if(navigation.view==="tools"){
    activeStep=navigation.step;
    showToolsView(navigation.utilityView,false);
