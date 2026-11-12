@@ -244,8 +244,11 @@
    if(!connectionLost){connectionLost=true;pendingBuildScreenRestore=!!rememberedBuildJob();recordClientDiagnostic("api-connection-lost",(error&&error.name?error.name+": ":"")+((error&&error.message)||"Dashboard request failed"));}
    throw error;
   }
-  if(connectionLost){connectionLost=false;recordClientDiagnostic("api-reconnected","A local DevConsole API request succeeded again.");}
-  if(readClientDiagnostics().length)flushClientDiagnostics();
+  if(connectionLost){
+   connectionLost=false;
+   recordClientDiagnostic("api-reconnected","A local DevConsole API request succeeded again.");
+   flushClientDiagnostics();
+  }
   const payload=options.raw?await response.text():await response.json().catch(()=>({error:"Invalid server response"}));
   if(!response.ok){
    const error=new Error((payload&&payload.error)||("HTTP "+response.status));
@@ -2262,7 +2265,7 @@ function formatBytes(bytes){
    showToolsView(navigation.utilityView,false);
   }else showStep(navigation.step,false,false);
   studioReady=true;
-  flushClientDiagnostics();
+  if(startupHadConnectionLoss)flushClientDiagnostics();
   loadUpdateBranches();
  }
  init();
