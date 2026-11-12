@@ -112,10 +112,10 @@ if 'const listing=await api("/api/jobs")' in RUNTIME or 'api("/api/jobs")' in RU
     raise SystemExit("A tab must never discover or attach to another tab's active jobs.")
 if 'window.addEventListener("storage"' in RUNTIME:
     raise SystemExit("Build recovery must not react to another tab's storage changes.")
-if 'rememberBuildJob(started.job_id);\n   showStep(4,false);' not in RUNTIME:
-    raise SystemExit("An accepted build must navigate immediately to its Build screen.")
-if 'document.addEventListener("visibilitychange",resumeCurrentTabBuild)' not in RUNTIME or 'window.addEventListener("pageshow",resumeCurrentTabBuild)' not in RUNTIME:
-    raise SystemExit("Returning to the same tab must reconcile its remembered build.")
+if 'rememberBuildJob(started.job_id);\n   recordClientDiagnostic("build-start"' not in RUNTIME or 'showStep(4,false);' not in RUNTIME:
+    raise SystemExit("An accepted build must remember its run, log the event and navigate immediately to its Build screen.")
+if 'document.addEventListener("visibilitychange",()=>{recordClientDiagnostic("visibility-change"' not in RUNTIME or 'window.addEventListener("pageshow",event=>{recordClientDiagnostic("pageshow"' not in RUNTIME:
+    raise SystemExit("Returning to the same tab must reconcile its remembered build and record lifecycle diagnostics.")
 if "let resumeBuildCheck=null,studioReady=false;" not in RUNTIME or "if(!studioReady||document.hidden||resumeBuildCheck)return;" not in RUNTIME:
     raise SystemExit("Foreground recovery must wait until initial page restoration is complete.")
 if "restoreBuildProgress()" not in RUNTIME:
@@ -133,4 +133,13 @@ if "await ensureUniqueBrowserTabContext()" not in RUNTIME or "BroadcastChannel" 
     raise SystemExit("Duplicated tabs must be isolated when their browser copies sessionStorage.")
 if 'const active=job.status==="queued"||job.status==="running";' not in RUNTIME:
     raise SystemExit("The cancel control must reflect the actual server status rather than stale UI state.")
-print("PASS: operation tracking, readiness gating, per-tab navigation and run recovery, duplicate-tab isolation, automatic Build navigation, contextual progress and disclosures.")
+
+if "function recordClientDiagnostic(" not in RUNTIME or "async function flushClientDiagnostics(" not in RUNTIME:
+    raise SystemExit("Browser lifecycle, connection and JavaScript errors must be buffered for later diagnostics upload.")
+if 'path == "/api/client-diagnostics"' not in SERVER or 'def _send_diagnostics_bundle(self)' not in SERVER:
+    raise SystemExit("The server must persist browser diagnostics and export a complete diagnostics bundle.")
+if 'id="downloadDiagnostics"' not in HTML or "async function downloadDiagnostics()" not in RUNTIME:
+    raise SystemExit("Build history must provide a one-tap download of server, browser and build logs.")
+if "pendingBuildScreenRestore" not in RUNTIME or 'recordClientDiagnostic("build-screen-restored"' not in RUNTIME:
+    raise SystemExit("A tab disconnected during a build must return to that build screen after reconnection.")
+\nprint("PASS: operation tracking, readiness gating, per-tab navigation and run recovery, duplicate-tab isolation, automatic Build navigation, contextual progress and disclosures.")
