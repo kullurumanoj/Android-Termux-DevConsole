@@ -247,6 +247,11 @@ class StudioHandler(BaseHTTPRequestHandler):
         size = int(self.headers.get("Content-Length", "0"))
         body = json.loads(self.rfile.read(size).decode("utf-8")) if size else {}
         stamp = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())
+        if path == "/api/client-diagnostics":
+            events = body.get("events", [])
+            self.server.client_diagnostics = getattr(self.server, "client_diagnostics", [])
+            self.server.client_diagnostics.extend(events if isinstance(events, list) else [])
+            return self.send_payload(202, {"accepted": len(events) if isinstance(events, list) else 0})
         if path == "/api/projects/remove":
             self.server.project_remove_requests = getattr(self.server, "project_remove_requests", 0) + 1
             self.server.removed_projects.add(body.get("slug", ""))
