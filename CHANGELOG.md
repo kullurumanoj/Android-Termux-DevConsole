@@ -7,6 +7,15 @@
 - Detect duplicated tabs that copied session storage and assign the new tab a fresh identity, navigation state and build pointer so it cannot inherit or redirect to the original tab's workflow.
 - Keep polling and UI recovery tab-local, and add regression coverage for Home/Build restoration, duplicate-tab isolation, independent run IDs and a long-running build not blocking another project's build.
 
+
+## Unreleased — Offline build recovery and diagnostics capture
+
+- Record browser online/offline transitions, page lifecycle changes, JavaScript errors, API disconnects and build recovery events in a bounded per-tab queue; upload those events when the local dashboard reconnects.
+- Add **Download diagnostics** to Build history. The ZIP contains server runtime/crash logs, browser diagnostics, recent dashboard job logs, CLI Gradle logs and bounded job metadata; it does not intentionally collect keystore bytes or signing passwords.
+- Write local build-worker output directly to its private durable log file while Studio tails that file for live progress. A lost browser connection or stopped dashboard reader no longer closes the Gradle output pipe.
+- Always return a tab with a remembered build ID to its Build screen on reload or foreground resume, even if its saved navigation was Home or Workspace tools; new and duplicated tabs remain isolated.
+- Add server signal/exception logging and regression coverage for diagnostics ingestion, bundle export and Build-screen restoration after reconnection.
+
 ## Unreleased — Resource-scoped operation scheduling and GitHub import concurrency
 
 - Replace the blanket job exclusion with project-scoped, independent and global operation locks. Different projects can continue building in parallel; same-project work is serialized; shared Termux maintenance remains exclusive.
