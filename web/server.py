@@ -1089,6 +1089,11 @@ def _append_job(job: dict, log, text: str) -> None:
     log.write(text)
     log.flush()
     _trim_job_log(job)
+    try:
+        # Keep caller-owned handles positioned at EOF after an in-place trim.
+        log.seek(0, os.SEEK_END)
+    except (OSError, AttributeError):
+        pass
     _publish_job_output(job, text)
 
 class DevConsoleServer(ThreadingHTTPServer):
