@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Loopback-only Android Termux DevConsole Studio workspace server."""
 from __future__ import annotations
-import argparse, base64, json, os, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, uuid
+import argparse, base64, io, json, os, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, uuid, zipfile
 from contextlib import nullcontext
 from collections import deque
 from datetime import datetime, timezone
@@ -66,6 +66,9 @@ MAX_OUTPUT_LINES = 4000
 MAX_RETURNED_LOG_BYTES = 1024 * 1024
 MAX_OUTPUT_BYTES = MAX_RETURNED_LOG_BYTES
 MAX_DURABLE_LOG_BYTES = 4 * 1024 * 1024
+MAX_BROWSER_DIAGNOSTIC_BYTES = 1024 * 1024
+DIAGNOSTIC_LOCK = threading.Lock()
+BROWSER_DIAGNOSTIC_TRUNCATION_MARKER = "[Earlier browser events were trimmed to keep diagnostics within 1 MiB.]\\n"
 DURABLE_LOG_TRUNCATION_MARKER = (
     "[Earlier job output was truncated to keep this saved log within 4 MiB. "
     "The most recent output is retained.]\n"
@@ -1068,6 +1071,62 @@ def _append_job(job: dict, log, text: str) -> None:
         elif last.startswith("FAILURE:"): job["current_task"] = "Build failed"
         elif last.startswith("BUILD SUCCESSFUL"): job["current_task"] = "Finishing build"
 
+def _read_tail_bytes(path: Path, limit: int) -> bytes:
+    """Read a bounded tail from a private diagnostic file."""
+    try:
+        with path.open("rb") as stream:
+            stream.seek(0, os.SEEK_END)
+            size = stream.tell()
+            stream.seek(max(0, size - limit))
+            payload = stream.read()
+        if size > limit:
+            first_newline = payload.find(b"\\n")
+            if first_newline >= 0:
+                payload = payload[first_newline + 1:]
+        return payload
+    except OSError:
+        return b""
+
+
+def _append_browser_diagnostic_events(state_root: Path, events: list) -> int:
+    """Persist only bounded, allow-listed browser lifecycle/error events."""
+    log_dir = state_root / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    os.chmod(state_root, 0o700)
+    os.chmod(log_dir, 0o700)
+    log_path = log_dir / "browser-events.log"
+    accepted = 0
+    with DIAGNOSTIC_LOCK:
+        with log_path.open("a+", encoding="utf-8") as stream:
+            os.chmod(log_path, 0o600)
+            for item in events[:25]:
+                if not isinstance(item, dict):
+                    continue
+                event = str(item.get("event", ""))[:64]
+                if not re.fullmatch(r"[a-z0-9_.:-]{1,64}", event):
+                    continue
+                detail = str(item.get("detail", "")).replace("\\x00", " ")
+                detail = re.sub(
+                    r"(?i)\\b(password|token|secret|authorization|api[-_]?key)\\b\\s*[:=]\\s*[^\\s,;]+",
+                    r"\\1=[redacted]", detail,
+                )[:1200]
+                stream.write(json.dumps({"at": now_iso(), "event": event, "detail": detail}, ensure_ascii=False) + "\\n")
+                accepted += 1
+            stream.flush()
+            oversized = os.fstat(stream.fileno()).st_size > MAX_BROWSER_DIAGNOSTIC_BYTES
+        if oversized:
+            marker = BROWSER_DIAGNOSTIC_TRUNCATION_MARKER
+            tail = _read_tail_bytes(
+                log_path,
+                MAX_BROWSER_DIAGNOSTIC_BYTES - len(marker.encode("utf-8")),
+            )
+            with log_path.open("w", encoding="utf-8") as stream:
+                stream.write(marker)
+                stream.write(tail.decode("utf-8", errors="replace"))
+                stream.flush()
+    return accepted
+
+
 class DevConsoleServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
@@ -1603,7 +1662,7 @@ class Handler(BaseHTTPRequestHandler):
                                  "encrypted_termux_backup_restore", "project_aware_jdk",
                                  "jdk_manager_self_repair", "termux_jdk_auto_install",
                                  "shared_storage_backup_locations", "operation_scoped_locking",
-                                 "queued_job_admission"],
+                                 "queued_job_admission", "browser_diagnostics_export"],
                 "active_project_jobs": active_jobs,
             }); return
         if path=="/":
@@ -1742,6 +1801,76 @@ class Handler(BaseHTTPRequestHandler):
                               if _safe_job_context(job.get("context", {})).get("profile_slug") == profile_slug]
                 jobs = [self._public_job(job) for job in builds[-MAX_HISTORY_BUILDS:]][::-1]
             self._json(200, {"jobs": jobs, "retained": len(jobs)}); return
+        if path=="/api/diagnostics/export":
+            with JOBS_LOCK:
+                builds = [
+                    job for job in JOBS.values()
+                    if job.get("action") in ("local-build", "github-build")
+                    and (
+                        not profile_slug
+                        or _safe_job_context(job.get("context", {})).get("profile_slug") == profile_slug
+                    )
+                ]
+                latest_build = max(builds, key=lambda item: str(item.get("started_at", "")), default=None)
+                recent_builds = sorted(builds, key=lambda item: str(item.get("started_at", "")), reverse=True)[:10]
+                build_summaries = []
+                for job in recent_builds:
+                    context = _safe_job_context(job.get("context", {}))
+                    build_summaries.append({
+                        "action": str(job.get("action", "")),
+                        "label": str(job.get("label", ""))[:160],
+                        "status": str(job.get("status", "")),
+                        "started_at": job.get("started_at"),
+                        "finished_at": job.get("finished_at"),
+                        "exit_code": job.get("exit_code"),
+                        "current_task": str(job.get("current_task", ""))[:160],
+                        "branch": str(context.get("branch", ""))[:160],
+                        "commit": str(context.get("commit", ""))[:64],
+                        "mode": str(context.get("mode", ""))[:32],
+                        "task": str(context.get("task", ""))[:32],
+                    })
+                latest_log = Path(latest_build["log_file"]) if latest_build else None
+                latest_job_id = str(latest_build.get("id", "")) if latest_build else ""
+            logs_dir = Path(self.server.state_root) / "logs"
+            summary = {
+                "generated_at": now_iso(),
+                "app": "DevConsole Studio",
+                "python": sys.version.split()[0],
+                "platform": sys.platform,
+                "profile": profile_slug or "all",
+                "latest_build_job_id": latest_job_id,
+                "recent_builds": build_summaries,
+                "included_files": [
+                    "logs/dashboard-server.log",
+                    "logs/browser-events.log",
+                    "logs/latest-build.log (when a build log exists)",
+                ],
+                "excluded": [
+                    "project profiles and settings",
+                    "keystores, signing passwords and environment variables",
+                    "GitHub credentials and access tokens",
+                ],
+            }
+            bundle = io.BytesIO()
+            with zipfile.ZipFile(bundle, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+                archive.writestr("summary.json", json.dumps(summary, indent=2, ensure_ascii=False) + "\\n")
+                for archive_name, source, limit in (
+                    ("logs/dashboard-server.log", logs_dir / "dashboard-server.log", MAX_RETURNED_LOG_BYTES),
+                    ("logs/browser-events.log", logs_dir / "browser-events.log", MAX_BROWSER_DIAGNOSTIC_BYTES),
+                ):
+                    payload = _read_tail_bytes(source, limit)
+                    if payload:
+                        archive.writestr(archive_name, payload)
+                if latest_log:
+                    payload = _read_tail_bytes(latest_log, MAX_DURABLE_LOG_BYTES)
+                    if payload:
+                        archive.writestr("logs/latest-build.log", payload)
+            filename = "devconsole-diagnostics-" + datetime.now().strftime("%Y%m%d-%H%M%S") + ".zip"
+            self._send(200, bundle.getvalue(), "application/zip", {
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Cache-Control": "no-store",
+            })
+            return
         if path=="/api/jobs":
             with JOBS_LOCK:
                 visible = list(JOBS.values())
@@ -1805,6 +1934,18 @@ class Handler(BaseHTTPRequestHandler):
             profile_slug = self._requested_profile_slug()
         except ValueError as exc:
             self._json(400, {"error": str(exc)}); return
+
+        if path=="/api/diagnostics/events":
+            try:
+                payload = self._body_json(32768)
+                events = payload.get("events", [])
+                if not isinstance(events, list) or len(events) > 25:
+                    raise ValueError("Send up to 25 browser diagnostic events per request.")
+                accepted = _append_browser_diagnostic_events(self.server.state_root, events)
+                self._json(202, {"ok": True, "accepted": accepted})
+            except (ValueError, OSError, TypeError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
 
         if path=="/api/jdk/repair":
             try:
