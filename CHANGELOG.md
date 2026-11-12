@@ -13,7 +13,7 @@
 - Record browser online/offline transitions, page lifecycle changes, JavaScript errors, API disconnects and build recovery events in a bounded per-tab queue; upload those events when the local dashboard reconnects.
 - Add **Download diagnostics** to Build history. The ZIP contains server runtime/crash logs, browser diagnostics, recent dashboard job logs, CLI Gradle logs and bounded job metadata; it does not intentionally collect keystore bytes or signing passwords.
 - Write local build-worker output directly to its private durable log file while Studio tails that file for live progress. A lost browser connection or stopped dashboard reader no longer closes the Gradle output pipe.
-- When a tab that owns a remembered build records a dashboard disconnect, route that same tab back to Build after the job record becomes reachable again. Project selection and build IDs remain isolated per browser tab.
+- Always return a tab with a remembered build ID to its Build screen on reload or foreground resume, even if its saved navigation was Home or Workspace tools; new and duplicated tabs remain isolated.
 - Add server signal/exception logging and regression coverage for diagnostics ingestion, bundle export and Build-screen restoration after reconnection.
 
 ## Unreleased — Resource-scoped operation scheduling and GitHub import concurrency
