@@ -1617,7 +1617,7 @@ class Handler(BaseHTTPRequestHandler):
                                  "encrypted_termux_backup_restore", "project_aware_jdk",
                                  "jdk_manager_self_repair", "termux_jdk_auto_install",
                                  "shared_storage_backup_locations", "operation_scoped_locking",
-                                 "queued_job_admission"],
+                                 "queued_job_admission", "client_diagnostics", "diagnostics_bundle"],
                 "active_project_jobs": active_jobs,
                 "pid": os.getpid(),
                 "uptime_seconds": max(0, int(time.time() - getattr(self.server, "started_at", time.time()))),
