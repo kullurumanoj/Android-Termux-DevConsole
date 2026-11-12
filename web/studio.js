@@ -124,8 +124,8 @@
  function toggleOperationDetails(){const el=$("operationDetails"),open=el.classList.contains("hidden");el.classList.toggle("hidden",!open);$("operationDetailsToggle").textContent=open?"Hide output":"View output";$("operationDetailsToggle").setAttribute("aria-expanded",open?"true":"false");syncOperationControls(activeOperationPurpose,$("operationDock").dataset.state,!!$("operationLog").textContent.trim());}
  function dismissOperation(){const d=$("operationDock");if(d.getAttribute("aria-busy")!=="true"){d.classList.add("hidden");$("operationDetails").classList.add("hidden");$("operationDetailsToggle").setAttribute("aria-expanded","false");}}
  async function copyOperationLogs(){let content=$("operationLog").textContent||"";if(activeOperationJobId){try{content=await api("/api/jobs/"+activeOperationJobId+"/log",{raw:true});}catch(error){if(!content.trim())throw error;}}if(!content.trim())throw new Error("No operation logs are available yet.");await copyText(content);notify("Operation logs copied.","success");}
- async function downloadDiagnostics(){
-  const button=$("downloadDiagnostics");if(button)button.disabled=true;
+ async function downloadDiagnostics(triggerButton=$("downloadDiagnostics")){
+  const button=triggerButton;if(button)button.disabled=true;
   try{
    await flushClientDiagnostics();
    const response=await fetch("/api/diagnostics",{headers:{"X-DevConsole-Token":token},cache:"no-store"});
@@ -255,6 +255,7 @@
    error.status=response.status;error.code=payload&&payload.code||"";
    error.canQueue=!!(payload&&payload.can_queue);
    error.blocker=payload&&payload.blocker||null;
+   recordClientDiagnostic("api-request-failed",(options.method||"GET")+" "+path.split("?")[0]+" · HTTP "+response.status+" · "+error.name);
    throw error;
   }
   return payload;
@@ -837,7 +838,12 @@ function formatBytes(bytes){
   try{
    while(true){
     let data;
-    try{data=await api("/api/jobs/"+jobId);consecutiveErrors=0;}
+    try{
+     const hadConnectionErrors=consecutiveErrors>0;
+     data=await api("/api/jobs/"+jobId);
+     if(hadConnectionErrors&&purpose==="build")recordClientDiagnostic("build-connection-restored","job="+jobId+" after "+consecutiveErrors+" failed poll(s)");
+     consecutiveErrors=0;
+    }
     catch(error){
      if(error.status===404){
       const message=purpose==="source"
@@ -860,8 +866,9 @@ function formatBytes(bytes){
       return {status:"missing",output:message,job_id:jobId};
      }
      consecutiveErrors++;
+     if(purpose==="build"&&consecutiveErrors===1)recordClientDiagnostic("build-connection-lost","job="+jobId+" · "+(error.status?"HTTP "+error.status:(error.name||"network error")));
      if(purpose==="build")$("quietNotice").textContent="Dashboard connection interrupted. Reconnecting to the same build…";
-     if(consecutiveErrors>=20)throw new Error("Could not reconnect to this job after repeated attempts. The job may still be running; use Refresh to reconnect. "+error.message);
+     if(consecutiveErrors>=120)throw new Error("Could not reconnect to this job after repeated attempts. The job may still be running; use Refresh to reconnect. "+error.message);
      await new Promise(resolve=>setTimeout(resolve,1200));continue;
     }
     const job=data.job;
@@ -879,7 +886,7 @@ function formatBytes(bytes){
     if(isTerminalJob(job.status)){
      if(purpose!=="install"&&purpose!=="device"&&purpose!=="copy")lastLog=job.output||lastLog;
      if(purpose==="build"){
-      jobDone=true;activeJob=null;lastBuildStatus=job.status;rememberBuildJob(jobId);recordClientDiagnostic("build-terminal",job.status);await loadHistory().catch(()=>{});
+      jobDone=true;activeJob=null;lastBuildStatus=job.status;rememberBuildJob(jobId);recordClientDiagnostic("build-terminal",job.status+" · job="+jobId+" · exit="+(job.exit_code===null?"unknown":job.exit_code));await loadHistory().catch(()=>{});
       await refreshState().catch(()=>{});
       renderBuildAvailability();$("viewResult").disabled=false;$("viewResult").textContent="View result";
       $("quietNotice").textContent=job.status==="completed"?"Build finished. Review the logs, then open the result.":"Build ended with status: "+job.status+". Review the logs before proceeding.";
@@ -2101,6 +2108,8 @@ function formatBytes(bytes){
   $("newWorkflow").onclick=()=>{clearBuildResumeStateForNewWorkflow();synced=false;selectedBranch=profile?profile.branch:"";showStep(1);};
   $("refreshHistory").onclick=()=>loadHistory();
   $("downloadDiagnostics").onclick=()=>downloadDiagnostics().catch(error=>notify("Diagnostics download failed: "+error.message,"error"));
+  $("exportBuildDiagnostics").onclick=event=>downloadDiagnostics(event.currentTarget).catch(error=>notify("Diagnostics download failed: "+error.message,"error"));
+  $("exportResultDiagnostics").onclick=event=>downloadDiagnostics(event.currentTarget).catch(error=>notify("Diagnostics download failed: "+error.message,"error"));
   $("clearHistory").onclick=()=>clearHistory().catch(error=>notify(error.message,"error"));
   $("refresh").onclick=async()=>{
    const button=$("refresh");

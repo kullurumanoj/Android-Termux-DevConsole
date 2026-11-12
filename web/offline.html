@@ -56,12 +56,12 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
   <span class="status-icon" aria-hidden="true">!</span>
   <div class="status-copy">
    <strong>OFFLINE · DEVCONSOLE UNAVAILABLE</strong>
-   <span>This is the recovery page, not the live dashboard.</span>
+   <span id="reconnect-status" role="status" aria-live="polite">This tab will keep checking for DevConsole and reopen automatically when it is available.</span>
   </div>
  </section>
  <div class="logo-row"><div class="logo" aria-hidden="true">DC</div><span class="eyebrow">DEVCONSOLE RECOVERY</span></div>
  <h1>DevConsole is not running</h1>
- <p class="intro">The dashboard server in Termux is stopped or cannot be reached. Your project files, build worktree and signing key are not affected. Start the server from Termux, then return here and retry.</p>
+ <p class="intro">The dashboard server in Termux is stopped or cannot be reached. Your project files, build worktree and signing key are not affected. Start the server from Termux; this same tab will detect it, reopen the dashboard and restore its saved Build session.</p>
  <ol><li>Open the <strong>Termux</strong> app.</li><li>At the shell prompt, run this command:</li></ol>
  <section class="command-card" aria-label="Start DevConsole command">
   <div class="command-heading">
@@ -92,10 +92,34 @@ bash install.sh
 android-devconsole --web</pre>
   <div class="copy-feedback" id="update-feedback" role="status" aria-live="polite"></div>
  </section>
- <p class="note"><strong>Why you're seeing this:</strong> the browser saved this recovery page for offline use. It cannot start Termux or the dashboard server automatically. Once the server is running, tap <strong>Try dashboard again</strong>.</p>
+ <p class="note"><strong>Why you're seeing this:</strong> the browser saved this recovery page for offline use. It cannot start Termux or the dashboard server automatically. It checks every two seconds; once you start DevConsole in Termux, this page reloads automatically. The Build session is restored when the browser keeps this tab's session state.</p>
 </main>
 <script>
 "use strict";
+let reconnectChecking=false,reconnectRedirecting=false,reconnectAttempts=0;
+async function checkDevConsoleAvailability(){
+ if(reconnectChecking||reconnectRedirecting)return;
+ reconnectChecking=true;
+ try{
+  const response=await fetch("/api/health?probe="+Date.now(),{cache:"no-store"});
+  if(!response.ok)throw new Error("Dashboard health check failed");
+  const health=await response.json();
+  if(!health.ok||health.app!=="DevConsole Studio"||!Array.isArray(health.capabilities)||!health.capabilities.includes("diagnostics_bundle")){
+   throw new Error("Waiting for the updated dashboard server");
+  }
+  reconnectRedirecting=true;
+  const status=document.getElementById("reconnect-status");
+  if(status)status.textContent="DevConsole is back. Restoring this tab’s Build screen…";
+  window.location.replace("/");
+ }catch(_error){
+  reconnectAttempts++;
+  const status=document.getElementById("reconnect-status");
+  if(status&&reconnectAttempts%5===0)status.textContent="Still offline. This tab is checking automatically; start DevConsole in Termux to reconnect.";
+ }finally{reconnectChecking=false;}
+}
+checkDevConsoleAvailability();
+window.setInterval(checkDevConsoleAvailability,2000);
+
 async function copyText(text){
  try{
   if(navigator.clipboard&&window.isSecureContext){
