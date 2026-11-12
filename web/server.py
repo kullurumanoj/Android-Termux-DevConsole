@@ -1087,7 +1087,7 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "DevConsoleStudio/3.0"
     def log_message(self, fmt, *args):
         message = fmt % args if args else str(fmt)
-        if re.search(r"\\s[45][0-9]{2}\\s", message):
+        if re.search(r"\s[45][0-9]{2}\s", message):
             logging.warning("HTTP %s", message[:400])
 
     def _html_with_nonce(self, html: str) -> tuple[str, str]:
@@ -1905,7 +1905,7 @@ class Handler(BaseHTTPRequestHandler):
                 event_name = str(item.get("event", ""))[:48]
                 if not re.fullmatch(r"[a-z0-9_-]{1,48}", event_name):
                     continue
-                detail = re.sub(r"[\\r\\n\\t]+", " ", str(item.get("detail", "")))[:320]
+                detail = re.sub(r"[\r\n\t]+", " ", str(item.get("detail", "")))[:320]
                 profile = str(item.get("profile", ""))
                 if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", profile):
                     profile = ""
@@ -1944,11 +1944,11 @@ class Handler(BaseHTTPRequestHandler):
                     with client_log.open("rb") as stream:
                         stream.seek(-MAX_CLIENT_DIAGNOSTIC_BYTES, os.SEEK_END)
                         tail = stream.read()
-                    newline = tail.find(b"\\n")
+                    newline = tail.find(b"\n")
                     if newline >= 0:
                         tail = tail[newline + 1:]
                     temporary = client_log.with_name(client_log.name + ".tmp")
-                    temporary.write_bytes(b"[Earlier browser diagnostics were trimmed to the most recent 1 MiB.]\\n" + tail)
+                    temporary.write_bytes(b"[Earlier browser diagnostics were trimmed to the most recent 1 MiB.]\n" + tail)
                     os.chmod(temporary, 0o600); os.replace(temporary, client_log)
             except OSError as exc:
                 logging.exception("Could not persist browser diagnostics")
