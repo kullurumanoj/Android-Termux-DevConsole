@@ -103,7 +103,7 @@ if 'button.disabled=!!reason;' not in RUNTIME or '$("startBuild").disabled=' in 
     raise SystemExit("Only the central readiness renderer may change the Start build disabled state.")
 if 'else if(purpose==="jdk-install"){host=$("jdkPanel");before=$("jdkFeedback");}' not in RUNTIME:
     raise SystemExit("JDK install progress must render inside the Java version panel.")
-resume_storage = RUNTIME[RUNTIME.index("const PROJECT_STORAGE_KEY="):RUNTIME.index("function isTerminalJob(status)")]
+resume_storage = RUNTIME[RUNTIME.index("function setSelectedProject(slug)"):RUNTIME.index("function isTerminalJob(status)")]
 if "sessionStorage.setItem(buildJobStorageKey(),jobId)" not in resume_storage:
     raise SystemExit("Build job IDs must remain in per-tab sessionStorage.")
 if "localStorage" in resume_storage:
