@@ -1417,19 +1417,15 @@ class Handler(BaseHTTPRequestHandler):
                     line = reader.readline()
                     if line:
                         _publish_job_output(job, line.decode("utf-8", errors="replace"))
-                        _trim_job_log(job)
-                        try:
-                            current_size = os.path.getsize(job["log_file"])
-                            if reader.tell() > current_size:
-                                reader.seek(current_size)
-                        except OSError:
-                            pass
                         continue
                     code = proc.poll()
                     if code is not None:
                         break
                     time.sleep(0.12)
             code = proc.wait()
+            # The child has now closed its descriptor. Trimming before this point
+            # could leave the child's file offset beyond EOF and create a sparse log.
+            _trim_job_log(job)
         with JOBS_LOCK: job["process"] = None
         return code
 
