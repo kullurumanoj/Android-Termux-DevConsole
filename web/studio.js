@@ -183,7 +183,7 @@
   finally{diagnosticsFlushInProgress=false;}
  }
  connectionLost=hasUnresolvedClientDisconnect();
- pendingBuildScreenRestore=connectionLost&&!!(sessionStorage.getItem(PROJECT_STORAGE_KEY)||selectedProfileSlug);
+ pendingBuildScreenRestore=connectionLost&&!!rememberedBuildJob();
  function persistTabNavigation(state){
   try{sessionStorage.setItem(NAVIGATION_STORAGE_KEY,JSON.stringify({version:1,...state}));}catch(_){}
  }
