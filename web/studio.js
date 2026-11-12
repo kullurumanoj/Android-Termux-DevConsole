@@ -124,6 +124,18 @@
  function toggleOperationDetails(){const el=$("operationDetails"),open=el.classList.contains("hidden");el.classList.toggle("hidden",!open);$("operationDetailsToggle").textContent=open?"Hide output":"View output";$("operationDetailsToggle").setAttribute("aria-expanded",open?"true":"false");syncOperationControls(activeOperationPurpose,$("operationDock").dataset.state,!!$("operationLog").textContent.trim());}
  function dismissOperation(){const d=$("operationDock");if(d.getAttribute("aria-busy")!=="true"){d.classList.add("hidden");$("operationDetails").classList.add("hidden");$("operationDetailsToggle").setAttribute("aria-expanded","false");}}
  async function copyOperationLogs(){let content=$("operationLog").textContent||"";if(activeOperationJobId){try{content=await api("/api/jobs/"+activeOperationJobId+"/log",{raw:true});}catch(error){if(!content.trim())throw error;}}if(!content.trim())throw new Error("No operation logs are available yet.");await copyText(content);notify("Operation logs copied.","success");}
+ async function downloadDiagnostics(){
+  const button=$("downloadDiagnostics");if(button)button.disabled=true;
+  try{
+   await flushClientDiagnostics();
+   const response=await fetch("/api/diagnostics",{headers:{"X-DevConsole-Token":token},cache:"no-store"});
+   if(!response.ok){const message=await response.text().catch(()=>"");throw new Error(message||("HTTP "+response.status));}
+   const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement("a");
+   link.href=url;link.download="devconsole-diagnostics-"+new Date().toISOString().replace(/[:.]/g,"-")+".zip";
+   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+   notify("Diagnostics bundle downloaded. It includes recent server, browser and build logs.","success");
+  }finally{if(button)button.disabled=false;}
+ }
  function confirmAction(message,title="Confirm action",confirmLabel="Continue"){
   return new Promise(resolve=>{
    const dialog=$("confirmDialog");
@@ -142,7 +154,36 @@
  const PROJECT_STORAGE_KEY="devconsole.selectedProjectSlug";
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
  let selectedProfileSlug="",projectSelectionPromise=null,projectSelectionSlug="";
+ let connectionLost=false,pendingBuildScreenRestore=false,diagnosticsFlushInProgress=false;
+ const CLIENT_DIAGNOSTICS_PREFIX="devconsole.clientDiagnostics.v1.";
  try{selectedProfileSlug=sessionStorage.getItem(PROJECT_STORAGE_KEY)||"";}catch(_){}
+ function clientDiagnosticsStorageKey(){return CLIENT_DIAGNOSTICS_PREFIX+browserTabId;}
+ function readClientDiagnostics(){try{const value=JSON.parse(localStorage.getItem(clientDiagnosticsStorageKey())||"[]");return Array.isArray(value)?value.slice(-60):[];}catch(_){return [];}}
+ function hasUnresolvedClientDisconnect(){
+  const events=readClientDiagnostics();let disconnect=-1,reconnect=-1;
+  events.forEach((event,index)=>{if(event&&["api-connection-lost","browser-offline"].includes(event.event))disconnect=index;else if(event&&event.event==="api-reconnected")reconnect=index;});
+  return disconnect>reconnect;
+ }
+ function recordClientDiagnostic(event,detail=""){
+  const entry={id:createClientId(),at:new Date().toISOString(),event:String(event||"event").slice(0,48),detail:String(detail||"").slice(0,320),online:navigator.onLine!==false,visibility:document.visibilityState||"",view:document.body&&document.body.dataset.appView||"workflow",step:Number.isInteger(activeStep)?activeStep:null,profile:selectedProfileSlug||"",job_id:rememberedBuildJob()||""};
+  try{const events=readClientDiagnostics();events.push(entry);localStorage.setItem(clientDiagnosticsStorageKey(),JSON.stringify(events.slice(-60)));}catch(_){}
+  return entry;
+ }
+ async function flushClientDiagnostics(){
+  if(diagnosticsFlushInProgress||navigator.onLine===false)return;
+  const pending=readClientDiagnostics();if(!pending.length)return;
+  diagnosticsFlushInProgress=true;
+  const batch=pending.slice(0,25),sentIds=new Set(batch.map(item=>item.id));
+  try{
+   const response=await fetch("/api/client-diagnostics",{method:"POST",headers:{"X-DevConsole-Token":token,"Content-Type":"application/json"},body:JSON.stringify({client_id:browserTabId,events:batch}),cache:"no-store",keepalive:true});
+   if(!response.ok)return;
+   const remaining=readClientDiagnostics().filter(item=>!sentIds.has(item.id));
+   try{if(remaining.length)localStorage.setItem(clientDiagnosticsStorageKey(),JSON.stringify(remaining));else localStorage.removeItem(clientDiagnosticsStorageKey());}catch(_){}
+  }catch(_){}
+  finally{diagnosticsFlushInProgress=false;}
+ }
+ connectionLost=hasUnresolvedClientDisconnect();
+ pendingBuildScreenRestore=connectionLost&&!!(sessionStorage.getItem(PROJECT_STORAGE_KEY)||selectedProfileSlug);
  function persistTabNavigation(state){
   try{sessionStorage.setItem(NAVIGATION_STORAGE_KEY,JSON.stringify({version:1,...state}));}catch(_){}
  }
@@ -175,6 +216,7 @@
   activeStep=1;
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";jobDone=false;lastBuildStatus="";
   lastBuildArtifacts=[];lastBuildRemoteUrl="";lastBuildJobId="";
+  connectionLost=false;pendingBuildScreenRestore=false;
   return true;
  }
  function setSelectedProject(slug){
@@ -196,7 +238,14 @@
   const scopedPath=path.startsWith("/api/")&&selectedProfileSlug
    ?path+(path.includes("?")?"&":"?")+"profile="+encodeURIComponent(selectedProfileSlug)
    :path;
-  const response=await fetch(scopedPath,{...options,headers,cache:"no-store"});
+  let response;
+  try{response=await fetch(scopedPath,{...options,headers,cache:"no-store"});}
+  catch(error){
+   if(!connectionLost){connectionLost=true;pendingBuildScreenRestore=!!rememberedBuildJob();recordClientDiagnostic("api-connection-lost",(error&&error.name?error.name+": ":"")+((error&&error.message)||"Dashboard request failed"));}
+   throw error;
+  }
+  if(connectionLost){connectionLost=false;recordClientDiagnostic("api-reconnected","A local DevConsole API request succeeded again.");}
+  if(readClientDiagnostics().length)flushClientDiagnostics();
   const payload=options.raw?await response.text():await response.json().catch(()=>({error:"Invalid server response"}));
   if(!response.ok){
    const error=new Error((payload&&payload.error)||("HTTP "+response.status));
@@ -243,6 +292,7 @@
    setAppView("workflow");
    activeStep=n;
    if(persistNavigation)persistTabNavigation({view:"workflow",step:n});
+   recordClientDiagnostic("navigation","workflow-step-"+n);
    if(n===4&&executionMode!=="github")loadJdkSettings().catch(error=>{const feedback=$("jdkFeedback");if(feedback)feedback.textContent=error.message;});
    const studioVisible=n===1;
    $("studioUpdates").classList.toggle("hidden",!studioVisible);
@@ -278,6 +328,7 @@
   function showToolsView(viewId="utilityHome",persistNavigation=true){
    closeAllCustomSelects(false);
    setAppView("tools");
+   recordClientDiagnostic("navigation","workspace-tools-"+viewId);
    const allowedViews=new Set(["utilityHome","guideView","deviceChecksView","historyView","advancedView","backupView"]);
    const target=allowedViews.has(viewId)?viewId:"utilityHome";
    if(persistNavigation)persistTabNavigation({view:"tools",utilityView:target,step:activeStep});
@@ -763,6 +814,7 @@ function formatBytes(bytes){
   activeJob=purpose==="build"?started.job_id:null;lastJobId=started.job_id;lastJobPurpose=purpose;lastLog="";
   if(purpose==="build"){
    rememberBuildJob(started.job_id);
+   recordClientDiagnostic("build-start",String(payload.task||"build")+" / "+String(payload.mode||"local"));
    showStep(4,false);
    $("buildLog").textContent="Waiting for the build worker…";
    $("cancelBuild").disabled=false;
@@ -824,7 +876,7 @@ function formatBytes(bytes){
     if(isTerminalJob(job.status)){
      if(purpose!=="install"&&purpose!=="device"&&purpose!=="copy")lastLog=job.output||lastLog;
      if(purpose==="build"){
-      jobDone=true;activeJob=null;lastBuildStatus=job.status;rememberBuildJob(jobId);await loadHistory().catch(()=>{});
+      jobDone=true;activeJob=null;lastBuildStatus=job.status;rememberBuildJob(jobId);recordClientDiagnostic("build-terminal",job.status);await loadHistory().catch(()=>{});
       await refreshState().catch(()=>{});
       renderBuildAvailability();$("viewResult").disabled=false;$("viewResult").textContent="View result";
       $("quietNotice").textContent=job.status==="completed"?"Build finished. Review the logs, then open the result.":"Build ended with status: "+job.status+". Review the logs before proceeding.";
@@ -868,6 +920,7 @@ function formatBytes(bytes){
   lastBuildArtifacts=Array.isArray(jobData.artifacts)?jobData.artifacts.slice():[];
   lastBuildRemoteUrl=safeGitHubRunUrl(jobData.remote_run_url);
   jobDone=isTerminalJob(jobData.status);
+  recordClientDiagnostic("build-recovered",jobData.status);
   const label=(jobData.label||"").toLowerCase();
   if(jobData.action==="github-build")executionMode="github";
   else if(label.startsWith("local offline:"))executionMode="offline";
@@ -2044,6 +2097,7 @@ function formatBytes(bytes){
   $("buildAgain").onclick=()=>{synced=true;showStep(4);};
   $("newWorkflow").onclick=()=>{clearBuildResumeStateForNewWorkflow();synced=false;selectedBranch=profile?profile.branch:"";showStep(1);};
   $("refreshHistory").onclick=()=>loadHistory();
+  $("downloadDiagnostics").onclick=()=>downloadDiagnostics().catch(error=>notify("Diagnostics download failed: "+error.message,"error"));
   $("clearHistory").onclick=()=>clearHistory().catch(error=>notify(error.message,"error"));
   $("refresh").onclick=async()=>{
    const button=$("refresh");
@@ -2147,7 +2201,7 @@ function formatBytes(bytes){
   const response=await fetch("/api/health",{cache:"no-store"});
   if(!response.ok)return false;
   const health=await response.json().catch(()=>({}));
-  const required=["project_profile_removal","configurable_project_concurrency","operation_scoped_locking","queued_job_admission"];
+  const required=["project_profile_removal","configurable_project_concurrency","operation_scoped_locking","queued_job_admission","client_diagnostics","diagnostics_bundle"];
   const capabilities=new Set(Array.isArray(health.capabilities)?health.capabilities:[]);
   if(!required.every(capability=>capabilities.has(capability))){
    notify("This dashboard screen is newer than its running server. Finish active jobs, then in Termux run android-devconsole --web-stop followed by android-devconsole --web, and reload this page.","warning");
@@ -2157,6 +2211,12 @@ function formatBytes(bytes){
  }
  async function init(){
   await ensureUniqueBrowserTabContext();
+  const startupHadConnectionLoss=pendingBuildScreenRestore;
+  recordClientDiagnostic("page-start","DevConsole Studio initialized.");
+  window.addEventListener("error",event=>recordClientDiagnostic("window-error",String(event.message||"Browser script error")));
+  window.addEventListener("unhandledrejection",event=>recordClientDiagnostic("unhandled-rejection",String(event.reason&&event.reason.message||event.reason||"Unhandled promise rejection")));
+  window.addEventListener("offline",()=>{connectionLost=true;pendingBuildScreenRestore=!!rememberedBuildJob();recordClientDiagnostic("browser-offline","The browser reported that network connectivity was lost.");});
+  window.addEventListener("pagehide",event=>{recordClientDiagnostic("pagehide",event.persisted?"page entered back-forward cache":"page is unloading");flushClientDiagnostics();});
   enhanceAllSelects();
   if("serviceWorker" in navigator){
    navigator.serviceWorker.register("/sw.js",{scope:"/",updateViaCache:"none"})
@@ -2166,24 +2226,43 @@ function formatBytes(bytes){
   let resumeBuildCheck=null,studioReady=false;
   const resumeCurrentTabBuild=()=>{
    if(!studioReady||document.hidden||resumeBuildCheck)return;
+   const shouldReturnToBuild=pendingBuildScreenRestore;
    resumeBuildCheck=restoreBuildProgress()
+    .then(restored=>{
+     if(shouldReturnToBuild&&restored&&lastJobPurpose==="build"&&rememberedBuildJob()){
+      pendingBuildScreenRestore=false;
+      if(rememberedTabNavigation().view!=="tools"){
+       recordClientDiagnostic("build-screen-restored","Returned to the interrupted build after the dashboard reconnected.");
+       showStep(4,false);
+      }
+     }
+    })
     .catch(error=>console.warn("Could not resume this tab's build",error))
     .finally(()=>{resumeBuildCheck=null;});
   };
-  document.addEventListener("visibilitychange",resumeCurrentTabBuild);
-  window.addEventListener("pageshow",resumeCurrentTabBuild);
+  window.addEventListener("online",()=>{recordClientDiagnostic("browser-online","Browser connectivity was restored.");flushClientDiagnostics();resumeCurrentTabBuild();});
+  document.addEventListener("visibilitychange",()=>{recordClientDiagnostic("visibility-change",document.visibilityState||"");resumeCurrentTabBuild();});
+  window.addEventListener("pageshow",event=>{recordClientDiagnostic("pageshow",event.persisted?"page restored from back-forward cache":"page shown");resumeCurrentTabBuild();});
   try{await checkServerCompatibility();}catch(error){console.warn("Dashboard API compatibility check failed",error);}
   try{await refreshState();$("branchSelect").value="";selectedBranch="";branchSelectionManual=false;}
   catch(e){$("projectSummary").textContent=e.message;}
   renderMode();renderExecution();
   const navigation=rememberedTabNavigation();
-  try{await restoreBuildProgress();}
-  catch(e){$("quietNotice").textContent="Could not restore build progress: "+e.message;}
-  if(navigation.view==="tools"){
+  let recoveredAfterDisconnect=false;
+  try{
+   const restored=await restoreBuildProgress();
+   recoveredAfterDisconnect=startupHadConnectionLoss&&restored&&lastJobPurpose==="build"&&!!rememberedBuildJob();
+  }catch(e){$("quietNotice").textContent="Could not restore build progress: "+e.message;}
+  if(recoveredAfterDisconnect&&navigation.view!=="tools"){
+   pendingBuildScreenRestore=false;
+   recordClientDiagnostic("build-screen-restored","Restored this tab to its previous build after reconnecting.");
+   showStep(4,false,false);
+  }else if(navigation.view==="tools"){
    activeStep=navigation.step;
    showToolsView(navigation.utilityView,false);
   }else showStep(navigation.step,false,false);
   studioReady=true;
+  flushClientDiagnostics();
   loadUpdateBranches();
  }
  init();
