@@ -142,4 +142,5 @@ if 'id="downloadDiagnostics"' not in HTML or "async function downloadDiagnostics
     raise SystemExit("Build history must provide a one-tap download of server, browser and build logs.")
 if "pendingBuildScreenRestore" not in RUNTIME or 'recordClientDiagnostic("build-screen-restored"' not in RUNTIME:
     raise SystemExit("A tab disconnected during a build must return to that build screen after reconnection.")
-\nprint("PASS: operation tracking, readiness gating, per-tab navigation and run recovery, duplicate-tab isolation, automatic Build navigation, contextual progress and disclosures.")
+
+print("PASS: operation tracking, readiness gating, per-tab navigation and run recovery, duplicate-tab isolation, automatic Build navigation, contextual progress and disclosures.")
