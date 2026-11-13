@@ -32,6 +32,9 @@ class StudioAuditRegressionTests(unittest.TestCase):
         step = self.html.split('<section class="step-panel hidden" id="step2">', 1)[1].split("</section>", 1)[0]
         self.assertLess(step.index('id="branchRefreshTitle"'), step.index('id="branchSelect"'))
         self.assertIn("First, refresh your branches", step)
+        self.assertIn('id="branchRefreshTitle"', step)
+        self.assertIn('title.textContent="Branches refreshed"', self.js)
+        self.assertIn("branchFetchCompletedAt=Date.now()", self.js)
         self.assertIn('id="fetchBranches"', step)
         self.assertIn("Continue unlocks after the refresh succeeds.", step)
         self.assertIn("let branchFetchInProgress=false,branchFetchRequired=true", self.js)
