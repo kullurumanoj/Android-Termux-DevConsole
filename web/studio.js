@@ -1777,18 +1777,19 @@ function formatBytes(bytes){
   const first=$("newReleaseFirstName").value.trim(),last=$("newReleaseLastName").value.trim();
   const unit=$("newReleaseUnit").value.trim(),organization=$("newReleaseOrganization").value.trim();
   const city=$("newReleaseCity").value.trim(),state=$("newReleaseState").value.trim(),country=$("newReleaseCountry").value.trim().toUpperCase();
-  const store=$("newReleaseStorePassword").value,key=$("newReleaseKeyPassword").value;
-  const storeConfirm=$("newReleaseStorePasswordConfirm").value,keyConfirm=$("newReleaseKeyPasswordConfirm").value;
+  const store=$("newReleaseStorePassword").value;
+  const storeConfirm=$("newReleaseStorePasswordConfirm").value;
+  const key=store,keyConfirm=storeConfirm;
   const certificateFields=[first,last,unit,organization,city,state];
-  if(!path||!alias||!first||!last||!store||!key||!storeConfirm||!keyConfirm)
-   throw new Error("Complete the keystore path, alias, first and last name, and both password pairs.");
+  if(!path||!alias||!first||!last||!store||!storeConfirm)
+   throw new Error("Complete the keystore path, alias, first and last name, and password confirmation.");
   if(!/^[A-Za-z0-9_.-]{1,128}$/.test(alias))throw new Error("Use letters, numbers, dots, underscores or hyphens for the key alias.");
   if(!/^(~\/|\/|[A-Za-z0-9_.-])/.test(path)||!/[.]((jks)|(keystore))$/i.test(path))throw new Error("Enter a valid .jks or .keystore file path.");
   if(!Number.isInteger(validityYears)||validityYears<1||validityYears>100)throw new Error("Certificate validity must be between 1 and 100 years.");
   if(country&&!/^[A-Z]{2}$/.test(country))throw new Error("Country code must contain two letters, such as IN or US.");
   if(certificateFields.some(value=>value.length>128||/[,+=<>#;"\\]/.test(value)))throw new Error("Certificate fields must be at most 128 characters and cannot contain X.500 separator characters.");
-  if(store.length<6||key.length<6)throw new Error("Use passwords with at least 6 characters.");
-  if(store!==storeConfirm||key!==keyConfirm)throw new Error("The password confirmations do not match.");
+  if(store.length<6)throw new Error("Use a password with at least 6 characters.");
+  if(store!==storeConfirm)throw new Error("The password confirmation does not match.");
   const replacementWarning=editingReleaseKey
    ?"This changes the active signing key for "+(profile&&profile.name?profile.name:"this project profile")+" only. Other DevConsole project profiles and their keystores are not changed. The previous keystore file is retained. APKs signed with the new key normally cannot update installations signed with the previous key."
    :"This creates a separate signing identity for "+(profile&&profile.name?profile.name:"this project profile")+". Other project profiles and their keystores are not changed. A different key normally cannot update an app installed with another key.";
@@ -1803,7 +1804,6 @@ function formatBytes(bytes){
    $("createReleaseKeyFeedback").textContent="New keystore created and validated at "+path+". Passwords were not retained.";
   }finally{
    $("newReleaseStorePassword").value="";$("newReleaseStorePasswordConfirm").value="";
-   $("newReleaseKeyPassword").value="";$("newReleaseKeyPasswordConfirm").value="";
    button.disabled=false;
   }
  }
