@@ -13,7 +13,12 @@ alias_value="${5:-}"
   exit 1
 }
 slug="$(basename "$profile_file" .conf)"
+[[ ! -L "$signing_dir" ]] || { echo "The signing directory must not be a symbolic link." >&2; exit 1; }
+mkdir -p "$signing_dir"
+[[ ! -L "$signing_dir/keystores" ]] || { echo "The keystores directory must not be a symbolic link." >&2; exit 1; }
+mkdir -p "$signing_dir/keystores"
 secure_dir="$signing_dir/keystores/$slug"
+[[ ! -L "$secure_dir" ]] || { echo "The project keystore directory must not be a symbolic link." >&2; exit 1; }
 mkdir -p "$secure_dir"
 chmod 700 "$signing_dir" "$signing_dir/keystores" "$secure_dir"
 
@@ -43,6 +48,10 @@ case "$action" in
     [[ "$validity" =~ ^[0-9]{1,6}$ ]] && ((validity >= 365)) || { echo "Certificate validity must be at least 365 days." >&2; exit 1; }
     [[ ${#store_password} -ge 6 && ${#key_password} -ge 6 ]] || { echo "Passwords must contain at least 6 characters." >&2; exit 1; }
     state_file="$signing_dir/$slug.conf"
+    if [[ -L "$state_file" || ( -e "$state_file" && ! -f "$state_file" ) ]]; then
+      echo "The signing state file is not a safe regular file; refusing to modify it." >&2
+      exit 1
+    fi
     if [[ -f "$state_file" ]]; then
       current_key_path=""
       # shellcheck disable=SC1090
@@ -55,7 +64,8 @@ case "$action" in
     fi
     destination="$secure_dir/release-$(date +%Y%m%d-%H%M%S)-$RANDOM.jks"
     [[ ! -e "$destination" && ! -L "$destination" ]] || { echo "A keystore already exists at the generated destination; retry." >&2; exit 1; }
-    temporary="$destination.tmp"
+    temporary="$destination.tmp.$.$RANDOM"
+    [[ ! -e "$temporary" && ! -L "$temporary" ]] || { echo "A temporary keystore path already exists; retry." >&2; exit 1; }
     export DEVCONSOLE_NEW_STORE_PASSWORD="$store_password" DEVCONSOLE_NEW_KEY_PASSWORD="$key_password"
     unset store_password key_password
     set +e
@@ -69,10 +79,17 @@ case "$action" in
     fi
     set -e
     unset DEVCONSOLE_NEW_STORE_PASSWORD DEVCONSOLE_NEW_KEY_PASSWORD
-    if ((status != 0)); then rm -f -- "$temporary"; exit "$status"; fi
+    if ((status != 0)) || [[ ! -s "$temporary" ]]; then
+      rm -f -- "$temporary"
+      echo "Keystore generation or validation failed; the existing configured key was not changed." >&2
+      exit "${status:-1}"
+    fi
     chmod 600 "$temporary"
     mv -- "$temporary" "$destination"
-    save_state local "$destination" "$alias_value"
+    if ! save_state local "$destination" "$alias_value"; then
+      echo "The new key was created but could not be registered. It remains safely stored at: $destination" >&2
+      exit 1
+    fi
     printf 'Created and validated a new private keystore.\nAlias: %s\nPrivate path: %s\n' "$alias_value" "$destination"
     ;;
   export)
@@ -87,7 +104,7 @@ case "$action" in
     [[ ! -L "$destination" && -d "$destination" ]] || { echo "The Android backup folder is unsafe." >&2; exit 1; }
     output="$destination/$(basename "$keystore_path")"
     [[ ! -e "$output" && ! -L "$output" ]] || { echo "Refusing to overwrite existing backup: $output" >&2; exit 1; }
-    temporary="$output.tmp.$"
+    temporary="$output.tmp.$.$RANDOM"
     [[ ! -e "$temporary" && ! -L "$temporary" ]] || { echo "A temporary export file already exists; refusing to overwrite it." >&2; exit 1; }
     if ! cp -- "$keystore_path" "$temporary"; then
       rm -f -- "$temporary"
