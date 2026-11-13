@@ -37,7 +37,6 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn("--dc-glass-bg", self.css)
         self.assertIn("backdrop-filter:blur(22px)", self.css)
         self.assertIn("inset 0 1px 0", self.css)
-        self.assertIn("Cross-origin", self.css) if False else None
         self.assertIn("@supports not ((backdrop-filter:blur(1px))", self.css)
         self.assertIn(':root[data-theme="dark"] .panel', self.css)
 
