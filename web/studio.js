@@ -147,7 +147,7 @@
  }
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
  const executionLabels={offline:"On this phone · Offline",online:"On this phone · Online",github:"GitHub Actions"};
- let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false,validationOptionProfileSlug="";
+ let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false,validationOptionProfileSlug="",buildPreferenceProfileSlug="",lastBuildTask="build";
  let branchFetchInProgress=false,branchFetchRequired=true,branchFetchMessage="",sourceSyncInProgress=false;
  let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
  let githubRepositories=[],githubImportLoading=false;
@@ -1293,7 +1293,20 @@ function formatBytes(bytes){
   }
   field.dataset.defaultProfileSlug=profile.slug;
  }
+ function buildPreferenceKey(slug){return "devconsole.buildTask."+String(slug||"");}
+ function readBuildPreference(slug){
+  try{const value=localStorage.getItem(buildPreferenceKey(slug));return value==="release"?"release":"build";}catch(_){return "build";}
+ }
+ function saveBuildPreference(slug,value){
+  if(!slug||!["build","release"].includes(value))return;
+  try{localStorage.setItem(buildPreferenceKey(slug),value);}catch(_){}
+ }
  function renderExecution(){
+  if(profile&&profile.slug&&buildPreferenceProfileSlug!==profile.slug){
+   buildPreferenceProfileSlug=profile.slug;
+   $("buildKind").value=readBuildPreference(profile.slug);
+   syncCustomSelect($("buildKind"));
+  }
   updateDefaultKeystorePath();
   const validationOption=$("projectValidationOption");
   const validationTasks=String(profile&&profile.gradle_tasks&&profile.gradle_tasks.validate||"").trim();
@@ -1346,6 +1359,7 @@ function formatBytes(bytes){
     }
    $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
    try{
+    if(task==="build"||task==="release"){lastBuildTask=task;saveBuildPreference(selectedProfileSlug,task);}
     const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[]},"build");
     if(job.status==="missing")return job;
     $("progressTitle").textContent=job.status==="completed"?"Build completed":job.status==="cancelled"?"Build cancelled":job.status==="failed"?"Build failed":"Build ended · "+job.status;
@@ -1476,6 +1490,15 @@ function formatBytes(bytes){
   $("installRelease").disabled=!(profile&&profile.release_apk&&profile.release_apk.exists);
   $("installDiagnostics").classList.add("hidden");$("installFeedback").classList.add("hidden");
   const availableCount=renderArtifactActions();
+  const primary=$("artifactPrimaryGrid"),secondary=$("otherArtifactGrid"),other=$("otherArtifactDetails");
+  const debugCard=$("debugArtifactCard"),releaseCard=$("releaseArtifactCard"),aabCard=$("aabArtifactCard");
+  const releaseWasBuilt=lastBuildTask==="release";
+  if(releaseWasBuilt){primary.append(releaseCard,aabCard);secondary.append(debugCard);}
+  else{primary.append(debugCard);secondary.append(releaseCard,aabCard);}
+  other.open=false;
+  other.classList.toggle("hidden",secondary.children.length===0);
+  $("artifactPrimaryLabel").textContent=releaseWasBuilt?"Release artifacts":"Debug artifacts";
+
   if(success)$("resultSummary").textContent=remoteRunUrl
    ?"Build completed on GitHub Actions. Open the matching workflow run to view its artifacts."
    :availableCount===0?"Build completed, but no APK or AAB was produced. Check build diagnostics."
@@ -2167,7 +2190,7 @@ function formatBytes(bytes){
   $("fetchBranches").onclick=()=>fetchBranches().catch(e=>notify(e.message));
   document.querySelectorAll('input[name="executionMode"]').forEach(input=>input.onchange=()=>{executionMode=input.value;renderMode();renderExecution();});
   $("workflowSelect").onchange=()=>{renderExecution();$("workflowFilePath").textContent=$("workflowSelect").value||"Select a workflow to see its file path.";};$("reloadWorkflows").onclick=()=>{workflowsLoaded=true;loadWorkflows();};
-  $("buildKind").onchange=renderExecution;
+  $("buildKind").onchange=()=>{const value=$("buildKind").value;if(value==="build"||value==="release")saveBuildPreference(selectedProfileSlug,value);renderExecution();};
   $("jdkSelection").onchange=renderJdkSettings;
   $("jdkHomeSelect").onchange=renderJdkSettings;
   $("repairJdkManager").onclick=()=>repairJdkManager().catch(error=>notify(error.message));
