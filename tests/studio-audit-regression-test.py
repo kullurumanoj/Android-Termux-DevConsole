@@ -84,9 +84,12 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn('self.send_header("Referrer-Policy", "no-referrer")', self.server)
 
     def test_public_health_does_not_disclose_process_identity_or_uptime(self):
-        self.assertNotIn('"pid": os.getpid()', self.server)
-        self.assertNotIn('"uptime_seconds":', self.server)
-        self.assertIn('"active_project_jobs": active_jobs', self.server)
+        start = self.server.index('if path=="/api/health":')
+        end = self.server.index('if path=="/":', start)
+        health = self.server[start:end]
+        self.assertNotIn('"pid": os.getpid()', health)
+        self.assertNotIn('"uptime_seconds":', health)
+        self.assertIn('"active_project_jobs": active_jobs', health)
 
     def test_design_system_documents_glass_and_trust_boundary(self):
         self.assertIn("### Glass surfaces", self.design)
