@@ -722,7 +722,9 @@ function formatBytes(bytes){
   const details=document.createElement("p");details.className="card-copy project-repository";details.textContent=repositoryLabel;
   const meta=document.createElement("div");meta.className="project-summary-meta";
   const branch=document.createElement("span");branch.className="pill";branch.textContent="Target · "+(profile.branch||"Not configured");
-  const isolation=document.createElement("span");isolation.className="pill";isolation.textContent=profile.build_dir?"Separate build copy":"Build location not configured";meta.append(branch,isolation);
+  const isolation=document.createElement("span");isolation.className="pill";isolation.textContent=profile.build_dir?"Separate build copy":"Build location not configured";
+  const trust=document.createElement("span");trust.className="pill "+(profile.project_trust&&profile.project_trust.trusted?"status-result-success":"status-result-warning");trust.textContent=profile.project_trust&&profile.project_trust.trusted?"Execution trusted":"Execution not trusted";
+  meta.append(branch,isolation,trust);
   summary.append(title,details,meta);
   $("profileSelect").value=profile.slug||$("profileSelect").value;syncCustomSelect($("profileSelect"));
  }async function selectProject(){
@@ -1380,6 +1382,22 @@ function formatBytes(bytes){
   renderBuildAvailability();
   // Runtime fields: profile.build_dir and profile.network_mode are the server-side build context.
  }
+ async function ensureProjectTrust(task){
+  const current=await api("/api/trust");
+  if(current.trusted)return current;
+  const commit=String(current.commit||"").trim();
+  const repository=String(current.repository||"").trim()||"Local project";
+  const branch=String(current.branch||"").trim()||"Not prepared";
+  const execution=executionMode==="github"?"The selected GitHub Actions workflow will execute repository-controlled build scripts and plugins on its runner.":"Gradle build scripts, plugins, wrapper code and preparation scripts will execute on this phone with the Termux app user permissions.";
+  const message="Project execution trust is required before Gradle code can run.\n\nRepository: "+repository+"\nBranch: "+branch+"\nCommit: "+(commit||"unavailable")+"\nTask: "+task+"\n\n"+execution+"\n\nThis is NOT a sandbox. Local imported code may read or change files accessible to Termux. DevConsole filters unrelated credentials from Gradle\u2019s environment, but same-user file access cannot be reliably blocked. Trust is reset when the repository, branch, commit or tracked working-tree changes.\n\nTrust this exact project state and allow the build to continue?";
+  if(!current.identity)throw new Error(current.reason||"The selected project has no stable repository/branch/commit identity. Sync the selected branch before building.");
+  if(!(await confirmAction(message,"Review project execution trust","Trust this project")))throw new Error("Project execution trust was not granted. No Gradle code was executed.");
+  const accepted=await api("/api/trust/accept",{method:"POST",body:JSON.stringify({identity:current.identity})});
+  if(!accepted.trusted)throw new Error("The project changed while trust confirmation was open. Review the current project state again.");
+  if(profile)profile.project_trust=accepted;
+  renderProject();
+  return accepted;
+ }
  async function startBuild(inputs){
   if(buildSubmitting||(activeJob&&!jobDone))return null;
   if(hasStartedBuild()&&!buildRetryRequested)throw new Error("This workflow has already started. Use Build Again to retry the same configuration.");
@@ -1388,6 +1406,12 @@ function formatBytes(bytes){
   try{
    if(!synced||!selectedBranch||!profile||profile.branch!==selectedBranch)throw new Error("Prepare the selected branch before starting a build. Return to Prepare and sync this branch.");
    const task=$("buildKind").value,workflow=$("workflowSelect").value;
+   await ensureProjectTrust(task);
+   const localSigningConsent=task==="release"&&executionMode!=="github"&&profile&&profile.signing_mode==="local";
+   if(localSigningConsent){
+    const accepted=await confirmAction("You are authorizing this trusted Gradle project to access the local Release signing material for this build. Its build scripts and plugins can read the keystore file and the signing environment variables needed by the build. DevConsole removes unrelated credentials, but these four signing values are intentionally provided to Gradle for this operation. Do not continue for code you do not personally trust.\n\nRepository: "+(profile.repo||"Local project")+"\nBranch: "+profile.branch+"\nCommit: "+(profile.build_head||"unavailable")+"\n\nAllow Gradle access to this signing material for this Release build?","Local Release signing risk","Allow signing access");
+    if(!accepted)throw new Error("Local Release signing was cancelled. No signing material was passed to Gradle.");
+   }
    if(executionMode!=="github"){
     const inspection=await loadJdkSettings(!jdkInspection||jdkLastLoadedSlug!==selectedProfileSlug);
     if(!inspection||!inspection.ok)throw new Error((inspection&&inspection.error)||"A compatible, healthy JDK is required for local Gradle builds. Use Repair DevConsole JDK tools if the manager is missing.");
@@ -1414,7 +1438,7 @@ function formatBytes(bytes){
    $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
    try{
     if(task==="build"||task==="release"){lastBuildTask=task;saveBuildPreference(selectedProfileSlug,task);}
-    const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[]},"build");
+    const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[],signing_consent:!!localSigningConsent},"build");
     if(job.status==="missing")return job;
     $("progressTitle").textContent=job.status==="completed"?"Build completed":job.status==="cancelled"?"Build cancelled":job.status==="failed"?"Build failed":"Build ended · "+job.status;
     $("viewResult").disabled=false;return job;

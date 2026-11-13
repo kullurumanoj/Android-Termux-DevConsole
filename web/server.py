@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 from update_support import UpdateError, apply_update, check_for_updates, list_source_branches, read_install_state
+from project_security import project_trust_status, accept_project_trust, reset_project_trust
 try:
     from project_import import GitHubImportError, import_repository, list_repositories, validate_repository
 except ImportError:
@@ -752,7 +753,7 @@ def _profile_state(config_root: Path, profile_slug: str | None = None) -> dict:
     if signing_mode not in ("local", "github", "unsigned"): signing_mode = "unsigned"
     local_keystore_path = _expand_path(values.get("LOCAL_KEYSTORE_PATH", ""))
     local_keystore_configured = bool(local_keystore_path and Path(local_keystore_path).is_file())
-    return {
+    result = {
         "name": values.get("PROFILE_NAME", candidate.stem if candidate else "No project profile"),
         "slug": candidate.stem if candidate else "", "profiles": options,
         "branch": values.get("TARGET_BRANCH", "Not configured"),
@@ -784,6 +785,14 @@ def _profile_state(config_root: Path, profile_slug: str | None = None) -> dict:
         "github_release_workflow": values.get("GITHUB_RELEASE_WORKFLOW", "release-signed.yml"),
         "github_release_ref": values.get("GITHUB_RELEASE_REF", "main"),
     }
+    if candidate and project_dir and build_dir:
+        result["project_trust"] = project_trust_status(
+            config_root, candidate.stem, values.get("GITHUB_REPO") or project_dir,
+            values.get("TARGET_BRANCH", "main"), build_head, build_dir,
+        )
+    else:
+        result["project_trust"] = {"trusted": False, "identity": "", "reason": "Prepare the selected branch before trusting its build code."}
+    return result
 
 
 def _write_profile_values(profile_path: Path, updates: dict[str, str]) -> None:
@@ -1701,6 +1710,17 @@ class Handler(BaseHTTPRequestHandler):
                        {"Cache-Control":"no-cache","Service-Worker-Allowed":"/"}); return
         if path.startswith("/api/") and not self._authorized():
             self._json(403,{"error":"Local dashboard authorization failed. Reopen it from Termux."}); return
+        if path == "/api/trust":
+            try:
+                state, values, _ = self._profile_or_error(profile_slug)
+                trust = project_trust_status(
+                    self.server.config_root, state["slug"], values.get("GITHUB_REPO") or state["project_dir"],
+                    values.get("TARGET_BRANCH", "main"), state.get("build_head", ""), state["build_dir"],
+                )
+                self._json(200, trust)
+            except (ValueError, OSError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
         if path == "/api/diagnostics":
             self._send_diagnostics_bundle(); return
         try:
@@ -2005,6 +2025,20 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             self._json(400, {"error": str(exc)}); return
 
+        if path == "/api/trust/accept":
+            try:
+                payload = self._body_json(8192)
+                state, values, _ = self._profile_or_error(profile_slug)
+                trust = accept_project_trust(
+                    self.server.config_root, state["slug"], values.get("GITHUB_REPO") or state["project_dir"],
+                    values.get("TARGET_BRANCH", "main"), state.get("build_head", ""), state["build_dir"],
+                    payload.get("identity", ""),
+                )
+                self._json(200, trust)
+            except (ValueError, OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                self._json(409, {"error": str(exc)})
+            return
+
         if path=="/api/jdk/repair":
             try:
                 state, values, _ = self._profile_or_error(profile_slug)
@@ -2271,6 +2305,14 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(inputs,list) or len(inputs)>3 or any(not isinstance(v,str) or len(v)>4096 or "\n" in v or "\r" in v for v in inputs):
                     raise ValueError("Invalid build input.")
                 state,values,_=self._profile_or_error(profile_slug)
+                trust = project_trust_status(
+                    self.server.config_root, state["slug"], values.get("GITHUB_REPO") or state["project_dir"],
+                    values.get("TARGET_BRANCH", "main"), state.get("build_head", ""), state["build_dir"],
+                )
+                if not trust.get("trusted"):
+                    raise ValueError("Project execution is not trusted for this branch, commit and working tree. Review and accept the project trust warning before running Gradle.")
+                if task == "release" and mode != "github" and state.get("signing_mode") == "local" and payload.get("signing_consent") is not True:
+                    raise ValueError("Explicit local Release signing consent is required. Gradle build logic can access the configured keystore and passwords.")
                 artifact_defaults = {"APK_RELATIVE_PATH": "app/build/outputs/apk/debug/app-debug.apk",
                     "RELEASE_APK_RELATIVE_PATH": "app/build/outputs/apk/release/app-release.apk",
                     "RELEASE_AAB_RELATIVE_PATH": "app/build/outputs/bundle/release/app-release.aab"}
@@ -2391,6 +2433,17 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400,{"error":"Enter all three signing secret values."}); return
         if action=="signmode" and (len(inputs)!=1 or inputs[0] not in ("local","github","unsigned")):
             self._json(400,{"error":"Select a valid signing mode."}); return
+        if action in ("build", "validate", "release"):
+            try:
+                state, values, _ = self._profile_or_error(profile_slug)
+                trust = project_trust_status(
+                    self.server.config_root, state["slug"], values.get("GITHUB_REPO") or state["project_dir"],
+                    values.get("TARGET_BRANCH", "main"), state.get("build_head", ""), state["build_dir"],
+                )
+                if not trust.get("trusted"):
+                    self._json(428, {"error": "Project execution is not trusted for this branch, commit and working tree. Review and accept the project trust warning before running Gradle."}); return
+            except (ValueError, OSError) as exc:
+                self._json(400, {"error": str(exc)}); return
         if action=="profile" and (len(inputs)!=1 or not PROFILE_SLUG_RE.fullmatch(inputs[0])):
             self._json(400,{"error":"Select a valid project profile."}); return
         backup_repo_pattern = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
@@ -2514,10 +2567,12 @@ class Handler(BaseHTTPRequestHandler):
                     for job in JOBS.values()
                 )
         try:
-            import_repository(
+            result = import_repository(
                 self.server.config_root, repository, emit=emit,
                 profile_lock=PROJECT_REGISTRY_LOCK, profile_is_busy=profile_is_busy,
             )
+            reset_project_trust(self.server.config_root, result["slug"])
+            emit("Project re-imported. Any previous execution trust was revoked; review the repository again before building.")
             return 0
         except Exception as exc:
             emit("Import failed: "+str(exc))
