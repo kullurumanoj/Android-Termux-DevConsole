@@ -67,8 +67,12 @@ case "$action" in
     [[ -n "$keystore_path" && -f "$keystore_path" && ! -L "$keystore_path" ]] || { echo "No configured private keystore was found." >&2; exit 1; }
     shared="$HOME/storage/shared"
     [[ -d "$shared" ]] || { echo "Shared storage is unavailable. Run termux-setup-storage and grant permission." >&2; exit 1; }
+    for directory in "$shared/TermuxPortable" "$shared/TermuxPortable/SigningKeys" "$shared/TermuxPortable/SigningKeys/$slug"; do
+      [[ ! -L "$directory" ]] || { echo "Refusing to follow a symbolic link in the Android backup path: $directory" >&2; exit 1; }
+    done
     destination="$shared/TermuxPortable/SigningKeys/$slug"
     mkdir -p "$destination"
+    [[ ! -L "$destination" && -d "$destination" ]] || { echo "The Android backup folder is unsafe." >&2; exit 1; }
     output="$destination/$(basename "$keystore_path")"
     [[ ! -e "$output" && ! -L "$output" ]] || { echo "Refusing to overwrite existing backup: $output" >&2; exit 1; }
     cp -- "$keystore_path" "$output"
