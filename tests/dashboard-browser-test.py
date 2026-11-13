@@ -1329,6 +1329,10 @@ def main():
             expect(mobile.locator("#buildKind")).to_have_value("release")
             expect(build_trigger).to_contain_text("Release APK")
             expect(mobile.locator("#releaseSigningContext")).to_contain_text("configured as production")
+            expect(mobile.locator("#createReleaseKeyDetails")).to_be_visible()
+            expect(mobile.locator("#newReleaseKeyAlias")).to_be_visible()
+            expect(mobile.locator("#newReleaseStorePasswordConfirm")).to_be_visible()
+            expect(mobile.locator("#saveReleaseKeyToDevice")).to_be_visible()
             release_file = mobile.locator("#releaseKeystoreFile")
             release_alias = mobile.locator("#releaseKeyAlias")
             expect(release_file).to_be_visible()
@@ -1367,6 +1371,7 @@ def main():
                 "warningBackground": "rgb(255, 245, 223)"
             }, f"release signing should return cleanly to the light glass palette: {light_release_palette}"
             mobile.locator('input[name="executionMode"][value="online"]').check()
+            expect(mobile.locator("#projectValidationOption")).to_be_visible()
             expect(mobile.locator("#step4")).to_be_visible()
             build_trigger.click()
             build_menu.locator('[data-value="build"]').click()
