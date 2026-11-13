@@ -32,10 +32,23 @@ class StudioAuditRegressionTests(unittest.TestCase):
         step = self.html.split('<section class="step-panel hidden" id="step2">', 1)[1].split("</section>", 1)[0]
         self.assertLess(step.index('id="branchRefreshTitle"'), step.index('id="branchSelect"'))
         self.assertIn("First, refresh your branches", step)
+        self.assertIn('id="branchRefreshTitle"', step)
+        self.assertIn('title.textContent="Branches refreshed"', self.js)
+        self.assertIn("branchFetchCompletedAt=Date.now()", self.js)
+        self.assertIn("branchFetchRequired=true;branchFetchMessage=\"\";branchFetchCompletedAt=0", self.js)
+        fetch_logic = self.js[self.js.index("async function fetchBranches()"):self.js.index("async function loadBranches")]
+        self.assertIn("branchFetchCompletedAt=Date.now()", fetch_logic)
+        self.assertIn("Prepare the selected branch before starting a build", self.js)
+        branch_logic = self.js[self.js.index("async function loadBranches"):self.js.index("function renderBranches")]
+        self.assertIn("profile.build_head", branch_logic)
+        self.assertIn("devconsole.branchWorkflowState.v1", self.js)
+        self.assertIn("saveBranchWorkflowState()", self.js)
+        self.assertIn("sessionStorage.setItem(branchWorkflowStorageKey", self.js)
+        self.assertIn("branches.some(b=>b.name===profile.branch)", branch_logic)
         self.assertIn('id="fetchBranches"', step)
         self.assertIn("Continue unlocks after the refresh succeeds.", step)
         self.assertIn("let branchFetchInProgress=false,branchFetchRequired=true", self.js)
-        self.assertIn("branchFetchRequired=true;branchFetchMessage=\"\";sourceSyncInProgress=false", self.js)
+        self.assertIn("branchFetchRequired=true;branchFetchMessage=\"\";branchFetchCompletedAt=0;sourceSyncInProgress=false", self.js)
         self.assertIn("branchFetchInProgress||branchFetchRequired||!branches.some", self.js)
         self.assertIn(".branch-refresh-card{display:grid", self.css)
 

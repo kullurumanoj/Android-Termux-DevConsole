@@ -148,13 +148,14 @@
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
  const executionLabels={offline:"On this phone · Offline",online:"On this phone · Online",github:"GitHub Actions"};
  let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false,validationOptionProfileSlug="",buildPreferenceProfileSlug="",lastBuildTask="build";
- let branchFetchInProgress=false,branchFetchRequired=true,branchFetchMessage="",sourceSyncInProgress=false;
+ let branchFetchInProgress=false,branchFetchRequired=true,branchFetchMessage="",branchFetchCompletedAt=0,sourceSyncInProgress=false;
  let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
  let githubRepositories=[],githubImportLoading=false;
  let jdkInspection=null,jdkLastLoadedSlug="",jdkLoading=false,jdkInstalling=false,jdkRepairing=false,jdkManagerMissing=false,buildSubmitting=false;
  const PROJECT_STORAGE_KEY="devconsole.selectedProjectSlug";
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
- let selectedProfileSlug="",projectSelectionPromise=null,projectSelectionSlug="";
+ const BRANCH_WORKFLOW_STORAGE_KEY="devconsole.branchWorkflowState.v1";
+ let selectedProfileSlug="",projectSelectionPromise=null,projectSelectionSlug="",branchWorkflowStateLoadedForSlug="";
  let connectionLost=false,pendingBuildScreenRestore=false,diagnosticsFlushInProgress=false;
  const CLIENT_DIAGNOSTICS_PREFIX="devconsole.clientDiagnostics.v1.";
  try{selectedProfileSlug=sessionStorage.getItem(PROJECT_STORAGE_KEY)||"";}catch(_){}
@@ -220,9 +221,26 @@
   connectionLost=false;pendingBuildScreenRestore=false;
   return true;
  }
+ function branchWorkflowStorageKey(slug){return BRANCH_WORKFLOW_STORAGE_KEY+"."+(slug||"");}
+ function saveBranchWorkflowState(){
+  if(!selectedProfileSlug)return;
+  try{sessionStorage.setItem(branchWorkflowStorageKey(selectedProfileSlug),JSON.stringify({branch:selectedBranch||"",fetchedAt:branchFetchCompletedAt||0}));}catch(_){}
+ }
  function setSelectedProject(slug){
-  selectedProfileSlug=slug||"";
-  try{if(selectedProfileSlug)sessionStorage.setItem(PROJECT_STORAGE_KEY,selectedProfileSlug);else sessionStorage.removeItem(PROJECT_STORAGE_KEY);}catch(_){}
+  const next=slug||"",changed=next!==selectedProfileSlug;
+  selectedProfileSlug=next;
+  try{
+   if(selectedProfileSlug)sessionStorage.setItem(PROJECT_STORAGE_KEY,selectedProfileSlug);else sessionStorage.removeItem(PROJECT_STORAGE_KEY);
+   if(changed||branchWorkflowStateLoadedForSlug!==selectedProfileSlug){
+    const saved=selectedProfileSlug?JSON.parse(sessionStorage.getItem(branchWorkflowStorageKey(selectedProfileSlug))||"null"):null;
+    branchWorkflowStateLoadedForSlug=selectedProfileSlug;
+    selectedBranch=saved&&typeof saved.branch==="string"?saved.branch:"";
+    branchFetchCompletedAt=saved&&Number.isFinite(saved.fetchedAt)?saved.fetchedAt:0;
+    branchFetchRequired=!branchFetchCompletedAt;
+    branchSelectionManual=!!selectedBranch;
+    synced=false;
+   }
+  }catch(_){branchFetchCompletedAt=0;branchFetchRequired=true;}
  }
  function buildJobStorageKey(){return BUILD_JOB_STORAGE_KEY+"."+selectedProfileSlug;}
  function rememberBuildJob(jobId){try{sessionStorage.setItem(buildJobStorageKey(),jobId);}catch(_){}}
@@ -559,7 +577,7 @@ function formatBytes(bytes){
     $("progressPanel").classList.add("hidden");
     $("viewResult").disabled=true;$("viewResult").textContent="View result";
     branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;
-    branchFetchRequired=false;branchFetchMessage="";sourceSyncInProgress=false;synced=false;
+    branchFetchRequired=true;branchFetchMessage="";branchFetchCompletedAt=0;sourceSyncInProgress=false;synced=false;
    }
    await refreshState();
    feedback.textContent=result.message||("Removed "+projectName+" from DevConsole.");
@@ -696,7 +714,7 @@ function formatBytes(bytes){
   setSelectedProject(slug);
   projectSelectionSlug=slug;
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";jobDone=false;lastBuildStatus="";
-  branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;branchFetchRequired=true;branchFetchMessage="";sourceSyncInProgress=false;synced=false;
+  branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;branchFetchRequired=true;branchFetchMessage="";branchFetchCompletedAt=0;sourceSyncInProgress=false;synced=false;
   lastBuildArtifacts=[];lastBuildRemoteUrl="";lastBuildJobId="";
   $("removeProject").disabled=true;$("continue1").disabled=true;
   const selectedOption=$("profileSelect").selectedOptions[0];
@@ -723,7 +741,7 @@ function formatBytes(bytes){
    const job=await runJobRequest("/api/branches/fetch",{},"branch-fetch");
    if(job.status!=="completed")throw new Error((job.output||"Branch fetch failed.").slice(-1200));
    await loadBranches(true);
-   branchFetchRequired=false;branchFetchMessage="";
+   branchFetchRequired=false;branchFetchMessage="";branchFetchCompletedAt=Date.now();saveBranchWorkflowState();
   }catch(error){
    branchFetchMessage=error.message;
    throw error;
@@ -744,16 +762,26 @@ function formatBytes(bytes){
    });
    if(!branchSelectionManual||!branches.some(b=>b.name===selectedBranch)){
     branchSelectionManual=false;
-    selectedBranch=branches[0]?.name||"";
+    selectedBranch=branches.some(b=>b.name===profile.branch)?profile.branch:(branches[0]?.name||"");
+    saveBranchWorkflowState();
    }
    $("branchSelect").value=selectedBranch;
    const datalist=$("branchOptions");datalist.innerHTML="";
    branches.forEach(b=>{const opt=document.createElement("option");opt.value=b.name;datalist.appendChild(opt);});
+   synced=!!(profile&&profile.branch===selectedBranch&&profile.build_head);
+   $("syncState").textContent=synced?"Ready":"Not prepared";
+   $("continue3").disabled=!synced;
    renderBranches();
    $("branchNotice").textContent="";$("branchNotice").classList.add("hidden");
   }catch(e){$("branchList").textContent=e.message;$("branchNotice").textContent="Unable to read branches. Verify this project is a Git checkout.";$("branchNotice").classList.remove("hidden");if(reload)throw e;}
  }
  function renderBranches(){
+  const title=$("branchRefreshTitle"),copy=title&&title.parentElement?title.parentElement.querySelector(".card-copy"):null;
+  if(title&&copy){
+   if(branchFetchInProgress){title.textContent="Refreshing remote branches…";copy.textContent="Fetching the latest remote branches. Continue is unavailable until the refresh succeeds."}
+   else if(branchFetchRequired){title.textContent="First, refresh your branches";copy.textContent="Fetch the latest remote branches for this project. Continue unlocks after the refresh succeeds."}
+   else{title.textContent="Branches refreshed";const when=branchFetchCompletedAt?new Date(branchFetchCompletedAt).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"";copy.textContent=(when?"Last successful refresh at "+when+". ":"")+"Your branch list is ready. Refresh again anytime to check for updates."}
+  }
   const query=$("branchSelect").value.trim().toLowerCase(),list=$("branchList");list.innerHTML="";
   const filtered=branches.filter(b=>b.name.toLowerCase().includes(query)).slice(0,100);
   if(!filtered.length){const msg=document.createElement("p");msg.className="card-copy";msg.textContent="No matching branch. Refine the search or fetch remote branches.";list.append(msg);}
@@ -768,7 +796,7 @@ function formatBytes(bytes){
    updated.textContent=branchUpdatedLabel(b.last_commit_at);
    meta.append(document.createTextNode((b.remote?"Remote branch":"Local only")+" · "),updated);left.append(name,meta);
    const right=document.createElement("span");right.className="pill";right.textContent=b.name===profile.branch?"Current target":(b.name===selectedBranch?"Selected":"Select");
-   button.append(left,right);button.onclick=()=>{if(selectedBranch!==b.name){synced=false;$("continue3").disabled=true;$("syncState").textContent="Not prepared";$("syncFeedback").textContent="";$("syncFeedback").classList.add("hidden");}selectedBranch=b.name;branchSelectionManual=true;$("branchSelect").value=b.name;renderBranches();};list.append(button);
+   button.append(left,right);button.onclick=()=>{if(selectedBranch!==b.name){synced=false;$("continue3").disabled=true;$("syncState").textContent="Not prepared";$("syncFeedback").textContent="";$("syncFeedback").classList.add("hidden");}selectedBranch=b.name;branchSelectionManual=true;saveBranchWorkflowState();$("branchSelect").value=b.name;renderBranches();};list.append(button);
   });
   $("continue2").disabled=branchFetchInProgress||branchFetchRequired||!branches.some(b=>b.name===selectedBranch);
   $("branchNotice").textContent="";$("branchNotice").classList.add("hidden");
@@ -1043,6 +1071,7 @@ function formatBytes(bytes){
   let reason="";
   if(buildSubmitting||(activeJob&&!jobDone))reason="A build is already running.";
   else if(!profile||!selectedProfileSlug)reason="Select a project before starting a build.";
+  else if(!synced||!selectedBranch||profile.branch!==selectedBranch)reason="Prepare the selected branch before starting a build. Return to Prepare and sync this branch.";
   else if(local){
    if(jdkLoading||jdkInstalling||jdkRepairing)reason=jdkInstalling?"Wait for JDK installation and verification to finish.":"Wait for automatic JDK detection to finish.";
    else if(!jdkInspection||jdkLastLoadedSlug!==selectedProfileSlug)reason="Wait for automatic JDK detection to finish.";
@@ -1333,6 +1362,7 @@ function formatBytes(bytes){
   if(buildSubmitting||(activeJob&&!jobDone))return null;
   buildSubmitting=true;renderBuildAvailability();
   try{
+   if(!synced||!selectedBranch||!profile||profile.branch!==selectedBranch)throw new Error("Prepare the selected branch before starting a build. Return to Prepare and sync this branch.");
    const task=$("buildKind").value,workflow=$("workflowSelect").value;
    if(executionMode!=="github"){
     const inspection=await loadJdkSettings(!jdkInspection||jdkLastLoadedSlug!==selectedProfileSlug);
@@ -2230,7 +2260,7 @@ function formatBytes(bytes){
   $("copyAabPath").onclick=()=>copyText($("aabPath").textContent).then(()=>notify("Release AAB path copied.","success")).catch(error=>notify(error.message,"error"));
   $("downloadAab").onclick=()=>downloadCurrentArtifact("Release AAB",$("downloadAab")).catch(error=>notify(error.message,"error"));
   $("copyResultLog").onclick=()=>copyLogs().catch(e=>notify(e.message));$("shareResultLog").onclick=shareLogs;
-  $("buildAgain").onclick=()=>{synced=true;showStep(4);};
+  $("buildAgain").onclick=()=>{synced=!!(profile&&profile.branch===selectedBranch&&profile.build_head);if(synced)showStep(4);else{showStep(3);notify("Prepare the selected branch before building again.");}};
   $("newWorkflow").onclick=()=>{clearBuildResumeStateForNewWorkflow();synced=false;selectedBranch=profile?profile.branch:"";showStep(1);};
   $("refreshHistory").onclick=()=>loadHistory();
   $("downloadDiagnostics").onclick=()=>downloadDiagnostics().catch(error=>notify("Diagnostics download failed: "+error.message,"error"));
