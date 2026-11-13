@@ -1751,9 +1751,9 @@ def main():
             expect(backup_page.locator("#utilityHome")).to_be_visible()
             expect(backup_page.locator("#runDevConsoleTests")).to_contain_text("DevConsole verification")
             backup_page.locator("#runDevConsoleTests").click()
-            expect.poll(lambda: getattr(server, "last_action", "")).to_be("selftest")
             expect(backup_page.locator("#operationTitle")).to_have_text("Complete DevConsole verification suite")
-            expect(backup_page.locator("#operationStatus")).to_have_text("Completed")
+            expect(backup_page.locator("#operationStatus")).to_have_text("Completed", timeout=8000)
+            assert server.last_action == "selftest"
             backup_page.close()
 
             # A failed branch discovery must keep its actionable error visible, and Check must retry discovery.
