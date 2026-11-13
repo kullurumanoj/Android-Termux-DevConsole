@@ -31,6 +31,31 @@ USER_AGENT = "Android-Termux-DevConsole/GradleDistributionManager"
 DOWNLOAD_TIMEOUT = 60
 DOWNLOAD_ATTEMPTS_PER_HOST = 3
 
+# Gradle code is project-controlled. Inherit only Termux/JDK/Android essentials;
+# DevConsole, GitHub, cloud, SSH and package-registry credentials are excluded.
+GRADLE_ENV_ALLOWLIST = {
+    "HOME", "PATH", "PREFIX", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL",
+    "LC_CTYPE", "TZ", "TERM", "LD_LIBRARY_PATH", "TERMUX_VERSION",
+    "TERMUX_EXEC__SYSTEM_LINKER_EXEC__MODE", "ANDROID_HOME", "ANDROID_SDK_ROOT",
+    "ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "ANDROID_NDK_LATEST_HOME",
+    "ANDROID_USER_HOME", "ANDROID_PREFS_ROOT", "JAVA_HOME", "GRADLE_USER_HOME",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "USER", "LOGNAME",
+}
+ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
+
+
+def build_gradle_environment(signing_env_names: list[str] | None = None) -> dict[str, str]:
+    """Return a minimal Gradle environment; signing vars require explicit opt-in."""
+    result = {key: value for key, value in os.environ.items() if key in GRADLE_ENV_ALLOWLIST}
+    for name in signing_env_names or []:
+        if not isinstance(name, str) or not ENV_NAME_RE.fullmatch(name):
+            raise DistributionError("An explicitly allowed signing environment-variable name is invalid.")
+        if name in GRADLE_ENV_ALLOWLIST:
+            raise DistributionError("A signing environment-variable name conflicts with the base environment allowlist.")
+        if name in os.environ:
+            result[name] = os.environ[name]
+    return result
+
 
 class DistributionError(Exception):
     """A safe-to-display distribution preparation error."""
@@ -542,15 +567,21 @@ def run(args: argparse.Namespace) -> int:
         raise DistributionError(f"Gradle wrapper script is missing or unsafe: {wrapper}")
 
     if not props_path.is_file() or props_path.is_symlink():
-        log("No standard gradle/wrapper/gradle-wrapper.properties found; using the project's Gradle wrapper unchanged.")
-        return subprocess.run(["bash", str(wrapper), *task_args], cwd=gradle_dir, check=False).returncode
+        if args.require_official:
+            raise DistributionError("Release build requires a regular gradle/wrapper/gradle-wrapper.properties with a supported official Gradle distribution URL.")
+        log("No standard Gradle wrapper properties found; using the project wrapper with a sanitized environment.")
+        return subprocess.run(["bash", str(wrapper), *task_args], cwd=gradle_dir,
+                              env=build_gradle_environment(args.signing_env_name), check=False).returncode
 
     properties, _raw = read_java_properties(props_path)
     original_url = properties.get("distributionUrl", "")
     distribution = parse_distribution_url(original_url)
     if distribution is None:
-        log("Project uses a non-standard Gradle distribution URL; using its wrapper unchanged.")
-        return subprocess.run(["bash", str(wrapper), *task_args], cwd=gradle_dir, check=False).returncode
+        if args.require_official:
+            raise DistributionError("Release build rejected: the Gradle wrapper distribution URL is not one of the supported official HTTPS Gradle distribution URLs.")
+        log("Project uses a non-standard Gradle distribution URL; using its wrapper with a sanitized environment.")
+        return subprocess.run(["bash", str(wrapper), *task_args], cwd=gradle_dir,
+                              env=build_gradle_environment(args.signing_env_name), check=False).returncode
 
     filename, version_dir, edition = distribution
     log(f"Project wrapper requests {version_dir} ({edition}); the configured Gradle version will not be changed.")
@@ -569,7 +600,7 @@ def run(args: argparse.Namespace) -> int:
     # again. When the project pins a checksum, verify the retained ZIP first.
     if native:
         gradle_home, native_zip, _marker = native
-        native_is_acceptable = not explicit_checksum
+        native_is_acceptable = not explicit_checksum and not args.require_official
         if explicit_checksum and native_zip.is_file() and not native_zip.is_symlink():
             native_is_acceptable = sha256_file(native_zip).lower() == explicit_checksum
             if not native_is_acceptable:
@@ -580,7 +611,7 @@ def run(args: argparse.Namespace) -> int:
             log(f"Reusing existing Gradle Wrapper installation at {gradle_home}.")
             command = [str(gradle_home / "bin" / "gradle"), *task_args]
             log(f"Starting Gradle {version_dir} from the existing local installation.")
-            return subprocess.run(command, cwd=gradle_dir, check=False).returncode
+            return subprocess.run(command, cwd=gradle_dir, env=build_gradle_environment(args.signing_env_name), check=False).returncode
 
     if cache_root.is_symlink() or archive_dir.is_symlink():
         raise DistributionError("Refusing to use a symbolic-link Gradle distribution cache path.")
@@ -604,13 +635,14 @@ def run(args: argparse.Namespace) -> int:
             if expected is None and not offline:
                 expected = fetch_official_checksum(original_url, filename)
         if expected is None:
-            if native:
+            if native and not args.require_official:
                 gradle_home, _zip_file, _marker = native
                 log("Offline mode: no DevConsole archive is cached, but Gradle's own completed wrapper installation is available.")
                 log(f"Using existing local installation at {gradle_home}.")
                 command = [str(gradle_home / "bin" / "gradle"), *task_args]
                 log(f"Starting Gradle {version_dir} from the existing local installation.")
-                return subprocess.run(command, cwd=gradle_dir, check=False).returncode
+                return subprocess.run(command, cwd=gradle_dir,
+                                      env=build_gradle_environment(args.signing_env_name), check=False).returncode
             raise DistributionError(
                 f"Offline mode has no SHA-256-verified cached archive or completed Gradle Wrapper installation for {version_dir}. "
                 "Run this project once in Online mode to cache the exact configured distribution. "
@@ -638,7 +670,7 @@ def run(args: argparse.Namespace) -> int:
         log("Project gradlew and gradle-wrapper.properties were left unchanged.")
 
     command = [str(gradle_home / "bin" / "gradle"), *task_args]
-    return subprocess.run(command, cwd=gradle_dir, check=False).returncode
+    return subprocess.run(command, cwd=gradle_dir, env=build_gradle_environment(args.signing_env_name), check=False).returncode
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -650,6 +682,10 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--cache-root", required=True)
     run_parser.add_argument("--gradle-user-home", required=True)
     run_parser.add_argument("--offline", action="store_true")
+    run_parser.add_argument("--require-official", action="store_true",
+                            help="Fail closed unless a supported official HTTPS Gradle distribution is verified.")
+    run_parser.add_argument("--signing-env-name", action="append", default=[],
+                            help="Explicitly pass one signing environment variable to Gradle after consent.")
     run_parser.add_argument("gradle_args", nargs=argparse.REMAINDER)
     return parser
 
