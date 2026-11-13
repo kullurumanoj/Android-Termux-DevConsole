@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Loopback-only Android Termux DevConsole Studio workspace server."""
 from __future__ import annotations
-import argparse, base64, faulthandler, io, json, logging, os, platform, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, uuid, zipfile
+import argparse, base64, faulthandler, hashlib, io, json, logging, os, platform, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, uuid, zipfile
 from contextlib import nullcontext
 from concurrent.futures import ThreadPoolExecutor
 from collections import deque
@@ -406,6 +406,32 @@ def _safe_job_context(value: object) -> dict:
                 continue
             safe_candidates.append({"label": label, "relative_path": relative})
     safe["artifact_candidates"] = safe_candidates
+    started_at = value.get("build_started_at")
+    if isinstance(started_at, str) and len(started_at) <= 40:
+        safe["build_started_at"] = started_at
+    started_ns = value.get("build_started_ns")
+    if isinstance(started_ns, int) and not isinstance(started_ns, bool) and 0 <= started_ns <= 10**20:
+        safe["build_started_ns"] = started_ns
+    snapshot = value.get("artifact_snapshot", [])
+    safe_snapshot = []
+    if isinstance(snapshot, list):
+        for record in snapshot[:6]:
+            if not isinstance(record, dict):
+                continue
+            relative = record.get("relative_path")
+            if not _safe_artifact_relative_path(relative):
+                continue
+            exists = record.get("exists") is True
+            size = record.get("size_bytes", 0)
+            mtime_ns = record.get("mtime_ns", 0)
+            digest = record.get("sha256", "")
+            if (not isinstance(size, int) or isinstance(size, bool) or size < 0
+                    or not isinstance(mtime_ns, int) or isinstance(mtime_ns, bool) or mtime_ns < 0
+                    or not isinstance(digest, str) or (digest and not re.fullmatch(r"[0-9a-f]{64}", digest))):
+                continue
+            safe_snapshot.append({"relative_path": relative, "exists": exists,
+                                  "size_bytes": size, "mtime_ns": mtime_ns, "sha256": digest})
+    safe["artifact_snapshot"] = safe_snapshot
     return safe
 
 
@@ -417,7 +443,49 @@ def _safe_artifact_relative_path(value: object) -> bool:
     return not value.startswith("/") and all(part not in ("", ".", "..") for part in parts)
 
 
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _snapshot_job_artifacts(job: dict) -> None:
+    """Snapshot configured output hashes immediately before the build worker starts."""
+    context = _safe_job_context(job.get("context", {}))
+    build_dir = context.get("build_dir", "")
+    snapshots = []
+    if build_dir:
+        try:
+            root = Path(build_dir).resolve()
+            for candidate in context.get("artifact_candidates", []):
+                relative = candidate["relative_path"]
+                try:
+                    raw = root / relative
+                    path = raw.resolve()
+                    if raw.is_symlink() or not _path_is_within(path, root) or not path.is_file():
+                        snapshots.append({"relative_path": relative, "exists": False})
+                        continue
+                    stat = path.stat()
+                    snapshots.append({"relative_path": relative, "exists": True,
+                                       "size_bytes": stat.st_size, "mtime_ns": stat.st_mtime_ns,
+                                       "sha256": _sha256_file(path)})
+                except (OSError, ValueError):
+                    snapshots.append({"relative_path": relative, "exists": False})
+        except OSError:
+            snapshots = []
+    context["build_started_at"] = now_iso()
+    context["build_started_ns"] = time.time_ns()
+    context["artifact_snapshot"] = snapshots
+    with JOBS_LOCK:
+        current = JOBS.get(job.get("id"))
+        if current is not None:
+            current["context"] = _safe_job_context(context)
+
+
 def _collect_job_artifacts(job: dict) -> list[dict]:
+    """Return only files whose content was created or changed by this exact job."""
     context = _safe_job_context(job.get("context", {}))
     build_dir = context.get("build_dir", "")
     if not build_dir:
@@ -426,18 +494,70 @@ def _collect_job_artifacts(job: dict) -> list[dict]:
         root = Path(build_dir).resolve()
     except OSError:
         return []
+    previous = {item["relative_path"]: item for item in context.get("artifact_snapshot", [])}
     artifacts = []
     for candidate in context.get("artifact_candidates", []):
+        relative = candidate["relative_path"]
         try:
-            path = (root / candidate["relative_path"]).resolve()
-            if not _path_is_within(path, root) or not path.is_file():
+            raw = root / relative
+            path = raw.resolve()
+            if raw.is_symlink() or not _path_is_within(path, root) or not path.is_file():
                 continue
             stat = path.stat()
-            artifacts.append({"label": candidate["label"], "filename": path.name,
-                              "relative_path": candidate["relative_path"], "size_bytes": stat.st_size})
+            digest = _sha256_file(path)
+            before = previous.get(relative, {"exists": False})
+            if before.get("exists") and before.get("sha256") == digest:
+                continue
+            artifacts.append({
+                "job_id": str(job.get("id", "")), "label": candidate["label"],
+                "filename": path.name, "relative_path": relative,
+                "size_bytes": stat.st_size, "sha256": digest, "mtime_ns": stat.st_mtime_ns,
+                "repository": context.get("github_repo", "")[:200],
+                "branch": context.get("branch", "")[:240],
+                "commit": context.get("commit", "")[:40],
+                "task": context.get("task", "")[:20],
+                "variant": candidate["label"][:80],
+                "started_at": context.get("build_started_at", job.get("started_at", "")),
+                "finished_at": job.get("finished_at") or now_iso(),
+                "validation_state": "not_verified",
+                "provenance_state": "created_or_changed_by_this_job",
+            })
         except (OSError, ValueError):
             continue
     return artifacts
+
+
+def _write_artifact_manifest(state_root: Path, job: dict, artifacts: list[dict]) -> str:
+    """Persist per-job provenance before publishing downloadable artifact records."""
+    directory = state_root / "artifact-manifests"
+    directory.mkdir(parents=True, exist_ok=True)
+    os.chmod(state_root, 0o700)
+    os.chmod(directory, 0o700)
+    job_id = str(job.get("id", ""))
+    if not re.fullmatch(r"[a-f0-9-]{36}", job_id):
+        raise ValueError("Invalid job identifier for artifact manifest.")
+    target = directory / (job_id + ".json")
+    payload = {
+        "schema": 1, "job_id": job_id,
+        "repository": job.get("context", {}).get("github_repo", ""),
+        "branch": job.get("context", {}).get("branch", ""),
+        "commit": job.get("context", {}).get("commit", ""),
+        "task": job.get("context", {}).get("task", ""),
+        "started_at": job.get("context", {}).get("build_started_at", job.get("started_at", "")),
+        "finished_at": job.get("finished_at", ""),
+        "artifacts": artifacts,
+    }
+    temporary = target.with_name(target.name + ".tmp-" + uuid.uuid4().hex)
+    try:
+        temporary.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, target)
+        os.chmod(target, 0o600)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return str(target)
+
+
 
 
 def _safe_job_artifacts(value: object) -> list[dict]:
@@ -459,8 +579,26 @@ def _safe_job_artifacts(value: object) -> list[dict]:
         relative_path = Path(relative)
         if relative_path.is_absolute() or not relative_path.parts or ".." in relative_path.parts:
             continue
-        safe.append({"label": label, "filename": filename,
-                     "relative_path": relative, "size_bytes": size})
+        digest = item.get("sha256", "")
+        job_id = item.get("job_id", "")
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            continue
+        if not isinstance(job_id, str) or not re.fullmatch(r"[a-f0-9-]{36}", job_id):
+            continue
+        safe.append({
+            "label": label, "filename": filename, "relative_path": relative,
+            "size_bytes": size, "job_id": job_id, "sha256": digest,
+            "mtime_ns": item.get("mtime_ns", 0),
+            "repository": str(item.get("repository", ""))[:200],
+            "branch": str(item.get("branch", ""))[:240],
+            "commit": str(item.get("commit", ""))[:40],
+            "task": str(item.get("task", ""))[:20],
+            "variant": str(item.get("variant", ""))[:80],
+            "started_at": str(item.get("started_at", ""))[:40],
+            "finished_at": str(item.get("finished_at", ""))[:40],
+            "validation_state": str(item.get("validation_state", "not_verified"))[:40],
+            "provenance_state": str(item.get("provenance_state", ""))[:60],
+        })
     return safe
 
 
@@ -1321,6 +1459,11 @@ class Handler(BaseHTTPRequestHandler):
                 _persist_job_index(self.server.state_root)
             if admitted:
                 try:
+                    with JOBS_LOCK:
+                        admitted_job = JOBS.get(job_id)
+                    if admitted_job and admitted_job.get("action") == "local-build":
+                        _snapshot_job_artifacts(admitted_job)
+                        _persist_job_index(self.server.state_root)
                     target(job_id, *args)
                 except Exception as exc:
                     self._finish_job(job_id, 1, f"DevConsole operation failed: {type(exc).__name__}: {exc}")
@@ -1503,18 +1646,34 @@ class Handler(BaseHTTPRequestHandler):
         return 0
 
     def _finish_job(self, job_id: str, code: int, error: str = ""):
-        if error:
-            with open(JOBS[job_id]["log_file"], "a", encoding="utf-8") as log:
-                _append_job(JOBS[job_id], log, error.rstrip())
         with JOBS_LOCK:
-            job = JOBS[job_id]
-            job["exit_code"] = code; job["finished_at"] = now_iso()
+            job = JOBS.get(job_id)
+        if not job:
+            return
+        if error:
+            with open(job["log_file"], "a", encoding="utf-8") as log:
+                _append_job(job, log, error.rstrip())
+        with JOBS_LOCK:
+            job["exit_code"] = code
+            job["finished_at"] = now_iso()
             job["status"] = "cancelled" if job["cancel_requested"] else ("completed" if code == 0 else "failed")
             job["process"] = None
             if job["status"] != "cancelled" and job.get("current_task") in ("Queued", ""):
                 job["current_task"] = "Completed" if code == 0 else "Failed"
-            if job["status"] == "completed" and job.get("action") == "local-build":
-                job["artifacts"] = _collect_job_artifacts(job)
+            completed_local_build = job["status"] == "completed" and job.get("action") == "local-build"
+        if completed_local_build:
+            artifacts = _collect_job_artifacts(job)
+            try:
+                _write_artifact_manifest(self.server.state_root, job, artifacts)
+            except (OSError, ValueError) as exc:
+                artifacts = []
+                self._append_job_message(job_id, "Artifact provenance manifest could not be saved; no artifacts were published: " + str(exc))
+            with JOBS_LOCK:
+                current = JOBS.get(job_id)
+                if current is not None:
+                    current["artifacts"] = artifacts
+            if not artifacts:
+                self._append_job_message(job_id, "No new APK/AAB output was produced by this job. Existing files from earlier builds were not attached.")
         _persist_job_index(self.server.state_root)
 
     def _guard_worker(self, job_id: str, worker, *args):
@@ -1887,6 +2046,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not _path_is_within(artifact_path, root) or not artifact_path.is_file():
                     self._json(404, {"error": "Build artifact is no longer available."}); return
                 size = artifact_path.stat().st_size
+                expected_sha256 = selected.get("sha256", "")
+                if not re.fullmatch(r"[0-9a-f]{64}", expected_sha256):
+                    self._json(409, {"error": "This historical artifact has no verified provenance record."}); return
+                if _sha256_file(artifact_path) != expected_sha256:
+                    self._json(409, {"error": "The artifact changed after this build. It will not be downloaded as the historical job output."}); return
                 if size > 256 * 1024 * 1024:
                     self._json(413, {"error": "Artifact exceeds the 256 MB download limit."}); return
                 payload = artifact_path.read_bytes()
