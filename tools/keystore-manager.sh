@@ -80,9 +80,10 @@ case "$action" in
     set -e
     unset DEVCONSOLE_NEW_STORE_PASSWORD DEVCONSOLE_NEW_KEY_PASSWORD
     if ((status != 0)) || [[ ! -s "$temporary" ]]; then
+      ((status != 0)) || status=1
       rm -f -- "$temporary"
       echo "Keystore generation or validation failed; the existing configured key was not changed." >&2
-      exit "${status:-1}"
+      exit "$status"
     fi
     chmod 600 "$temporary"
     mv -- "$temporary" "$destination"
