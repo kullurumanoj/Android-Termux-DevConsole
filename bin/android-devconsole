@@ -726,12 +726,17 @@ android_build_tool() {
 }
 
 artifact_is_within_build_worktree() {
-  local relative="$1" root candidate parent
+  local relative="$1" root candidate resolved
   root="$(cd "$BUILD_WORKTREE_DIR" 2>/dev/null && pwd -P)" || return 1
   candidate="$root/$relative"
-  [[ -f "$candidate" && ! -L "$candidate" ]] || return 1
-  parent="$(cd "$(dirname "$candidate")" 2>/dev/null && pwd -P)" || return 1
-  case "$parent/" in
+
+  # Gradle/tooling may expose an APK through a symlink. Resolve the complete
+  # path (including symlinked parents) and allow it only when the final target
+  # is still inside this isolated worktree. This preserves the worktree
+  # boundary without rejecting harmless in-tree aliases.
+  resolved="$(realpath -e -- "$candidate" 2>/dev/null)" || return 1
+  [[ -f "$resolved" ]] || return 1
+  case "$resolved/" in
     "$root/"*) return 0 ;;
     *) return 1 ;;
   esac
