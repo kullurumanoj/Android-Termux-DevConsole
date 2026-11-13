@@ -517,7 +517,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
 
         # New signing-key operations require explicit confirmation and keep credentials out of logs.
         for payload in (
-            {"action": "createkey", "inputs": ["test-alias", "CN=DevConsole Test", "3650", "create-store-secret", "create-key-secret"]},
+            {"action": "createkey", "inputs": ["~/keys/test.jks", "test-alias", "3650", "DevConsole", "Test", "QA", "Disposable Fixture", "Hyderabad", "Telangana", "IN", "create-store-secret", "create-key-secret"]},
             {"action": "exportkey", "inputs": []},
         ):
             try:
@@ -527,7 +527,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
                 assert exc.code == 400
         try:
             request(base, token, "/api/action", {
-                "action": "createkey", "inputs": ["invalid alias!", "CN=Test", "3650", "long-password", "long-password"],
+                "action": "createkey", "inputs": ["~/keys/invalid.jks", "invalid alias!", "3650", "DevConsole", "Test", "", "", "", "", "IN", "long-password", "long-password"],
                 "confirmed": True,
             }, "POST")
             raise AssertionError("invalid signing-key alias was accepted")
@@ -535,17 +535,17 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
             assert exc.code == 400
         create_job_id = request(base, token, "/api/action", {
             "action": "createkey",
-            "inputs": ["test-alias", "CN=DevConsole Test", "3650", "create-store-secret", "create-key-secret"],
+            "inputs": ["~/keys/test.jks", "test-alias", "3650", "DevConsole", "Test", "QA", "Disposable Fixture", "Hyderabad", "Telangana", "IN", "create-store-secret", "create-key-secret"],
             "confirmed": True,
         }, "POST")["job_id"]
         create_job = wait_job(base, token, create_job_id)
-        assert create_job["status"] == "completed" and "CREATE_KEY_INPUTS=5" in create_job["output"]
+        assert create_job["status"] == "completed" and "CREATE_KEY_INPUTS=12" in create_job["output"]
         create_log = Path(create_job["log_file"]).read_text(encoding="utf-8")
         assert "create-store-secret" not in create_log and "create-key-secret" not in create_log
         try:
             request(base, token, "/api/action", {
                 "action": "createkey",
-                "inputs": ["test-alias", "CN=DevConsole Test", "3650", "create-store-secret", "create-key-secret", "unexpected"],
+                "inputs": ["~/keys/test.jks", "test-alias", "3650", "DevConsole", "Test", "QA", "Disposable Fixture", "Hyderabad", "Telangana", "IN", "create-store-secret", "create-key-secret", "unexpected"],
                 "confirmed": True,
             }, "POST")
             raise AssertionError("unrecognized key replacement flag was accepted")
@@ -553,11 +553,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
             assert exc.code == 400
         replace_job_id = request(base, token, "/api/action", {
             "action": "createkey",
-            "inputs": ["test-alias", "CN=DevConsole Test", "3650", "replace-store-secret", "replace-key-secret", "replace"],
+            "inputs": ["~/keys/test-replacement.jks", "test-alias", "3650", "DevConsole", "Test", "QA", "Disposable Fixture", "Hyderabad", "Telangana", "IN", "replace-store-secret", "replace-key-secret", "replace"],
             "confirmed": True,
         }, "POST")["job_id"]
         replace_job = wait_job(base, token, replace_job_id)
-        assert replace_job["status"] == "completed" and "CREATE_KEY_INPUTS=6" in replace_job["output"]
+        assert replace_job["status"] == "completed" and "CREATE_KEY_INPUTS=13" in replace_job["output"]
         replace_log = Path(replace_job["log_file"]).read_text(encoding="utf-8")
         assert "replace-store-secret" not in replace_log and "replace-key-secret" not in replace_log
         export_job_id = request(base, token, "/api/action", {
@@ -665,13 +665,13 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         try:
             request(base, token, "/api/action?profile=test", {
                 "action": "createkey",
-                "inputs": ["release-test", "CN=Dashboard Test", "3650", "store-pass-1", "key-pass-1"]
+                "inputs": ["~/keys/release-test.jks", "release-test", "3650", "Dashboard", "Test", "QA", "DevConsole", "Hyderabad", "Telangana", "IN", "store-pass-1", "key-pass-1"]
             }, "POST")
             raise AssertionError("unconfirmed key creation was accepted")
         except urllib.error.HTTPError as exc:
             assert exc.code == 400
         invalid_key = {
-            "action": "createkey", "inputs": ["bad alias!", "CN=Test", "3650", "secret1", "secret2"],
+            "action": "createkey", "inputs": ["~/keys/bad.jks", "bad alias!", "3650", "Test", "Invalid", "", "", "", "", "IN", "secret1", "secret2"],
             "confirmed": True
         }
         try:
@@ -681,12 +681,12 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
             assert exc.code == 400
         create_key_job = request(base, token, "/api/action?profile=test", {
             "action": "createkey",
-            "inputs": ["release-test", "CN=Dashboard Test, O=DevConsole, C=IN", "3650", "store-pass-1", "key-pass-1"],
+            "inputs": ["~/keys/release-test.jks", "release-test", "3650", "Dashboard", "Test", "QA", "DevConsole", "Hyderabad", "Telangana", "IN", "store-pass-1", "key-pass-1"],
             "confirmed": True
         }, "POST")["job_id"]
         create_key_result = wait_job(base, token, create_key_job)
         assert create_key_result["status"] == "completed"
-        assert "CREATE_KEY_INPUTS=5" in create_key_result["output"]
+        assert "CREATE_KEY_INPUTS=12" in create_key_result["output"]
         export_key_job = request(base, token, "/api/action?profile=test", {
             "action": "exportkey", "inputs": [], "confirmed": True
         }, "POST")["job_id"]
@@ -936,7 +936,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         try:
             request(base, token, "/api/action", {
                 "action": "createkey",
-                "inputs": ["release", "CN=Test", "10000", "store-password", "key-password"],
+                "inputs": ["~/keys/release.jks", "release", "10000", "Test", "User", "Engineering", "Example", "Hyderabad", "Telangana", "IN", "store-password", "key-password"],
                 "confirmed": False,
             }, "POST")
             raise AssertionError("new-key creation must require explicit confirmation")
@@ -944,12 +944,12 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
             assert exc.code == 400
         create_key_job = request(base, token, "/api/action", {
             "action": "createkey",
-            "inputs": ["release", "CN=Test", "10000", "store-password", "key-password"],
+            "inputs": ["~/keys/release.jks", "release", "10000", "Test", "User", "Engineering", "Example", "Hyderabad", "Telangana", "IN", "store-password", "key-password"],
             "confirmed": True,
         }, "POST")["job_id"]
         created_key = wait_job(base, token, create_key_job)
         assert created_key["status"] == "completed"
-        assert "CREATE_KEY_INPUTS=5" in created_key["output"]
+        assert "CREATE_KEY_INPUTS=12" in created_key["output"]
 
         export_key_job = request(base, token, "/api/action", {
             "action": "exportkey", "inputs": [], "confirmed": True,
