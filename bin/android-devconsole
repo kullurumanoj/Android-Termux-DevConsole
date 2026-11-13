@@ -1454,6 +1454,17 @@ select_action() {
       message "Project switched" "Active profile: $PROFILE_NAME\n\nProject directory: $PROJECT_DIR"
       ;;
     localkey) configure_local_keystore ;;
+    createkey) ensure_profile && bash "$WEB_SHARE_DIR/tools/keystore-manager.sh" create "$SIGNING_DIR" "$PROFILE_FILE" ;;
+    exportkey) ensure_profile && bash "$WEB_SHARE_DIR/tools/keystore-manager.sh" export "$SIGNING_DIR" "$PROFILE_FILE" "$LOCAL_KEYSTORE_PATH" "$LOCAL_KEY_ALIAS" ;;
+    selftest)
+      local source_root
+      source_root="$(sed -n 's/^SOURCE_ROOT=//p' "$CONFIG_ROOT/install-state" 2>/dev/null | head -n 1)"
+      [[ -n "$source_root" && -f "$source_root/tools/devconsole-local-checks.sh" ]] || {
+        message "Verification suite unavailable" "The installed source checkout could not be located. Update DevConsole and run bash install.sh."
+        return 1
+      }
+      run_command "Complete DevConsole verification suite" bash "$source_root/tools/devconsole-local-checks.sh"
+      ;;
     ghsecrets) configure_github_signing_secrets ;;
     ghstatus) check_github_release_status ;;
     validate) ensure_profile && run_gradle_tasks "Combined validation" "$GRADLE_VALIDATE_TASKS" ;;
