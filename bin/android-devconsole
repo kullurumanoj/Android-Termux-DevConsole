@@ -392,6 +392,49 @@ resolve_jdk_manager_helper() {
   return 1
 }
 
+resolve_project_security_helper() {
+  local script_dir candidate
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)" || return 1
+  candidate="$script_dir/../share/android-devconsole/web/project_security.py"
+  if [[ -f "$candidate" && ! -L "$candidate" ]]; then printf '%s\n' "$candidate"; return 0; fi
+  candidate="$script_dir/../web/project_security.py"
+  if [[ -f "$candidate" && ! -L "$candidate" ]]; then printf '%s\n' "$candidate"; return 0; fi
+  return 1
+}
+
+require_project_trust() {
+  ensure_profile || return 1
+  local helper slug commit repository status_json identity
+  helper="$(resolve_project_security_helper)" || {
+    message "Project trust component missing" "Update DevConsole and run bash install.sh. Project build code was not executed."
+    return 1
+  }
+  slug="$(basename "$PROFILE_FILE" .conf)"
+  commit="$(git -C "$BUILD_WORKTREE_DIR" rev-parse --verify HEAD 2>/dev/null || true)"
+  repository="${GITHUB_REPO:-$PROJECT_DIR}"
+  [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || {
+    message "Project is not prepared" "Prepare the selected branch before running Gradle."
+    return 1
+  }
+  local -a trust_args=(--config-root "$CONFIG_ROOT" --profile "$slug" --repo "$repository"
+    --branch "$TARGET_BRANCH" --commit "$commit" --project-dir "$BUILD_WORKTREE_DIR")
+  if python3 "$helper" status "${trust_args[@]}" >/dev/null 2>&1; then return 0; fi
+  status_json="$(python3 "$helper" status "${trust_args[@]}" --json 2>/dev/null || true)"
+  identity="$(printf '%s' "$status_json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("identity",""))' 2>/dev/null || true)"
+  [[ "$identity" =~ ^[0-9a-f]{64}$ ]] || {
+    message "Project trust unavailable" "DevConsole could not compute a stable repository, branch, commit and working-tree identity. No imported code was executed."
+    return 1
+  }
+  confirm "Repository: $repository\nBranch: $TARGET_BRANCH\nCommit: $commit\n\nGradle build scripts, plugins, wrapper code and preparation scripts execute with the Termux app user's permissions. This is NOT a sandbox: imported code can read and change files available to Termux. DevConsole filters unrelated credentials from Gradle's environment, but same-user file access cannot be reliably blocked. Trust is reset when repository, branch, commit or tracked working-tree changes.\n\nTrust this exact project state and continue?" || {
+    message "Build not started" "Project execution trust was not granted. No Gradle code was executed."
+    return 1
+  }
+  python3 "$helper" accept "${trust_args[@]}" --identity "$identity" >/dev/null || {
+    message "Trust could not be saved" "The project changed during confirmation. Review its current branch and commit and retry."
+    return 1
+  }
+}
+
 run_gradle_with_project_jdk() {
   local project_dir="$1"; shift
   local helper
@@ -507,6 +550,7 @@ repair_stale_gradle_profile() {
 run_gradle_tasks() {
   local label="$1" raw_tasks="$2"; shift 2
   ensure_profile || return 1
+  require_project_trust || return 1
   if [[ ! -d "$BUILD_WORKTREE_DIR" ]] || ! git -C "$BUILD_WORKTREE_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     message "Build checkout not ready" "Run Sync latest code first."; return 1
   fi
@@ -907,6 +951,10 @@ PY
 run_release_gradle() {
   local mode="$1"
   ensure_profile || return 1
+  require_project_trust || return 1
+  if [[ "$mode" == local ]]; then
+    confirm "The trusted Gradle project will have access to the local Release keystore and signing passwords for this operation. Build scripts and plugins can read this material. Continue only if you trust this exact repository, branch and commit." || return 1
+  fi
   if [[ ! -d "$BUILD_WORKTREE_DIR" ]] || ! git -C "$BUILD_WORKTREE_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     message "Build checkout not ready" "Run Sync latest code first."; return 1
   fi
