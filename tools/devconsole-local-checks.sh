@@ -79,6 +79,7 @@ run_check "Dashboard API and multi-project concurrency tests" python3 tests/dash
 run_check "Studio audit regressions (glass UI, workflow copy, signing cleanup and API boundary)" python3 tests/studio-audit-regression-test.py
 run_check "Offline project import and profile creation tests" python3 tests/project-import-test.py
 run_check "Project execution trust-state regression tests" python3 tests/project-security-test.py
+run_check "Offline reconnect backoff, visibility pause and manual retry tests" node tests/offline-backoff-test.js
 run_check "Persistent operation progress UI regression" python3 tests/operation-progress-test.py
 run_check "Updater safety tests" python3 tests/update-test.py
 run_check "Offline GitHub-run correlation unit tests" python3 tests/github-run-correlation-test.py

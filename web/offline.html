@@ -40,6 +40,7 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
 .copy-feedback:not(:empty){min-height:17px;margin-top:8px}
 .button{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;background:var(--accent);color:white;font-weight:900;font-size:13px;padding:13px 17px;border-radius:12px;margin-top:5px;min-height:46px;box-shadow:0 5px 13px rgba(159,46,18,.15)}
 .button:hover{background:var(--accent-dark)}
+.retry-button{margin-left:8px;border:1px solid var(--line);background:transparent;color:var(--accent-dark);box-shadow:none;cursor:pointer}.retry-button:hover{background:var(--warning-bg)}
 .note{border:1px solid var(--warning-line);border-left:4px solid #d45b1e;padding:11px 13px;background:var(--warning-bg);border-radius:5px 12px 12px 5px;color:#70401f}
 .note strong{color:#8f3214}
 .small{font-size:12px}
@@ -76,6 +77,7 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
  </section>
  <p>Wait until Termux reports that DevConsole Studio is listening on <code>127.0.0.1:8765</code>.</p>
  <a class="button" href="/">Try dashboard again</a>
+ <button class="button retry-button" id="retry-check" type="button">Check now</button>
  <p class="small">If the command is not found or the installed dashboard needs updating, run this from your existing DevConsole checkout:</p>
  <section class="command-card" aria-label="Update and reinstall commands">
   <div class="command-heading">
@@ -92,34 +94,60 @@ bash install.sh
 android-devconsole --web</pre>
   <div class="copy-feedback" id="update-feedback" role="status" aria-live="polite"></div>
  </section>
- <p class="note"><strong>Why you're seeing this:</strong> the browser saved this recovery page for offline use. It cannot start Termux or the dashboard server automatically. It checks every two seconds; once you start DevConsole in Termux, this page reloads automatically. The Build session is restored when the browser keeps this tab's session state.</p>
+ <p class="note"><strong>Why you're seeing this:</strong> the browser saved this recovery page for offline use. It cannot start Termux or the dashboard server automatically. Automatic checks start at two seconds and back off to a maximum of 30 seconds. Use Check now to retry immediately; checks pause while this page is hidden. Once you start DevConsole in Termux, this page reloads automatically. The Build session is restored when the browser keeps this tab's session state.</p>
 </main>
 <script>
 "use strict";
+const BASE_RETRY_DELAY_MS=2000;
+const MAX_RETRY_DELAY_MS=30000;
 let reconnectChecking=false,reconnectRedirecting=false,reconnectAttempts=0;
+let reconnectTimer=null,reconnectDelayMs=BASE_RETRY_DELAY_MS;
+function clearReconnectTimer(){
+ if(reconnectTimer!==null){window.clearTimeout(reconnectTimer);reconnectTimer=null;}
+}
+function scheduleReconnectCheck(){
+ clearReconnectTimer();
+ if(reconnectRedirecting||document.visibilityState==="hidden")return;
+ reconnectTimer=window.setTimeout(()=>{reconnectTimer=null;checkDevConsoleAvailability();},reconnectDelayMs);
+}
 async function checkDevConsoleAvailability(){
- if(reconnectChecking||reconnectRedirecting)return;
+ if(reconnectChecking||reconnectRedirecting||document.visibilityState==="hidden")return;
  reconnectChecking=true;
  try{
   const response=await fetch("/api/health?probe="+Date.now(),{cache:"no-store"});
   if(!response.ok)throw new Error("Dashboard health check failed");
   const health=await response.json();
-  if(!health.ok||health.app!=="DevConsole Studio"||!Array.isArray(health.capabilities)||!health.capabilities.includes("diagnostics_bundle")){
-   throw new Error("Waiting for the updated dashboard server");
-  }
-  reconnectRedirecting=true;
+  if(!health.ok||health.app!=="DevConsole Studio"||!Array.isArray(health.capabilities)||!health.capabilities.includes("diagnostics_bundle"))throw new Error("Waiting for the updated dashboard server");
+  reconnectRedirecting=true;clearReconnectTimer();
   const status=document.getElementById("reconnect-status");
   if(status)status.textContent="DevConsole is back. Restoring this tab’s Build screen…";
   window.location.replace("/");
  }catch(_error){
   reconnectAttempts++;
+  reconnectDelayMs=Math.min(MAX_RETRY_DELAY_MS,BASE_RETRY_DELAY_MS*Math.pow(2,Math.min(reconnectAttempts-1,5)));
   const status=document.getElementById("reconnect-status");
-  if(status&&reconnectAttempts%5===0)status.textContent="Still offline. This tab is checking automatically; start DevConsole in Termux to reconnect.";
- }finally{reconnectChecking=false;}
+  if(status)status.textContent=reconnectAttempts===1
+   ?"Still offline. Automatic checks will gradually slow down; use Check now to retry immediately."
+   :"Still offline. Next automatic check in "+Math.round(reconnectDelayMs/1000)+" seconds. Start DevConsole in Termux to reconnect.";
+ }finally{
+  reconnectChecking=false;
+  if(!reconnectRedirecting)scheduleReconnectCheck();
+ }
 }
+function retryDevConsoleCheck(){
+ clearReconnectTimer();reconnectAttempts=0;reconnectDelayMs=BASE_RETRY_DELAY_MS;
+ const status=document.getElementById("reconnect-status");
+ if(status)status.textContent="Checking DevConsole now…";
+ checkDevConsoleAvailability();
+}
+document.getElementById("retry-check").addEventListener("click",retryDevConsoleCheck);
+document.addEventListener("visibilitychange",()=>{
+ if(document.visibilityState==="hidden")clearReconnectTimer();
+ else retryDevConsoleCheck();
+});
+window.addEventListener("online",retryDevConsoleCheck);
+window.addEventListener("pagehide",clearReconnectTimer);
 checkDevConsoleAvailability();
-window.setInterval(checkDevConsoleAvailability,2000);
-
 async function copyText(text){
  try{
   if(navigator.clipboard&&window.isSecureContext){
