@@ -375,7 +375,7 @@ grep -q "LOCAL_KEY_ALIAS=test-generated-alias" "$generated_state"
 ! grep -q 'generated-store-pass\|generated-key-pass' "$generated_state"
 keytool -list -keystore "$generated_path" -storepass generated-store-pass -alias test-generated-alias >/dev/null 2>&1
 
-# Explicit device export creates a separate unencrypted copy and refuses overwrite.
+# Explicit device export creates a separate keystore-file copy and refuses overwrite.
 HOME="$TMP/home" PREFIX="$TMP/prefix" ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
 ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" ANDROID_DEVCONSOLE_PROFILE_SLUG="signing-test" \
   bash "$ROOT/bin/android-devconsole" --web-action exportkey > "$TMP/export-key-output" 2>&1
