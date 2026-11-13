@@ -41,6 +41,10 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn("Prepare the selected branch before starting a build", self.js)
         branch_logic = self.js[self.js.index("async function loadBranches"):self.js.index("function renderBranches")]
         self.assertIn("profile.build_head", branch_logic)
+        self.assertIn("devconsole.branchWorkflowState.v1", self.js)
+        self.assertIn("saveBranchWorkflowState()", self.js)
+        self.assertIn("sessionStorage.setItem(branchWorkflowStorageKey", self.js)
+        self.assertIn("branches.some(b=>b.name===profile.branch)", branch_logic)
         self.assertIn('id="fetchBranches"', step)
         self.assertIn("Continue unlocks after the refresh succeeds.", step)
         self.assertIn("let branchFetchInProgress=false,branchFetchRequired=true", self.js)
