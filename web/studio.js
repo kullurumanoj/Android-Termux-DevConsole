@@ -1420,7 +1420,9 @@ function formatBytes(bytes){
     $("viewResult").disabled=false;return job;
    }catch(error){
     if(!activeJob){
-     forgetBuildJob();lastJobId="";lastLog="";lastBuildStatus="";jobDone=false;
+     const previousBuildId=rememberedBuildJob();
+     if(previousBuildId){lastBuildJobId=previousBuildId;lastJobId=previousBuildId;lastJobPurpose="build";lastBuildStatus="failed";jobDone=true;}
+     else{lastJobId="";lastBuildStatus="";jobDone=false;}
      $("progressTitle").textContent="Build was not started";
      $("progressStatus").textContent="Not started";
      $("progressStatus").classList.remove("status-success","status-warning");
@@ -1428,9 +1430,9 @@ function formatBytes(bytes){
      $("currentTask").textContent="Submission failed";$("elapsed").textContent="00:00";
      $("lastOutput").textContent="—";$("exitCode").textContent="—";
      $("buildLog").textContent="The new build could not be started.\n\n"+error.message;
-     $("quietNotice").textContent="No current build is running. Correct the issue and try again.";
-     $("cancelBuild").disabled=true;$("viewResult").disabled=true;
-     if(!rememberedBuildJob()){buildWorkflowLocked=false;applyBuildWorkflowLock();}
+     $("quietNotice").textContent="No new build was accepted. Correct the issue and retry the same workflow.";
+     $("cancelBuild").disabled=true;$("viewResult").disabled=!previousBuildId;
+     if(!previousBuildId){buildWorkflowLocked=false;applyBuildWorkflowLock();}
     }
     throw error;
    }
