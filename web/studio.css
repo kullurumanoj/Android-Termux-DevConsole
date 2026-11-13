@@ -1289,3 +1289,31 @@ button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
 .branch-refresh-copy .card-copy{margin-top:5px}
 .branch-refresh-card .btn{min-height:50px;font-size:14px}
 :root[data-theme="dark"] .branch-refresh-card{border-color:var(--glass-accent-border);background:linear-gradient(135deg,var(--dc-glass-bg-strong),var(--dc-glass-bg))}
+
+
+/* Android mobile fallback: avoid nested glass/backdrop-filter layers painting
+   over adjacent workflow cards in Chromium on narrow viewports. */
+@media(max-width:640px){
+ #workspace-content.panel::before{display:none}
+ #workspace-content .card,
+ #workspace-content .notice,
+ #workspace-content .mode-choice,
+ #workspace-content .stat,
+ #workspace-content .history-panel,
+ #workspace-content .settings,
+ #workspace-content .progress{
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+  background:var(--dc-surface)!important;
+  box-shadow:none;
+ }
+ #workspace-content .card,
+ #workspace-content .notice,
+ #workspace-content .mode-choice,
+ #workspace-content .stat,
+ #workspace-content .history-panel,
+ #workspace-content .settings,
+ #workspace-content .progress{
+  border-color:var(--dc-line);
+ }
+}
