@@ -114,7 +114,10 @@
 <section class="step-panel hidden" id="step2">
  <div class="kicker">Step 2 of 5 · Branch</div><h1 class="heading">Choose a branch</h1>
  <p class="lead">Pick the version of your project you want to build. Your original checkout will not be switched.</p>
- <div class="actions"><button class="btn secondary small" id="fetchBranches"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Refresh branches</button></div>
+ <div class="card branch-refresh-card" role="group" aria-labelledby="branchRefreshTitle">
+  <div class="branch-refresh-copy"><strong id="branchRefreshTitle">First, refresh your branches</strong><p class="card-copy">Fetch the latest remote branches for this project. Continue unlocks after the refresh succeeds.</p></div>
+  <button class="btn block" id="fetchBranches" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Refresh branches</button>
+ </div>
  <label class="section-label" for="branchSelect">Find a branch</label>
  <input id="branchSelect" type="search" placeholder="Search branch names…" autocomplete="off" list="branchOptions"><datalist id="branchOptions"></datalist>
  <div class="branch-list" id="branchList"><div class="card-copy">Loading branches…</div></div>
