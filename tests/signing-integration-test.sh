@@ -360,6 +360,8 @@ printf '%s\n' 'test-generated-alias' 'CN=Generated Test, O=DevConsole, C=IN' '36
 generated_state="$CONFIG/signing/signing-test.conf"
 generated_path="$(sed -n 's/^LOCAL_KEYSTORE_PATH=//p' "$generated_state" | sed 's/^"//;s/"$//')"
 [[ -s "$generated_path" && "$(stat -c '%a' "$generated_path")" == "600" ]]
+# Replacing the active signing identity must never delete the previously configured key.
+[[ -s "$PRIVATE_COPY" ]]
 grep -q "LOCAL_KEY_ALIAS=test-generated-alias" "$generated_state"
 ! grep -q 'generated-store-pass\|generated-key-pass' "$generated_state"
 keytool -list -keystore "$generated_path" -storepass generated-store-pass -alias test-generated-alias >/dev/null 2>&1
