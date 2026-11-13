@@ -1454,10 +1454,12 @@ def main():
             expect(mobile.locator("#artifactOverview")).to_contain_text("Outputs from earlier builds are not shown as current results")
             expect(mobile.locator("#debugArtifactCard")).to_be_hidden()
             expect(mobile.locator("#aabArtifactCard")).to_be_hidden()
-            mobile.locator("#newWorkflow").click()
-            expect(mobile.locator("#step1")).to_be_visible()
-            assert mobile.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") is None, (
-                "starting a new workflow must clear the previous build's automatic resume pointer"
+            expect(mobile.locator("#newWorkflow")).to_be_hidden()
+            expect(mobile.locator("#step5")).to_be_visible()
+            expect(mobile.locator("#workspaceTools")).to_be_disabled()
+            expect(mobile.locator("#newWorkflow")).to_be_disabled()
+            assert mobile.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')"), (
+                "a failed build must retain its workflow lock and resume pointer"
             )
             mobile.reload(wait_until="load")
             expect(mobile.locator("#step1")).to_be_visible()
