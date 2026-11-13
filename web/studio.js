@@ -86,7 +86,7 @@
  }
  function shouldHideTerminalOperation(purpose,status){
   const terminal=isTerminalJob(status)||status==="missing";
-  return terminal&&(hasInlineOperationDiagnostics(purpose)||(status==="completed"&&purpose!=="studio-update"));
+  return terminal&&(hasInlineOperationDiagnostics(purpose)||(status==="completed"&&!["studio-update","selftest"].includes(purpose)));
  }
  function syncOperationControls(purpose,status,hasOutput){
   const terminal=isTerminalJob(status)||status==="missing",failed=terminal&&status!=="completed";
@@ -2082,7 +2082,7 @@ function formatBytes(bytes){
    const button=$("runDevConsoleTests");button.disabled=true;
    try{
     showToolsView("utilityHome");
-    const result=await startAction("selftest",[],"Complete DevConsole verification suite",false,"backup");
+    const result=await startAction("selftest",[],"Complete DevConsole verification suite",false,"selftest");
     const output=String(result&&result.job&&result.job.output||"");
     notify(output.slice(-500)||"DevConsole verification completed.","success");
    }catch(error){notify("DevConsole verification failed: "+error.message,"error");}
