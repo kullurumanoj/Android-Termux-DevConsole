@@ -1784,7 +1784,7 @@ function formatBytes(bytes){
   }
  }
  async function exportReleaseKeystore(){
-  if(!await confirmAction("Copy the signing key to Android shared storage? The exported file is unencrypted and may be accessible to other apps. For safer long-term protection, use encrypted Backup & Restore.","Export signing key","Copy key"))return;
+  if(!await confirmAction("Copy the signing key file to Android shared storage? This is a direct keystore copy, not an additionally encrypted backup archive. The private-key entry remains protected by the keystore password, but shared storage may be accessible to other apps. For safer long-term protection, use encrypted Backup & Restore.","Export signing key","Copy key"))return;
   await settingsAction("exportkey",[]);
   notify("Signing key copied to Android storage. Keep that copy private.","success");
  }
