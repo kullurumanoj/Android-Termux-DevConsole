@@ -1,0 +1,80 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -Eeuo pipefail
+
+action="${1:-}"
+signing_dir="${2:-}"
+profile_file="${3:-}"
+keystore_path="${4:-}"
+alias_value="${5:-}"
+
+[[ -n "$signing_dir" && -n "$profile_file" && -f "$profile_file" && ! -L "$profile_file" ]] || {
+  echo "A valid project profile is required." >&2
+  exit 1
+}
+slug="$(basename "$profile_file" .conf)"
+secure_dir="$signing_dir/keystores/$slug"
+mkdir -p "$secure_dir"
+chmod 700 "$signing_dir" "$signing_dir/keystores" "$secure_dir"
+
+save_state() {
+  local mode="${1:-local}" path="$2" alias="$3" tmp="$signing_dir/$slug.conf.tmp.$$"
+  umask 077
+  {
+    printf 'SIGNING_MODE=%q\n' "$mode"
+    printf 'LOCAL_KEYSTORE_PATH=%q\n' "$path"
+    printf 'LOCAL_KEY_ALIAS=%q\n' "$alias"
+  } > "$tmp"
+  chmod 600 "$tmp"
+  mv -f -- "$tmp" "$signing_dir/$slug.conf"
+}
+
+case "$action" in
+  create)
+    command -v keytool >/dev/null 2>&1 || { echo "Java keytool is not available." >&2; exit 1; }
+    IFS= read -r alias_value
+    IFS= read -r dname
+    IFS= read -r validity
+    IFS= read -r store_password
+    IFS= read -r key_password
+    [[ "$alias_value" =~ ^[A-Za-z0-9_.-]{1,128}$ ]] || { echo "Invalid key alias." >&2; exit 1; }
+    [[ -n "$dname" && ${#dname} -le 512 ]] || { echo "Invalid certificate owner." >&2; exit 1; }
+    [[ "$validity" =~ ^[0-9]{1,6}$ ]] && ((validity >= 365)) || { echo "Certificate validity must be at least 365 days." >&2; exit 1; }
+    [[ ${#store_password} -ge 6 && ${#key_password} -ge 6 ]] || { echo "Passwords must contain at least 6 characters." >&2; exit 1; }
+    destination="$secure_dir/release-$(date +%Y%m%d-%H%M%S)-$RANDOM.jks"
+    [[ ! -e "$destination" && ! -L "$destination" ]] || { echo "A keystore already exists at the generated destination; retry." >&2; exit 1; }
+    temporary="$destination.tmp"
+    export DEVCONSOLE_NEW_STORE_PASSWORD="$store_password" DEVCONSOLE_NEW_KEY_PASSWORD="$key_password"
+    unset store_password key_password
+    set +e
+    keytool -genkeypair -noprompt -alias "$alias_value" -keyalg RSA -keysize 3072 -sigalg SHA256withRSA \
+      -keystore "$temporary" -storetype JKS -storepass:env DEVCONSOLE_NEW_STORE_PASSWORD \
+      -keypass:env DEVCONSOLE_NEW_KEY_PASSWORD -dname "$dname" -validity "$validity"
+    status=$?
+    if ((status == 0)); then
+      keytool -list -keystore "$temporary" -storepass:env DEVCONSOLE_NEW_STORE_PASSWORD -alias "$alias_value"
+      status=$?
+    fi
+    set -e
+    unset DEVCONSOLE_NEW_STORE_PASSWORD DEVCONSOLE_NEW_KEY_PASSWORD
+    if ((status != 0)); then rm -f -- "$temporary"; exit "$status"; fi
+    chmod 600 "$temporary"
+    mv -- "$temporary" "$destination"
+    save_state local "$destination" "$alias_value"
+    printf 'Created and validated a new private keystore.\nAlias: %s\nPrivate path: %s\n' "$alias_value" "$destination"
+    ;;
+  export)
+    [[ -n "$keystore_path" && -f "$keystore_path" && ! -L "$keystore_path" ]] || { echo "No configured private keystore was found." >&2; exit 1; }
+    shared="$HOME/storage/shared"
+    [[ -d "$shared" ]] || { echo "Shared storage is unavailable. Run termux-setup-storage and grant permission." >&2; exit 1; }
+    destination="$shared/TermuxPortable/SigningKeys/$slug"
+    mkdir -p "$destination"
+    output="$destination/$(basename "$keystore_path")"
+    [[ ! -e "$output" && ! -L "$output" ]] || { echo "Refusing to overwrite existing backup: $output" >&2; exit 1; }
+    cp -- "$keystore_path" "$output"
+    printf 'Copied keystore to Android shared storage. This copy is unencrypted.\nPath: %s\nAlias: %s\n' "$output" "$alias_value"
+    ;;
+  *)
+    echo "Usage: keystore-manager.sh {create|export} SIGNING_DIR PROFILE_FILE [KEYSTORE_PATH ALIAS]" >&2
+    exit 2
+    ;;
+esac
