@@ -129,7 +129,7 @@ case "$action" in
       echo "Could not safely publish the device backup; the private original is unchanged." >&2
       exit 1
     fi
-    printf 'Copied and verified keystore in Android shared storage. This copy is unencrypted.\nPath: %s\nAlias: %s\n' "$output" "$alias_value"
+    printf 'Copied and verified the keystore file to Android shared storage. This is not an encrypted backup archive; the private-key entry remains protected by the keystore password. Shared storage may be accessible to other apps.\nPath: %s\nAlias: %s\n' "$output" "$alias_value"
     ;;
   *)
     echo "Usage: keystore-manager.sh {create|export} SIGNING_DIR PROFILE_FILE [KEYSTORE_PATH ALIAS]" >&2
