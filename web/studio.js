@@ -1306,7 +1306,7 @@ function formatBytes(bytes){
    if(executionMode!=="github"&&task!=="validate"&&$("runProjectValidation").checked){
      $("progressTitle").textContent="Running project validation before build…";
      $("viewResult").disabled=true;
-     await startAction("validate",[],"Project tests, lint and validation tasks",false,"build");
+     await startAction("validate",[],"Project tests, lint and validation tasks",false,"action");
     }
     if(executionMode==="github"&&!workflow)throw new Error("Select a GitHub Actions workflow.");
    if(task==="release"&&executionMode==="github"&&profile){
