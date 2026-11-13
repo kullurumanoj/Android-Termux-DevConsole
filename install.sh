@@ -168,6 +168,7 @@ stage_install_copy "$ROOT/tools/setup-aapt2-compat.sh" "$SHARE_DIR/tools/setup-a
 stage_install_copy "$ROOT/tools/gradle_distribution.py" "$SHARE_DIR/tools/gradle_distribution.py" 644
 stage_install_copy "$ROOT/tools/jdk_manager.py" "$SHARE_DIR/tools/jdk_manager.py" 644
 stage_install_copy "$ROOT/tools/termux_backup.py" "$SHARE_DIR/tools/termux_backup.py" 644
+stage_install_copy "$ROOT/tools/keystore-manager.sh" "$SHARE_DIR/tools/keystore-manager.sh" 700
 stage_install_text "$BIN_DIR/android-devconsole-aapt2-compat" 755 "$compat_wrapper"
 stage_install_text "$SHORTCUT_DIR/Android Dev Console" 700 "$shortcut_content"
 stage_install_text "$CONFIG_ROOT/install-state" 600 "$state_content"
