@@ -1,4 +1,4 @@
-:root{color-scheme:light;--bg:#f3f4f6;--surface:#fff;--surface-soft:#f8f9fb;--surface-raised:#eef0f3;--line:#dce1e6;--line-strong:#c6cdd5;--text:#20262d;--muted:#66717d;--accent:#147968;--accent-strong:#0d5f53;--accent-soft:#e7f2ef;--warm:#c77b35;--warm-soft:#fff3e6;--success:#18734f;--success-soft:#e8f5ed;--warning:#92601d;--warning-soft:#fff5df;--danger:#b64a54;--danger-soft:#fff0f0;--shadow:0 18px 48px rgba(30,38,48,.09);--shadow-soft:0 7px 22px rgba(30,38,48,.065);font-family:Inter,Roboto,"Noto Sans",system-ui,-apple-system,sans-serif}
+:root{color-scheme:light;--bg:var(--dc-canvas);--surface:var(--dc-surface);--surface-soft:var(--dc-surface-soft);--surface-raised:var(--dc-surface-muted);--line:var(--dc-line);--line-strong:var(--dc-line-strong);--text:var(--dc-ink);--muted:var(--dc-muted);--accent:var(--dc-accent);--accent-strong:var(--dc-accent-strong);--accent-soft:var(--dc-accent-soft);--warm:var(--dc-warm);--warm-soft:var(--dc-warm-soft);--success:var(--dc-success);--success-soft:var(--dc-success-soft);--warning:var(--dc-warning);--warning-soft:var(--dc-warning-soft);--danger:var(--dc-danger);--danger-soft:var(--dc-danger-soft);--shadow:var(--dc-shadow);--shadow-soft:var(--dc-shadow-soft);font-family:Inter,Roboto,"Noto Sans",system-ui,-apple-system,sans-serif}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;min-height:100vh;padding:calc(18px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:radial-gradient(ellipse at 4% -10%,rgba(43,55,70,.045),transparent 34rem),radial-gradient(ellipse at 94% 0%,rgba(43,55,70,.035),transparent 30rem),var(--bg);color:var(--text);font-size:15px}
 button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer}.icon-sprite{position:absolute;width:0;height:0;overflow:hidden}.icon{width:17px;height:17px;flex:0 0 auto;display:inline-block;vertical-align:-3px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.icon.small{width:15px;height:15px}.icon.large{width:22px;height:22px}
 .wrap{max-width:1080px;margin:0 auto}.top{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:2px 0 20px}.brand{display:flex;align-items:center;gap:13px;min-width:0}.logo{width:50px;height:50px;border-radius:17px;background:linear-gradient(145deg,#238c78,#105f55);display:grid;place-items:center;color:#fff;box-shadow:0 9px 24px rgba(20,121,104,.20)}.logo-mark{width:27px;height:27px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.title{font-size:21px;font-weight:850;letter-spacing:-.55px}.subtitle{font-size:12px;color:var(--muted);margin-top:4px;letter-spacing:.1px}.iconbtn{display:grid;place-items:center;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:14px;padding:10px;min-width:46px;min-height:46px;box-shadow:var(--shadow-soft);transition:background .16s ease,border-color .16s ease,transform .16s ease}.iconbtn:hover{background:var(--surface-raised);border-color:var(--line-strong)}.iconbtn:active{transform:scale(.97)}
@@ -35,7 +35,7 @@ button,input,select{font:inherit}button{touch-action:manipulation;cursor:pointer
 .theme-select-menu .studio-theme-icon{width:15px;height:15px;color:var(--muted)}
 .theme-select-menu .studio-select-option[aria-selected=true] .studio-theme-icon{color:var(--accent-strong)}
 
-:root[data-theme="dark"]{color-scheme:dark;--bg:#121519;--surface:#1b2025;--surface-soft:#22282e;--surface-raised:#2a3138;--line:#363e46;--line-strong:#4a545f;--text:#edf0f3;--muted:#aab3bd;--accent:#72bdb0;--accent-strong:#a0d8ce;--accent-soft:#243936;--warm:#e6a45e;--warm-soft:#3f3021;--success:#75d39c;--success-soft:#193d2a;--warning:#e8bd6b;--warning-soft:#40331d;--danger:#f08e98;--danger-soft:#48252a;--shadow:0 18px 48px rgba(0,0,0,.34);--shadow-soft:0 7px 22px rgba(0,0,0,.24)}
+/* Dark palette is defined once in the authoritative --dc-* theme block below. */
 :root[data-theme="dark"] body{background:radial-gradient(ellipse at 4% -10%,rgba(114,189,176,.045),transparent 34rem),var(--bg)}
 :root[data-theme="dark"] .updatebar{background:linear-gradient(110deg,#20272d 0%,#252d34 100%)}
 :root[data-theme="dark"] .stepmark{background:rgba(34,40,46,.92);color:var(--muted)}
@@ -212,30 +212,8 @@ input[type=file]::file-selector-button,input[type=file]::-webkit-file-upload-but
 /* Keep expanded Studio menus above the workflow's isolated glass layers. */
 .updatebar.branch-menu-open,.updatebar.manage-open{z-index:1002}
 
-/* One source of truth for the shared glass materials and semantic accents. */
-:root{
- --glass-panel:rgba(255,255,255,.76);
- --glass-card:rgba(255,255,255,.68);
- --glass-raised:rgba(255,255,255,.86);
- --glass-border:rgba(139,160,164,.40);
- --glass-rim:rgba(255,255,255,.92);
- --glass-shadow:0 20px 48px rgba(30,48,54,.105),inset 0 1px 0 rgba(255,255,255,.92);
- --glass-shadow-soft:0 8px 22px rgba(30,48,54,.075),inset 0 1px 0 rgba(255,255,255,.78);
- --glass-accent:rgba(20,121,104,.12);
- --glass-accent-border:rgba(20,121,104,.34);
- --glass-blur:blur(16px) saturate(148%);
-}
-:root[data-theme="dark"]{
- --glass-panel:rgba(24,32,38,.82);
- --glass-card:rgba(32,41,48,.77);
- --glass-raised:rgba(42,52,60,.88);
- --glass-border:rgba(190,213,209,.22);
- --glass-rim:rgba(239,250,247,.15);
- --glass-shadow:0 20px 48px rgba(0,0,0,.30),inset 0 1px 0 rgba(244,255,252,.08);
- --glass-shadow-soft:0 9px 24px rgba(0,0,0,.23),inset 0 1px 0 rgba(244,255,252,.06);
- --glass-accent:rgba(114,189,176,.15);
- --glass-accent-border:rgba(144,213,202,.36);
-}
+/* Compatibility aliases only: the --dc-* theme tokens own all surface values. */
+:root{--glass-panel:var(--dc-glass-bg-strong);--glass-card:var(--dc-glass-bg);--glass-raised:var(--dc-glass-bg-strong);--glass-border:var(--dc-glass-edge);--glass-rim:var(--dc-glass-highlight);--glass-shadow:var(--dc-glass-shadow);--glass-shadow-soft:var(--dc-shadow-soft);--glass-accent:var(--dc-accent-soft);--glass-accent-border:var(--dc-accent);--glass-blur:blur(var(--dc-glass-blur)) saturate(148%)}
 body{
  background:
   radial-gradient(ellipse at 7% -8%,rgba(20,121,104,.13),transparent 34rem),
@@ -367,8 +345,8 @@ body{
 .artifact-action-hint.warning{background:var(--warning-soft);border-color:rgba(201,145,45,.38);color:var(--warning)}
 :root[data-theme="dark"] .history-log pre,:root[data-theme="dark"] .log{background:#11171c}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
- :root{--glass-panel:rgba(255,255,255,.94);--glass-card:rgba(255,255,255,.94);--glass-raised:rgba(255,255,255,.97)}
- :root[data-theme="dark"]{--glass-panel:rgba(27,34,40,.96);--glass-card:rgba(34,42,49,.96);--glass-raised:rgba(43,52,60,.98)}
+ :root{--glass-panel:var(--dc-surface);--glass-card:var(--dc-surface-soft);--glass-raised:var(--dc-surface-muted)}
+ :root[data-theme="dark"]{--glass-panel:var(--dc-surface);--glass-card:var(--dc-surface-soft);--glass-raised:var(--dc-surface-muted)}
 }
 @media(max-width:560px){
  :root{--glass-blur:blur(13px) saturate(140%)}
@@ -910,19 +888,19 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  .backup-folder-location .btn{width:100%}
 }
 
-/* DevConsole Studio — unified product layer. Existing API selectors and job IDs remain owned by the runtime. */
+/* DevConsole Studio — authoritative product layer. Existing selectors remain compatibility hooks. */
 :root{
  --dc-canvas:#f4f7f5;--dc-surface:#fff;--dc-surface-soft:#f8faf9;--dc-surface-muted:#eef3f0;
  --dc-line:#dce6e0;--dc-line-strong:#c8d7ce;--dc-ink:#172821;--dc-muted:#63756c;
  --dc-accent:#087b65;--dc-accent-strong:#056451;--dc-accent-soft:#e7f4ef;
  --dc-shadow:0 12px 34px rgba(25,53,41,.075);--dc-shadow-soft:0 4px 16px rgba(25,53,41,.055);
- --dc-radius-xl:26px;--dc-radius-lg:18px;--dc-radius-md:14px;color-scheme:light;
+ --dc-radius-xl:26px;--dc-radius-lg:18px;--dc-radius-md:14px;--dc-warm:#c77b35;--dc-warm-soft:#fff3e6;--dc-success:#18734f;--dc-success-soft:#e8f5ed;--dc-warning:#92601d;--dc-warning-soft:#fff5df;--dc-danger:#b64a54;--dc-danger-soft:#fff0f0;--dc-glass-bg:rgba(255,255,255,.62);--dc-glass-bg-strong:rgba(255,255,255,.78);--dc-glass-edge:rgba(255,255,255,.82);--dc-glass-highlight:rgba(255,255,255,.92);--dc-glass-shadow:0 22px 60px rgba(34,54,66,.13),0 3px 12px rgba(34,54,66,.06);--dc-glass-blur:18px;color-scheme:light;
 }
 :root[data-theme="dark"]{
  --dc-canvas:#111916;--dc-surface:#1a2420;--dc-surface-soft:#202c27;--dc-surface-muted:#26342e;
  --dc-line:#34463d;--dc-line-strong:#43594d;--dc-ink:#edf5ef;--dc-muted:#a6b8ad;
  --dc-accent:#7bd0b4;--dc-accent-strong:#9be1c9;--dc-accent-soft:#243d33;
- --dc-shadow:0 16px 38px rgba(0,0,0,.26);--dc-shadow-soft:0 5px 18px rgba(0,0,0,.18);color-scheme:dark;
+ --dc-shadow:0 16px 38px rgba(0,0,0,.26);--dc-shadow-soft:0 5px 18px rgba(0,0,0,.18);--dc-warm:#e6a45e;--dc-warm-soft:#3f3021;--dc-success:#75d39c;--dc-success-soft:#193d2a;--dc-warning:#e8bd6b;--dc-warning-soft:#40331d;--dc-danger:#f08e98;--dc-danger-soft:#48252a;--dc-glass-bg:rgba(29,37,44,.62);--dc-glass-bg-strong:rgba(32,42,49,.82);--dc-glass-edge:rgba(220,245,241,.17);--dc-glass-highlight:rgba(236,255,251,.24);--dc-glass-shadow:0 24px 64px rgba(0,0,0,.38),0 2px 12px rgba(0,0,0,.22);color-scheme:dark;
 }
 html{scroll-padding-top:18px}body{background:var(--dc-canvas);color:var(--dc-ink);font-size:15px;line-height:1.5}body[data-app-view="tools"]{background:var(--dc-canvas)}
 .wrap{width:min(100%,1040px);max-width:1040px}.top{gap:12px;margin:0 0 12px;align-items:center}.brand{gap:11px}
@@ -1151,22 +1129,7 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 @media(max-width:560px){#createReleaseKeyDetails .signing-certificate-grid{grid-template-columns:minmax(0,1fr)}}
 
 
-/* DevConsole glass surface system — layered translucency, edge light and depth. */
-:root{
- --dc-glass-bg:rgba(255,255,255,.62);
- --dc-glass-bg-strong:rgba(255,255,255,.78);
- --dc-glass-edge:rgba(255,255,255,.82);
- --dc-glass-highlight:rgba(255,255,255,.92);
- --dc-glass-shadow:0 22px 60px rgba(34,54,66,.13),0 3px 12px rgba(34,54,66,.06);
- --dc-glass-blur:18px;
-}
-:root[data-theme="dark"]{
- --dc-glass-bg:rgba(29,37,44,.62);
- --dc-glass-bg-strong:rgba(32,42,49,.82);
- --dc-glass-edge:rgba(220,245,241,.17);
- --dc-glass-highlight:rgba(236,255,251,.24);
- --dc-glass-shadow:0 24px 64px rgba(0,0,0,.38),0 2px 12px rgba(0,0,0,.22);
-}
+/* Glass values are centralized in the authoritative --dc-* theme block above. */
 body{
  background:
   radial-gradient(ellipse at 12% 2%,rgba(95,180,169,.22),transparent 34rem),
@@ -1302,9 +1265,8 @@ body{
  background:rgba(18,25,30,.72);
  border-color:rgba(190,218,218,.24);
 }
-.btn.small,.updatebar-actions>.btn,.update-controls>summary,.update-actions .btn{
- min-height:44px;
-}
+/* One shared minimum hit area for all button-like controls, including compact chrome. */
+button,summary,[role="button"],a.btn{min-height:44px}
 .iconbtn,.branch-picker-trigger,.studio-select-trigger{min-width:44px;min-height:44px}
 button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
 :focus-visible{scroll-margin:12px}
