@@ -64,7 +64,7 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertNotIn("--bg:#121519", self.css)
 
     def test_all_compact_interactive_controls_keep_44px_targets(self):
-        self.assertIn("button.btn.small,.updatebar-actions>.btn,.update-actions .btn,.update-controls>summary", self.css)
+        self.assertIn(':root button.btn.btn,:root button:not(.btn),:root summary,:root [role="button"],:root a.btn,:root .guide-toc a{min-height:44px}', self.css)
         self.assertIn(".iconbtn,.branch-picker-trigger,.studio-select-trigger{min-width:44px;min-height:44px}", self.css)
 
     def test_quick_guide_is_short_and_advanced_details_are_collapsed(self):
