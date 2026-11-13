@@ -1145,3 +1145,7 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 .check-row span { display: grid; gap: 0.25rem; }
 .check-row strong { font-size: 0.92rem; }
 .check-row small { color: var(--muted, #77847d); line-height: 1.45; }
+
+/* Android Studio-style signing certificate fields */
+#createReleaseKeyDetails .signing-certificate-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(max-width:560px){#createReleaseKeyDetails .signing-certificate-grid{grid-template-columns:minmax(0,1fr)}}
