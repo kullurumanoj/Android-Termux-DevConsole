@@ -95,7 +95,8 @@
   const canInspectOutput=!!hasOutput&&!inlineDiagnostics;
   $("operationDetailsToggle").classList.toggle("hidden",!canInspectOutput);
   $("operationCopyLog").classList.toggle("hidden",!canInspectOutput||!detailsOpen);
-  $("operationDismiss").classList.toggle("hidden",!failed||inlineDiagnostics);
+  const canDismiss=failed||(terminal&&purpose==="selftest");
+  $("operationDismiss").classList.toggle("hidden",!canDismiss||inlineDiagnostics);
  }
  function operationFailure(message,unknown=false,purpose=activeOperationPurpose){
   const d=$("operationDock"),status=unknown?"missing":"failed",detail=String(message||"Operation could not be confirmed.");
