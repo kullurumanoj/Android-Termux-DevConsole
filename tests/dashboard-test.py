@@ -542,6 +542,24 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert create_job["status"] == "completed" and "CREATE_KEY_INPUTS=5" in create_job["output"]
         create_log = Path(create_job["log_file"]).read_text(encoding="utf-8")
         assert "create-store-secret" not in create_log and "create-key-secret" not in create_log
+        try:
+            request(base, token, "/api/action", {
+                "action": "createkey",
+                "inputs": ["test-alias", "CN=DevConsole Test", "3650", "create-store-secret", "create-key-secret", "unexpected"],
+                "confirmed": True,
+            }, "POST")
+            raise AssertionError("unrecognized key replacement flag was accepted")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+        replace_job_id = request(base, token, "/api/action", {
+            "action": "createkey",
+            "inputs": ["test-alias", "CN=DevConsole Test", "3650", "replace-store-secret", "replace-key-secret", "replace"],
+            "confirmed": True,
+        }, "POST")["job_id"]
+        replace_job = wait_job(base, token, replace_job_id)
+        assert replace_job["status"] == "completed" and "CREATE_KEY_INPUTS=6" in replace_job["output"]
+        replace_log = Path(replace_job["log_file"]).read_text(encoding="utf-8")
+        assert "replace-store-secret" not in replace_log and "replace-key-secret" not in replace_log
         export_job_id = request(base, token, "/api/action", {
             "action": "exportkey", "inputs": [], "confirmed": True,
         }, "POST")["job_id"]
