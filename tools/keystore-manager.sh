@@ -69,12 +69,17 @@ case "$action" in
     requested_parent="$(dirname "$requested_path")"
     requested_name="$(basename "$requested_path")"
     [[ "$requested_name" != "." && "$requested_name" != "/" && "$requested_name" != ".." ]] || { echo "Invalid keystore file name." >&2; exit 1; }
-    mkdir -p -- "$requested_parent"
-    resolved_parent="$(realpath -e -- "$requested_parent")" || { echo "Could not resolve the selected keystore folder." >&2; exit 1; }
     home_real="$(realpath -e -- "$HOME")" || exit 1
+    resolved_parent="$(realpath -m -- "$requested_parent")" || { echo "Could not resolve the selected keystore folder." >&2; exit 1; }
     case "$resolved_parent/" in
       "$home_real/"*) ;;
       *) echo "For security, create the working keystore inside Termux private home storage. Use the explicit device-copy option for shared storage." >&2; exit 1 ;;
+    esac
+    mkdir -p -- "$resolved_parent"
+    resolved_parent="$(realpath -e -- "$resolved_parent")" || { echo "Could not create the selected keystore folder." >&2; exit 1; }
+    case "$resolved_parent/" in
+      "$home_real/"*) ;;
+      *) echo "The selected keystore folder resolves outside Termux private home storage." >&2; exit 1 ;;
     esac
     destination="$resolved_parent/$requested_name"
     [[ ! -e "$destination" && ! -L "$destination" ]] || { echo "A file already exists at the selected keystore location. Choose another name; existing keys are never overwritten." >&2; exit 1; }
