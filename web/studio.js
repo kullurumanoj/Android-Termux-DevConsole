@@ -1004,7 +1004,7 @@ function formatBytes(bytes){
   let started;try{started=await postWithQueue("/api/action",payload,label||action);}
   catch(error){operationFailure(error.message,false,purpose);throw error;}
   const result=await pollJob(started.job_id,purpose);
-  if(["profile","signmode","localkey"].includes(action))await refreshState().catch(()=>{});
+  if(["profile","signmode","localkey","createkey"].includes(action))await refreshState().catch(()=>{});
   if(result.status!=="completed")throw new Error((result.output||label+" failed").slice(-1200));
   return returnJob?result:{status:result.status,job:result};
  }
@@ -1744,11 +1744,13 @@ function formatBytes(bytes){
    const uploaded=await api("/api/keystore-upload",{method:"POST",headers:{"Content-Type":"application/octet-stream","X-File-Name":encodeURIComponent(file.name)},body:file});
    await startAction("localkey",[uploaded.path,alias,password],"Validating release keystore");
    await startAction("signmode",["local"],"Enabling Local Termux release signing");
-   $("releaseKeystorePassword").value="";$("releaseKeystoreFile").value="";
    editingReleaseKey=false;
    await refreshState();renderExecution();
    $("releaseSigningFeedback").textContent="Production keystore validated and saved. Passwords are not retained.";
-  }finally{$("configureReleaseKey").disabled=false;}
+  }finally{
+   $("releaseKeystorePassword").value="";$("releaseKeystoreFile").value="";
+   $("configureReleaseKey").disabled=false;
+  }
  }
 
  async function createNewReleaseKeystore(){
@@ -1767,12 +1769,14 @@ function formatBytes(bytes){
   $("createReleaseKeyFeedback").textContent="Generating and validating the new key inside private Termux storage…";
   try{
    await startAction("createkey",[alias,owner,validity,store,key,...(editingReleaseKey?["replace"]:[])],"Creating new release signing key");
-   await startAction("signmode",["local"],"Enabling Local Termux release signing");
-   $("newReleaseStorePassword").value="";$("newReleaseStorePasswordConfirm").value="";$("newReleaseKeyPassword").value="";$("newReleaseKeyPasswordConfirm").value="";
    $("releaseKeyAlias").value=alias;editingReleaseKey=false;
-   await refreshState();renderExecution();
+   renderExecution();
    $("createReleaseKeyFeedback").textContent="New signing key created, validated and saved privately. Passwords were not retained.";
-  }finally{button.disabled=false;}
+  }finally{
+   $("newReleaseStorePassword").value="";$("newReleaseStorePasswordConfirm").value="";
+   $("newReleaseKeyPassword").value="";$("newReleaseKeyPasswordConfirm").value="";
+   button.disabled=false;
+  }
  }
  async function exportReleaseKeystore(){
   if(!await confirmAction("Copy the signing key to Android shared storage? The exported file is unencrypted and may be accessible to other apps. For safer long-term protection, use encrypted Backup & Restore.","Export signing key","Copy key"))return;
