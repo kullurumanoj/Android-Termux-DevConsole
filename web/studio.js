@@ -56,7 +56,7 @@
   const locked=hasStartedBuild();buildWorkflowLocked=locked;
   const disableWithin=(root,except=[])=>{if(!root)return;root.querySelectorAll("button,input,select,textarea").forEach(control=>{if(!except.includes(control.id))control.disabled=locked;});};
   ["step1","step2","step3"].forEach(id=>disableWithin($(id)));
-  disableWithin($("step4"),["cancelBuild","viewResult","copyLiveLog","copyResultLog","shareResultLog"]);
+  disableWithin($("step4"),["startBuild","cancelBuild","viewResult","copyLiveLog","copyResultLog","shareResultLog"]);
   disableWithin($("step5"),["buildAgain","viewResult","copyResultLog","shareResultLog","copyDebugPath","copyReleasePath","copyAabPath","downloadAab","installDebug","installRelease","copyDebug","copyRelease"]);
   const tools=$("workspaceTools");if(tools)tools.disabled=locked;
   document.querySelectorAll("[data-back]").forEach(button=>{button.disabled=locked;button.setAttribute("aria-disabled",String(locked));});
@@ -1426,6 +1426,7 @@ function formatBytes(bytes){
      $("buildLog").textContent="The new build could not be started.\n\n"+error.message;
      $("quietNotice").textContent="No current build is running. Correct the issue and try again.";
      $("cancelBuild").disabled=true;$("viewResult").disabled=true;
+     if(!rememberedBuildJob()){buildWorkflowLocked=false;applyBuildWorkflowLock();}
     }
     throw error;
    }
