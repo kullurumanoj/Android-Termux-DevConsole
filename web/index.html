@@ -246,7 +246,8 @@
  </div>
  <div class="card" id="artifactResultsCard"><div class="row"><div class="card-title">Build artifacts</div><span class="pill" id="artifactOverviewStatus">Not built</span></div><p class="card-copy" id="artifactOverview">Artifacts produced by the latest successful build appear here.</p>
   <aside class="inline-guidance" id="artifactLearnMore"><div class="inline-guidance-copy"><p>Copy keeps the build output unchanged. Android asks you to confirm installation; a different signing certificate cannot update an installed app.</p></div></aside>
-  <div class="artifact-grid">
+  <div class="card-title" id="artifactPrimaryLabel">Build artifacts</div>
+  <div class="artifact-grid" id="artifactPrimaryGrid">
    <section class="artifact-entry" id="debugArtifactCard"><div class="artifact-heading"><span class="artifact-icon"><svg class="icon large" aria-hidden="true"><use href="#i-package"></use></svg></span><div class="artifact-heading-copy"><div class="card-title">Debug APK</div><p class="artifact-meta" id="debugArtifactMeta">Not built yet</p></div><span class="pill status-result-warning" id="debugArtifactStatus">Not built</span></div>
     <div class="actions artifact-actions"><button class="btn secondary small" id="installDebug"><svg class="icon small" aria-hidden="true"><use href="#i-package"></use></svg>Install</button><button class="btn secondary small" id="copyDebug"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Copy to Downloads</button></div>
     <p class="artifact-action-hint missing" id="debugCopyHint" role="status" aria-live="polite">Build a Debug APK to enable these actions.</p>
@@ -263,6 +264,7 @@
     <details class="artifact-path-detail hidden" id="aabArtifactDetails"><summary>Technical details · Build output</summary><div class="artifact-path-content"><div class="artifact-path-heading"><span class="artifact-detail-label">Release AAB path</span><button class="btn ghost small" id="copyAabPath" type="button">Copy path</button></div><code class="artifact-path" id="aabPath">Not configured</code></div></details>
    </section>
   </div>
+  <details class="other-artifacts-details" id="otherArtifactDetails"><summary>Other artifacts</summary><div class="artifact-grid" id="otherArtifactGrid"></div></details>
   <div class="notice hidden" id="installFeedback" role="status" aria-live="polite"></div>
   <div class="diagnostic-panel hidden" id="installDiagnostics"><div class="diagnostic-log-head"><div class="diagnostic-label">Transfer output</div><button class="btn ghost small" id="copyInstallLog" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy log</button></div><pre class="log" id="installLog" aria-live="polite">No installer action yet.</pre></div>
  </div>
