@@ -72,6 +72,7 @@ run_check "Keystore creation, replacement and device export safety" bash tests/k
 run_check "Gradle network-mode and nested-project tests" bash tests/gradle-network-mode-test.sh
 run_check "Legacy Gradle profile auto-repair" bash tests/gradle-profile-repair-test.sh
 run_check "Gradle distribution cache, offline, checksum, resume and failover tests" python3 tests/gradle-distribution-test.py
+run_check "APK/AAB validation state and signer-pinning tests" python3 tests/artifact-validation-test.py
 run_check "Project-aware JDK compatibility, health and selection tests" python3 tests/jdk-manager-test.py
 run_check "Termux device setup and APK export tests" bash tests/termux-device-setup-test.sh
 run_check "Dashboard API and multi-project concurrency tests" python3 tests/dashboard-test.py
