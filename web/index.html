@@ -185,37 +185,41 @@
   <div class="row"><div><div class="card-title">Release signing</div><p class="card-copy">Use the same production key as the installed app.</p></div><span class="pill" id="releaseSigningStatus">Setup required</span></div>
   <p class="hint" id="releaseSigningContext">A signed Release APK is required to update an existing release installation.</p>
   <div id="releaseSigningForm">
-   <div class="notice warn" id="releaseSigningNotice">Select your existing production keystore. Do not generate a new key for an app that is already installed.</div>
-   <label class="section-label" for="releaseKeystoreFile">Production keystore (.jks, .keystore, .p12, .pfx)</label><input class="field" id="releaseKeystoreFile" type="file" accept=".jks,.keystore,.p12,.pfx">
-   <label class="section-label" for="releaseKeyAlias">Key alias</label><input id="releaseKeyAlias" type="text" placeholder="Alias inside the keystore" autocomplete="off">
-   <label class="section-label" for="releaseKeystorePassword">Keystore password</label><input id="releaseKeystorePassword" type="password" autocomplete="new-password" placeholder="Used once to validate; never saved">
-   <button class="btn block" id="configureReleaseKey">Validate &amp; save existing release key</button>
-   <p class="hint" id="releaseSigningFeedback">No keystore configured yet.</p>
-   <aside class="inline-guidance" id="releaseLearnMore"><div class="inline-guidance-copy"><p>The keystore is copied to private Termux storage; the original stays untouched. Passwords are requested only when building and are never saved.</p></div></aside>
-   <details class="technical-disclosure" id="createReleaseKeyDetails">
-    <summary>Create new keystore</summary>
-    <div class="setting-block">
-     <div class="notice warn">A new key has a different signing identity. It normally cannot update an app installed with another key. Use this only for a new app, or when your Play App Signing/key-rotation setup explicitly supports it.</div>
-     <label class="section-label" for="newReleaseKeyPath">Key store path</label><input class="field" id="newReleaseKeyPath" value="~/keys/release-key.jks" autocomplete="off" spellcheck="false" placeholder="~/keys/my-release-key.jks"><p class="hint">Enter the file name and folder inside Termux private storage (for example, ~/keys/my-release-key.jks). Missing folders are created. Existing files are never overwritten. Shared storage is available through the separate copy action after creation.</p>
-     <label class="section-label" for="newReleaseKeyAlias">Key alias</label><input class="field" id="newReleaseKeyAlias" value="release" autocomplete="off">
-     <label class="section-label" for="newReleaseKeyValidity">Validity (years)</label><input class="field" id="newReleaseKeyValidity" type="number" min="1" max="100" value="25" inputmode="numeric">
-     <div class="jdk-settings-grid signing-certificate-grid">
-      <div><label class="section-label" for="newReleaseFirstName">First name</label><input class="field" id="newReleaseFirstName" autocomplete="name" placeholder="First name"></div>
-      <div><label class="section-label" for="newReleaseLastName">Last name</label><input class="field" id="newReleaseLastName" autocomplete="family-name" placeholder="Last name"></div>
-      <div><label class="section-label" for="newReleaseUnit">Organizational unit</label><input class="field" id="newReleaseUnit" placeholder="e.g. Engineering"></div>
-      <div><label class="section-label" for="newReleaseOrganization">Organization</label><input class="field" id="newReleaseOrganization" placeholder="e.g. Example Pvt Ltd"></div>
-      <div><label class="section-label" for="newReleaseCity">City / locality</label><input class="field" id="newReleaseCity" placeholder="e.g. Hyderabad"></div>
-      <div><label class="section-label" for="newReleaseState">State / province</label><input class="field" id="newReleaseState" placeholder="e.g. Telangana"></div>
-      <div><label class="section-label" for="newReleaseCountry">Country code</label><input class="field" id="newReleaseCountry" maxlength="2" value="IN" placeholder="IN"></div>
-     </div>
-     <label class="section-label" for="newReleaseStorePassword">New keystore password</label><input class="field" id="newReleaseStorePassword" type="password" autocomplete="new-password" placeholder="At least 6 characters">
-     <label class="section-label" for="newReleaseStorePasswordConfirm">Confirm keystore password</label><input class="field" id="newReleaseStorePasswordConfirm" type="password" autocomplete="new-password" placeholder="Re-enter keystore password">
-     <label class="section-label" for="newReleaseKeyPassword">Key password</label><input class="field" id="newReleaseKeyPassword" type="password" autocomplete="new-password" placeholder="At least 6 characters">
-     <label class="section-label" for="newReleaseKeyPasswordConfirm">Confirm key password</label><input class="field" id="newReleaseKeyPasswordConfirm" type="password" autocomplete="new-password" placeholder="Re-enter private-key password">
-     <button class="btn block" id="createReleaseKey" type="button">Generate &amp; save new key</button>
-     <p class="hint" id="createReleaseKeyFeedback" role="status" aria-live="polite">The new keystore is created at the selected path inside private Termux storage and validated before activation.</p>
+   <p class="section-label">How do you want to set up release signing?</p>
+   <div class="signing-choice-grid" role="group" aria-label="Keystore setup method">
+    <button class="signing-choice selected" id="chooseExistingKeystore" type="button" aria-pressed="true"><span class="signing-choice-title">Use existing keystore</span><span class="signing-choice-copy">I already have a .jks, .keystore or .p12 file</span></button>
+    <button class="signing-choice" id="chooseNewKeystore" type="button" aria-pressed="false"><span class="signing-choice-title">Create new keystore</span><span class="signing-choice-copy">Generate a signing identity for a new app</span></button>
+   </div>
+   <div id="existingReleaseKeyOptions" class="signing-options">
+    <div class="notice warn" id="releaseSigningNotice">For an app already installed, select its original production keystore. A different key normally cannot update it.</div>
+    <label class="section-label" for="releaseKeystoreFile">Production keystore (.jks, .keystore, .p12, .pfx)</label><input class="field" id="releaseKeystoreFile" type="file" accept=".jks,.keystore,.p12,.pfx">
+    <label class="section-label" for="releaseKeyAlias">Key alias</label><input id="releaseKeyAlias" type="text" placeholder="Alias inside the keystore" autocomplete="off">
+    <label class="section-label" for="releaseKeystorePassword">Keystore password</label><input id="releaseKeystorePassword" type="password" autocomplete="new-password" placeholder="Used once to validate; never saved">
+    <button class="btn block" id="configureReleaseKey">Validate &amp; save existing release key</button>
+    <p class="hint" id="releaseSigningFeedback">No keystore configured yet.</p>
+    <aside class="inline-guidance" id="releaseLearnMore"><div class="inline-guidance-copy"><p>The keystore is copied to private Termux storage; the original stays untouched. Passwords are requested only when building and are never saved.</p></div></aside>
+   </div>
+   <div id="newReleaseKeyOptions" class="signing-options hidden">
+    <div class="notice warn">A new key has a different signing identity. It normally cannot update an app installed with another key. Use this only for a new app, or when your Play App Signing/key-rotation setup explicitly supports it.</div>
+    <label class="section-label" for="newReleaseKeyPath">Keystore file path</label><input class="field" id="newReleaseKeyPath" value="~/keys/release-key.jks" autocomplete="off" spellcheck="false" placeholder="~/keys/my-release-key.jks"><p class="hint">Stored in private Termux storage. Missing folders are created; existing files are never overwritten.</p>
+    <label class="section-label" for="newReleaseKeyAlias">Key alias</label><input class="field" id="newReleaseKeyAlias" value="release" autocomplete="off">
+    <label class="section-label" for="newReleaseKeyValidity">Validity (years)</label><input class="field" id="newReleaseKeyValidity" type="number" min="1" max="100" value="25" inputmode="numeric">
+    <div class="jdk-settings-grid signing-certificate-grid">
+     <div><label class="section-label" for="newReleaseFirstName">First name</label><input class="field" id="newReleaseFirstName" autocomplete="name" placeholder="First name"></div>
+     <div><label class="section-label" for="newReleaseLastName">Last name</label><input class="field" id="newReleaseLastName" autocomplete="family-name" placeholder="Last name"></div>
+     <div><label class="section-label" for="newReleaseUnit">Organizational unit</label><input class="field" id="newReleaseUnit" placeholder="e.g. Engineering"></div>
+     <div><label class="section-label" for="newReleaseOrganization">Organization</label><input class="field" id="newReleaseOrganization" placeholder="e.g. Example Pvt Ltd"></div>
+     <div><label class="section-label" for="newReleaseCity">City / locality</label><input class="field" id="newReleaseCity" placeholder="e.g. Hyderabad"></div>
+     <div><label class="section-label" for="newReleaseState">State / province</label><input class="field" id="newReleaseState" placeholder="e.g. Telangana"></div>
+     <div><label class="section-label" for="newReleaseCountry">Country code</label><input class="field" id="newReleaseCountry" maxlength="2" value="IN" placeholder="IN"></div>
     </div>
-   </details>
+    <label class="section-label" for="newReleaseStorePassword">New keystore password</label><input class="field" id="newReleaseStorePassword" type="password" autocomplete="new-password" placeholder="At least 6 characters">
+    <label class="section-label" for="newReleaseStorePasswordConfirm">Confirm keystore password</label><input class="field" id="newReleaseStorePasswordConfirm" type="password" autocomplete="new-password" placeholder="Re-enter keystore password">
+    <label class="section-label" for="newReleaseKeyPassword">Key password</label><input class="field" id="newReleaseKeyPassword" type="password" autocomplete="new-password" placeholder="At least 6 characters">
+    <label class="section-label" for="newReleaseKeyPasswordConfirm">Confirm key password</label><input class="field" id="newReleaseKeyPasswordConfirm" type="password" autocomplete="new-password" placeholder="Re-enter private-key password">
+    <button class="btn block" id="createReleaseKey" type="button">Generate &amp; save new key</button>
+    <p class="hint" id="createReleaseKeyFeedback" role="status" aria-live="polite">The new keystore is created at the selected path inside private Termux storage and validated before activation.</p>
+   </div>
   </div>
   <div id="releaseSigningReady" class="hidden">
    <div class="notice ok" id="releaseSigningReadyNote">Your production keystore is configured.</div>
