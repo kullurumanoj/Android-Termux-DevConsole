@@ -34,6 +34,8 @@ FIRST_PATH="$LOCAL_KEYSTORE_PATH"
 [[ "$(stat -c '%a' "$SIGNING")" == 700 ]]
 [[ "$(stat -c '%a' "$SIGNING/keystores/manager-test")" == 700 ]]
 keytool -list -keystore "$FIRST_PATH" -storepass 'throwaway-pass-1' -alias first-test-key >/dev/null 2>&1
+keytool -list -v -keystore "$FIRST_PATH" -storepass 'throwaway-pass-1' -alias first-test-key 2>/dev/null |
+  grep -q 'Owner: CN=DevConsole Test, OU=QA, O=Disposable Fixture, L=Hyderabad, ST=Telangana, C=IN'
 FIRST_HASH="$(sha256sum "$FIRST_PATH" | awk '{print $1}')"
 # A user-selected path outside private Termux home must be rejected before creating its folder.
 set +e
