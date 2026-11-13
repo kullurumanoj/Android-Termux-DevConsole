@@ -19,8 +19,8 @@ SIGNING="$TMP/config/signing"
 STATE="$SIGNING/manager-test.conf"
 
 create_key() {
-  local alias="$1" password="$2" replace="${3:-}"
-  printf '%s\n' "$alias" 'CN=DevConsole Keystore Test, O=Disposable Fixture, C=IN' 3650 "$password" "$password" "$replace" |
+  local alias="$1" password="$2" replace="${3:-}" path="$HOME/keys/$1.jks"
+  printf '%s\n' "$path" "$alias" 3650 'DevConsole' 'Test' 'QA' 'Disposable Fixture' 'Hyderabad' 'Telangana' 'IN' "$password" "$password" "$replace" |
     bash "$MANAGER" create "$SIGNING" "$PROFILE"
 }
 
@@ -34,7 +34,7 @@ FIRST_PATH="$LOCAL_KEYSTORE_PATH"
 [[ "$(stat -c '%a' "$SIGNING")" == 700 ]]
 [[ "$(stat -c '%a' "$SIGNING/keystores/manager-test")" == 700 ]]
 keytool -list -keystore "$FIRST_PATH" -storepass 'throwaway-pass-1' -alias first-test-key >/dev/null 2>&1
-! grep -R -E 'throwaway-pass-1|throwaway-pass-2' "$STATE" "$SIGNING/keystores" >/dev/null
+! grep -R -E 'throwaway-pass-1|throwaway-pass-2' "$STATE" "$HOME/keys" >/dev/null
 
 # A second create must not replace the configured identity without an explicit UI confirmation.
 set +e
