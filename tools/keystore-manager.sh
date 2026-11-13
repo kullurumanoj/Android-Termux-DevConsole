@@ -87,10 +87,28 @@ case "$action" in
     [[ ! -L "$destination" && -d "$destination" ]] || { echo "The Android backup folder is unsafe." >&2; exit 1; }
     output="$destination/$(basename "$keystore_path")"
     [[ ! -e "$output" && ! -L "$output" ]] || { echo "Refusing to overwrite existing backup: $output" >&2; exit 1; }
-    cp -- "$keystore_path" "$output"
-    if ! cmp -s -- "$keystore_path" "$output"; then
-      rm -f -- "$output"
+    temporary="$output.tmp.$"
+    [[ ! -e "$temporary" && ! -L "$temporary" ]] || { echo "A temporary export file already exists; refusing to overwrite it." >&2; exit 1; }
+    if ! cp -- "$keystore_path" "$temporary"; then
+      rm -f -- "$temporary"
+      echo "Could not copy the keystore to Android shared storage; the private original is unchanged." >&2
+      exit 1
+    fi
+    if ! cmp -s -- "$keystore_path" "$temporary"; then
+      rm -f -- "$temporary"
       echo "The exported copy did not match the private keystore; the incomplete copy was removed." >&2
+      exit 1
+    fi
+    # Recheck immediately before a no-clobber rename; never replace an earlier device backup.
+    if [[ -e "$output" || -L "$output" ]]; then
+      rm -f -- "$temporary"
+      echo "Refusing to overwrite existing backup: $output" >&2
+      exit 1
+    fi
+    mv -n -- "$temporary" "$output"
+    if [[ -e "$temporary" ]]; then
+      rm -f -- "$temporary"
+      echo "Could not safely publish the device backup; the private original is unchanged." >&2
       exit 1
     fi
     printf 'Copied and verified keystore in Android shared storage. This copy is unencrypted.\nPath: %s\nAlias: %s\n' "$output" "$alias_value"
