@@ -28,6 +28,7 @@ FILES = {
     "tools/gradle_distribution.py": b"GRADLE_DISTRIBUTION_VALID = True\n",
     "tools/jdk_manager.py": b"#!/usr/bin/env python3\nJDK_MANAGER_VALID = True\n",
     "tools/termux_backup.py": b"#!/usr/bin/env python3\nBACKUP_TOOL_VALID = True\n",
+    "tools/keystore-manager.sh": b"#!/usr/bin/env bash\nset -e\necho KEYSTORE_MANAGER_VALID\n",
 }
 
 
@@ -267,6 +268,7 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertFalse((web / "tools" / "gradle_distribution.py").exists())
             self.assertFalse((web / "tools" / "jdk_manager.py").exists())
             self.assertFalse((web / "tools" / "termux_backup.py").exists())
+            self.assertFalse((web / "tools" / "keystore-manager.sh").exists())
             self.assertIn("INSTALLED_SHA=" + "b" * 40, state.read_text())
 
     def test_apply_update_validates_and_installs_files(self):
@@ -287,6 +289,7 @@ class UpdateSupportTests(unittest.TestCase):
             gradle_distribution = web / "tools" / "gradle_distribution.py"
             jdk_manager = web / "tools" / "jdk_manager.py"
             termux_backup = web / "tools" / "termux_backup.py"
+            keystore_manager = web / "tools" / "keystore-manager.sh"
             state = root / "config" / "install-state"
             cli.parent.mkdir(parents=True)
             web.mkdir(parents=True)
@@ -328,6 +331,8 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(jdk_manager.stat().st_mode & 0o777, 0o644)
             self.assertEqual(termux_backup.read_bytes(), FILES["tools/termux_backup.py"])
             self.assertEqual(termux_backup.stat().st_mode & 0o777, 0o644)
+            self.assertEqual(keystore_manager.read_bytes(), FILES["tools/keystore-manager.sh"])
+            self.assertEqual(keystore_manager.stat().st_mode & 0o777, 0o700)
             installed_state = state.read_text()
             self.assertIn("INSTALLED_SHA=" + SHA, installed_state)
             self.assertIn("SOURCE_ROOT=" + str(source_root), installed_state)
