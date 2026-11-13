@@ -1323,7 +1323,7 @@ button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
 .signing-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0 18px}
 .signing-choice{display:flex;flex-direction:column;align-items:flex-start;gap:7px;min-height:92px;padding:16px;text-align:left;color:var(--dc-ink);background:var(--dc-surface);border:1px solid var(--dc-line);border-radius:18px;cursor:pointer}
 .signing-choice.selected{border:2px solid var(--dc-accent);background:var(--dc-accent-soft);box-shadow:inset 0 0 0 1px rgba(121,211,181,.12)}
-.signing-choice-title{font-weight:750;font-size:1rem}
+.signing-choice-title{font-weight:600;font-size:.98rem;letter-spacing:-.01em;line-height:1.35}.signing-choice.selected .signing-choice-title{font-weight:650}
 .signing-choice-copy{font-size:.88rem;line-height:1.4;color:var(--dc-muted)}
 .signing-options{padding:16px;border:1px solid var(--dc-line);border-radius:18px;background:var(--dc-surface-soft)}
 @media(max-width:560px){.signing-choice-grid{grid-template-columns:1fr}.signing-choice{min-height:0}}
