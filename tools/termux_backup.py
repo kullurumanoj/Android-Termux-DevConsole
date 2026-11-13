@@ -21,6 +21,7 @@ import tarfile
 import time
 import tempfile
 import zipfile
+import zlib
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -1025,6 +1026,7 @@ def _inspect_snapshot_archive(
             validated: list[tuple[tarfile.TarInfo, PurePosixPath]] = []
             seen: set[PurePosixPath] = set()
             symlink_names: set[PurePosixPath] = set()
+            non_directory_paths: set[PurePosixPath] = set()
             total_declared = 0
             regular_files = 0
             metadata_names: set[str] = set()
@@ -1044,6 +1046,8 @@ def _inspect_snapshot_archive(
                         metadata_names.add(member.name)
                     if member.issym() or member.islnk() or not (member.isdir() or member.isfile()):
                         raise BackupError("Snapshot metadata contains an unsupported file type.")
+                if not member.isdir():
+                    non_directory_paths.add(path)
                 if member.issym():
                     symlink_names.add(path)
                     if path.parts[0] == "metadata" or not safe_relative_symlink(
@@ -1066,8 +1070,11 @@ def _inspect_snapshot_archive(
 
             for _member, path in validated:
                 for depth in range(1, len(path.parts)):
-                    if path.parts[:depth] in symlink_names:
+                    ancestor = path.parts[:depth]
+                    if ancestor in symlink_names:
                         raise BackupError("The snapshot contains files nested beneath a symbolic link; restore was stopped.")
+                    if ancestor in non_directory_paths:
+                        raise BackupError("The snapshot contains a file or link used as a parent directory; restore was stopped.")
 
             actual_total = 0
             if verify_payload:
@@ -1198,10 +1205,8 @@ def _rollback_restore_transaction(transaction: Path, roots: dict[str, Path]) -> 
                 shutil.copy2(source, target)
             elif old_kind == "symlink":
                 link_target = entry.get("link_target")
-                if not isinstance(link_target, str) or not safe_relative_symlink(
-                    tuple((root_name + "/" + relative).split("/")), link_target, archive_path=True
-                ):
-                    raise BackupError("Restore recovery journal contains an unsafe original symbolic link.")
+                if not isinstance(link_target, str) or not link_target or "\x00" in link_target or len(link_target) > 4096:
+                    raise BackupError("Restore recovery journal contains an invalid original symbolic link.")
                 os.symlink(link_target, target)
             elif old_kind == "directory":
                 target.mkdir(parents=True, exist_ok=True)
@@ -1437,6 +1442,8 @@ def extract_snapshot(
 
         if isinstance(sdk_manifest, dict) and sdk_manifest.get("present"):
             staged_sdk = stage_root / "prefix-opt" / "android-sdk"
+            if not staged_sdk.is_dir() or staged_sdk.is_symlink():
+                raise BackupError("The manifest declares an Android SDK, but the staged SDK directory is missing.")
             problems = verify_sdk_tree(staged_sdk, sdk_manifest)
             if problems:
                 raise BackupError("The staged Android SDK failed validation; no live files were changed: " + "; ".join(problems[:8]))
@@ -1518,7 +1525,53 @@ def extract_snapshot(
         if isinstance(exc, BackupError):
             raise
         raise BackupError("Restore failed; all file changes were rolled back: " + str(exc)) from exc
-install", "-y", *batch], timeout=1800)
+def install_saved_packages(
+    packages: list[str],
+    package_versions: list[dict[str, str]] | None = None,
+) -> list[str]:
+    skipped: list[str] = []
+    if not packages:
+        say("The snapshot contains no manual package inventory.")
+        return skipped
+    if shutil.which("pkg") is None:
+        say("Termux pkg command is unavailable; package installation was skipped.")
+        return packages
+
+    repository_packages = [name for name in packages if name.endswith("-repo")]
+    remaining = [name for name in packages if name not in repository_packages]
+    if repository_packages:
+        say("Restoring third-party repository packages first…")
+        for package in repository_packages:
+            if run_live(["pkg", "install", "-y", package], timeout=900) != 0:
+                skipped.append(package)
+
+    say("Refreshing Termux package indexes…")
+    update_status = run_live(["pkg", "update", "-y"], timeout=900)
+    if update_status != 0:
+        say("Package index refresh failed; attempting installation with the current index.")
+
+    version_map = {
+        record.get("name"): record.get("version")
+        for record in (package_versions or [])
+        if isinstance(record, dict)
+        and isinstance(record.get("name"), str)
+        and isinstance(record.get("version"), str)
+        and PACKAGE_RE.fullmatch(record["name"])
+        and len(record["version"]) <= 160
+    }
+    jdk_packages = [name for name in remaining if name.startswith("openjdk-") and version_map.get(name)]
+    for package in jdk_packages:
+        version = version_map[package]
+        say("Attempting saved JDK package version: " + package + " " + version)
+        if run_live(["pkg", "install", "-y", package + "=" + version], timeout=900) != 0:
+            say("Saved JDK package version is unavailable; trying the current repository version for " + package + ".")
+            if run_live(["pkg", "install", "-y", package], timeout=900) != 0:
+                skipped.append(package)
+    remaining = [name for name in remaining if name not in jdk_packages]
+
+    for offset in range(0, len(remaining), 20):
+        batch = remaining[offset:offset + 20]
+        status = run_live(["pkg", "install", "-y", *batch], timeout=1800)
         if status != 0:
             for package in batch:
                 if run_live(["pkg", "install", "-y", package], timeout=600) != 0:
@@ -1540,107 +1593,6 @@ def ensure_parent_inside(root: Path, relative_parts: tuple[str, ...]) -> Path:
         if not current.resolve().is_relative_to(root):
             raise BackupError("A restore path resolves outside its intended Termux directory.")
     return current
-
-
-def extract_snapshot(
-    archive_path: Path,
-    roots_to_restore: set[str] | None = None,
-    root_overrides: dict[str, Path] | None = None,
-) -> tuple[int, int]:
-    """Restore selected trees without following archive-created symlinks."""
-    extracted_files = 0
-    skipped_files = 0
-    directory_modes: list[tuple[Path, int, float]] = []
-    roots_to_restore = roots_to_restore or {"home", "prefix-etc"}
-    root_overrides = root_overrides or {}
-
-    with tarfile.open(archive_path, "r:gz") as tar:
-        members = tar.getmembers()
-        validated: list[tuple[tarfile.TarInfo, PurePosixPath]] = []
-        symlink_names: set[PurePosixPath] = set()
-        for member in members:
-            path = safe_member_path(member.name)
-            if member.issym():
-                symlink_names.add(path)
-                if not safe_relative_symlink(tuple(path.parts), member.linkname, archive_path=True):
-                    raise BackupError("The snapshot contains an absolute or escaping symbolic link.")
-            elif not (member.isdir() or member.isfile()):
-                if path.parts[0] != "metadata":
-                    raise BackupError("The snapshot contains a special file type that cannot be restored.")
-            validated.append((member, path))
-
-        for member, path in validated:
-            if path.parts[0] == "metadata":
-                continue
-            if member.issym():
-                continue
-            for symlink in symlink_names:
-                if len(path.parts) > len(symlink.parts) and path.parts[:len(symlink.parts)] == symlink.parts:
-                    raise BackupError("The snapshot contains files nested beneath a symlink; restore was stopped.")
-
-        roots = {
-            "home": HOME,
-            "prefix-etc": PREFIX / "etc",
-            "prefix-opt": PREFIX / "opt",
-        }
-        roots.update(root_overrides)
-        for member, path in validated:
-            root_name = path.parts[0]
-            if root_name == "metadata" or root_name not in roots_to_restore:
-                continue
-            root = roots[root_name]
-            relative = tuple(path.parts[1:])
-            if not relative:
-                continue
-            parent = ensure_parent_inside(root, relative[:-1])
-            destination = parent / relative[-1]
-
-            if member.isdir():
-                if destination.is_symlink():
-                    raise BackupError(f"Refusing to replace a symlink during restore: {destination}")
-                if destination.exists() and not destination.is_dir():
-                    destination.unlink()
-                destination.mkdir(exist_ok=True)
-                directory_modes.append((destination, member.mode & 0o777, member.mtime))
-                continue
-
-            if member.issym():
-                if destination.exists() or destination.is_symlink():
-                    if destination.is_dir() and not destination.is_symlink():
-                        shutil.rmtree(destination)
-                    else:
-                        destination.unlink()
-                os.symlink(member.linkname, destination)
-                continue
-
-            if member.isfile():
-                if destination.is_symlink():
-                    destination.unlink()
-                stream = tar.extractfile(member)
-                if stream is None:
-                    skipped_files += 1
-                    continue
-                temporary = destination.with_name(destination.name + ".devconsole-restore-tmp")
-                try:
-                    with temporary.open("wb") as output:
-                        shutil.copyfileobj(stream, output, length=1024 * 1024)
-                    os.chmod(temporary, member.mode & 0o777)
-                    os.replace(temporary, destination)
-                    os.utime(destination, (member.mtime, member.mtime), follow_symlinks=False)
-                    extracted_files += 1
-                finally:
-                    temporary.unlink(missing_ok=True)
-
-        for directory, mode, mtime in reversed(directory_modes):
-            if directory.exists() and not directory.is_symlink():
-                try:
-                    os.chmod(directory, mode)
-                    os.utime(directory, (mtime, mtime), follow_symlinks=False)
-                except OSError:
-                    pass
-
-    return extracted_files, skipped_files
-
 
 
 
