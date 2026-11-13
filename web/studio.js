@@ -1750,11 +1750,14 @@ function formatBytes(bytes){
   if(store.length<6||key.length<6)throw new Error("Use passwords with at least 6 characters.");
   if(store!==storeConfirm||key!==keyConfirm)throw new Error("The password confirmations do not match.");
   if(!/^[0-9]{1,6}$/.test(validity)||Number(validity)<365)throw new Error("Certificate validity must be at least 365 days.");
-  if(!await confirmAction("Generate a new signing identity? It normally cannot update an app installed with a different key. Continue only for a new app or a supported Play App Signing/key-rotation setup.","Create new signing key","Generate key"))return;
+  const replacementWarning=editingReleaseKey
+   ?"This will make a newly generated key the active signing key for this project. The previous keystore file will be retained unchanged in private Termux storage, but builds signed with the new key normally cannot update installations signed with the previous key."
+   :"A new signing identity normally cannot update an app installed with a different key.";
+  if(!await confirmAction(replacementWarning+" Continue only for a new app, or when your Play App Signing/key-rotation setup explicitly supports it.","Create new signing key",editingReleaseKey?"Replace active key":"Generate key"))return;
   const button=$("createReleaseKey");button.disabled=true;
   $("createReleaseKeyFeedback").textContent="Generating and validating the new key inside private Termux storage…";
   try{
-   await startAction("createkey",[alias,owner,validity,store,key],"Creating new release signing key");
+   await startAction("createkey",[alias,owner,validity,store,key,...(editingReleaseKey?["replace"]:[])],"Creating new release signing key");
    await startAction("signmode",["local"],"Enabling Local Termux release signing");
    $("newReleaseStorePassword").value="";$("newReleaseStorePasswordConfirm").value="";$("newReleaseKeyPassword").value="";$("newReleaseKeyPasswordConfirm").value="";
    $("releaseKeyAlias").value=alias;editingReleaseKey=false;
