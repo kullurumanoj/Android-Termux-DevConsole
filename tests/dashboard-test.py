@@ -515,6 +515,44 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert job["status"] == "completed" and "STDIN_SECRET_RECEIVED" in job["output"]
         assert secret not in job["output"] and secret not in Path(job["log_file"]).read_text(encoding="utf-8")
 
+        # New signing-key operations require explicit confirmation and keep credentials out of logs.
+        for payload in (
+            {"action": "createkey", "inputs": ["test-alias", "CN=DevConsole Test", "3650", "create-store-secret", "create-key-secret"]},
+            {"action": "exportkey", "inputs": []},
+        ):
+            try:
+                request(base, token, "/api/action", payload, "POST")
+                raise AssertionError("signing-key action was accepted without explicit confirmation")
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 400
+        try:
+            request(base, token, "/api/action", {
+                "action": "createkey", "inputs": ["invalid alias!", "CN=Test", "3650", "long-password", "long-password"],
+                "confirmed": True,
+            }, "POST")
+            raise AssertionError("invalid signing-key alias was accepted")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+        create_job_id = request(base, token, "/api/action", {
+            "action": "createkey",
+            "inputs": ["test-alias", "CN=DevConsole Test", "3650", "create-store-secret", "create-key-secret"],
+            "confirmed": True,
+        }, "POST")["job_id"]
+        create_job = wait_job(base, token, create_job_id)
+        assert create_job["status"] == "completed" and "CREATE_KEY_INPUTS=5" in create_job["output"]
+        create_log = Path(create_job["log_file"]).read_text(encoding="utf-8")
+        assert "create-store-secret" not in create_log and "create-key-secret" not in create_log
+        export_job_id = request(base, token, "/api/action", {
+            "action": "exportkey", "inputs": [], "confirmed": True,
+        }, "POST")["job_id"]
+        export_job = wait_job(base, token, export_job_id)
+        assert export_job["status"] == "completed" and "KEY_EXPORT_ACTION" in export_job["output"]
+        selftest_job_id = request(base, token, "/api/action", {
+            "action": "selftest", "inputs": [], "confirmed": True,
+        }, "POST")["job_id"]
+        selftest_job = wait_job(base, token, selftest_job_id)
+        assert selftest_job["status"] == "completed" and "DEVCONSOLE_SELFTEST_ACTION" in selftest_job["output"]
+
         # Branches are listed from remote-tracking refs, without switching the source checkout.
         branch_data = request(base, token, "/api/branches")
         names = {item["name"] for item in branch_data["branches"]}
