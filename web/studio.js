@@ -147,12 +147,26 @@
   const button=triggerButton;if(button)button.disabled=true;
   try{
    await flushClientDiagnostics();
-   const response=await fetch("/api/diagnostics",{headers:{"X-DevConsole-Token":token},cache:"no-store"});
-   if(!response.ok){const message=await response.text().catch(()=>"");throw new Error(message||("HTTP "+response.status));}
+   const headers={"X-DevConsole-Token":token};
+   const previewResponse=await fetch("/api/diagnostics?preview=1",{headers,cache:"no-store"});
+   if(!previewResponse.ok){const message=await previewResponse.text().catch(()=>\"\");throw new Error(message||("HTTP "+previewResponse.status));}
+   const preview=await previewResponse.json();
+   const names=Array.isArray(preview.logs)?preview.logs.map(item=>item.name+" (last "+Math.round(Number(item.included_tail_bytes_max||0)/1024)+" KiB max)"):[];
+   const lines=[
+    "This export contains "+Number(preview.job_count||0)+" recent job record(s).",
+    "Log files: "+(names.length?names.join(", "):"none"),
+    "Job history: "+(preview.history_included?"included (last "+Math.round(Number(preview.history_max_bytes||0)/1024)+" KiB max)":"not present"),
+    "Automatic redaction: passwords/passphrases, tokens/API keys, authorization values, URL credentials, private-key blocks, GitHub repository URLs and common local path prefixes.",
+    "The export stays on this device until you choose to share it. Inspect the ZIP before sending it."
+   ];
+   const accepted=await confirmAction(lines.join("\\n\\n"),"Review diagnostics export","Download redacted bundle");
+   if(!accepted)return;
+   const response=await fetch("/api/diagnostics",{headers,cache:"no-store"});
+   if(!response.ok){const message=await response.text().catch(()=>\"\");throw new Error(message||("HTTP "+response.status));}
    const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement("a");
-   link.href=url;link.download="devconsole-diagnostics-"+new Date().toISOString().replace(/[:.]/g,"-")+".zip";
+   link.href=url;link.download="devconsole-diagnostics-redacted-"+new Date().toISOString().replace(/[:.]/g,"-")+".zip";
    document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
-   notify("Diagnostics bundle downloaded. It includes recent server, browser and build logs.","success");
+   notify("Redacted diagnostics bundle downloaded. Inspect it before sharing.","success");
   }finally{if(button)button.disabled=false;}
  }
  function confirmAction(message,title="Confirm action",confirmLabel="Continue"){

@@ -88,6 +88,58 @@ MAX_HISTORY_INDEX_BYTES = 1024 * 1024
 MAX_CLIENT_DIAGNOSTIC_BYTES = 1024 * 1024
 MAX_DIAGNOSTIC_FILE_BYTES = 512 * 1024
 MAX_DIAGNOSTIC_FILES = 40
+
+_DIAGNOSTIC_SECRET_KEY_RE = re.compile(
+    r"(?:pass(?:word|phrase)?|passwd|secret|token|api[_-]?key|client[_-]?secret|"
+    r"authorization|private[_-]?key|keystore|storepass|keypass|credential)",
+    re.IGNORECASE,
+)
+_DIAGNOSTIC_AUTH_RE = re.compile(r"(?im)(\bauthorization\s*[:=]\s*)(?:Bearer|Basic)\s+\S+")
+_DIAGNOSTIC_ASSIGNMENT_RE = re.compile(
+    r"(?im)(\b(?:password|passwd|passphrase|token|access[_-]?token|refresh[_-]?token|"
+    r"api[_-]?key|client[_-]?secret|authorization|storepass|keypass)\b\s*[:=]\s*)"
+    r"(?:\"[^\"]*\"|'[^']*'|[^\s,;]+)"
+)
+_DIAGNOSTIC_TOKEN_RE = re.compile(
+    r"(?i)\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
+    r"AKIA[A-Z0-9]{16}|sk-[A-Za-z0-9_-]{20,})\b"
+)
+_DIAGNOSTIC_QUERY_SECRET_RE = re.compile(r"(?i)([?&](?:access_token|refresh_token|token|api_key|signature|password)=)[^&#\s]+")
+_DIAGNOSTIC_URL_USERINFO_RE = re.compile(r"(?i)(https?://)[^/@\s:]+(?::[^/@\s]*)?@")
+_DIAGNOSTIC_PRIVATE_KEY_RE = re.compile(
+    r"(?is)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----"
+)
+
+
+def _redact_diagnostic_text(value: object) -> str:
+    """Redact common secrets and private local/repository identifiers from exported text."""
+    text = str(value if value is not None else "")
+    text = _DIAGNOSTIC_PRIVATE_KEY_RE.sub("[REDACTED PRIVATE KEY]", text)
+    text = _DIAGNOSTIC_AUTH_RE.sub(r"\1[REDACTED]", text)
+    text = _DIAGNOSTIC_ASSIGNMENT_RE.sub(r"\1[REDACTED]", text)
+    text = _DIAGNOSTIC_TOKEN_RE.sub("[REDACTED TOKEN]", text)
+    text = _DIAGNOSTIC_QUERY_SECRET_RE.sub(r"\1[REDACTED]", text)
+    text = _DIAGNOSTIC_URL_USERINFO_RE.sub(r"\1[REDACTED]@", text)
+    text = re.sub(r"(?i)https?://github\.com/[^/\s?#]+/[^/\s?#]+", "https://github.com/[REDACTED_REPOSITORY]", text)
+    text = re.sub(r"(?i)git@github\.com:[^/\s:]+/[^\s]+", "git@github.com:[REDACTED_REPOSITORY]", text)
+    for root in {str(Path.home()), os.environ.get("HOME", ""), "/storage/emulated/0"}:
+        if root and root not in ("/", "~"):
+            text = text.replace(root, "~" if root == str(Path.home()) else "[REDACTED_LOCAL_PATH]")
+    return text
+
+
+def _redact_diagnostic_json(value: object, key: str = "") -> object:
+    """Recursively redact sensitive JSON properties and sanitize every string value."""
+    if _DIAGNOSTIC_SECRET_KEY_RE.search(key):
+        return "[REDACTED]"
+    if isinstance(value, dict):
+        return {str(name): _redact_diagnostic_json(item, str(name)) for name, item in value.items()}
+    if isinstance(value, list):
+        return [_redact_diagnostic_json(item) for item in value]
+    if isinstance(value, str):
+        return _redact_diagnostic_text(value)
+    return value
+
 RUNTIME_FAULT_STREAM = None
 DEFAULT_MAX_CONCURRENT_PROJECT_JOBS = 5
 MIN_MAX_CONCURRENT_PROJECT_JOBS = 1
@@ -1912,7 +1964,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": str(exc)})
             return
         if path == "/api/diagnostics":
-            self._send_diagnostics_bundle(); return
+            if parse_qs(urlparse(self.path).query).get("preview") == ["1"]:
+                self._send_diagnostics_preview()
+            else:
+                self._send_diagnostics_bundle()
+            return
         try:
             profile_slug = self._requested_profile_slug()
         except ValueError as exc:
@@ -2077,74 +2133,122 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._json(404,{"error":"Not found"})
 
-    def _send_diagnostics_bundle(self):
-        """Download a bounded bundle of server, browser and build logs without signing material."""
+    def _diagnostics_inventory(self):
+        """Return a bounded, path-free inventory shared by preview and export."""
         log_dir = self.server.state_root / "logs"
+        if log_dir.is_symlink():
+            raise OSError("Refusing to read diagnostics through a symlinked log directory.")
         log_dir.mkdir(parents=True, exist_ok=True)
-        with JOBS_LOCK:
-            jobs = list(JOBS.values())
-            job_summary = [{
-                "id": str(job.get("id", "")),
-                "action": str(job.get("action", ""))[:64],
-                "label": str(job.get("label", ""))[:160],
-                "status": str(job.get("status", ""))[:32],
-                "started_at": job.get("started_at"),
-                "finished_at": job.get("finished_at"),
-                "current_task": str(job.get("current_task", ""))[:160],
-            } for job in jobs[-MAX_HISTORY_JOBS:]]
-        metadata = {
-            "app": "Android Termux DevConsole Studio",
-            "api_version": 3,
-            "generated_at": now_iso(),
-            "pid": os.getpid(),
-            "python": sys.version.split()[0],
-            "platform": platform.platform(),
-            "uptime_seconds": max(0, int(time.time() - getattr(self.server, "started_at", time.time()))),
-            "jobs": job_summary,
-            "notes": [
-                "Signing passwords and keystore bytes are not intentionally collected by this diagnostics endpoint.",
-                "Browser diagnostics are sent only after the local dashboard reconnects.",
-                "Each included log is limited to its most recent 512 KiB.",
-            ],
-        }
         priority = ["dashboard-server.log", "dashboard-runtime.log", "dashboard-client.log"]
         candidates = []
         seen = set()
         for name in priority:
             candidate = log_dir / name
             if candidate.is_file() and not candidate.is_symlink():
-                candidates.append(candidate); seen.add(candidate.name)
+                candidates.append(candidate)
+                seen.add(candidate.name)
         try:
             others = sorted(
-                (path for path in log_dir.glob("*.log") if path.name not in seen and path.is_file() and not path.is_symlink()),
+                (path for path in log_dir.glob("*.log")
+                 if path.name not in seen and path.is_file() and not path.is_symlink()),
                 key=lambda path: path.stat().st_mtime,
                 reverse=True,
             )
         except OSError:
             others = []
         candidates.extend(others[:max(0, MAX_DIAGNOSTIC_FILES - len(candidates))])
+        index_path = self.server.state_root / "job-history.json"
+        history_available = index_path.is_file() and not index_path.is_symlink()
+        return log_dir, candidates[:MAX_DIAGNOSTIC_FILES], index_path, history_available
+
+    def _send_diagnostics_preview(self):
+        """Show which local data classes will be included before export."""
+        _log_dir, candidates, _index_path, history_available = self._diagnostics_inventory()
+        with JOBS_LOCK:
+            job_count = min(len(JOBS), MAX_HISTORY_JOBS)
+        files = []
+        for candidate in candidates:
+            try:
+                files.append({
+                    "name": candidate.name,
+                    "included_tail_bytes_max": MAX_DIAGNOSTIC_FILE_BYTES,
+                    "current_size_bytes": candidate.stat().st_size,
+                })
+            except OSError:
+                continue
+        self._json(200, {
+            "preview": True,
+            "job_count": job_count,
+            "logs": files,
+            "history_included": history_available,
+            "history_max_bytes": MAX_HISTORY_INDEX_BYTES if history_available else 0,
+            "redactions": [
+                "Password/passphrase/token/API-key/authorization values",
+                "Bearer/basic credentials and common provider token formats",
+                "URL userinfo, signed URL query credentials and private-key blocks",
+                "GitHub repository URLs and common private local path prefixes",
+            ],
+            "note": "The preview lists files and limits; export content is redacted automatically. Inspect the bundle before sharing it.",
+        })
+
+    def _send_diagnostics_bundle(self):
+        """Download a bounded diagnostics bundle after applying secret/path redaction."""
+        _log_dir, candidates, index_path, history_available = self._diagnostics_inventory()
+        with JOBS_LOCK:
+            jobs = list(JOBS.values())
+            job_summary = [{
+                "id": str(job.get("id", "")),
+                "action": str(job.get("action", ""))[:64],
+                "label": _redact_diagnostic_text(str(job.get("label", ""))[:160]),
+                "status": str(job.get("status", ""))[:32],
+                "started_at": job.get("started_at"),
+                "finished_at": job.get("finished_at"),
+                "current_task": _redact_diagnostic_text(str(job.get("current_task", ""))[:160]),
+            } for job in jobs[-MAX_HISTORY_JOBS:]]
+        metadata = {
+            "app": "Android Termux DevConsole Studio",
+            "api_version": 3,
+            "generated_at": now_iso(),
+            "python": sys.version.split()[0],
+            "platform": _redact_diagnostic_text(platform.platform()),
+            "uptime_seconds": max(0, int(time.time() - getattr(self.server, "started_at", time.time()))),
+            "jobs": job_summary,
+            "notes": [
+                "Sensitive values, private-key blocks, URL userinfo, GitHub repository URLs and common local path prefixes are redacted.",
+                "The export is local and user-triggered; inspect it before sharing.",
+                "Each included log is limited to its most recent 512 KiB and redacted before packaging.",
+            ],
+        }
         payload = io.BytesIO()
         with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.writestr("diagnostics.json", json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
-            index_path = self.server.state_root / "job-history.json"
-            if index_path.is_file() and not index_path.is_symlink():
+            if history_available:
                 try:
-                    archive.writestr("job-history.json", index_path.read_bytes()[-MAX_HISTORY_INDEX_BYTES:])
+                    raw_history = index_path.read_bytes()[-MAX_HISTORY_INDEX_BYTES:]
+                    try:
+                        history = json.loads(raw_history.decode("utf-8"))
+                        sanitized_history = json.dumps(
+                            _redact_diagnostic_json(history), ensure_ascii=False, indent=2
+                        ) + "\n"
+                    except (UnicodeError, json.JSONDecodeError):
+                        sanitized_history = _redact_diagnostic_text(raw_history.decode("utf-8", errors="replace"))
+                    archive.writestr("job-history.json", sanitized_history)
                 except OSError:
                     pass
-            for candidate in candidates[:MAX_DIAGNOSTIC_FILES]:
+            for candidate in candidates:
                 try:
                     with candidate.open("rb") as stream:
                         stream.seek(0, os.SEEK_END)
                         size = stream.tell()
                         stream.seek(max(0, size - MAX_DIAGNOSTIC_FILE_BYTES))
                         content = stream.read(MAX_DIAGNOSTIC_FILE_BYTES)
-                    archive.writestr("logs/" + candidate.name, content)
+                    text = content.decode("utf-8", errors="replace")
+                    archive.writestr("logs/" + candidate.name, _redact_diagnostic_text(text))
                 except OSError:
                     continue
         self._send(
             200, payload.getvalue(), "application/zip",
-            {"Content-Disposition": 'attachment; filename="devconsole-diagnostics.zip"'},
+            {"Content-Disposition": 'attachment; filename="devconsole-diagnostics-redacted.zip"'},
         )
 
     def do_POST(self):
@@ -2166,7 +2270,7 @@ class Handler(BaseHTTPRequestHandler):
                 event_name = str(item.get("event", ""))[:48]
                 if not re.fullmatch(r"[a-z0-9_-]{1,48}", event_name):
                     continue
-                detail = re.sub(r"[\r\n\t]+", " ", str(item.get("detail", "")))[:320]
+                detail = _redact_diagnostic_text(re.sub(r"[\r\n\t]+", " ", str(item.get("detail", "")))[:320])
                 profile = str(item.get("profile", ""))
                 if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", profile):
                     profile = ""
