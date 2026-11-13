@@ -28,6 +28,17 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertNotIn("Set <code>GRADLE_VALIDATE_TASKS</code>", self.html)
         self.assertIn("Studio only shows the settings needed for the selected build", self.html)
 
+    def test_branch_refresh_is_prominent_and_required_before_continue(self):
+        step = self.html.split('<section class="step-panel hidden" id="step2">', 1)[1].split("</section>", 1)[0]
+        self.assertLess(step.index('id="branchRefreshTitle"'), step.index('id="branchSelect"'))
+        self.assertIn("First, refresh your branches", step)
+        self.assertIn('id="fetchBranches"', step)
+        self.assertIn("Continue unlocks after the refresh succeeds.", step)
+        self.assertIn("let branchFetchInProgress=false,branchFetchRequired=true", self.js)
+        self.assertIn("branchFetchRequired=true;branchFetchMessage=\"\";sourceSyncInProgress=false", self.js)
+        self.assertIn("branchFetchInProgress||branchFetchRequired||!branches.some", self.js)
+        self.assertIn(".branch-refresh-card{display:grid", self.css)
+
     def test_signing_passwords_clear_in_finally(self):
         start = self.js.index('$("uploadSecrets").onclick')
         end = self.js.index('$("testSsh").onclick', start)
