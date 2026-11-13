@@ -208,7 +208,7 @@
   <div id="releaseSigningReady" class="hidden">
    <div class="notice ok" id="releaseSigningReadyNote">Your production keystore is configured.</div>
    <div class="actions"><button class="btn secondary small" id="useLocalReleaseSigning">Use this key for Release builds</button><button class="btn ghost small" id="saveReleaseKeyToDevice">Save a copy to Android storage</button><button class="btn ghost small" id="replaceReleaseKey">Replace keystore</button></div>
-   <p class="hint">Device export is an unencrypted copy. For a safer long-term backup, use Backup &amp; Restore with encryption.</p>
+   <p class="hint">Device export is a direct keystore file copy, not an additionally encrypted archive. The private-key entry remains protected by its keystore password; encrypted Backup &amp; Restore is safer for long-term protection.</p>
   </div>
  </div>
  <div class="card"><div class="row"><div><div class="card-title" id="executionTitle">On this phone · Online · Debug APK</div><p class="card-copy" id="executionSub">Builds a separate working copy on this phone.</p></div><span class="pill" id="executionBranch">Branch: —</span></div></div>
