@@ -20,7 +20,7 @@ REPOSITORY = "kullurumanoj/Android-Termux-DevConsole"
 API_ROOT = f"https://api.github.com/repos/{REPOSITORY}"
 MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
 MAX_FILE_BYTES = 2 * 1024 * 1024
-REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/project_import.py", "web/index.html", "web/studio.css", "web/studio.js", "web/offline.html", "web/sw.js", "web/update_support.py", "web/manifest.webmanifest", "web/app-icon.svg", "tools/gradle_distribution.py", "tools/jdk_manager.py", "tools/termux_backup.py")
+REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/project_import.py", "web/index.html", "web/studio.css", "web/studio.js", "web/offline.html", "web/sw.js", "web/update_support.py", "web/manifest.webmanifest", "web/app-icon.svg", "tools/gradle_distribution.py", "tools/jdk_manager.py", "tools/termux_backup.py", "tools/keystore-manager.sh")
 
 
 class UpdateError(RuntimeError):
@@ -334,12 +334,14 @@ def apply_update(
         gradle_distribution_text = files["tools/gradle_distribution.py"].decode("utf-8")
         jdk_manager_text = files["tools/jdk_manager.py"].decode("utf-8")
         termux_backup_text = files["tools/termux_backup.py"].decode("utf-8")
+        keystore_manager_text = files["tools/keystore-manager.sh"].decode("utf-8")
         manifest = json.loads(manifest_text)
         if manifest.get("name") != "DevConsole Studio" or manifest.get("start_url") != "/" or not manifest.get("icons"):
             raise UpdateError("The downloaded Studio app manifest did not pass validation.")
         if "<svg" not in app_icon_text or "</svg>" not in app_icon_text:
             raise UpdateError("The downloaded Studio app icon did not pass validation.")
         subprocess.run(["bash", "-n"], input=cli_text, text=True, check=True, capture_output=True, timeout=10)
+        subprocess.run(["bash", "-n"], input=keystore_manager_text, text=True, check=True, capture_output=True, timeout=10)
         compile(server_text, str(server_path), "exec")
         compile(project_import_text, "project_import.py", "exec")
         compile(update_text, "update_support.py", "exec")
@@ -381,6 +383,7 @@ def apply_update(
         server_path.parent / "tools" / "gradle_distribution.py": files["tools/gradle_distribution.py"],
         server_path.parent / "tools" / "jdk_manager.py": files["tools/jdk_manager.py"],
         server_path.parent / "tools" / "termux_backup.py": files["tools/termux_backup.py"],
+        server_path.parent / "tools" / "keystore-manager.sh": files["tools/keystore-manager.sh"],
         html_path: files["web/index.html"],
         server_path.with_name("studio.css"): files["web/studio.css"],
         server_path.with_name("studio.js"): files["web/studio.js"],
@@ -413,7 +416,7 @@ def apply_update(
             target.parent.mkdir(parents=True, exist_ok=True)
             stage = staging / f"new-{index}"
             stage.write_bytes(data)
-            os.chmod(stage, 0o755 if target == cli_path else 0o644)
+            os.chmod(stage, 0o755 if target == cli_path else (0o700 if target.name == "keystore-manager.sh" else 0o644))
             staged[target] = stage
             if target.exists():
                 backup = staging / f"backup-{index}"
