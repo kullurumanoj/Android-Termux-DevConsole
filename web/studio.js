@@ -2250,8 +2250,9 @@ function formatBytes(bytes){
   $("uploadSecrets").onclick=async()=>{
    const a=$("ghStorePassword").value,b=$("ghAlias").value.trim(),c=$("ghKeyPassword").value;
    if(!a||!b||!c){notify("Enter all three GitHub signing values.");return;}
-   try{await settingsAction("ghsecrets",[a,b,c]);$("ghStorePassword").value="";$("ghAlias").value="";$("ghKeyPassword").value="";notify("GitHub signing secrets uploaded.");}
+   try{await settingsAction("ghsecrets",[a,b,c]);$("ghAlias").value="";notify("GitHub signing secrets uploaded.");}
    catch(e){notify(e.message);}
+   finally{$("ghStorePassword").value="";$("ghKeyPassword").value="";}
   };
   $("testSsh").onclick=()=>settingsAction("sshtest",[]).catch(e=>notify(e.message));
   $("switchSsh").onclick=()=>settingsAction("remotessh",[]).catch(e=>notify(e.message));
