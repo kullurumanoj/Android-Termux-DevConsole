@@ -1421,18 +1421,20 @@ function formatBytes(bytes){
    }catch(error){
     if(!activeJob){
      const previousBuildId=rememberedBuildJob();
+     const submissionOutcomeUnknown=!Number.isInteger(error.status)||error.status>=500;
      if(previousBuildId){lastBuildJobId=previousBuildId;lastJobId=previousBuildId;lastJobPurpose="build";lastBuildStatus="failed";jobDone=true;}
-     else{lastJobId="";lastBuildStatus="";jobDone=false;}
-     $("progressTitle").textContent="Build was not started";
-     $("progressStatus").textContent="Not started";
+     else if(submissionOutcomeUnknown){lastJobId="";lastBuildStatus="unknown";jobDone=false;buildWorkflowLocked=true;}
+     else{lastJobId="";lastBuildStatus="";jobDone=false;buildWorkflowLocked=false;}
+     $("progressTitle").textContent=previousBuildId?"Retry was not accepted":submissionOutcomeUnknown?"Build submission status unknown":"Build was not started";
+     $("progressStatus").textContent=previousBuildId?"Not started":submissionOutcomeUnknown?"Unknown":"Not started";
      $("progressStatus").classList.remove("status-success","status-warning");
-     $("progressStatus").classList.add("status-danger");
-     $("currentTask").textContent="Submission failed";$("elapsed").textContent="00:00";
+     $("progressStatus").classList.add(submissionOutcomeUnknown?"status-warning":"status-danger");
+     $("currentTask").textContent=submissionOutcomeUnknown?"Checking whether the server accepted the build":"Submission failed";$("elapsed").textContent="00:00";
      $("lastOutput").textContent="—";$("exitCode").textContent="—";
-     $("buildLog").textContent="The new build could not be started.\n\n"+error.message;
-     $("quietNotice").textContent="No new build was accepted. Correct the issue and retry the same workflow.";
+     $("buildLog").textContent=(submissionOutcomeUnknown?"The dashboard could not confirm whether the server accepted this build. Do not start another build until its state is checked.\n\n":"The new build could not be started.\n\n")+error.message;
+     $("quietNotice").textContent=submissionOutcomeUnknown?"Build submission is uncertain. The workflow remains locked to prevent a duplicate build.":previousBuildId?"No retry was accepted. The previous build remains available; retry the same workflow.":"No build was accepted. Correct the issue and try again.";
      $("cancelBuild").disabled=true;$("viewResult").disabled=!previousBuildId;
-     if(!previousBuildId){buildWorkflowLocked=false;applyBuildWorkflowLock();}
+     applyBuildWorkflowLock();
     }
     throw error;
    }
