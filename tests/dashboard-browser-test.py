@@ -1994,13 +1994,12 @@ def main():
             expect(build_retry_page.locator("#buildLog")).not_to_contain_text("PREVIOUS RUN FAILURE")
 
             # Returning to a tab with a remembered active build always reopens Build.
-            build_retry_page.locator("#back4").click()
-            expect(build_retry_page.locator("#step3")).to_be_visible()
+            expect(build_retry_page.locator("#back4")).to_be_disabled()
+            expect(build_retry_page.locator("#workspaceTools")).to_be_disabled()
+            expect(build_retry_page.locator("#step4")).to_be_visible()
             build_retry_page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
             expect(build_retry_page.locator("#step4")).to_be_visible()
             expect(build_retry_page.locator("#step3")).to_have_attribute("aria-hidden", "true")
-            build_retry_page.locator("#continue3").click()
-            expect(build_retry_page.locator("#step4")).to_be_visible()
             assert build_retry_page.evaluate(
                 "sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')"
             ) == "build-browser-current-run"
