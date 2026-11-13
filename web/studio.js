@@ -559,7 +559,7 @@ function formatBytes(bytes){
     $("progressPanel").classList.add("hidden");
     $("viewResult").disabled=true;$("viewResult").textContent="View result";
     branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;
-    branchFetchRequired=false;branchFetchMessage="";branchFetchCompletedAt=Date.now();sourceSyncInProgress=false;synced=false;
+    branchFetchRequired=true;branchFetchMessage="";branchFetchCompletedAt=0;sourceSyncInProgress=false;synced=false;
    }
    await refreshState();
    feedback.textContent=result.message||("Removed "+projectName+" from DevConsole.");
@@ -723,7 +723,7 @@ function formatBytes(bytes){
    const job=await runJobRequest("/api/branches/fetch",{},"branch-fetch");
    if(job.status!=="completed")throw new Error((job.output||"Branch fetch failed.").slice(-1200));
    await loadBranches(true);
-   branchFetchRequired=false;branchFetchMessage="";
+   branchFetchRequired=false;branchFetchMessage="";branchFetchCompletedAt=Date.now();
   }catch(error){
    branchFetchMessage=error.message;
    throw error;
@@ -749,6 +749,9 @@ function formatBytes(bytes){
    $("branchSelect").value=selectedBranch;
    const datalist=$("branchOptions");datalist.innerHTML="";
    branches.forEach(b=>{const opt=document.createElement("option");opt.value=b.name;datalist.appendChild(opt);});
+   synced=!!(profile&&profile.branch===selectedBranch&&profile.build_head);
+   $("syncState").textContent=synced?"Ready":"Not prepared";
+   $("continue3").disabled=!synced;
    renderBranches();
    $("branchNotice").textContent="";$("branchNotice").classList.add("hidden");
   }catch(e){$("branchList").textContent=e.message;$("branchNotice").textContent="Unable to read branches. Verify this project is a Git checkout.";$("branchNotice").classList.remove("hidden");if(reload)throw e;}
@@ -1049,6 +1052,7 @@ function formatBytes(bytes){
   let reason="";
   if(buildSubmitting||(activeJob&&!jobDone))reason="A build is already running.";
   else if(!profile||!selectedProfileSlug)reason="Select a project before starting a build.";
+  else if(!synced||!selectedBranch||profile.branch!==selectedBranch)reason="Prepare the selected branch before starting a build. Return to Prepare and sync this branch.";
   else if(local){
    if(jdkLoading||jdkInstalling||jdkRepairing)reason=jdkInstalling?"Wait for JDK installation and verification to finish.":"Wait for automatic JDK detection to finish.";
    else if(!jdkInspection||jdkLastLoadedSlug!==selectedProfileSlug)reason="Wait for automatic JDK detection to finish.";
@@ -1339,6 +1343,7 @@ function formatBytes(bytes){
   if(buildSubmitting||(activeJob&&!jobDone))return null;
   buildSubmitting=true;renderBuildAvailability();
   try{
+   if(!synced||!selectedBranch||!profile||profile.branch!==selectedBranch)throw new Error("Prepare the selected branch before starting a build. Return to Prepare and sync this branch.");
    const task=$("buildKind").value,workflow=$("workflowSelect").value;
    if(executionMode!=="github"){
     const inspection=await loadJdkSettings(!jdkInspection||jdkLastLoadedSlug!==selectedProfileSlug);
@@ -2236,7 +2241,7 @@ function formatBytes(bytes){
   $("copyAabPath").onclick=()=>copyText($("aabPath").textContent).then(()=>notify("Release AAB path copied.","success")).catch(error=>notify(error.message,"error"));
   $("downloadAab").onclick=()=>downloadCurrentArtifact("Release AAB",$("downloadAab")).catch(error=>notify(error.message,"error"));
   $("copyResultLog").onclick=()=>copyLogs().catch(e=>notify(e.message));$("shareResultLog").onclick=shareLogs;
-  $("buildAgain").onclick=()=>{synced=true;showStep(4);};
+  $("buildAgain").onclick=()=>{synced=!!(profile&&profile.branch===selectedBranch&&profile.build_head);if(synced)showStep(4);else{showStep(3);notify("Prepare the selected branch before building again.");}};
   $("newWorkflow").onclick=()=>{clearBuildResumeStateForNewWorkflow();synced=false;selectedBranch=profile?profile.branch:"";showStep(1);};
   $("refreshHistory").onclick=()=>loadHistory();
   $("downloadDiagnostics").onclick=()=>downloadDiagnostics().catch(error=>notify("Diagnostics download failed: "+error.message,"error"));
