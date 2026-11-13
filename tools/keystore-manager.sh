@@ -64,7 +64,7 @@ case "$action" in
     fi
     destination="$secure_dir/release-$(date +%Y%m%d-%H%M%S)-$RANDOM.jks"
     [[ ! -e "$destination" && ! -L "$destination" ]] || { echo "A keystore already exists at the generated destination; retry." >&2; exit 1; }
-    temporary="$destination.tmp.$.$RANDOM"
+    temporary="$destination.tmp.${BASHPID}.${RANDOM}"
     [[ ! -e "$temporary" && ! -L "$temporary" ]] || { echo "A temporary keystore path already exists; retry." >&2; exit 1; }
     export DEVCONSOLE_NEW_STORE_PASSWORD="$store_password" DEVCONSOLE_NEW_KEY_PASSWORD="$key_password"
     unset store_password key_password
@@ -105,7 +105,7 @@ case "$action" in
     [[ ! -L "$destination" && -d "$destination" ]] || { echo "The Android backup folder is unsafe." >&2; exit 1; }
     output="$destination/$(basename "$keystore_path")"
     [[ ! -e "$output" && ! -L "$output" ]] || { echo "Refusing to overwrite existing backup: $output" >&2; exit 1; }
-    temporary="$output.tmp.$.$RANDOM"
+    temporary="$output.tmp.${BASHPID}.${RANDOM}"
     [[ ! -e "$temporary" && ! -L "$temporary" ]] || { echo "A temporary export file already exists; refusing to overwrite it." >&2; exit 1; }
     if ! cp -- "$keystore_path" "$temporary"; then
       rm -f -- "$temporary"
