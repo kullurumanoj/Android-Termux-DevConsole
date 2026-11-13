@@ -58,7 +58,7 @@ case "$action" in
       [[ ${#field} -le 128 && "$field" != *[,+=\<\>\#\;\"\\]* ]] || { echo "Certificate fields must be at most 128 characters and cannot contain X.500 separators." >&2; exit 1; }
     done
     [[ -n "$requested_path" && ${#requested_path} -le 1024 ]] || { echo "Enter a keystore file location." >&2; exit 1; }
-    [[ "$requested_path" == *.jks || "$requested_path" == *.keystore ]] || { echo "Choose a .jks or .keystore file name." >&2; exit 1; }
+    case "${requested_path,,}" in *.jks|*.keystore) ;; *) echo "Choose a .jks or .keystore file name." >&2; exit 1 ;; esac
     [[ ${#store_password} -ge 6 && ${#key_password} -ge 6 ]] || { echo "Passwords must contain at least 6 characters." >&2; exit 1; }
     case "$requested_path" in
       "~") requested_path="$HOME" ;;
@@ -104,8 +104,7 @@ case "$action" in
     [[ -z "$city" ]] || dn+=", L=$city"
     [[ -z "$state_name" ]] || dn+=", ST=$state_name"
     [[ -z "$country_code" ]] || dn+=", C=${country_code^^}"
-    temporary="$destination.tmp.${BASHPID}.${RANDOM}"
-    [[ ! -e "$temporary" && ! -L "$temporary" ]] || { echo "A temporary keystore path already exists; retry." >&2; exit 1; }
+    temporary="$(mktemp "${destination}.tmp.XXXXXXXX")" || { echo "Could not create a private temporary keystore file." >&2; exit 1; }
     export DEVCONSOLE_NEW_STORE_PASSWORD="$store_password" DEVCONSOLE_NEW_KEY_PASSWORD="$key_password"
     unset store_password key_password
     set +e
@@ -126,7 +125,12 @@ case "$action" in
       exit "$status"
     fi
     chmod 600 "$temporary"
-    mv -- "$temporary" "$destination"
+    mv -n -- "$temporary" "$destination"
+    if [[ -e "$temporary" ]]; then
+      rm -f -- "$temporary"
+      echo "A file appeared at the selected keystore location; refusing to overwrite it." >&2
+      exit 1
+    fi
     if ! save_state local "$destination" "$alias_value"; then
       echo "The new key was created but could not be registered. It remains safely stored at: $destination" >&2
       exit 1
