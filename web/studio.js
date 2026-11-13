@@ -155,7 +155,7 @@
  const PROJECT_STORAGE_KEY="devconsole.selectedProjectSlug";
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
  const BRANCH_WORKFLOW_STORAGE_KEY="devconsole.branchWorkflowState.v1";
- let selectedProfileSlug="",projectSelectionPromise=null,projectSelectionSlug="";
+ let selectedProfileSlug="",projectSelectionPromise=null,projectSelectionSlug="",branchWorkflowStateLoadedForSlug="";
  let connectionLost=false,pendingBuildScreenRestore=false,diagnosticsFlushInProgress=false;
  const CLIENT_DIAGNOSTICS_PREFIX="devconsole.clientDiagnostics.v1.";
  try{selectedProfileSlug=sessionStorage.getItem(PROJECT_STORAGE_KEY)||"";}catch(_){}
@@ -231,8 +231,9 @@
   selectedProfileSlug=next;
   try{
    if(selectedProfileSlug)sessionStorage.setItem(PROJECT_STORAGE_KEY,selectedProfileSlug);else sessionStorage.removeItem(PROJECT_STORAGE_KEY);
-   if(changed){
+   if(changed||branchWorkflowStateLoadedForSlug!==selectedProfileSlug){
     const saved=selectedProfileSlug?JSON.parse(sessionStorage.getItem(branchWorkflowStorageKey(selectedProfileSlug))||"null"):null;
+    branchWorkflowStateLoadedForSlug=selectedProfileSlug;
     selectedBranch=saved&&typeof saved.branch==="string"?saved.branch:"";
     branchFetchCompletedAt=saved&&Number.isFinite(saved.fetchedAt)?saved.fetchedAt:0;
     branchFetchRequired=!branchFetchCompletedAt;
