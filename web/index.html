@@ -403,7 +403,7 @@
     <li>Choose your existing production keystore, enter its alias and keystore password, then select <strong>Validate &amp; save existing release key</strong>.</li>
     <li>DevConsole copies it into private Termux storage and validates it with <code>keytool</code>. The original file is not changed.</li>
     <li>For a new app, open <strong>Create a new signing key</strong>, enter the alias, certificate owner, validity and matching passwords, then generate the JKS directly in private Termux storage. Replacing an active key requires a separate confirmation; the previous key file is retained.</li>
-    <li>To keep a separate copy, tap <strong>Save a copy to Android storage</strong>. DevConsole verifies the copy and refuses to overwrite an earlier export. This shared-storage copy is unencrypted and may be readable by other apps; encrypted Backup &amp; Restore is safer.</li>
+    <li>To keep a separate copy, tap <strong>Save a copy to Android storage</strong>. DevConsole verifies the copy and refuses to overwrite an earlier export. This is a direct keystore file copy, not an additionally encrypted archive. Its private-key entry remains protected by the keystore password, but shared storage may be accessible to other apps; encrypted Backup &amp; Restore is safer.</li>
     <li>If the key is saved but not active, tap <strong>Use this key for Release builds</strong>.</li>
     <li>Start the build. A masked dialog requests the keystore and private-key passwords for that build only.</li>
    </ol>
