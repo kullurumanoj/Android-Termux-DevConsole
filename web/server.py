@@ -2359,20 +2359,26 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)}); return
         action=payload.get("action"); inputs=payload.get("inputs",[])
         if action not in ALLOWED_ACTIONS: self._json(400,{"error":"Unsupported action"}); return
-        if not isinstance(inputs,list) or len(inputs)>8 or any(not isinstance(v,str) or len(v)>4096 or "\n" in v or "\r" in v for v in inputs):
+        if not isinstance(inputs,list) or len(inputs)>16 or any(not isinstance(v,str) or len(v)>4096 or "\n" in v or "\r" in v for v in inputs):
             self._json(400,{"error":"Invalid action input"}); return
         if action in ("fileshare","copydebug","copyrelease") and inputs:
             self._json(400,{"error":"This Termux file operation does not accept input values."}); return
         if action=="localkey" and (len(inputs)!=3 or not inputs[0].strip() or not inputs[1].strip() or not inputs[2]):
             self._json(400,{"error":"Choose a keystore file, enter the alias and password."}); return
         if action=="createkey" and (
-            len(inputs) not in (5, 6) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", inputs[0])
-            or not inputs[1].strip() or len(inputs[1])>512
-            or not re.fullmatch(r"[0-9]{1,6}", inputs[2]) or int(inputs[2])<365
-            or len(inputs[3])<6 or len(inputs[4])<6
-            or (len(inputs)==6 and inputs[5] != "replace")
+            len(inputs) not in (12, 13)
+            or not inputs[0].strip() or len(inputs[0])>1024
+            or not (inputs[0].startswith("~/") or inputs[0].startswith("/") or re.fullmatch(r"[A-Za-z0-9_.-][A-Za-z0-9_./-]*", inputs[0]))
+            or not re.search(r"\\.(jks|keystore)$", inputs[0], re.I)
+            or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", inputs[1])
+            or not re.fullmatch(r"[0-9]{1,6}", inputs[2]) or int(inputs[2])<365 or int(inputs[2])>36500
+            or not inputs[3].strip() or not inputs[4].strip()
+            or any(len(value)>128 or re.search(r"[,+=<>#;\\"\\\\]", value) for value in inputs[3:9])
+            or (inputs[9] and not re.fullmatch(r"[A-Za-z]{2}", inputs[9]))
+            or len(inputs[10])<6 or len(inputs[11])<6
+            or (len(inputs)==13 and inputs[12] != "replace")
         ):
-            self._json(400,{"error":"Enter a valid alias, certificate owner, validity of at least 365 days and passwords of at least 6 characters. Replacement must be explicitly confirmed."}); return
+            self._json(400,{"error":"Enter a valid keystore path, alias, certificate identity, validity of 1–100 years and passwords of at least 6 characters. Use a two-letter country code. Replacement must be explicitly confirmed."}); return
         if action in ("exportkey","selftest") and inputs:
             self._json(400,{"error":"This action does not accept input values."}); return
         if action in ("createkey", "exportkey") and payload.get("confirmed") is not True:
