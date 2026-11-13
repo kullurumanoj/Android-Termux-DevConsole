@@ -74,7 +74,8 @@ run_check "Legacy Gradle profile auto-repair" bash tests/gradle-profile-repair-t
 run_check "Gradle distribution cache, offline, checksum, resume and failover tests" python3 tests/gradle-distribution-test.py
 run_check "Project-aware JDK compatibility, health and selection tests" python3 tests/jdk-manager-test.py
 run_check "Termux device setup and APK export tests" bash tests/termux-device-setup-test.sh
-run_check "Dashboard API and multi-project concurrency tests" python3 tests/dashboard-test.py\nrun_check "Studio audit regressions (glass UI, workflow copy, signing cleanup and API boundary)" python3 tests/studio-audit-regression-test.py
+run_check "Dashboard API and multi-project concurrency tests" python3 tests/dashboard-test.py
+run_check "Studio audit regressions (glass UI, workflow copy, signing cleanup and API boundary)" python3 tests/studio-audit-regression-test.py
 run_check "Offline project import and profile creation tests" python3 tests/project-import-test.py
 run_check "Persistent operation progress UI regression" python3 tests/operation-progress-test.py
 run_check "Updater safety tests" python3 tests/update-test.py
