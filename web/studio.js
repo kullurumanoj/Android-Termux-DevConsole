@@ -148,7 +148,7 @@
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
  const executionLabels={offline:"On this phone · Offline",online:"On this phone · Online",github:"GitHub Actions"};
  let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false,validationOptionProfileSlug="";
- let branchFetchInProgress=false,branchFetchRequired=false,branchFetchMessage="",sourceSyncInProgress=false;
+ let branchFetchInProgress=false,branchFetchRequired=true,branchFetchMessage="",sourceSyncInProgress=false;
  let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
  let githubRepositories=[],githubImportLoading=false;
  let jdkInspection=null,jdkLastLoadedSlug="",jdkLoading=false,jdkInstalling=false,jdkRepairing=false,jdkManagerMissing=false,buildSubmitting=false;
@@ -696,7 +696,7 @@ function formatBytes(bytes){
   setSelectedProject(slug);
   projectSelectionSlug=slug;
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";jobDone=false;lastBuildStatus="";
-  branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;branchFetchRequired=false;branchFetchMessage="";sourceSyncInProgress=false;synced=false;
+  branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;branchFetchRequired=true;branchFetchMessage="";sourceSyncInProgress=false;synced=false;
   lastBuildArtifacts=[];lastBuildRemoteUrl="";lastBuildJobId="";
   $("removeProject").disabled=true;$("continue1").disabled=true;
   const selectedOption=$("profileSelect").selectedOptions[0];
@@ -2250,8 +2250,9 @@ function formatBytes(bytes){
   $("uploadSecrets").onclick=async()=>{
    const a=$("ghStorePassword").value,b=$("ghAlias").value.trim(),c=$("ghKeyPassword").value;
    if(!a||!b||!c){notify("Enter all three GitHub signing values.");return;}
-   try{await settingsAction("ghsecrets",[a,b,c]);$("ghStorePassword").value="";$("ghAlias").value="";$("ghKeyPassword").value="";notify("GitHub signing secrets uploaded.");}
+   try{await settingsAction("ghsecrets",[a,b,c]);$("ghAlias").value="";notify("GitHub signing secrets uploaded.");}
    catch(e){notify(e.message);}
+   finally{$("ghStorePassword").value="";$("ghKeyPassword").value="";}
   };
   $("testSsh").onclick=()=>settingsAction("sshtest",[]).catch(e=>notify(e.message));
   $("switchSsh").onclick=()=>settingsAction("remotessh",[]).catch(e=>notify(e.message));

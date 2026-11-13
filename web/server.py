@@ -1135,7 +1135,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(payload)))
         cache_control = next((value for key, value in (extra or {}).items() if key.lower() == "cache-control"), "no-store")
         self.send_header("Cache-Control", cache_control)
-        self.send_header("X-Content-Type-Options", "nosniff"); self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff"); self.send_header("Referrer-Policy", "no-referrer"); self.send_header("Cross-Origin-Resource-Policy", "same-origin"); self.send_header("X-Frame-Options", "DENY")
         csp_value = next((value for key, value in (extra or {}).items() if key.lower() == "content-security-policy"), DEFAULT_CSP)
         self.send_header("Content-Security-Policy", csp_value)
         if extra:
@@ -1152,6 +1152,10 @@ class Handler(BaseHTTPRequestHandler):
         if host not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}", f"[::1]:{self.server.server_port}"): return False
         origin = self.headers.get("Origin")
         if origin and origin not in (f"http://127.0.0.1:{self.server.server_port}", f"http://localhost:{self.server.server_port}"): return False
+        # Fetch Metadata provides an additional browser CSRF boundary. Older clients
+        # may omit the header; when present, API requests must be same-origin.
+        fetch_site = self.headers.get("Sec-Fetch-Site", "")
+        if fetch_site and fetch_site != "same-origin": return False
         return secrets.compare_digest(self.headers.get("X-DevConsole-Token", ""), TOKEN)
 
     def _body_json(self, limit: int = MAX_BODY) -> dict:
@@ -1661,14 +1665,14 @@ class Handler(BaseHTTPRequestHandler):
                                  "shared_storage_backup_locations", "operation_scoped_locking",
                                  "queued_job_admission", "client_diagnostics", "diagnostics_bundle"],
                 "active_project_jobs": active_jobs,
-                "pid": os.getpid(),
-                "uptime_seconds": max(0, int(time.time() - getattr(self.server, "started_at", time.time()))),
             }); return
         if path=="/":
+            # The dashboard is loopback-only; allow normal browser entry points to load it.
+            # API mutations retain their own token and same-origin Fetch Metadata checks.
             try: html=HTML_PATH.read_text(encoding="utf-8").replace("__DEVCONSOLE_TOKEN__",TOKEN)
             except OSError: self._json(500,{"error":"Dashboard assets are missing. Run install.sh again."}); return
             html,csp_value=self._html_with_nonce(html)
-            self._send(200,html.encode("utf-8"),"text/html; charset=utf-8",{"Content-Security-Policy":csp_value}); return
+            self._send(200,html.encode("utf-8"),"text/html; charset=utf-8",{"Content-Security-Policy":csp_value,"Cache-Control":"no-store"}); return
         if path=="/studio.css":
             try: payload=CSS_PATH.read_bytes()
             except OSError: self._json(404,{"error":"Studio stylesheet is missing. Run install.sh again."}); return

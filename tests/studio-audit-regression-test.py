@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+"""Source-level regression checks for the DevConsole Studio audit fixes."""
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class StudioAuditRegressionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.html = (ROOT / "web/index.html").read_text(encoding="utf-8")
+        cls.js = (ROOT / "web/studio.js").read_text(encoding="utf-8")
+        cls.css = (ROOT / "web/studio.css").read_text(encoding="utf-8")
+        cls.server = (ROOT / "web/server.py").read_text(encoding="utf-8")
+        cls.design = (ROOT / "docs/STUDIO-DESIGN-SYSTEM.md").read_text(encoding="utf-8")
+
+    def test_workflow_stepper_uses_prepare(self):
+        self.assertIn('data-step="3"', self.html)
+        self.assertIn('<span class="stepname">Prepare</span>', self.html)
+        self.assertNotIn('<span class="stepname">Sync</span>', self.html)
+
+    def test_help_copy_matches_visible_branch_metadata(self):
+        self.assertIn("Search your available local and remote branches", self.html)
+        self.assertNotIn("last commit date and short SHA", self.html)
+        self.assertNotIn("original checkout and separate build-worktree path", self.html)
+        self.assertNotIn("Set <code>GRADLE_VALIDATE_TASKS</code>", self.html)
+        self.assertIn("Studio only shows the settings needed for the selected build", self.html)
+
+    def test_branch_refresh_is_prominent_and_required_before_continue(self):
+        step = self.html.split('<section class="step-panel hidden" id="step2">', 1)[1].split("</section>", 1)[0]
+        self.assertLess(step.index('id="branchRefreshTitle"'), step.index('id="branchSelect"'))
+        self.assertIn("First, refresh your branches", step)
+        self.assertIn('id="fetchBranches"', step)
+        self.assertIn("Continue unlocks after the refresh succeeds.", step)
+        self.assertIn("let branchFetchInProgress=false,branchFetchRequired=true", self.js)
+        self.assertIn("branchFetchRequired=true;branchFetchMessage=\"\";sourceSyncInProgress=false", self.js)
+        self.assertIn("branchFetchInProgress||branchFetchRequired||!branches.some", self.js)
+        self.assertIn(".branch-refresh-card{display:grid", self.css)
+
+    def test_signing_passwords_clear_in_finally(self):
+        start = self.js.index('$("uploadSecrets").onclick')
+        end = self.js.index('$("testSsh").onclick', start)
+        handler = self.js[start:end]
+        self.assertRegex(handler, r"finally\s*\{[^}]*\$\(\"ghStorePassword\"\)\.value=\"\";[^}]*\$\(\"ghKeyPassword\"\)\.value=\"\";")
+        self.assertIn('catch(e){notify(e.message);}', handler)
+
+    def test_glass_layers_have_depth_and_fallback(self):
+        self.assertIn("--dc-glass-bg", self.css)
+        self.assertIn("backdrop-filter:blur(22px)", self.css)
+        self.assertIn("inset 0 1px 0", self.css)
+        self.assertIn("@supports not ((backdrop-filter:blur(1px))", self.css)
+        self.assertIn(':root[data-theme="dark"] .panel', self.css)
+
+    def test_compact_controls_keep_touch_target(self):
+        self.assertRegex(self.css, r"\.btn\.small[^{}]*\{[^}]*min-height:44px")
+        self.assertIn(".update-actions .btn{min-height:44px}", self.css)
+
+    def test_server_adds_resource_policy(self):
+        self.assertIn('self.send_header("Cross-Origin-Resource-Policy", "same-origin")', self.server)
+
+    def test_api_retains_same_origin_fetch_metadata_and_token_checks(self):
+        self.assertIn('fetch_site = self.headers.get("Sec-Fetch-Site", "")', self.server)
+        self.assertIn('if fetch_site and fetch_site != "same-origin": return False', self.server)
+        self.assertIn("secrets.compare_digest", self.server)
+
+    def test_dashboard_root_does_not_reject_cross_site_navigation(self):
+        root_handler = self.server.split('if path=="/":', 1)[1].split('if path=="/studio.css":', 1)[0]
+        self.assertNotIn("Sec-Fetch-Site", root_handler)
+        self.assertNotIn("Cross-site dashboard navigation is not allowed", root_handler)
+
+    def test_css_uses_one_authoritative_theme_palette(self):
+        self.assertIn("--bg:var(--dc-canvas)", self.css)
+        self.assertIn("--surface:var(--dc-surface)", self.css)
+        self.assertIn("--glass-panel:var(--dc-glass-bg-strong)", self.css)
+        self.assertIn("--dc-glass-bg:rgba(255,255,255,.62)", self.css)
+        self.assertIn("--dc-glass-bg:rgba(29,37,44,.62)", self.css)
+        self.assertNotIn("--glass-panel:rgba(", self.css)
+        self.assertNotIn("--bg:#121519", self.css)
+
+    def test_all_compact_interactive_controls_keep_44px_targets(self):
+        self.assertIn(':root button.btn.btn,:root button:not(.btn),:root summary,:root [role="button"],:root a.btn,:root .guide-toc a{min-height:44px}', self.css)
+        self.assertIn(".iconbtn,.branch-picker-trigger,.studio-select-trigger{min-width:44px;min-height:44px}", self.css)
+
+    def test_quick_guide_is_short_and_advanced_details_are_collapsed(self):
+        start = self.html.index('id="guideView"')
+        end = self.html.index('id="deviceChecksView"', start)
+        guide = self.html[start:end]
+        for stage in ("Project", "Branch", "Prepare", "Build", "Result"):
+            self.assertIn(f"<strong>{stage}:", guide)
+        self.assertIn('<details class="guide-advanced">', guide)
+        self.assertNotIn("GRADLE_VALIDATE_TASKS", guide.split("<details", 1)[0])
+        self.assertNotIn("Validity (years)", guide)
+
+    def test_security_headers_and_unrestricted_dashboard_bootstrap(self):
+        self.assertIn('self.send_header("X-Frame-Options", "DENY")', self.server)
+        self.assertIn('"Cache-Control":"no-store"', self.server)
+        self.assertIn('self.send_header("Referrer-Policy", "no-referrer")', self.server)
+        root_handler = self.server.split('if path=="/":', 1)[1].split('if path=="/studio.css":', 1)[0]
+        self.assertNotIn("Sec-Fetch-Site", root_handler)
+
+    def test_public_health_does_not_disclose_process_identity_or_uptime(self):
+        start = self.server.index('if path=="/api/health":')
+        end = self.server.index('if path=="/":', start)
+        health = self.server[start:end]
+        self.assertNotIn('"pid": os.getpid()', health)
+        self.assertNotIn('"uptime_seconds":', health)
+        self.assertIn('"active_project_jobs": active_jobs', health)
+
+    def test_design_system_documents_glass_and_trust_boundary(self):
+        self.assertIn("### Glass surfaces", self.design)
+        self.assertIn("not an isolation boundary", self.design)
+        self.assertIn("44 CSS pixel", self.design)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

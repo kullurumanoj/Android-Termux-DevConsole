@@ -12,7 +12,7 @@ This document defines the shared visual and interaction contract for the mobile 
 
 ## Visual tokens
 
-The shared token layer is in web/studio.css under the --dc-* namespace. Components should reference tokens rather than introduce per-screen hex values.
+The shared token layer is in web/studio.css under the --dc-* namespace. The older --bg/--surface/--glass-* names are compatibility aliases only; they resolve to the canonical --dc-* palette and must not define independent light/dark values. Components should reference canonical tokens rather than introduce per-screen hex values.
 
 | Token | Purpose |
 |---|---|
@@ -25,8 +25,11 @@ The shared token layer is in web/studio.css under the --dc-* namespace. Componen
 | --dc-accent / --dc-accent-strong / --dc-accent-soft | Primary actions, focus and selection |
 | --dc-shadow / --dc-shadow-soft | Page elevation and restrained control elevation |
 | --dc-radius-xl / --dc-radius-lg / --dc-radius-md | Panel, card and control radii |
+| --dc-glass-bg / --dc-glass-bg-strong | Translucent base and emphasized glass layers |
+| --dc-glass-edge / --dc-glass-highlight | Glass edge definition and inset light |
+| --dc-glass-shadow / --dc-glass-blur | Layer depth and backdrop treatment |
 
-Light and dark theme values must be defined together. Status colors are semantic and should continue to distinguish success, warning, failure and neutral states rather than rely on accent color alone.
+Light and dark theme values must be defined together in the single authoritative token block. Compatibility aliases must never carry a second palette. Status colors are semantic and should continue to distinguish success, warning, failure and neutral states rather than rely on accent color alone.\n\n### Glass surfaces\n\nThe dashboard uses a real layered-glass treatment, not simply dark translucent panels: the canvas has soft ambient color fields; primary panels use translucent gradients, backdrop blur and saturation; cards use a lighter secondary glass layer; borders include subtle edge highlights; and elevation uses broad soft shadows plus a restrained inset highlight. Dark mode must preserve the same depth hierarchy with low-opacity cool highlights and readable text. Controls and text fields remain more opaque than decorative surfaces for legibility. Always provide a solid-surface fallback when backdrop-filter is unavailable. Do not use blur as a substitute for contrast.
 
 ## Components and hierarchy
 
@@ -57,14 +60,14 @@ Backup & Restore is intentionally split into Create and Restore flows. Keep the 
 ## Responsive and accessibility rules
 
 - Design for narrow portrait first, then validate landscape, tablet/foldable widths and desktop.
-- Interactive targets should generally be at least 44 CSS pixels high.
+- Interactive targets should generally be at least 44 CSS pixels high, including compact header, update-bar and disclosure controls.
 - No horizontal page overflow at 320px or at 200% text scaling.
 - The active stage exposes aria-current=step and the stepper announces the current stage.
 - Controls require visible focus indicators, meaningful accessible names and keyboard operation.
 - Dynamic status is announced once in a polite live region; streamed logs are not a continuously announced live region.
 - Honor prefers-reduced-motion. Motion must never be needed to understand state or complete an action.
 - Contrast and status semantics must be reviewed in both themes.
-- Chromium tests are necessary but do not replace TalkBack and physical Android acceptance.
+- Chromium tests are necessary but do not replace TalkBack and physical Android acceptance.\n- Glass layers must retain readable contrast in both themes and must not obscure focus rings, validation states or status labels.
 
 ## Dashboard runtime boundaries
 
@@ -80,3 +83,12 @@ Do not add CDN scripts, remote stylesheets or external icon dependencies. When c
 ## Required review set for UI changes
 
 Capture or exercise Project, Branch, Prepare, Build, Result, Workspace Tools, Device Readiness, Build History, Advanced Settings and Backup & Restore in mobile/desktop and light/dark variants. Also cover 320px width, landscape, 200% text scaling, reduced motion, keyboard menus, dialog focus, empty/loading/error/success states, and the server's offline recovery boundary.
+\n\n## Security boundary notes\n\nThe server is loopback-only and API requests require the per-start bearer token. Host and Origin validation remain mandatory; when browsers send Fetch Metadata, API requests must be same-origin. Responses include `Cross-Origin-Resource-Policy: same-origin`. This is defense in depth against cross-origin browser navigation, scripting and resource embedding, not an isolation boundary against another application running locally on the same Android device. A native local client may omit or forge browser Fetch Metadata headers and can attempt to read the token-bearing root response if it can reach the loopback listener. Treat all local processes with access to loopback as part of the local trust boundary; do not claim that the token bootstrap can distinguish the intended browser from a malicious local application. Physical Android validation from a separate application/process is still required to characterize the device-specific exposure.\n\n## Audit regression requirements\n\n- Keep the five stage labels identical in the stepper, stage headings and guide.\n- User-facing help must describe visible controls and must not promise metadata that is not rendered.\n- Signing password fields must be cleared after both successful and failed secret uploads.\n- Compact controls must preserve a 44 CSS pixel touch target.\n- The glass system must include light/dark layered surfaces, edge highlights, depth, readable form controls and a no-backdrop-filter fallback.\n- API Fetch Metadata, loopback peer checks, Host/Origin validation, token comparison and response resource policy must be regression checked.\n
+
+## CSS maintenance contract
+
+- Keep one authoritative light/dark token block in the unified product layer.
+- Treat pre-unification variable names as aliases only; do not add a second palette.
+- Keep the final touch-target rule after responsive component rules so compact styles cannot shrink the clickable area below 44 CSS pixels.
+- Preserve legacy selector hooks while migrating component declarations into the unified product layer in focused, visually verified changes. Do not mechanically merge same-named selectors across media queries; their cascade and responsive order are behavior.
+- New component rules belong in the unified product layer. New responsive rules should be grouped by breakpoint, and reduced-motion rules should remain explicit.

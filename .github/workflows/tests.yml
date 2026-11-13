@@ -5,7 +5,7 @@ on:
     branches:
       - main
       - feat/studio-11-out-of-10-ux-overhaul
-      - feat/studio-11-out-of-10-ux-overhaul
+      - feature/studio-glass-ui-audit-fixes
   pull_request:
     branches:
       - main
