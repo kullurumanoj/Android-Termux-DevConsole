@@ -37,10 +37,22 @@ case "$action" in
     IFS= read -r validity
     IFS= read -r store_password
     IFS= read -r key_password
+    IFS= read -r replace_existing || replace_existing=""
     [[ "$alias_value" =~ ^[A-Za-z0-9_.-]{1,128}$ ]] || { echo "Invalid key alias." >&2; exit 1; }
     [[ -n "$dname" && ${#dname} -le 512 ]] || { echo "Invalid certificate owner." >&2; exit 1; }
     [[ "$validity" =~ ^[0-9]{1,6}$ ]] && ((validity >= 365)) || { echo "Certificate validity must be at least 365 days." >&2; exit 1; }
     [[ ${#store_password} -ge 6 && ${#key_password} -ge 6 ]] || { echo "Passwords must contain at least 6 characters." >&2; exit 1; }
+    state_file="$signing_dir/$slug.conf"
+    if [[ -f "$state_file" ]]; then
+      current_key_path=""
+      # shellcheck disable=SC1090
+      source "$state_file"
+      current_key_path="${LOCAL_KEYSTORE_PATH:-}"
+      if [[ -n "$current_key_path" && -f "$current_key_path" && "$replace_existing" != "replace" ]]; then
+        echo "A signing key is already configured for this project. Choose Replace keystore in Studio and confirm replacement before creating another key. The existing key has not been changed." >&2
+        exit 3
+      fi
+    fi
     destination="$secure_dir/release-$(date +%Y%m%d-%H%M%S)-$RANDOM.jks"
     [[ ! -e "$destination" && ! -L "$destination" ]] || { echo "A keystore already exists at the generated destination; retry." >&2; exit 1; }
     temporary="$destination.tmp"
