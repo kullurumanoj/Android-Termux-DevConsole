@@ -289,6 +289,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="projectValidationOption"' in html and 'id="runProjectValidation"' in html
         assert 'async function createNewReleaseKeystore()' in html
         assert 'await startAction("selftest",[],"Complete DevConsole verification suite"' in html
+        assert '["studio-update","selftest"].includes(purpose)' in html
         assert 'id="installFeedback"' in html and 'id="installLog"' in html
         assert 'id="debugCopyHint"' in html and 'id="releaseCopyHint"' in html
         assert 'function renderArtifactActions()' in html
