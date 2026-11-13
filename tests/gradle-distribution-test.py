@@ -378,6 +378,44 @@ class GradleDistributionTests(unittest.TestCase):
             self.assertTrue(any("services.gradle.org" in url for url in calls))
             self.assertTrue(any("downloads.gradle.org" in url for url in calls))
 
+    def test_gradle_environment_filters_devconsole_and_cloud_credentials(self):
+        with mock.patch.dict(os.environ, {
+            "HOME": "/termux/home", "PATH": "/termux/bin", "PREFIX": "/termux/usr",
+            "GH_TOKEN": "ghs-secret", "GITHUB_TOKEN": "github-secret",
+            "AWS_SECRET_ACCESS_KEY": "cloud-secret", "SSH_AUTH_SOCK": "/tmp/ssh-agent",
+            "NPM_TOKEN": "registry-secret", "LOCALVAULT_KEYSTORE_PASSWORD": "signing-secret",
+            "LOCALVAULT_KEYSTORE_PATH": "/private/key.jks",
+        }, clear=True):
+            safe = manager.build_gradle_environment()
+            self.assertEqual(safe["HOME"], "/termux/home")
+            self.assertEqual(safe["PATH"], "/termux/bin")
+            for name in ("GH_TOKEN", "GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY",
+                         "SSH_AUTH_SOCK", "NPM_TOKEN", "LOCALVAULT_KEYSTORE_PASSWORD",
+                         "LOCALVAULT_KEYSTORE_PATH"):
+                self.assertNotIn(name, safe)
+            approved = manager.build_gradle_environment([
+                "LOCALVAULT_KEYSTORE_PASSWORD", "LOCALVAULT_KEYSTORE_PATH"
+            ])
+            self.assertEqual(approved["LOCALVAULT_KEYSTORE_PASSWORD"], "signing-secret")
+            self.assertEqual(approved["LOCALVAULT_KEYSTORE_PATH"], "/private/key.jks")
+
+    def test_strict_release_rejects_custom_gradle_distribution(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            gradle_dir, wrapper = create_project(root)
+            properties = gradle_dir / "gradle/wrapper/gradle-wrapper.properties"
+            properties.write_text("distributionUrl=https\\\\://downloads.example.invalid/gradle.zip\\n", encoding="ascii")
+            command = [
+                sys.executable, str(HELPER), "run", "--gradle-dir", str(gradle_dir),
+                "--wrapper", str(wrapper), "--cache-root", str(root / "cache"),
+                "--gradle-user-home", str(root / "gradle-user-home"),
+                "--require-official", "--", ":app:assembleRelease",
+            ]
+            result = subprocess.run(command, cwd=gradle_dir, text=True, capture_output=True, check=False)
+            self.assertEqual(result.returncode, 86)
+            self.assertIn("not one of the supported official", result.stderr)
+            self.assertNotIn("ORIGINAL_WRAPPER_EXECUTED", result.stdout)
+
     def test_non_official_distribution_continues_to_use_project_wrapper(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
