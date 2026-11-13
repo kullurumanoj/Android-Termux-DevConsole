@@ -193,7 +193,7 @@
     <summary>Create a new signing key</summary>
     <div class="setting-block">
      <div class="notice warn">A new key has a different signing identity. It normally cannot update an app installed with another key. Use this only for a new app, or when your Play App Signing/key-rotation setup explicitly supports it.</div>
-     <label class="section-label" for="newReleaseKeyPath">Key store path</label><input class="field" id="newReleaseKeyPath" value="~/keys/release-key.jks" autocomplete="off" spellcheck="false" placeholder="~/keys/my-release-key.jks"><p class="hint">Choose the file name and folder inside Termux private storage. Missing folders are created. Existing files are never overwritten.</p>
+     <label class="section-label" for="newReleaseKeyPath">Key store path</label><input class="field" id="newReleaseKeyPath" value="~/keys/release-key.jks" autocomplete="off" spellcheck="false" placeholder="~/keys/my-release-key.jks"><p class="hint">Enter the file name and folder inside Termux private storage (for example, ~/keys/my-release-key.jks). Missing folders are created. Existing files are never overwritten. Shared storage is available through the separate copy action after creation.</p>
      <label class="section-label" for="newReleaseKeyAlias">Key alias</label><input class="field" id="newReleaseKeyAlias" value="release" autocomplete="off">
      <label class="section-label" for="newReleaseKeyValidity">Validity (years)</label><input class="field" id="newReleaseKeyValidity" type="number" min="1" max="100" value="25" inputmode="numeric">
      <div class="form-grid">
