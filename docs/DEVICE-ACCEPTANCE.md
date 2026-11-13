@@ -49,6 +49,15 @@ Use this checklist before calling a DevConsole Studio release production-verifie
 - [ ] Exercise several workflow and workspace-tool transitions in both themes. Confirm motion is smooth without flashes, large layout jumps or sustained GPU load; verify all non-essential motion is suppressed when Android's Reduce animations/Remove animations setting or browser reduced-motion emulation is enabled.
 - [ ] Watch the build activity rail while a real Gradle build runs, then verify it settles into the correct success/failure/cancelled state. Confirm no numeric percentage is shown unless the build tool provides a trustworthy value.
 
+## Keystore lifecycle and local verification
+
+- [ ] With a disposable test project, create a new JKS key from the Release signing panel. Confirm the generated key is registered, password fields clear, and no password is written to profile/state/log files.
+- [ ] Confirm the new-key warning explains that a different certificate normally cannot update an already-installed app.
+- [ ] Export the test key to Android shared storage. Confirm the exported file matches the private Termux copy and a second export refuses to overwrite it.
+- [ ] Confirm encrypted Backup & Restore includes the private signing keystore.
+- [ ] Select **Run project validation before this build** for a test project. Verify configured Gradle validation tasks run first, a validation failure prevents the build, and the checkbox is hidden for GitHub Actions and standalone Validation.
+- [ ] From Workspace tools, run **DevConsole verification**. Confirm the local verification job shows output and does not dispatch a GitHub Actions workflow.
+
 ## Signing, artifacts, and installer hand-off
 
 - [ ] Use a non-production test keystore for the test pass. Confirm the keystore remains in private Termux app storage and passwords are never shown in logs.
