@@ -72,4 +72,35 @@ with tempfile.TemporaryDirectory(prefix="devconsole-large-log-") as large_temp:
     public_output = server.Handler._public_job(large_job, include_output=True)["output"]
     assert public_output.startswith(server.LIVE_OUTPUT_TRUNCATION_MARKER)
 
+# The actual subprocess reader also routes high-volume child output through the bounded writer.
+with tempfile.TemporaryDirectory(prefix="devconsole-stream-log-") as stream_temp:
+    from types import SimpleNamespace
+    import subprocess
+    import sys
+    stream_root = Path(stream_temp)
+    stream_log = stream_root / "stream.log"
+    stream_job_id = str(uuid.uuid4())
+    server.JOBS[stream_job_id] = {
+        "id": stream_job_id, "action": "local-build", "label": "stream test",
+        "status": "queued", "started_at": server.now_iso(), "finished_at": None,
+        "exit_code": None, "current_task": "Queued", "last_output_at": server.now_iso(),
+        "cancel_requested": False, "process": None, "context": {}, "artifacts": [],
+        "log_file": str(stream_log), "output": __import__("collections").deque(maxlen=server.MAX_OUTPUT_LINES),
+        "output_bytes": 0, "output_truncated": False, "log_truncated": False,
+    }
+    handler = server.Handler.__new__(server.Handler)
+    handler.server = SimpleNamespace(state_root=stream_root)
+    code = handler._run_stream(
+        stream_job_id,
+        [sys.executable, "-c", "import sys; sys.stdout.write('A' * 6000000); sys.stdout.flush(); print('STREAM_TAIL_MARKER')"],
+        cwd=str(stream_root),
+    )
+    assert code == 0
+    assert stream_log.stat().st_size <= server.MAX_DURABLE_LOG_BYTES
+    streamed = stream_log.read_text(encoding="utf-8")
+    assert server.DURABLE_LOG_TRUNCATION_MARKER in streamed
+    assert "STREAM_TAIL_MARKER" in streamed
+    assert server.JOB_EXECUTOR._max_workers == server.MAX_JOB_WORKERS
+    server.JOBS.pop(stream_job_id, None)
+
 print("Bounded history, log storage and live-output retention tests passed.")

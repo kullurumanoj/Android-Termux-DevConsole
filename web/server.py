@@ -3,6 +3,7 @@
 from __future__ import annotations
 import argparse, base64, faulthandler, io, json, logging, os, platform, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, uuid, zipfile
 from contextlib import nullcontext
+from concurrent.futures import ThreadPoolExecutor
 from collections import deque
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -50,6 +51,9 @@ JOB_INDEX_LOCK = threading.Lock()
 SETTINGS_LOCK = threading.Lock()
 JDK_MANAGER_REPAIR_LOCK = threading.Lock()
 PROJECT_REGISTRY_LOCK = threading.RLock()
+MAX_JOB_WORKERS = 8
+MAX_QUEUED_JOBS = 20
+JOB_EXECUTOR = ThreadPoolExecutor(max_workers=MAX_JOB_WORKERS, thread_name_prefix="devconsole-job")
 
 GLOBAL_JOB_ACTIONS = {
     "jdk-install", "self-update", "backup-local", "backup-github",
@@ -204,9 +208,10 @@ DEFAULT_CSP = ("default-src 'self'; base-uri 'none'; object-src 'none'; frame-an
 class OperationBusyError(RuntimeError):
     """Raised when a job conflicts with a running or earlier queued operation."""
 
-    def __init__(self, message: str, blocker: dict | None = None):
+    def __init__(self, message: str, blocker: dict | None = None, can_queue: bool = True):
         super().__init__(message)
         self.blocker = blocker or {}
+        self.can_queue = bool(can_queue)
 
 
 BRANCH_RE = re.compile(r"^[A-Za-z0-9._/-]{1,240}$")
@@ -1323,7 +1328,7 @@ class Handler(BaseHTTPRequestHandler):
             time.sleep(0.25)
 
     def _start_job(self, action, label, target, args=(), context=None,
-                   lock_scope=None, lock_key=None, queue_if_busy=False):
+                   lock_scope=None, lock_key=None, queue_if_busy=False, allow_duplicate=False):
         safe_context = _safe_job_context(context or {})
         requested_slug = safe_context.get("profile_slug", "")
         if lock_scope is None:
@@ -1347,6 +1352,28 @@ class Handler(BaseHTTPRequestHandler):
             # enter that profile in the middle of its settings update (and vice versa).
             registry_guard = PROJECT_REGISTRY_LOCK if lock_scope == "project" else nullcontext()
             with registry_guard:
+                with JOBS_LOCK:
+                    queued_count = sum(1 for item in JOBS.values() if item.get("status") == "queued")
+                    if queued_count >= MAX_QUEUED_JOBS:
+                        raise OperationBusyError(
+                            f"The DevConsole job queue is full ({MAX_QUEUED_JOBS} waiting jobs). Wait for a slot before submitting more work.",
+                            {"action": "queue-capacity", "label": "Job queue capacity", "status": "full", "lock_scope": "capacity"},
+                            can_queue=False,
+                        )
+                    if action in ("local-build", "github-build") and not allow_duplicate:
+                        requested = safe_context
+                        duplicate = next((item for item in JOBS.values()
+                            if item.get("status") in ("queued", "running")
+                            and item.get("action") == action
+                            and (existing := _safe_job_context(item.get("context", {}))).get("profile_slug") == requested.get("profile_slug")
+                            and existing.get("branch") == requested.get("branch")
+                            and existing.get("task") == requested.get("task")
+                            and existing.get("mode") == requested.get("mode")), None)
+                        if duplicate:
+                            raise OperationBusyError(
+                                "An equivalent build is already queued or running for this project, branch and task.",
+                                self._public_blocker(duplicate),
+                            )
                 job = self._new_job(action, label, safe_context, lock_scope, lock_key or "")
                 with JOBS_LOCK:
                     blocker = self._job_blocker_locked(
@@ -1368,9 +1395,7 @@ class Handler(BaseHTTPRequestHandler):
                     with JOBS_LOCK:
                         JOBS.pop(job["id"], None)
                     raise OSError("Cannot save job history in Termux storage. Check the DevConsole state directory permissions.")
-                threading.Thread(
-                    target=self._dispatch_job, args=(job["id"], target, args), daemon=True
-                ).start()
+                JOB_EXECUTOR.submit(self._dispatch_job, job["id"], target, args)
                 return job["id"]
 
     @staticmethod
@@ -1402,44 +1427,50 @@ class Handler(BaseHTTPRequestHandler):
 
     def _run_stream(self, job_id: str, command: list[str], cwd: str | None = None,
                     env: dict | None = None, input_text: str | None = None) -> int:
+        """Stream every child process through the bounded durable log writer."""
         with JOBS_LOCK:
             job = JOBS[job_id]
-            if job["cancel_requested"]: return 130
-            job["status"] = "running"; job["current_task"] = command[0] if command else "Starting"
+            if job["cancel_requested"]:
+                return 130
+            job["status"] = "running"
+            job["current_task"] = command[0] if command else "Starting"
         _persist_job_index(self.server.state_root)
         with open(job["log_file"], "a", encoding="utf-8") as log:
             os.chmod(job["log_file"], 0o600)
-            start_offset = os.fstat(log.fileno()).st_size
-            # Gradle writes directly to the durable file, not through a pipe owned
-            # by the dashboard process. If Android stops Studio, the child process
-            # can finish writing its complete output instead of receiving SIGPIPE.
-            proc = subprocess.Popen(command, cwd=cwd, env=env,
+            proc = subprocess.Popen(
+                command, cwd=cwd, env=env,
                 stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
-                stdout=log, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                errors="replace", bufsize=1, start_new_session=True)
-            with JOBS_LOCK: job["process"] = proc
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=False, bufsize=64 * 1024, start_new_session=True,
+            )
+            with JOBS_LOCK:
+                job["process"] = proc
             if input_text is not None and proc.stdin is not None:
-                try: proc.stdin.write(input_text); proc.stdin.flush()
-                except (BrokenPipeError, OSError): pass
-                finally: proc.stdin.close(); input_text = None
-            # Tail the file separately for live progress. The process never depends
-            # on this reader remaining alive for its output to be preserved.
-            with open(job["log_file"], "rb") as reader:
-                reader.seek(start_offset)
+                try:
+                    proc.stdin.write(input_text.encode("utf-8"))
+                    proc.stdin.flush()
+                except (BrokenPipeError, OSError):
+                    pass
+                finally:
+                    proc.stdin.close()
+                    input_text = None
+            if proc.stdout is None:
+                raise RuntimeError("Child process output stream was not available.")
+            try:
                 while True:
-                    line = reader.readline()
-                    if line:
-                        _publish_job_output(job, line.decode("utf-8", errors="replace"))
+                    chunk = proc.stdout.read1(64 * 1024)
+                    if chunk:
+                        _append_job(job, log, chunk.decode("utf-8", errors="replace"))
                         continue
-                    code = proc.poll()
-                    if code is not None:
+                    if proc.poll() is not None:
                         break
-                    time.sleep(0.12)
+                    time.sleep(0.05)
+            finally:
+                proc.stdout.close()
             code = proc.wait()
-            # The child has now closed its descriptor. Trimming before this point
-            # could leave the child's file offset beyond EOF and create a sparse log.
             _trim_job_log(job)
-        with JOBS_LOCK: job["process"] = None
+        with JOBS_LOCK:
+            job["process"] = None
         return code
 
     def _run_jdk_install(self, job_id: str, project_dir: str, profile_slug: str) -> int:
@@ -2076,7 +2107,7 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 self._json(202, {"job_id": job_id})
             except OperationBusyError as exc:
-                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": True, "blocker": exc.blocker})
+                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": exc.can_queue, "blocker": exc.blocker})
             except FileNotFoundError as exc:
                 self._json(503, {"error": str(exc)})
             except (ValueError, OSError) as exc:
@@ -2211,7 +2242,7 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 self._json(202, {"job_id": job_id})
             except OperationBusyError as exc:
-                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": True, "blocker": exc.blocker})
+                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": exc.can_queue, "blocker": exc.blocker})
             except (GitHubImportError,ValueError,UnicodeDecodeError,json.JSONDecodeError) as exc:
                 self._json(400,{"error":str(exc)})
             return
@@ -2269,7 +2300,7 @@ class Handler(BaseHTTPRequestHandler):
                     lock_scope="global", queue_if_busy=payload.get("queue_when_busy") is True,
                 )
             except OperationBusyError as exc:
-                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": True, "blocker": exc.blocker})
+                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": exc.can_queue, "blocker": exc.blocker})
                 return
             self._json(202,{"job_id":job_id}); return
         if path in ("/api/branches/fetch", "/api/branches/sync"):
@@ -2293,7 +2324,7 @@ class Handler(BaseHTTPRequestHandler):
                     )
                 self._json(202, {"job_id": job_id})
             except OperationBusyError as exc:
-                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": True, "blocker": exc.blocker})
+                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": exc.can_queue, "blocker": exc.blocker})
             except (ValueError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)})
             return
         if path=="/api/build":
@@ -2362,10 +2393,11 @@ class Handler(BaseHTTPRequestHandler):
                     job_id=self._start_job(
                         "local-build", "Local " + mode.title() + ": " + task, self._guard_worker,
                         (self._cli_worker, task, input_blob, True, mode), context=history_context,
-                        lock_scope="project", queue_if_busy=payload.get("queue_when_busy") is True)
+                        lock_scope="project", queue_if_busy=payload.get("queue_when_busy") is True,
+                        allow_duplicate=payload.get("allow_duplicate") is True)
                 self._json(202,{"job_id":job_id})
             except OperationBusyError as exc:
-                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": True, "blocker": exc.blocker})
+                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": exc.can_queue, "blocker": exc.blocker})
             except (ValueError,OSError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)})
             return
         match=re.fullmatch(r"/api/jobs/([a-f0-9-]{36})/cancel",path)
@@ -2496,7 +2528,7 @@ class Handler(BaseHTTPRequestHandler):
                 queue_if_busy=payload.get("queue_when_busy") is True,
             )
         except OperationBusyError as exc:
-            self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": True, "blocker": exc.blocker})
+            self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": exc.can_queue, "blocker": exc.blocker})
             return
         self._json(202, {"job_id": job_id})
 
