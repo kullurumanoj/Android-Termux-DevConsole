@@ -1,5 +1,6 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -Eeuo pipefail
+umask 077
 
 action="${1:-}"
 signing_dir="${2:-}"
