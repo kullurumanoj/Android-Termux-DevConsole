@@ -1282,3 +1282,10 @@ button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
  .btn.small,.updatebar-actions>.btn,.update-controls>summary,.update-actions .btn{min-height:44px}
  .panel{backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%)}
 }
+
+/* Branch selection: make the required remote refresh unmistakable on mobile. */
+.branch-refresh-card{display:grid;gap:12px;margin:14px 0 18px;padding:17px;border:1px solid var(--glass-accent-border);background:linear-gradient(135deg,var(--dc-glass-bg-strong),var(--dc-glass-bg));box-shadow:var(--glass-shadow-soft),inset 0 1px 0 var(--glass-rim)}
+.branch-refresh-copy strong{display:block;font-size:14px;font-weight:900;letter-spacing:-.1px;color:var(--text)}
+.branch-refresh-copy .card-copy{margin-top:5px}
+.branch-refresh-card .btn{min-height:50px;font-size:14px}
+:root[data-theme="dark"] .branch-refresh-card{border-color:var(--glass-accent-border);background:linear-gradient(135deg,var(--dc-glass-bg-strong),var(--dc-glass-bg))}
