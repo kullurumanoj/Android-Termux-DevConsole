@@ -1135,7 +1135,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(payload)))
         cache_control = next((value for key, value in (extra or {}).items() if key.lower() == "cache-control"), "no-store")
         self.send_header("Cache-Control", cache_control)
-        self.send_header("X-Content-Type-Options", "nosniff"); self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff"); self.send_header("Referrer-Policy", "no-referrer"); self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         csp_value = next((value for key, value in (extra or {}).items() if key.lower() == "content-security-policy"), DEFAULT_CSP)
         self.send_header("Content-Security-Policy", csp_value)
         if extra:
@@ -1152,6 +1152,10 @@ class Handler(BaseHTTPRequestHandler):
         if host not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}", f"[::1]:{self.server.server_port}"): return False
         origin = self.headers.get("Origin")
         if origin and origin not in (f"http://127.0.0.1:{self.server.server_port}", f"http://localhost:{self.server.server_port}"): return False
+        # Fetch Metadata provides an additional browser CSRF boundary. Older clients
+        # may omit the header; when present, API requests must be same-origin.
+        fetch_site = self.headers.get("Sec-Fetch-Site", "")
+        if fetch_site and fetch_site != "same-origin": return False
         return secrets.compare_digest(self.headers.get("X-DevConsole-Token", ""), TOKEN)
 
     def _body_json(self, limit: int = MAX_BODY) -> dict:
