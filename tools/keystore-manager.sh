@@ -76,7 +76,12 @@ case "$action" in
     output="$destination/$(basename "$keystore_path")"
     [[ ! -e "$output" && ! -L "$output" ]] || { echo "Refusing to overwrite existing backup: $output" >&2; exit 1; }
     cp -- "$keystore_path" "$output"
-    printf 'Copied keystore to Android shared storage. This copy is unencrypted.\nPath: %s\nAlias: %s\n' "$output" "$alias_value"
+    if ! cmp -s -- "$keystore_path" "$output"; then
+      rm -f -- "$output"
+      echo "The exported copy did not match the private keystore; the incomplete copy was removed." >&2
+      exit 1
+    fi
+    printf 'Copied and verified keystore in Android shared storage. This copy is unencrypted.\nPath: %s\nAlias: %s\n' "$output" "$alias_value"
     ;;
   *)
     echo "Usage: keystore-manager.sh {create|export} SIGNING_DIR PROFILE_FILE [KEYSTORE_PATH ALIAS]" >&2
