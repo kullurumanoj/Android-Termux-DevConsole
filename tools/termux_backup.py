@@ -1003,6 +1003,12 @@ def decrypt_archive(encrypted: Path, plain: Path, password: str) -> None:
 def safe_member_path(name: str) -> PurePosixPath:
     if not name or "\x00" in name or "\\" in name:
         raise BackupError("The snapshot contains an invalid archive path.")
+    # tarfile writes directory names with one trailing slash. Normalize only
+    # that canonical directory form; internal or repeated empty segments remain invalid.
+    if name.endswith("/"):
+        name = name[:-1]
+        if not name or name.endswith("/"):
+            raise BackupError("The snapshot contains a path that could escape its restore directory.")
     raw_parts = name.split("/")
     if any(part in ("", ".", "..") for part in raw_parts):
         raise BackupError("The snapshot contains a path that could escape its restore directory.")
@@ -1032,6 +1038,8 @@ def _inspect_snapshot_archive(
             metadata_names: set[str] = set()
             for member in members:
                 path = safe_member_path(member.name)
+                if member.name.endswith("/") and not member.isdir():
+                    raise BackupError("Only directory entries may have a trailing slash.")
                 if path in seen:
                     raise BackupError("The snapshot contains duplicate archive paths; restore was stopped.")
                 seen.add(path)

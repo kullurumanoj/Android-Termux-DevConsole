@@ -122,6 +122,7 @@ def _redact_diagnostic_text(value: object) -> str:
     text = _DIAGNOSTIC_URL_USERINFO_RE.sub(r"\1[REDACTED]@", text)
     text = re.sub(r"(?i)https?://github\.com/[^/\s?#]+/[^/\s?#]+", "https://github.com/[REDACTED_REPOSITORY]", text)
     text = re.sub(r"(?i)git@github\.com:[^/\s:]+/[^\s]+", "git@github.com:[REDACTED_REPOSITORY]", text)
+    text = re.sub(r"(?i)(\b(?:repo|repository|remote|origin)\s*[:=]\s*)[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", r"\1[REDACTED_REPOSITORY]", text)
     for root in {str(Path.home()), os.environ.get("HOME", ""), "/storage/emulated/0"}:
         if root and root not in ("/", "~"):
             text = text.replace(root, "~" if root == str(Path.home()) else "[REDACTED_LOCAL_PATH]")

@@ -29,6 +29,8 @@ class BackupPathTests(unittest.TestCase):
                          ("prefix-etc", "apt", "sources.list"))
         self.assertEqual(backup.safe_member_path("metadata/manifest.json").parts,
                          ("metadata", "manifest.json"))
+        self.assertEqual(backup.safe_member_path("home/project/").parts,
+                         ("home", "project"))
 
     def test_archive_path_rejects_escape_and_noncanonical_segments(self):
         for value in (
@@ -38,6 +40,35 @@ class BackupPathTests(unittest.TestCase):
             with self.subTest(value=value):
                 with self.assertRaises(backup.BackupError):
                     backup.safe_member_path(value)
+
+    def test_tarfile_directory_entries_with_trailing_slash_restore_successfully(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "source"
+            (source / "nested").mkdir(parents=True)
+            (source / "nested" / "value.txt").write_text("staged directory entry", encoding="utf-8")
+            archive = root / "directory.tar.gz"
+            with tarfile.open(archive, "w:gz") as tar:
+                tar.add(source, arcname="home/project")
+                for name, payload in (
+                    ("metadata/manifest.json", b'{"format":"android-termux-devconsole-backup","format_version":2}'),
+                    ("metadata/packages-manual.txt", b""),
+                ):
+                    info = tarfile.TarInfo(name)
+                    info.size = len(payload)
+                    tar.addfile(info, io.BytesIO(payload))
+            old_home, old_prefix = backup.HOME, backup.PREFIX
+            home, prefix = root / "home", root / "prefix"
+            home.mkdir()
+            prefix.mkdir()
+            backup.HOME, backup.PREFIX = home, prefix
+            try:
+                count, _ = backup.extract_snapshot(archive, {"home"})
+                self.assertEqual(count, 1)
+                self.assertEqual((home / "project/nested/value.txt").read_text(encoding="utf-8"),
+                                 "staged directory entry")
+            finally:
+                backup.HOME, backup.PREFIX = old_home, old_prefix
 
     def test_symlink_must_be_relative_and_remain_within_tree(self):
         self.assertTrue(backup.safe_relative_symlink(("repo", "link"), "target"))

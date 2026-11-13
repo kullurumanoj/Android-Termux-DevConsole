@@ -114,15 +114,15 @@ The restore operation:
 1. Downloads the encrypted GitHub Release asset when applicable.
 2. Checks the SHA-256 checksum before decryption.
 3. Verifies GPG authentication and AES-256 decryption.
-4. Validates every archive path, entry type and symbolic link before extraction.
-5. Restores repository configuration, then reinstalls the saved Termux packages from currently available repositories. It never copies old dpkg state over the fresh Termux installation.
-6. Restores HOME projects/configuration and the preserved Gradle distribution data.
-7. Extracts the Android SDK into a temporary staging directory, checks required SDK files and recorded native-tool SHA-256 values, then swaps it into $PREFIX/opt/android-sdk. The previous SDK is retained until the replacement passes validation; interrupted swaps are detected and recovered on the next restore.
+4. Preflights the complete tar archive before writing: canonical paths, duplicate names, supported entry types, symbolic-link containment, file-as-parent collisions, member count, metadata size, per-file size, total uncompressed size, and payload read/CRC integrity. Restore refuses archives above 100,000 entries, 8 GiB per file, 16 GiB total uncompressed data, or 8 MiB metadata.
+5. Checks free space for staged archive content, pre-restore file copies and a 32 MiB reserve. HOME and PREFIX must be on the same filesystem so the rollback journal can protect the whole selected tree.
+6. Stages HOME, $PREFIX/etc and $PREFIX/opt content privately before changing live paths. A write-ahead journal and per-target snapshots allow an ordinary failure to roll back; if the process is interrupted during apply, the next restore attempts journal recovery before starting another restore.
+7. Validates a staged Android SDK against the manifest's required paths and recorded native-tool SHA-256 values before it is applied as part of the same filesystem transaction. Existing files are preserved until the transaction applies successfully.
 8. Verifies the saved Java and Javac executables can both run before changing Java selection. Incomplete JDK directories are not selected automatically.
 9. Rebuilds portable ANDROID_HOME/ANDROID_SDK_ROOT/JAVA_HOME and SDK PATH configuration for the current PREFIX, and rebases the Gradle AAPT2 override when its saved target exists.
 10. Runs the post-restore toolchain doctor. File extraction alone is not reported as a successful toolchain restore.
 
-Restore replaces files at matching paths and leaves unrelated files alone. SDK replacement has an explicit staging/rollback boundary. The archive never restores package-manager state and does not perform git reset, git clean, force-push or project branch changes.
+Restore replaces archive entries at matching paths and leaves unrelated files alone. Filesystem changes across HOME, $PREFIX/etc and $PREFIX/opt share one staging and rollback boundary. A failed apply is rolled back; an interrupted apply is recovered at the next restore. Package-manager installs, Java alternatives, shell configuration and the DevConsole installer are subsequent operations and are not globally reversible. The archive never restores package-manager database state and does not perform git reset, git clean, force-push or project branch changes.
 
 Termux package versions are reinstalled from current repositories where available; exact historical package versions cannot be guaranteed. The report lists missing packages and unavailable Gradle archives instead of silently treating them as restored. Gradle dependency caches/build outputs remain excluded and may need to be recreated or downloaded.
 
@@ -196,7 +196,7 @@ The archive does **not** include:
 - Disposable Gradle dependency caches, daemon state, build outputs, APK/AAB artifacts, npm/pip caches, incomplete downloads or package-manager databases.
 - Termux package binaries outside the Android SDK copied as raw files. Termux-managed JDK/native packages are reinstalled using the saved package inventory and current repositories; exact versions depend on availability.
 
-The complete SDK and Gradle distributions can be large. Before a full backup, DevConsole reports uncompressed HOME/Gradle and SDK sizes, makes a conservative free-space check for temporary archive and shared encrypted output storage, and refuses to start if space is inadequate. Actual compressed archive size is shown when backup completes. If storage is constrained, `android-devconsole backup local --lightweight` explicitly omits the Android SDK and Gradle distributions; do not use that option when preparing for a Termux uninstall that must restore the full toolchain.
+The complete SDK and Gradle distributions can be large. Before backup, DevConsole reports uncompressed HOME/Gradle and SDK sizes and checks temporary/output storage. Before restore, it separately checks free space for staging, rollback copies and a safety reserve, and refuses to start if space is inadequate. Actual compressed archive size is shown when backup completes. If storage is constrained, `android-devconsole backup local --lightweight` explicitly omits the Android SDK and Gradle distributions; do not use that option when preparing for a Termux uninstall that must restore the full toolchain.
 
 ## Operational notes
 
