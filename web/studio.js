@@ -54,13 +54,17 @@
  function hasStartedBuild(){return buildWorkflowLocked||!!rememberedBuildJob();}
  function applyBuildWorkflowLock(){
   const locked=hasStartedBuild();buildWorkflowLocked=locked;
-  const disableWithin=(root,except=[])=>{if(!root)return;root.querySelectorAll("button,input,select,textarea").forEach(control=>{if(!except.includes(control.id))control.disabled=locked;});};
+  const disableWithin=(root,except=[])=>{if(!root)return;root.querySelectorAll("button,input,select,textarea").forEach(control=>{
+   if(except.includes(control.id))return;
+   if(locked){if(control.dataset.buildLockDisabled===undefined)control.dataset.buildLockDisabled=control.disabled?"1":"0";control.disabled=true;}
+   else if(control.dataset.buildLockDisabled!==undefined){control.disabled=control.dataset.buildLockDisabled==="1";delete control.dataset.buildLockDisabled;}
+  });};
   ["step1","step2","step3"].forEach(id=>disableWithin($(id)));
   disableWithin($("step4"),["startBuild","cancelBuild","viewResult","copyLiveLog","copyResultLog","shareResultLog"]);
   disableWithin($("step5"),["buildAgain","viewResult","copyResultLog","shareResultLog","copyDebugPath","copyReleasePath","copyAabPath","downloadAab","installDebug","installRelease","copyDebug","copyRelease"]);
-  const tools=$("workspaceTools");if(tools)tools.disabled=locked;
-  document.querySelectorAll("[data-back]").forEach(button=>{button.disabled=locked;button.setAttribute("aria-disabled",String(locked));});
-  const newWorkflow=$("newWorkflow");if(newWorkflow){newWorkflow.disabled=locked;newWorkflow.classList.toggle("hidden",locked);}
+  const tools=$("workspaceTools");if(tools){if(locked){if(tools.dataset.buildLockDisabled===undefined)tools.dataset.buildLockDisabled=tools.disabled?"1":"0";tools.disabled=true;}else if(tools.dataset.buildLockDisabled!==undefined){tools.disabled=tools.dataset.buildLockDisabled==="1";delete tools.dataset.buildLockDisabled;}}
+  document.querySelectorAll("[data-back]").forEach(button=>{if(locked){if(button.dataset.buildLockDisabled===undefined)button.dataset.buildLockDisabled=button.disabled?"1":"0";button.disabled=true;}else if(button.dataset.buildLockDisabled!==undefined){button.disabled=button.dataset.buildLockDisabled==="1";delete button.dataset.buildLockDisabled;}button.setAttribute("aria-disabled",String(button.disabled));});
+  const newWorkflow=$("newWorkflow");if(newWorkflow){if(locked){if(newWorkflow.dataset.buildLockHidden===undefined)newWorkflow.dataset.buildLockHidden=newWorkflow.classList.contains("hidden")?"1":"0";newWorkflow.disabled=true;newWorkflow.classList.add("hidden");}else{newWorkflow.disabled=false;if(newWorkflow.dataset.buildLockHidden==="1")newWorkflow.classList.add("hidden");else if(newWorkflow.dataset.buildLockHidden==="0")newWorkflow.classList.remove("hidden");delete newWorkflow.dataset.buildLockHidden;}}
   const start=$("startBuild");if(start&&locked&&!buildRetryRequested){start.disabled=true;start.setAttribute("aria-disabled","true");start.title="This workflow has already started. Use Build Again to retry the same project and configuration.";}
   document.body.dataset.buildLocked=locked?"true":"false";
  }
