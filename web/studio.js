@@ -50,6 +50,20 @@
  }
 
  let activeOperationTitle="",activeOperationPurpose="",activeOperationJobId="",lastBuildJobId="";
+ let buildWorkflowLocked=false,buildRetryRequested=false;
+ function hasStartedBuild(){return buildWorkflowLocked||!!rememberedBuildJob();}
+ function applyBuildWorkflowLock(){
+  const locked=hasStartedBuild();buildWorkflowLocked=locked;
+  const disableWithin=(root,except=[])=>{if(!root)return;root.querySelectorAll("button,input,select,textarea").forEach(control=>{if(!except.includes(control.id))control.disabled=locked;});};
+  ["step1","step2","step3"].forEach(id=>disableWithin($(id)));
+  disableWithin($("step4"),["cancelBuild","viewResult","copyLiveLog","copyResultLog","shareResultLog"]);
+  disableWithin($("step5"),["buildAgain","viewResult","copyResultLog","shareResultLog","copyDebugPath","copyReleasePath","copyAabPath","downloadAab","installDebug","installRelease","copyDebug","copyRelease"]);
+  const tools=$("workspaceTools");if(tools)tools.disabled=locked;
+  document.querySelectorAll("[data-back]").forEach(button=>{button.disabled=locked;button.setAttribute("aria-disabled",String(locked));});
+  const newWorkflow=$("newWorkflow");if(newWorkflow){newWorkflow.disabled=locked;newWorkflow.classList.toggle("hidden",locked);}
+  const start=$("startBuild");if(start&&locked&&!buildRetryRequested){start.disabled=true;start.setAttribute("aria-disabled","true");start.title="This workflow has already started. Use Build Again to retry the same project and configuration.";}
+  document.body.dataset.buildLocked=locked?"true":"false";
+ }
  let lastBuildArtifacts=[],lastBuildRemoteUrl="",workspaceRefreshInProgress=false;
  function mountOperationDock(purpose){
   const dock=$("operationDock");let host=null,before=null;
@@ -243,9 +257,9 @@
   }catch(_){branchFetchCompletedAt=0;branchFetchRequired=true;}
  }
  function buildJobStorageKey(){return BUILD_JOB_STORAGE_KEY+"."+selectedProfileSlug;}
- function rememberBuildJob(jobId){try{sessionStorage.setItem(buildJobStorageKey(),jobId);}catch(_){}}
+ function rememberBuildJob(jobId){try{sessionStorage.setItem(buildJobStorageKey(),jobId);}catch(_){}buildWorkflowLocked=true;applyBuildWorkflowLock();}
  function rememberedBuildJob(){try{return sessionStorage.getItem(buildJobStorageKey())||"";}catch(_){return "";}}
- function forgetBuildJob(){try{sessionStorage.removeItem(buildJobStorageKey());}catch(_){}}
+ function forgetBuildJob(){try{sessionStorage.removeItem(buildJobStorageKey());}catch(_){}buildWorkflowLocked=false;buildRetryRequested=false;applyBuildWorkflowLock();}
  function isTerminalJob(status){return ["completed","failed","cancelled","interrupted"].includes(status);}
  function safeGitHubRunUrl(value){
   const candidate=String(value||"").trim();
@@ -311,6 +325,7 @@
    }
   }
   function showStep(n,focusHeading=true,persistNavigation=true){
+   if(hasStartedBuild()&&n<4){recordClientDiagnostic("navigation-blocked","Attempted to leave a workflow after build submission.");n=lastJobPurpose==="build"&&jobDone?5:4;}
    closeAllCustomSelects(false);
    setAppView("workflow");
    activeStep=n;
@@ -349,6 +364,7 @@
    if(heading&&focusHeading){heading.setAttribute("tabindex","-1");heading.focus({preventScroll:true});}
   }
   function showToolsView(viewId="utilityHome",persistNavigation=true){
+   if(hasStartedBuild()){notify("Workspace tools are locked after a build starts. Continue from the build result.", "warning");showStep(lastJobPurpose==="build"&&jobDone?5:4,false);return;}
    closeAllCustomSelects(false);
    setAppView("tools");
    recordClientDiagnostic("navigation","workspace-tools-"+viewId);
@@ -804,7 +820,7 @@ function formatBytes(bytes){
  function resetBuildProgressForNewRun(){
   activeOperationJobId="";lastBuildJobId="";
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="build";
-  lastBuildStatus="queued";lastBuildArtifacts=[];lastBuildRemoteUrl="";jobDone=false;forgetBuildJob();
+  lastBuildStatus="queued";lastBuildArtifacts=[];lastBuildRemoteUrl="";jobDone=false;buildWorkflowLocked=true;buildRetryRequested=false;applyBuildWorkflowLock();
   $("progressPanel").classList.remove("hidden");
   $("progressActivity").dataset.state="queued";
   $("progressTitle").textContent="Submitting build…";
@@ -884,7 +900,7 @@ function formatBytes(bytes){
        :"This operation's job record is no longer available. Refresh the workspace and retry if needed.";
       if(purpose==="build")buildFailure(message,true);else operationFailure(message,true,purpose);
       if(purpose==="build"){
-       activeJob=null;forgetBuildJob();lastJobId="";lastLog="";jobDone=false;lastBuildStatus="";
+       activeJob=null;lastJobId="";lastLog="";jobDone=false;lastBuildStatus="unknown";buildWorkflowLocked=true;applyBuildWorkflowLock();
        $("progressTitle").textContent="Build status unavailable";$("progressStatus").textContent="Unknown";
        $("buildLog").textContent=message;$("quietNotice").textContent=message;
        renderBuildAvailability();$("viewResult").disabled=true;$("viewResult").textContent="View result";$("cancelBuild").disabled=true;
@@ -904,7 +920,7 @@ function formatBytes(bytes){
     if(purpose==="build"){
      const knownStatus=["queued","running","completed","failed","cancelled","interrupted"].includes(job.status);
      if(!knownStatus){
-      activeJob=null;lastBuildStatus="unknown";jobDone=false;
+      activeJob=null;lastBuildStatus="unknown";jobDone=false;buildWorkflowLocked=true;applyBuildWorkflowLock();
       buildFailure("DevConsole returned an unrecognized build state. The saved run ID is retained so this tab can check again.",true);
       renderBuildAvailability();
       return {status:"unknown",job_id:jobId,output:job.output||""};
@@ -929,7 +945,7 @@ function formatBytes(bytes){
     buildFailure(error.message,true);
     // A lost dashboard connection is not proof that Gradle is still running.
     // Keep the run ID for a later reattach, but release this tab's local UI guard.
-    activeJob=null;lastBuildStatus="unknown";$("cancelBuild").disabled=true;
+    activeJob=null;lastBuildStatus="unknown";buildWorkflowLocked=true;applyBuildWorkflowLock();$("cancelBuild").disabled=true;
     renderBuildAvailability();
    }else operationFailure(error.message,true,purpose);
    throw error;
@@ -1070,6 +1086,7 @@ function formatBytes(bytes){
   const savedHome=(profile&&profile.jdk_home)||"";
   let reason="";
   if(buildSubmitting||(activeJob&&!jobDone))reason="A build is already running.";
+  else if(hasStartedBuild()&&!buildRetryRequested)reason="This workflow has already started. Use Build Again to retry the same configuration.";
   else if(!profile||!selectedProfileSlug)reason="Select a project before starting a build.";
   else if(!synced||!selectedBranch||profile.branch!==selectedBranch)reason="Prepare the selected branch before starting a build. Return to Prepare and sync this branch.";
   else if(local){
@@ -1089,6 +1106,7 @@ function formatBytes(bytes){
   button.disabled=!!reason;
   button.setAttribute("aria-disabled",String(!!reason));
   button.title=reason||"Start the selected build.";
+  applyBuildWorkflowLock();
  }
  function renderJdkSettings(){
   const panel=$("jdkPanel");
@@ -1360,6 +1378,8 @@ function formatBytes(bytes){
  }
  async function startBuild(inputs){
   if(buildSubmitting||(activeJob&&!jobDone))return null;
+  if(hasStartedBuild()&&!buildRetryRequested)throw new Error("This workflow has already started. Use Build Again to retry the same configuration.");
+  buildRetryRequested=false;
   buildSubmitting=true;renderBuildAvailability();
   try{
    if(!synced||!selectedBranch||!profile||profile.branch!==selectedBranch)throw new Error("Prepare the selected branch before starting a build. Return to Prepare and sync this branch.");
@@ -2260,8 +2280,8 @@ function formatBytes(bytes){
   $("copyAabPath").onclick=()=>copyText($("aabPath").textContent).then(()=>notify("Release AAB path copied.","success")).catch(error=>notify(error.message,"error"));
   $("downloadAab").onclick=()=>downloadCurrentArtifact("Release AAB",$("downloadAab")).catch(error=>notify(error.message,"error"));
   $("copyResultLog").onclick=()=>copyLogs().catch(e=>notify(e.message));$("shareResultLog").onclick=shareLogs;
-  $("buildAgain").onclick=()=>{synced=!!(profile&&profile.branch===selectedBranch&&profile.build_head);if(synced)showStep(4);else{showStep(3);notify("Prepare the selected branch before building again.");}};
-  $("newWorkflow").onclick=()=>{clearBuildResumeStateForNewWorkflow();synced=false;selectedBranch=profile?profile.branch:"";showStep(1);};
+  $("buildAgain").onclick=()=>{if(!hasStartedBuild()||!isTerminalJob(lastBuildStatus)){notify("The current build must finish before it can be retried.","warning");return;}buildRetryRequested=true;renderBuildAvailability();showStep(4);};
+  $("newWorkflow").onclick=()=>{if(hasStartedBuild()){notify("A new workflow cannot be started after this workflow has begun.","warning");return;}clearBuildResumeStateForNewWorkflow();synced=false;selectedBranch=profile?profile.branch:"";showStep(1);};
   $("refreshHistory").onclick=()=>loadHistory();
   $("downloadDiagnostics").onclick=()=>downloadDiagnostics().catch(error=>notify("Diagnostics download failed: "+error.message,"error"));
   $("exportBuildDiagnostics").onclick=event=>downloadDiagnostics(event.currentTarget).catch(error=>notify("Diagnostics download failed: "+error.message,"error"));
@@ -2432,6 +2452,7 @@ function formatBytes(bytes){
    activeStep=navigation.step;
    showToolsView(navigation.utilityView,false);
   }else showStep(navigation.step,false,false);
+  if(rememberedBuildJob()){buildWorkflowLocked=true;applyBuildWorkflowLock();showStep(lastJobPurpose==="build"&&jobDone?5:4,false);}
   studioReady=true;
   if(startupHadConnectionLoss)flushClientDiagnostics();
   loadUpdateBranches();
