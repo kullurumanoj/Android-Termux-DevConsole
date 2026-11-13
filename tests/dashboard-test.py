@@ -600,6 +600,14 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
 
         # New signing-key creation, device export and DevConsole self-tests are
         # separate allowlisted actions with their own input and lock policies.
+        try:
+            request(base, token, "/api/action?profile=test", {
+                "action": "createkey",
+                "inputs": ["release-test", "CN=Dashboard Test", "3650", "store-pass-1", "key-pass-1"]
+            }, "POST")
+            raise AssertionError("unconfirmed key creation was accepted")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
         invalid_key = {
             "action": "createkey", "inputs": ["bad alias!", "CN=Test", "3650", "secret1", "secret2"],
             "confirmed": True
