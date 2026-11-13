@@ -1320,6 +1320,7 @@ def main():
             mobile.screenshot(path=str(artifacts / "studio-jdk-mobile.png"), full_page=True)
             mobile.locator('input[name="executionMode"][value="github"]').check()
             expect(jdk_panel).to_be_hidden()
+            expect(mobile.locator("#projectValidationOption")).to_be_hidden()
             expect(mobile.locator("#workflowPanel")).to_be_visible()
             build_trigger = mobile.locator("#buildKindPickerTrigger")
             build_trigger.click()
