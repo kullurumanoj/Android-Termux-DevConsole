@@ -1337,8 +1337,14 @@ def main():
             expect(mobile.locator("#createReleaseKeyDetails summary")).to_be_visible()
             expect(mobile.locator("#saveReleaseKeyToDevice")).to_be_hidden()
             mobile.locator("#createReleaseKeyDetails summary").click()
+            expect(mobile.locator("#newReleaseKeyPath")).to_be_visible()
             expect(mobile.locator("#newReleaseKeyAlias")).to_be_visible()
-            expect(mobile.locator("#newReleaseStorePasswordConfirm")).to_be_visible()
+            expect(mobile.locator("#newReleaseKeyValidity")).to_have_value("25")
+            for field_id in ("newReleaseFirstName", "newReleaseLastName", "newReleaseUnit",
+                             "newReleaseOrganization", "newReleaseCity", "newReleaseState",
+                             "newReleaseCountry", "newReleaseStorePasswordConfirm",
+                             "newReleaseKeyPassword", "newReleaseKeyPasswordConfirm"):
+                expect(mobile.locator("#" + field_id)).to_be_visible()
             release_file = mobile.locator("#releaseKeystoreFile")
             release_alias = mobile.locator("#releaseKeyAlias")
             expect(release_file).to_be_visible()
