@@ -1339,3 +1339,12 @@ button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
 }
 #releaseSigningPanel .signing-options>.notice:first-child{margin-top:8px}
 #releaseSigningPanel .signing-options .hint{max-width:68ch}
+
+/* Results: keep the just-built artifact prominent and tuck the alternate output away. */
+.other-artifacts-details{margin-top:12px;border:1px solid var(--dc-line);border-radius:15px;background:var(--dc-surface-soft);overflow:hidden}
+.other-artifacts-details>summary{display:flex;align-items:center;min-height:48px;padding:11px 14px;color:var(--dc-muted);font-size:13px;font-weight:650;cursor:pointer;list-style:none}
+.other-artifacts-details>summary::-webkit-details-marker{display:none}
+.other-artifacts-details>summary::after{content:"Show";margin-left:auto;padding:3px 9px;border:1px solid var(--dc-line);border-radius:999px;font-size:10px;font-weight:650}
+.other-artifacts-details[open]>summary::after{content:"Hide"}
+.other-artifacts-details>.artifact-grid{padding:0 12px 12px}
+#artifactPrimaryLabel{margin:12px 0 8px;font-size:13px;font-weight:700;color:var(--dc-ink)}
