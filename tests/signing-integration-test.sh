@@ -277,6 +277,27 @@ grep -q 'application/vnd.android.package-archive' "$TMP/install-capture/args"
 grep -q 'app-release.apk' "$TMP/install-capture/args"
 grep -q 'Installer hand-off request sent to Android' "$TMP/install-release-output"
 
+# A symlink whose resolved APK remains inside the build worktree is safe and
+# must be accepted by the same installer validation path.
+internal_link="$TMP/worktree/app/build/outputs/apk/release/app-release-internal.apk"
+ln -s 'app-release.apk' "$internal_link"
+sed -i 's#^RELEASE_APK_RELATIVE_PATH=.*#RELEASE_APK_RELATIVE_PATH="app/build/outputs/apk/release/app-release-internal.apk"#' "$CONFIG/profiles/signing-test.conf"
+if ! HOME="$TMP/home" \
+  DEVCONSOLE_APKSIGNER_LOG="$TMP/apksigner-verifications" \
+  DEVCONSOLE_INSTALL_CAPTURE="$TMP/install-capture" \
+  ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
+  ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
+  ANDROID_DEVCONSOLE_NONINTERACTIVE=1 \
+  ANDROID_DEVCONSOLE_CONFIRM=1 \
+  PATH="$TMP/bin:$PATH" \
+  bash "$ROOT/bin/android-devconsole" --web-action installrelease > "$TMP/install-release-internal-symlink-output" 2>&1; then
+  cat "$TMP/install-release-internal-symlink-output"
+  exit 1
+fi
+grep -q 'Installer hand-off request sent to Android' "$TMP/install-release-internal-symlink-output"
+grep -q 'app-release-internal.apk' "$TMP/install-capture/args"
+sed -i 's#^RELEASE_APK_RELATIVE_PATH=.*#RELEASE_APK_RELATIVE_PATH="app/build/outputs/apk/release/app-release.apk"#' "$CONFIG/profiles/signing-test.conf"
+
 # A tiny Release file must be rejected before Android receives it.
 printf '\nRELEASE_APK_MIN_BYTES=20000000\n' >> "$CONFIG/profiles/signing-test.conf"
 if HOME="$TMP/home" \
