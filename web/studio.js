@@ -1280,6 +1280,8 @@ function formatBytes(bytes){
   renderBuildAvailability();
  }
  function renderExecution(){
+  const validationOption=$("projectValidationOption");
+  validationOption.classList.toggle("hidden",executionMode==="github"||$("buildKind").value==="validate");
   $("executionTitle").textContent=executionLabels[executionMode]+" · "+$("buildKind").selectedOptions[0].textContent;
   $("executionSub").textContent=executionMode==="github"?"Builds remotely on GitHub.":"Builds a separate working copy on this phone.";
   $("executionBranch").textContent="Branch: "+(profile?profile.branch:selectedBranch);
@@ -1303,17 +1305,17 @@ function formatBytes(bytes){
     if(selectedMode!==savedMode||(selectedMode==="custom"&&selectedHome!==(profile.jdk_home||"")))
      throw new Error("Save the changed JDK preference before starting the build.");
    }
-   if(executionMode!=="github"&&task!=="validate"&&$("runProjectValidation").checked){
-     $("progressTitle").textContent="Running project validation before build…";
-     $("viewResult").disabled=true;
-     await startAction("validate",[],"Project tests, lint and validation tasks",false,"action");
-    }
     if(executionMode==="github"&&!workflow)throw new Error("Select a GitHub Actions workflow.");
    if(task==="release"&&executionMode==="github"&&profile){
     const releaseRef=(profile.github_release_ref||"main").trim()||"main";
     if(profile.branch!==releaseRef)throw new Error("This project's GitHub Release ref is configured as "+releaseRef+". Select that branch or change GITHUB_RELEASE_REF in the project profile.");
    }
    if(executionMode!=="github"&&task==="release"&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))throw new Error("Release signing is not ready. Configure the existing production keystore in the Release signing section above, then enable Local Termux signing.");
+   if(executionMode!=="github"&&task!=="validate"&&$("runProjectValidation").checked){
+     $("progressTitle").textContent="Running project validation before build…";
+     $("viewResult").disabled=true;
+     await startAction("validate",[],"Project tests, lint and validation tasks",false,"action");
+    }
    $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
    try{
     const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[]},"build");
