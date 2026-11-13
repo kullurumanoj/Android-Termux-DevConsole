@@ -1266,7 +1266,7 @@ body{
  border-color:rgba(190,218,218,.24);
 }
 /* One shared minimum hit area for all button-like controls, including compact chrome. */
-button,summary,[role="button"],a.btn{min-height:44px}
+button.btn.small,.updatebar-actions>.btn,.update-actions .btn,.update-controls>summary,button.iconbtn,button.branch-picker-trigger,button.studio-select-trigger,.settings summary,.history-log summary,.guide-advanced summary,[role="button"],a.btn{min-height:44px}
 .iconbtn,.branch-picker-trigger,.studio-select-trigger{min-width:44px;min-height:44px}
 button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
 :focus-visible{scroll-margin:12px}
