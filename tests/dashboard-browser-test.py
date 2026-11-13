@@ -351,7 +351,8 @@ class StudioHandler(BaseHTTPRequestHandler):
         if path == "/api/action":
             action = body.get("action", "")
             self.server.last_action = action
-            job = {"id": "copy-browser-1", "action": action, "label": "Copy Debug APK",
+            label = "Complete DevConsole verification suite" if action == "selftest" else "Copy Debug APK"
+            job = {"id": "copy-browser-1", "action": action, "label": label,
                    "status": "completed", "started_at": stamp, "finished_at": stamp, "exit_code": 0,
                    "current_task": "Copied", "last_output_at": stamp, "elapsed_seconds": 1,
                    "output": "APK_COPY_PATH=/sdcard/Download/example-1.2.3.apk"}
