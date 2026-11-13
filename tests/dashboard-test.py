@@ -284,6 +284,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'async function loadJdkSettings(force=false)' in html
         assert 'async function saveJdkPreference()' in html
         assert 'id="releaseSigningPanel"' in html and 'id="configureReleaseKey"' in html
+        assert 'id="createReleaseKeyDetails"' in html and 'id="newReleaseKeyPasswordConfirm"' in html
+        assert 'id="saveReleaseKeyToDevice"' in html and 'id="runDevConsoleTests"' in html
+        assert 'id="projectValidationOption"' in html and 'id="runProjectValidation"' in html
+        assert 'async function createNewReleaseKeystore()' in html
+        assert 'await startAction("selftest",[],"Complete DevConsole verification suite"' in html
         assert 'id="installFeedback"' in html and 'id="installLog"' in html
         assert 'id="debugCopyHint"' in html and 'id="releaseCopyHint"' in html
         assert 'function renderArtifactActions()' in html
