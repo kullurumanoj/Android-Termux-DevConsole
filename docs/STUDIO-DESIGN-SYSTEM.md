@@ -25,6 +25,9 @@ The shared token layer is in web/studio.css under the --dc-* namespace. Componen
 | --dc-accent / --dc-accent-strong / --dc-accent-soft | Primary actions, focus and selection |
 | --dc-shadow / --dc-shadow-soft | Page elevation and restrained control elevation |
 | --dc-radius-xl / --dc-radius-lg / --dc-radius-md | Panel, card and control radii |
+| --dc-glass-bg / --dc-glass-bg-strong | Translucent base and emphasized glass layers |
+| --dc-glass-edge / --dc-glass-highlight | Glass edge definition and inset light |
+| --dc-glass-shadow / --dc-glass-blur | Layer depth and backdrop treatment |
 
 Light and dark theme values must be defined together. Status colors are semantic and should continue to distinguish success, warning, failure and neutral states rather than rely on accent color alone.\n\n### Glass surfaces\n\nThe dashboard uses a real layered-glass treatment, not simply dark translucent panels: the canvas has soft ambient color fields; primary panels use translucent gradients, backdrop blur and saturation; cards use a lighter secondary glass layer; borders include subtle edge highlights; and elevation uses broad soft shadows plus a restrained inset highlight. Dark mode must preserve the same depth hierarchy with low-opacity cool highlights and readable text. Controls and text fields remain more opaque than decorative surfaces for legibility. Always provide a solid-surface fallback when backdrop-filter is unavailable. Do not use blur as a substitute for contrast.
 
