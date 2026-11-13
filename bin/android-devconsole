@@ -986,6 +986,19 @@ run_release_gradle() {
   fi
   set -e
   printf '\nGradle exit code: %s\n' "$status"
+  if ((status == 0)) && [[ ! -f "$BUILD_WORKTREE_DIR/$RELEASE_APK_RELATIVE_PATH" ]]; then
+    local unsigned_candidate=""
+    unsigned_candidate="$(find "$gradle_dir" -type f -path "*/build/outputs/apk/release/*-unsigned.apk" -print -quit 2>/dev/null || true)"
+    if [[ -n "$unsigned_candidate" ]]; then
+      printf 'Release artifact diagnosis: Gradle produced an unsigned APK at %s, but the configured Release artifact is %s.\n' "$unsigned_candidate" "$BUILD_WORKTREE_DIR/$RELEASE_APK_RELATIVE_PATH" >&2
+      if [[ "$mode" == local ]]; then
+        printf 'Local signing was requested, but Gradle did not produce a signed APK. Check that the app module consumes the DevConsole signing environment variables and assigns the release signingConfig. The unsigned APK will not be renamed or accepted.\n' >&2
+      else
+        printf 'The project may use a different Release output filename. Update RELEASE_APK_RELATIVE_PATH only after confirming the intended artifact and signing policy.\n' >&2
+      fi
+      status=1
+    fi
+  fi
   if ((status == 0)); then
     local verify_signing=false
     # A locally signed Release must never pass validation without a verified signature.
