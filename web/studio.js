@@ -1743,8 +1743,10 @@ function formatBytes(bytes){
  async function createNewReleaseKeystore(){
   const alias=$("newReleaseKeyAlias").value.trim(),owner=$("newReleaseKeyOwner").value.trim();
   const validity=$("newReleaseKeyValidity").value.trim(),store=$("newReleaseStorePassword").value,key=$("newReleaseKeyPassword").value;
-  if(!alias||!owner||!validity||!store||!key)throw new Error("Complete every new-key field.");
+  const storeConfirm=$("newReleaseStorePasswordConfirm").value,keyConfirm=$("newReleaseKeyPasswordConfirm").value;
+  if(!alias||!owner||!validity||!store||!key||!storeConfirm||!keyConfirm)throw new Error("Complete every new-key field.");
   if(store.length<6||key.length<6)throw new Error("Use passwords with at least 6 characters.");
+  if(store!==storeConfirm||key!==keyConfirm)throw new Error("The password confirmations do not match.");
   if(!/^[0-9]{1,6}$/.test(validity)||Number(validity)<365)throw new Error("Certificate validity must be at least 365 days.");
   if(!await confirmAction("Generate a new signing identity? It normally cannot update an app installed with a different key. Continue only for a new app or a supported Play App Signing/key-rotation setup.","Create new signing key","Generate key"))return;
   const button=$("createReleaseKey");button.disabled=true;
@@ -1752,7 +1754,7 @@ function formatBytes(bytes){
   try{
    await startAction("createkey",[alias,owner,validity,store,key],"Creating new release signing key");
    await startAction("signmode",["local"],"Enabling Local Termux release signing");
-   $("newReleaseStorePassword").value="";$("newReleaseKeyPassword").value="";
+   $("newReleaseStorePassword").value="";$("newReleaseStorePasswordConfirm").value="";$("newReleaseKeyPassword").value="";$("newReleaseKeyPasswordConfirm").value="";
    $("releaseKeyAlias").value=alias;editingReleaseKey=false;
    await refreshState();renderExecution();
    $("createReleaseKeyFeedback").textContent="New signing key created, validated and saved privately. Passwords were not retained.";
