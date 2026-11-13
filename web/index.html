@@ -197,7 +197,9 @@
      <label class="section-label" for="newReleaseKeyOwner">Certificate owner</label><input class="field" id="newReleaseKeyOwner" value="CN=Android Release, OU=Mobile, O=Your Organization, C=IN" autocomplete="off">
      <label class="section-label" for="newReleaseKeyValidity">Certificate validity (days)</label><input class="field" id="newReleaseKeyValidity" type="number" min="365" max="999999" value="10000" inputmode="numeric">
      <label class="section-label" for="newReleaseStorePassword">New keystore password</label><input class="field" id="newReleaseStorePassword" type="password" autocomplete="new-password" placeholder="At least 6 characters">
+     <label class="section-label" for="newReleaseStorePasswordConfirm">Confirm keystore password</label><input class="field" id="newReleaseStorePasswordConfirm" type="password" autocomplete="new-password" placeholder="Re-enter keystore password">
      <label class="section-label" for="newReleaseKeyPassword">New private-key password</label><input class="field" id="newReleaseKeyPassword" type="password" autocomplete="new-password" placeholder="At least 6 characters">
+     <label class="section-label" for="newReleaseKeyPasswordConfirm">Confirm private-key password</label><input class="field" id="newReleaseKeyPasswordConfirm" type="password" autocomplete="new-password" placeholder="Re-enter private-key password">
      <button class="btn block" id="createReleaseKey" type="button">Generate &amp; save new key</button>
      <p class="hint" id="createReleaseKeyFeedback" role="status" aria-live="polite">The new key is generated inside private Termux storage and validated before activation.</p>
     </div>
