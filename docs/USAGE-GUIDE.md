@@ -88,7 +88,7 @@ Choose the configured operation:
 - For Debug or Release builds, the optional **Run project validation before this build** checkbox runs that same configured validation task list first and stops the build if it fails.
 - **Release APK** runs the profile's Release task list.
 
-Task names and APK/AAB output paths are profile settings. Studio does not guess the Gradle tasks for every Android app.
+Task names and APK/AAB output paths are profile settings. Studio does not guess the Gradle tasks for every Android app. The pre-build checkbox is disabled when `GRADLE_VALIDATE_TASKS` is empty; configure the task list in the selected project profile before using it.
 
 **Release signing in the dashboard**
 
