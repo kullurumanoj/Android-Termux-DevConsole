@@ -1759,24 +1759,36 @@ function formatBytes(bytes){
  }
 
  async function createNewReleaseKeystore(){
-  const alias=$("newReleaseKeyAlias").value.trim(),owner=$("newReleaseKeyOwner").value.trim();
-  const validity=$("newReleaseKeyValidity").value.trim(),store=$("newReleaseStorePassword").value,key=$("newReleaseKeyPassword").value;
+  const path=$("newReleaseKeyPath").value.trim(),alias=$("newReleaseKeyAlias").value.trim();
+  const validityYears=Number($("newReleaseKeyValidity").value);
+  const validityDays=String(Math.round(validityYears*365));
+  const first=$("newReleaseFirstName").value.trim(),last=$("newReleaseLastName").value.trim();
+  const unit=$("newReleaseUnit").value.trim(),organization=$("newReleaseOrganization").value.trim();
+  const city=$("newReleaseCity").value.trim(),state=$("newReleaseState").value.trim(),country=$("newReleaseCountry").value.trim().toUpperCase();
+  const store=$("newReleaseStorePassword").value,key=$("newReleaseKeyPassword").value;
   const storeConfirm=$("newReleaseStorePasswordConfirm").value,keyConfirm=$("newReleaseKeyPasswordConfirm").value;
-  if(!alias||!owner||!validity||!store||!key||!storeConfirm||!keyConfirm)throw new Error("Complete every new-key field.");
+  const certificateFields=[first,last,unit,organization,city,state];
+  if(!path||!alias||!first||!last||!store||!key||!storeConfirm||!keyConfirm)
+   throw new Error("Complete the keystore path, alias, first and last name, and both password pairs.");
+  if(!/^[A-Za-z0-9_.-]{1,128}$/.test(alias))throw new Error("Use letters, numbers, dots, underscores or hyphens for the key alias.");
+  if(!/^(~\/|\/|[A-Za-z0-9_.-])/.test(path)||!/[.]((jks)|(keystore))$/i.test(path))throw new Error("Enter a valid .jks or .keystore file path.");
+  if(!Number.isInteger(validityYears)||validityYears<1||validityYears>100)throw new Error("Certificate validity must be between 1 and 100 years.");
+  if(country&&!/^[A-Z]{2}$/.test(country))throw new Error("Country code must contain two letters, such as IN or US.");
+  if(certificateFields.some(value=>value.length>128||/[,+=<>#;"\\]/.test(value)))throw new Error("Certificate fields must be at most 128 characters and cannot contain X.500 separator characters.");
   if(store.length<6||key.length<6)throw new Error("Use passwords with at least 6 characters.");
   if(store!==storeConfirm||key!==keyConfirm)throw new Error("The password confirmations do not match.");
-  if(!/^[0-9]{1,6}$/.test(validity)||Number(validity)<365)throw new Error("Certificate validity must be at least 365 days.");
   const replacementWarning=editingReleaseKey
-   ?"This will make a newly generated key the active signing key for this project. The previous keystore file will be retained unchanged in private Termux storage, but builds signed with the new key normally cannot update installations signed with the previous key."
+   ?"This will make a newly generated key the active signing key for this project. The previous keystore file will be retained unchanged, but builds signed with the new key normally cannot update installations signed with the previous key."
    :"A new signing identity normally cannot update an app installed with a different key.";
-  if(!await confirmAction(replacementWarning+" Continue only for a new app, or when your Play App Signing/key-rotation setup explicitly supports it.","Create new signing key",editingReleaseKey?"Replace active key":"Generate key"))return;
+  if(!await confirmAction(replacementWarning+" The keystore will be created at "+path+". Continue only for a new app, or when your Play App Signing/key-rotation setup explicitly supports it.","Create new signing key",editingReleaseKey?"Replace active key":"Generate key"))return;
   const button=$("createReleaseKey");button.disabled=true;
-  $("createReleaseKeyFeedback").textContent="Generating and validating the new key inside private Termux storage…";
+  $("createReleaseKeyFeedback").textContent="Generating and validating the keystore at the selected private Termux path…";
   try{
-   await startAction("createkey",[alias,owner,validity,store,key,...(editingReleaseKey?["replace"]:[])],"Creating new release signing key");
+   const inputs=[path,alias,validityDays,first,last,unit,organization,city,state,country,store,key,...(editingReleaseKey?["replace"]:[])];
+   await startAction("createkey",inputs,"Creating new release signing key");
    $("releaseKeyAlias").value=alias;editingReleaseKey=false;
    renderExecution();
-   $("createReleaseKeyFeedback").textContent="New signing key created, validated and saved privately. Passwords were not retained.";
+   $("createReleaseKeyFeedback").textContent="New keystore created and validated at "+path+". Passwords were not retained.";
   }finally{
    $("newReleaseStorePassword").value="";$("newReleaseStorePasswordConfirm").value="";
    $("newReleaseKeyPassword").value="";$("newReleaseKeyPasswordConfirm").value="";
