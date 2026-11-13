@@ -1284,6 +1284,12 @@ function formatBytes(bytes){
  }
  function renderExecution(){
   const validationOption=$("projectValidationOption");
+  const validationTasks=String(profile&&profile.gradle_tasks&&profile.gradle_tasks.validate||"").trim();
+  const validationInput=$("runProjectValidation");
+  validationInput.disabled=!validationTasks;
+  $("projectValidationHelp").textContent=validationTasks
+   ?"Runs these configured Gradle tasks before the selected build: "+validationTasks
+   :"No validation tasks are configured for this project. Set GRADLE_VALIDATE_TASKS in its project profile to enable this option.";
   validationOption.classList.toggle("hidden",executionMode==="github"||$("buildKind").value==="validate");
   $("executionTitle").textContent=executionLabels[executionMode]+" · "+$("buildKind").selectedOptions[0].textContent;
   $("executionSub").textContent=executionMode==="github"?"Builds remotely on GitHub.":"Builds a separate working copy on this phone.";
@@ -1315,6 +1321,8 @@ function formatBytes(bytes){
    }
    if(executionMode!=="github"&&task==="release"&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))throw new Error("Release signing is not ready. Configure the existing production keystore in the Release signing section above, then enable Local Termux signing.");
    if(executionMode!=="github"&&task!=="validate"&&$("runProjectValidation").checked){
+     const validationTasks=String(profile&&profile.gradle_tasks&&profile.gradle_tasks.validate||"").trim();
+     if(!validationTasks)throw new Error("No project validation tasks are configured. Set GRADLE_VALIDATE_TASKS in this project's profile before enabling pre-build validation.");
      $("progressTitle").textContent="Running project validation before build…";
      $("viewResult").disabled=true;
      await startAction("validate",[],"Project tests, lint and validation tasks",false,"action",executionMode);
