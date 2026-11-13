@@ -39,7 +39,7 @@ printf 'Network use: none required; GitHub Actions are not invoked.\n'
 
 run_check "Shell syntax" bash -c '
   bash -n bin/android-devconsole install.sh tools/setup-aapt2-compat.sh \
-    tools/devconsole-local-checks.sh tests/smoke-test.sh \
+    tools/keystore-manager.sh tools/devconsole-local-checks.sh tests/smoke-test.sh \
     tests/signing-integration-test.sh tests/gradle-network-mode-test.sh \
     tests/gradle-profile-repair-test.sh tests/termux-device-setup-test.sh tests/aapt2-compat-test.sh
 '
