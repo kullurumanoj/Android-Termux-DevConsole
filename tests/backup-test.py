@@ -357,6 +357,101 @@ class BackupRestoreTests(unittest.TestCase):
 
 
 
+class RestoreTransactionTests(unittest.TestCase):
+    def _archive(self, target: Path, entries: dict[str, bytes]) -> Path:
+        archive = target / "transaction.tar.gz"
+        with tarfile.open(archive, "w:gz") as tar:
+            for name, data in (
+                ("metadata/manifest.json", b'{"format":"android-termux-devconsole-backup","format_version":2}'),
+                ("metadata/packages-manual.txt", b"git\n"),
+                *entries.items(),
+            ):
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                info.mode = 0o600
+                tar.addfile(info, io.BytesIO(data))
+        return archive
+
+    def test_archive_quota_and_duplicate_paths_fail_before_live_write(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "bad.tar.gz"
+            with tarfile.open(archive, "w:gz") as tar:
+                for name, data in (
+                    ("metadata/manifest.json", b'{"format":"android-termux-devconsole-backup","format_version":2}'),
+                    ("metadata/packages-manual.txt", b""),
+                    ("home/same.txt", b"one"),
+                    ("home/same.txt", b"two"),
+                ):
+                    info = tarfile.TarInfo(name)
+                    info.size = len(data)
+                    tar.addfile(info, io.BytesIO(data))
+            old_home, old_prefix = backup.HOME, backup.PREFIX
+            backup.HOME, backup.PREFIX = root / "home", root / "prefix"
+            backup.HOME.mkdir()
+            backup.PREFIX.mkdir()
+            try:
+                with self.assertRaisesRegex(backup.BackupError, "duplicate archive paths"):
+                    backup.extract_snapshot(archive, {"home"})
+                self.assertFalse((backup.HOME / "same.txt").exists())
+            finally:
+                backup.HOME, backup.PREFIX = old_home, old_prefix
+
+    def test_failed_second_file_rolls_back_first_replacement(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = self._archive(root, {
+                "home/first.txt": b"new-first",
+                "home/second.txt": b"new-second",
+            })
+            old_home, old_prefix = backup.HOME, backup.PREFIX
+            home, prefix = root / "home", root / "prefix"
+            home.mkdir()
+            prefix.mkdir()
+            first = home / "first.txt"
+            second = home / "second.txt"
+            first.write_bytes(b"old-first")
+            second.write_bytes(b"old-second")
+            original_replace = backup.os.replace
+            def fail_second(source, destination):
+                if Path(destination) == second and str(source).endswith("second.txt"):
+                    raise OSError("injected apply failure")
+                return original_replace(source, destination)
+            backup.HOME, backup.PREFIX = home, prefix
+            try:
+                with patch.object(backup.os, "replace", side_effect=fail_second):
+                    with self.assertRaisesRegex(backup.BackupError, "rolled back"):
+                        backup.extract_snapshot(archive, {"home"})
+                self.assertEqual(first.read_bytes(), b"old-first")
+                self.assertEqual(second.read_bytes(), b"old-second")
+                transaction_root = home / ".local" / "state" / "android-devconsole" / "restore-transactions"
+                self.assertFalse(list(transaction_root.glob("restore-*")))
+            finally:
+                backup.HOME, backup.PREFIX = old_home, old_prefix
+
+    def test_preflight_space_failure_leaves_live_tree_untouched(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = self._archive(root, {"home/data.bin": b"x" * 1024})
+            old_home, old_prefix = backup.HOME, backup.PREFIX
+            home, prefix = root / "home", root / "prefix"
+            home.mkdir()
+            prefix.mkdir()
+            existing = home / "keep.txt"
+            existing.write_text("unchanged", encoding="utf-8")
+            backup.HOME, backup.PREFIX = home, prefix
+            try:
+                with patch.object(backup.shutil, "disk_usage", return_value=type("Usage", (), {"free": 1})()):
+                    with self.assertRaisesRegex(backup.BackupError, "Insufficient free space"):
+                        backup.extract_snapshot(archive, {"home"})
+                self.assertEqual(existing.read_text(encoding="utf-8"), "unchanged")
+                self.assertFalse((home / "data.bin").exists())
+            finally:
+                backup.HOME, backup.PREFIX = old_home, old_prefix
+
+
 
 class AndroidDevelopmentBackupTests(unittest.TestCase):
     def make_sdk(self, root: Path) -> Path:

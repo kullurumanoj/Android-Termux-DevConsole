@@ -34,6 +34,12 @@ FORMAT_VERSION = 2
 SUPPORTED_FORMAT_VERSIONS = {1, 2}
 MIN_PASSPHRASE_LENGTH = 12
 MAX_GITHUB_ASSET_BYTES = 1_900_000_000
+
+MAX_RESTORE_MEMBERS = 100_000
+MAX_RESTORE_MEMBER_BYTES = 8 * 1024 * 1024 * 1024
+MAX_RESTORE_TOTAL_BYTES = 16 * 1024 * 1024 * 1024
+MAX_RESTORE_METADATA_BYTES = 8 * 1024 * 1024
+RESTORE_SPACE_RESERVE_BYTES = 32 * 1024 * 1024
 REPO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
 PACKAGE_RE = re.compile(r"^[A-Za-z0-9+_.:-]+$")
 TAG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$")
@@ -52,6 +58,7 @@ EXCLUDED_GRADLE_PATHS = {
 EXCLUDED_HOME_PREFIXES = {
     (".local", "state", "android-devconsole", "logs"),
     (".local", "share", "pip", "cache"),
+    (".local", "state", "android-devconsole", "restore-transactions"),
     ("tmp",),
     (".tmp",),
 }
@@ -1006,86 +1013,512 @@ def safe_member_path(name: str) -> PurePosixPath:
     return path
 
 
-def read_archive_metadata(archive_path: Path) -> tuple[dict, list[str]]:
+def _inspect_snapshot_archive(
+    archive_path: Path, verify_payload: bool = False,
+) -> tuple[dict, list[tuple[tarfile.TarInfo, PurePosixPath]]]:
+    """Validate archive shape, paths, member counts and declared/actual payload bounds."""
     try:
         with tarfile.open(archive_path, "r:gz") as tar:
-            manifest_member = tar.getmember("metadata/manifest.json")
-            packages_member = tar.getmember("metadata/packages-manual.txt")
-            manifest_stream = tar.extractfile(manifest_member)
-            packages_stream = tar.extractfile(packages_member)
-            if manifest_stream is None or packages_stream is None:
-                raise BackupError("The snapshot metadata is incomplete.")
-            manifest = json.loads(manifest_stream.read().decode("utf-8"))
-            package_text = packages_stream.read().decode("utf-8")
-    except (OSError, tarfile.TarError, KeyError, UnicodeError, json.JSONDecodeError) as exc:
+            members = tar.getmembers()
+            if len(members) > MAX_RESTORE_MEMBERS:
+                raise BackupError(f"Snapshot has too many archive entries ({len(members)}; limit {MAX_RESTORE_MEMBERS}).")
+            validated: list[tuple[tarfile.TarInfo, PurePosixPath]] = []
+            seen: set[PurePosixPath] = set()
+            symlink_names: set[PurePosixPath] = set()
+            total_declared = 0
+            regular_files = 0
+            metadata_names: set[str] = set()
+            for member in members:
+                path = safe_member_path(member.name)
+                if path in seen:
+                    raise BackupError("The snapshot contains duplicate archive paths; restore was stopped.")
+                seen.add(path)
+                if member.size < 0:
+                    raise BackupError("The snapshot contains a negative file size.")
+                if member.size > MAX_RESTORE_MEMBER_BYTES:
+                    raise BackupError("The snapshot contains a file above the per-file restore quota.")
+                if path.parts[0] == "metadata":
+                    if member.size > MAX_RESTORE_METADATA_BYTES:
+                        raise BackupError("Snapshot metadata exceeds the 8 MiB safety limit.")
+                    if member.name in ("metadata/manifest.json", "metadata/packages-manual.txt"):
+                        metadata_names.add(member.name)
+                    if member.issym() or member.islnk() or not (member.isdir() or member.isfile()):
+                        raise BackupError("Snapshot metadata contains an unsupported file type.")
+                if member.issym():
+                    symlink_names.add(path)
+                    if path.parts[0] == "metadata" or not safe_relative_symlink(
+                        tuple(path.parts), member.linkname, archive_path=True
+                    ):
+                        raise BackupError("The snapshot contains an absolute or escaping symbolic link.")
+                elif member.islnk():
+                    raise BackupError("Hard links are not supported in a restore snapshot.")
+                elif not (member.isdir() or member.isfile()):
+                    raise BackupError("The snapshot contains a special file type that cannot be restored.")
+                if member.isfile():
+                    regular_files += 1
+                    total_declared += member.size
+                    if total_declared > MAX_RESTORE_TOTAL_BYTES:
+                        raise BackupError("Snapshot uncompressed data exceeds the 16 GiB restore quota.")
+                validated.append((member, path))
+
+            if not {"metadata/manifest.json", "metadata/packages-manual.txt"}.issubset(metadata_names):
+                raise BackupError("The snapshot is missing required manifest or package inventory metadata.")
+
+            for _member, path in validated:
+                for depth in range(1, len(path.parts)):
+                    if path.parts[:depth] in symlink_names:
+                        raise BackupError("The snapshot contains files nested beneath a symbolic link; restore was stopped.")
+
+            actual_total = 0
+            if verify_payload:
+                for member, _path in validated:
+                    if not member.isfile():
+                        continue
+                    stream = tar.extractfile(member)
+                    if stream is None:
+                        raise BackupError("The snapshot contains an unreadable file entry.")
+                    actual_size = 0
+                    while True:
+                        chunk = stream.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        actual_size += len(chunk)
+                        actual_total += len(chunk)
+                        if actual_size > member.size or actual_total > MAX_RESTORE_TOTAL_BYTES:
+                            raise BackupError("Snapshot payload exceeded its declared size or restore quota.")
+                    if actual_size != member.size:
+                        raise BackupError("A snapshot file is shorter than its declared archive size.")
+            return {
+                "member_count": len(members),
+                "regular_file_count": regular_files,
+                "declared_uncompressed_bytes": total_declared,
+                "verified_uncompressed_bytes": actual_total if verify_payload else None,
+            }, validated
+    except BackupError:
+        radef _restore_roots(root_overrides: dict[str, Path] | None = None) -> dict[str, Path]:
+    roots = {"home": HOME, "prefix-etc": PREFIX / "etc", "prefix-opt": PREFIX / "opt"}
+    roots.update(root_overrides or {})
+    return roots
+
+
+def _restore_transaction_root() -> Path:
+    current = HOME
+    for part in (".local", "state", "android-devconsole", "restore-transactions"):
+        current = current / part
+        if current.is_symlink():
+            raise BackupError("Refusing to use a symlinked restore transaction directory.")
+        current.mkdir(exist_ok=True)
+        if not current.is_dir():
+            raise BackupError("Restore transaction path is not a directory.")
+        os.chmod(current, 0o700)
+    return current
+
+
+def _write_restore_journal(transaction: Path, journal: dict) -> None:
+    temporary = transaction / "journal.json.tmp"
+    target = transaction / "journal.json"
+    temporary.write_text(json.dumps(journal, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    os.chmod(temporary, 0o600)
+    os.replace(temporary, target)
+    os.chmod(target, 0o600)
+
+
+def _safe_restore_destination(roots: dict[str, Path], root_name: str, relative: str) -> Path:
+    if root_name not in roots or not relative:
+        raise BackupError("Restore journal contains an invalid target path.")
+    safe = safe_member_path(root_name + "/" + relative)
+    if safe.parts[0] != root_name or len(safe.parts) < 2:
+        raise BackupError("Restore journal contains an invalid target path.")
+    root = roots[root_name]
+    current = root
+    for part in safe.parts[1:-1]:
+        current = current / part
+        if current.is_symlink():
+            raise BackupError("Restore rollback stopped at a symlinked parent directory.")
+        if current.exists() and not current.is_dir():
+            raise BackupError("Restore rollback found a non-directory parent path.")
+    return root.joinpath(*safe.parts[1:])
+
+
+def _restore_remove_target(target: Path) -> None:
+    if target.is_symlink() or target.is_file():
+        target.unlink()
+    elif target.is_dir():
+        target.rmdir()
+    elif target.exists():
+        raise BackupError("Restore rollback encountered an unsupported file type.")
+
+
+def _rollback_restore_transaction(transaction: Path, roots: dict[str, Path]) -> None:
+    journal_path = transaction / "journal.json"
+    if not journal_path.is_file() or journal_path.is_symlink():
+        shutil.rmtree(transaction, ignore_errors=True)
+        return
+    try:
+        journal = json.loads(journal_path.read_text(encoding="utf-8"))
+        if not isinstance(journal, dict) or journal.get("format") != "devconsole-restore-transaction-v1":
+            raise BackupError("Restore recovery journal is not recognized.")
+        saved_roots = journal.get("roots", {})
+        for name, root in roots.items():
+            if name in saved_roots and saved_roots[name] != str(root):
+                raise BackupError("Restore recovery journal belongs to a different Termux path layout.")
+        entries = journal.get("entries", [])
+        created_dirs = journal.get("created_dirs", [])
+        if not isinstance(entries, list) or not isinstance(created_dirs, list):
+            raise BackupError("Restore recovery journal is malformed.")
+        journal["status"] = "rolling_back"
+        _write_restore_journal(transaction, journal)
+
+        # Remove new content deepest-first before restoring originals. This makes
+        # recovery repeatable after a second interruption during rollback.
+        for entry in sorted(entries, key=lambda item: len(str(item.get("relative", "")).split("/")), reverse=True):
+            root_name = entry.get("root")
+            relative = entry.get("relative")
+            if not isinstance(root_name, str) or not isinstance(relative, str):
+                raise BackupError("Restore recovery journal contains an invalid entry.")
+            target = _safe_restore_destination(roots, root_name, relative)
+            old_kind = entry.get("old_kind")
+            if old_kind != "directory" and (target.exists() or target.is_symlink()):
+                _restore_remove_target(target)
+
+        # Recreate files and links only after all new children have been removed.
+        for entry in entries:
+            root_name = entry["root"]
+            relative = entry["relative"]
+            target = _safe_restore_destination(roots, root_name, relative)
+            old_kind = entry.get("old_kind")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if old_kind == "file":
+                backup_name = entry.get("backup")
+                if not isinstance(backup_name, str) or not re.fullmatch(r"file-[0-9]{1,8}", backup_name):
+                    raise BackupError("Restore recovery journal has an invalid file backup reference.")
+                source = transaction / "backups" / backup_name
+                if not source.is_file() or source.is_symlink():
+                    raise BackupError("A required pre-restore file backup is missing.")
+                shutil.copy2(source, target)
+            elif old_kind == "symlink":
+                link_target = entry.get("link_target")
+                if not isinstance(link_target, str) or not safe_relative_symlink(
+                    tuple((root_name + "/" + relative).split("/")), link_target, archive_path=True
+                ):
+                    raise BackupError("Restore recovery journal contains an unsafe original symbolic link.")
+                os.symlink(link_target, target)
+            elif old_kind == "directory":
+                target.mkdir(parents=True, exist_ok=True)
+                os.chmod(target, int(entry.get("mode", 0o700)) & 0o777)
+                atime_ns = int(entry.get("atime_ns", 0))
+                mtime_ns = int(entry.get("mtime_ns", 0))
+                if atime_ns > 0 and mtime_ns > 0:
+                    os.utime(target, ns=(atime_ns, mtime_ns), follow_symlinks=False)
+            elif old_kind == "missing":
+                pass
+            else:
+                raise BackupError("Restore recovery journal contains an unknown original file type.")
+
+        for item in sorted(created_dirs, key=lambda value: len(value.get("relative", "").split("/")), reverse=True):
+            root_name = item.get("root")
+            relative = item.get("relative", "")
+            if root_name not in roots or not isinstance(relative, str):
+                raise BackupError("Restore recovery journal contains an invalid directory record.")
+            target = roots[root_name] if not relative else _safe_restore_destination(roots, root_name, relative)
+            try:
+                if target.is_dir() and not target.is_symlink():
+                    target.rmdir()
+            except OSError:
+                # A directory with content not owned by this transaction is retained.
+                pass
+        shutil.rmtree(transaction)
+    except Exception as exc:
+        try:
+            journal = json.loads(journal_path.read_text(encoding="utf-8"))
+            journal["status"] = "rollback_failed"
+            journal["rollback_error"] = str(exc)[:500]
+            _write_restore_journal(transaction, journal)
+        except Exception:
+            pass
         if isinstance(exc, BackupError):
             raise
-        raise BackupError("The decrypted file is not a valid DevConsole snapshot.") from exc
-
-    if not isinstance(manifest, dict) or manifest.get("format") != "android-termux-devconsole-backup":
-        raise BackupError("This is not a DevConsole Termux backup.")
-    if manifest.get("format_version") not in SUPPORTED_FORMAT_VERSIONS:
-        raise BackupError("This backup format is not supported by this DevConsole version.")
-    packages = sorted({
-        line.strip() for line in package_text.splitlines()
-        if line.strip() and PACKAGE_RE.fullmatch(line.strip())
-    })
-    return manifest, packages
+        raise BackupError("Restore rollback is incomplete; recovery journal retained at " + str(transaction)) from exc
 
 
-def install_saved_packages(
-    packages: list[str],
-    package_versions: list[dict[str, str]] | None = None,
-) -> list[str]:
-    skipped: list[str] = []
-    if not packages:
-        say("The snapshot contains no manual package inventory.")
-        return skipped
-    if shutil.which("pkg") is None:
-        say("Termux pkg command is unavailable; package installation was skipped.")
-        return packages
+def recover_incomplete_restore_transactions(root_overrides: dict[str, Path] | None = None) -> None:
+    """Rollback a previously interrupted live-tree apply before starting another restore."""
+    transaction_root = _restore_transaction_root()
+    roots = _restore_roots(root_overrides)
+    for transaction in sorted(transaction_root.glob("restore-*")):
+        if transaction.is_symlink() or not transaction.is_dir():
+            continue
+        journal_path = transaction / "journal.json"
+        if not journal_path.is_file() or journal_path.is_symlink():
+            shutil.rmtree(transaction, ignore_errors=True)
+            continue
+        try:
+            journal = json.loads(journal_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise BackupError("An incomplete restore journal is unreadable; inspect " + str(transaction)) from exc
+        status = journal.get("status") if isinstance(journal, dict) else None
+        if status in ("applying", "rolling_back", "rollback_failed"):
+            say("Recovering an interrupted restore transaction before continuing…")
+            _rollback_restore_transaction(transaction, roots)
+        else:
+            shutil.rmtree(transaction, ignore_errors=True)
 
-    # Enable third-party repositories before installing their consumers.
-    repository_packages = [name for name in packages if name.endswith("-repo")]
-    remaining = [name for name in packages if name not in repository_packages]
-    if repository_packages:
-        say("Restoring third-party repository packages first…")
-        for package in repository_packages:
-            if run_live(["pkg", "install", "-y", package], timeout=900) != 0:
-                skipped.append(package)
 
-    say("Refreshing Termux package indexes…")
-    update_status = run_live(["pkg", "update", "-y"], timeout=900)
-    if update_status != 0:
-        say("Package index refresh failed; attempting installation with the current index.")
+def _restore_parent_plan(root: Path, relative_parts: tuple[str, ...]) -> list[tuple[str, ...]]:
+    if root.is_symlink():
+        raise BackupError("Refusing to restore through a symlinked root directory.")
+    if root.exists() and not root.is_dir():
+        raise BackupError("Restore root is occupied by a non-directory.")
+    missing: list[tuple[str, ...]] = []
+    current = root
+    if not root.exists():
+        missing.append(())
+    for index, part in enumerate(relative_parts):
+        current = current / part
+        prefix = relative_parts[:index + 1]
+        if current.is_symlink():
+            raise BackupError("Refusing to restore through an existing symlink.")
+        if current.exists() and not current.is_dir():
+            raise BackupError("Restore path is occupied by a non-directory.")
+        if not current.exists():
+            missing.append(prefix)
+    return missing
 
-    version_map = {
-        record.get("name"): record.get("version")
-        for record in (package_versions or [])
-        if isinstance(record, dict)
-        and isinstance(record.get("name"), str)
-        and isinstance(record.get("version"), str)
-        and PACKAGE_RE.fullmatch(record["name"])
-        and len(record["version"]) <= 160
+
+def extract_snapshot(
+    archive_path: Path,
+    roots_to_restore: set[str] | None = None,
+    root_overrides: dict[str, Path] | None = None,
+    sdk_manifest: dict | None = None,
+) -> tuple[int, int]:
+    """Preflight, stage and transactionally apply selected archive trees.
+
+    A private write-ahead journal and per-path pre-restore copies permit rollback
+    after an ordinary error or recovery on the next restore after process death.
+    """
+    roots_to_restore = roots_to_restore if roots_to_restore is not None else {"home", "prefix-etc"}
+    roots = _restore_roots(root_overrides)
+    if not roots_to_restore.issubset(roots):
+        raise BackupError("The requested restore contains an unsupported top-level directory.")
+    recover_incomplete_restore_transactions(root_overrides)
+
+    summary, validated = _inspect_snapshot_archive(archive_path, verify_payload=True)
+    selected = [
+        (member, path) for member, path in validated
+        if path.parts[0] in roots_to_restore and path.parts[0] != "metadata" and len(path.parts) > 1
+    ]
+    transaction_root = _restore_transaction_root()
+    transaction_device = transaction_root.stat().st_dev
+    for root_name in roots_to_restore:
+        root = roots[root_name]
+        probe = root if root.exists() else root.parent
+        if probe.stat().st_dev != transaction_device:
+            raise BackupError("HOME and PREFIX are on different filesystems; whole-tree rollback cannot be guaranteed.")
+
+    transaction = transaction_root / ("restore-" + str(time.time_ns()))
+    transaction.mkdir(mode=0o700)
+    os.chmod(transaction, 0o700)
+    stage_root = transaction / "stage"
+    backup_root = transaction / "backups"
+    stage_root.mkdir(mode=0o700)
+    backup_root.mkdir(mode=0o700)
+    journal = {
+        "format": "devconsole-restore-transaction-v1",
+        "status": "staging",
+        "roots": {name: str(root) for name, root in roots.items()},
+        "entries": [],
+        "created_dirs": [],
     }
-    # Retain exact JDK package versions when the current repository still
-    # publishes them. Fall back to the current available build only if pinning
-    # fails; report the package as missing only after both attempts fail.
-    jdk_packages = [name for name in remaining if name.startswith("openjdk-") and version_map.get(name)]
-    for package in jdk_packages:
-        version = version_map[package]
-        say("Attempting saved JDK package version: " + package + " " + version)
-        if run_live(["pkg", "install", "-y", package + "=" + version], timeout=900) != 0:
-            say("Saved JDK package version is unavailable; trying the current repository version for " + package + ".")
-            if run_live(["pkg", "install", "-y", package], timeout=900) != 0:
-                skipped.append(package)
-    remaining = [name for name in remaining if name not in jdk_packages]
+    _write_restore_journal(transaction, journal)
 
-    # Try batches first, then retry packages individually so one removed package
-    # cannot block installation of the rest of the saved toolchain.
-    for offset in range(0, len(remaining), 20):
-        batch = remaining[offset:offset + 20]
-        status = run_live(["pkg", "install", "-y", *batch], timeout=1800)
+    try:
+        # Plan all mutations and estimate rollback storage before extracting anything.
+        plan = []
+        created_dirs: set[tuple[str, tuple[str, ...]]] = set()
+        backup_bytes = 0
+        backup_index = 0
+        for member, path in selected:
+            root_name = path.parts[0]
+            relative_parts = tuple(path.parts[1:])
+            root = roots[root_name]
+            missing = _restore_parent_plan(root, relative_parts[:-1])
+            for missing_path in missing:
+                created_dirs.add((root_name, missing_path))
+            target = root.joinpath(*relative_parts)
+            if target.is_symlink():
+                old_kind = "symlink"
+                link_target = os.readlink(target)
+                mode = atime_ns = mtime_ns = 0
+                backup_name = ""
+            elif target.exists() and target.is_dir():
+                if not member.isdir():
+                    raise BackupError("Snapshot would replace an existing directory with a file or symbolic link; refusing destructive replacement.")
+                old_kind = "directory"
+                stat = target.stat()
+                mode, atime_ns, mtime_ns = stat.st_mode & 0o777, stat.st_atime_ns, stat.st_mtime_ns
+                link_target = ""
+                backup_name = ""
+            elif target.exists():
+                if not target.is_file():
+                    raise BackupError("Snapshot would replace an unsupported special file; restore was stopped.")
+                old_kind = "file"
+                stat = target.stat()
+                mode, atime_ns, mtime_ns = stat.st_mode & 0o777, stat.st_atime_ns, stat.st_mtime_ns
+                link_target = ""
+                backup_name = "file-" + str(backup_index)
+                backup_index += 1
+                backup_bytes += stat.st_size
+            else:
+                old_kind = "missing"
+                mode = atime_ns = mtime_ns = 0
+                link_target = ""
+                backup_name = ""
+            if member.isdir() and old_kind in ("file", "symlink", "missing"):
+                created_dirs.add((root_name, relative_parts))
+            entry = {
+                "root": root_name,
+                "relative": "/".join(relative_parts),
+                "member_type": "directory" if member.isdir() else "symlink" if member.issym() else "file",
+                "old_kind": old_kind,
+                "mode": mode,
+                "atime_ns": atime_ns,
+                "mtime_ns": mtime_ns,
+                "link_target": link_target,
+                "backup": backup_name,
+            }
+            plan.append((member, path, entry))
+        required_space = int(summary["declared_uncompressed_bytes"]) + backup_bytes + RESTORE_SPACE_RESERVE_BYTES
+        free_space = shutil.disk_usage(transaction_root).free
+        if free_space < required_space:
+            raise BackupError(
+                f"Insufficient free space for safe restore staging and rollback: need about "
+                f"{required_space // (1024 * 1024)} MiB, have {free_space // (1024 * 1024)} MiB."
+            )
+
+        # Stage regular files and directory metadata without touching live paths.
+        staged_directory_modes: list[tuple[Path, int, float]] = []
+        actual_staged_bytes = 0
+        with tarfile.open(archive_path, "r:gz") as tar:
+            for member, path in selected:
+                if member.issym():
+                    continue
+                root_name = path.parts[0]
+                relative_parts = tuple(path.parts[1:])
+                destination = stage_root / root_name
+                for part in relative_parts:
+                    destination = destination / part
+                parent = destination.parent
+                parent.mkdir(parents=True, exist_ok=True)
+                if member.isdir():
+                    destination.mkdir(exist_ok=True)
+                    staged_directory_modes.append((destination, member.mode & 0o777, member.mtime))
+                    continue
+                stream = tar.extractfile(member)
+                if stream is None:
+                    raise BackupError("A snapshot file could not be read during staging.")
+                with destination.open("xb") as output:
+                    actual_size = 0
+                    while True:
+                        chunk = stream.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        actual_size += len(chunk)
+                        actual_staged_bytes += len(chunk)
+                        if actual_size > member.size or actual_staged_bytes > MAX_RESTORE_TOTAL_BYTES:
+                            raise BackupError("Staged restore data exceeded the declared size or restore quota.")
+                        output.write(chunk)
+                if actual_size != member.size:
+                    raise BackupError("A staged snapshot file is shorter than its declared archive size.")
+                os.chmod(destination, member.mode & 0o777)
+                os.utime(destination, (member.mtime, member.mtime), follow_symlinks=False)
+        for directory, mode, mtime in reversed(staged_directory_modes):
+            os.chmod(directory, mode | 0o700)
+            os.utime(directory, (mtime, mtime), follow_symlinks=False)
+
+        if isinstance(sdk_manifest, dict) and sdk_manifest.get("present"):
+            staged_sdk = stage_root / "prefix-opt" / "android-sdk"
+            problems = verify_sdk_tree(staged_sdk, sdk_manifest)
+            if problems:
+                raise BackupError("The staged Android SDK failed validation; no live files were changed: " + "; ".join(problems[:8]))
+
+        # Copy existing targets to the private rollback area before recording
+        # the complete write-ahead plan. No live file changes happen in this block.
+        for _member, _path, entry in plan:
+            if entry["old_kind"] == "file":
+                source = roots[entry["root"]] / Path(entry["relative"])
+                destination = backup_root / entry["backup"]
+                shutil.copy2(source, destination, follow_symlinks=False)
+                os.chmod(destination, 0o600)
+        journal["entries"] = [entry for _member, _path, entry in plan]
+        journal["created_dirs"] = [
+            {"root": name, "relative": "/".join(parts)}
+            for name, parts in sorted(created_dirs, key=lambda item: (item[0], len(item[1])))
+        ]
+        journal["status"] = "applying"
+        _write_restore_journal(transaction, journal)
+
+        extracted_files = 0
+        skipped_files = 0
+        directory_modes: list[tuple[Path, int, float]] = []
+        for member, path, _entry in plan:
+            root_name = path.parts[0]
+            relative_parts = tuple(path.parts[1:])
+            root = roots[root_name]
+            if not root.exists():
+                root.mkdir(parents=True)
+            parent = ensure_parent_inside(root, relative_parts[:-1])
+            destination = parent / relative_parts[-1]
+            if member.isdir():
+                if destination.is_symlink() or (destination.exists() and not destination.is_dir()):
+                    destination.unlink()
+                destination.mkdir(exist_ok=True)
+                directory_modes.append((destination, member.mode & 0o777, member.mtime))
+                continue
+            if member.issym():
+                if destination.exists() or destination.is_symlink():
+                    if destination.is_dir() and not destination.is_symlink():
+                        raise BackupError("Refusing to replace a directory with a symbolic link.")
+                    destination.unlink()
+                os.symlink(member.linkname, destination)
+                continue
+            staged_file = stage_root / root_name
+            for part in relative_parts:
+                staged_file = staged_file / part
+            if destination.exists() or destination.is_symlink():
+                if destination.is_dir() and not destination.is_symlink():
+                    raise BackupError("Refusing to replace a directory during staged file restore.")
+                destination.unlink()
+            os.replace(staged_file, destination)
+            os.chmod(destination, member.mode & 0o777)
+            os.utime(destination, (member.mtime, member.mtime), follow_symlinks=False)
+            extracted_files += 1
+
+        for directory, mode, mtime in reversed(directory_modes):
+            if directory.exists() and not directory.is_symlink():
+                os.chmod(directory, mode)
+                os.utime(directory, (mtime, mtime), follow_symlinks=False)
+
+        journal["status"] = "committed"
+        _write_restore_journal(transaction, journal)
+        shutil.rmtree(transaction)
+        return extracted_files, skipped_files
+    except Exception as exc:
+        try:
+            journal_path = transaction / "journal.json"
+            current = json.loads(journal_path.read_text(encoding="utf-8")) if journal_path.is_file() else journal
+            if current.get("status") == "applying":
+                _rollback_restore_transaction(transaction, roots)
+            else:
+                shutil.rmtree(transaction, ignore_errors=True)
+        except Exception as rollback_error:
+            raise BackupError(
+                "Restore failed and automatic rollback did not finish. Recovery journal retained at "
+                + str(transaction) + ": " + str(rollback_error)
+            ) from exc
+        if isinstance(exc, BackupError):
+            raise
+        raise BackupError("Restore failed; all file changes were rolled back: " + str(exc)) from exc
+install", "-y", *batch], timeout=1800)
         if status != 0:
             for package in batch:
                 if run_live(["pkg", "install", "-y", package], timeout=600) != 0:
@@ -1806,16 +2239,29 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
         say(f"Snapshot created: {manifest.get('created_at', 'unknown time')}")
         say(f"Saved manual package count: {len(packages)}")
         say("Termux package-manager state is never copied. Saved OpenJDK versions are attempted first when still published; other packages use current repository versions.")
-        say("Restoring repository configuration first…")
-        extract_snapshot(plain, {"prefix-etc"})
-        say("Restoring saved Termux packages…")
+        say("Preflight and restore preview…")
+        summary, _validated = _inspect_snapshot_archive(plain, verify_payload=False)
+        say(
+            "Snapshot contents: " + str(summary["member_count"]) + " entries, "
+            + str(summary["regular_file_count"]) + " files, about "
+            + str(summary["declared_uncompressed_bytes"] // (1024 * 1024)) + " MiB uncompressed"
+        )
         development_inventory = manifest.get("android_development", {})
+        sdk_inventory = development_inventory.get("sdk", {}) if isinstance(development_inventory, dict) else {}
+        say("Restoring repository configuration, HOME data and Android SDK through one staged file transaction…")
+        files, skipped_files = extract_snapshot(
+            plain, {"home", "prefix-etc", "prefix-opt"},
+            sdk_manifest=sdk_inventory if isinstance(sdk_inventory, dict) else None,
+        )
+        sdk_restored = bool(
+            isinstance(sdk_inventory, dict) and sdk_inventory.get("present")
+            and not verify_sdk_tree(PREFIX / "opt" / "android-sdk", sdk_inventory)
+        )
+        say("Restoring saved Termux packages…")
         saved_versions = development_inventory.get("installed_package_versions", []) if isinstance(development_inventory, dict) else []
         skipped = install_saved_packages(packages, saved_versions)
 
-        say("Restoring HOME projects, profiles, credentials and Gradle distributions…")
-        files, skipped_files = extract_snapshot(plain, {"home"})
-        sdk_restored = restore_android_sdk(plain, manifest)
+        say("Verifying restored Gradle distributions…")
         development = manifest.get("android_development", {})
         gradle_problems = verify_gradle_distributions(development) if isinstance(development, dict) else []
         for problem in gradle_problems:
