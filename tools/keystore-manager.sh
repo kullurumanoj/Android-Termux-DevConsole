@@ -135,7 +135,7 @@ case "$action" in
       echo "The new key was created but could not be registered. It remains safely stored at: $destination" >&2
       exit 1
     fi
-    printf 'Created and validated a new private keystore.\\nAlias: %s\\nPrivate path: %s\\n' "$alias_value" "$destination"
+    printf 'Created and validated a new private keystore.\nAlias: %s\nPrivate path: %s\n' "$alias_value" "$destination"
     ;;
   export)
     [[ -n "$keystore_path" && -f "$keystore_path" && ! -L "$keystore_path" ]] || { echo "No configured private keystore was found." >&2; exit 1; }
