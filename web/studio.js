@@ -996,9 +996,11 @@ function formatBytes(bytes){
    $("installLog").textContent=job.output||"Preparing the versioned APK copy…";
   }
  }
- async function startAction(action,inputs,label,returnJob=false,purpose="action"){
+ async function startAction(action,inputs,label,returnJob=false,purpose="action",networkMode=null){
   beginOperation(purpose,label||action,"Starting "+(label||action)+"…");
-  let started;try{started=await postWithQueue("/api/action",{action,inputs:inputs||[],confirmed:true},label||action);}
+  const payload={action,inputs:inputs||[],confirmed:true};
+  if(networkMode==="offline"||networkMode==="online")payload.network_mode=networkMode;
+  let started;try{started=await postWithQueue("/api/action",payload,label||action);}
   catch(error){operationFailure(error.message,false,purpose);throw error;}
   const result=await pollJob(started.job_id,purpose);
   if(["profile","signmode","localkey"].includes(action))await refreshState().catch(()=>{});
@@ -1314,7 +1316,7 @@ function formatBytes(bytes){
    if(executionMode!=="github"&&task!=="validate"&&$("runProjectValidation").checked){
      $("progressTitle").textContent="Running project validation before build…";
      $("viewResult").disabled=true;
-     await startAction("validate",[],"Project tests, lint and validation tasks",false,"action");
+     await startAction("validate",[],"Project tests, lint and validation tasks",false,"action",executionMode);
     }
    $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
    try{
