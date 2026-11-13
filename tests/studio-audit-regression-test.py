@@ -25,6 +25,8 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn("Search your available local and remote branches", self.html)
         self.assertNotIn("last commit date and short SHA", self.html)
         self.assertNotIn("original checkout and separate build-worktree path", self.html)
+        self.assertNotIn("Set <code>GRADLE_VALIDATE_TASKS</code>", self.html)
+        self.assertIn("Studio only shows the settings needed for the selected build", self.html)
 
     def test_signing_passwords_clear_in_finally(self):
         start = self.js.index('$("uploadSecrets").onclick')
