@@ -353,6 +353,15 @@ grep -q 'configured artifact is a symlink, missing, or resolves outside the buil
 # New-key creation stores a validated private key without persisting passwords.
 mkdir -p "$TMP/prefix/share/android-devconsole/web/tools" "$TMP/home/storage/shared"
 cp "$ROOT/tools/keystore-manager.sh" "$TMP/prefix/share/android-devconsole/web/tools/keystore-manager.sh"
+if printf '%s\n' 'test-generated-alias' 'CN=Generated Test, O=DevConsole, C=IN' '3650' 'generated-store-pass' 'generated-key-pass' |
+  HOME="$TMP/home" PREFIX="$TMP/prefix" ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
+  ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" ANDROID_DEVCONSOLE_PROFILE_SLUG="signing-test" \
+  bash "$ROOT/bin/android-devconsole" --web-action createkey > "$TMP/create-key-refused-output" 2>&1; then
+  echo "Expected creation to refuse replacing an existing configured signing key without explicit confirmation." >&2
+  exit 1
+fi
+grep -q 'Choose Replace keystore' "$TMP/create-key-refused-output"
+[[ -s "$PRIVATE_COPY" ]]
 printf '%s\n' 'test-generated-alias' 'CN=Generated Test, O=DevConsole, C=IN' '3650' 'generated-store-pass' 'generated-key-pass' 'replace' |
   HOME="$TMP/home" PREFIX="$TMP/prefix" ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
   ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" ANDROID_DEVCONSOLE_PROFILE_SLUG="signing-test" \
