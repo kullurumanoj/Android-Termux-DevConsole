@@ -195,7 +195,7 @@
      <div class="notice warn">A new key has a different signing identity. It normally cannot update an app installed with another key. Use this only for a new app, or when your Play App Signing/key-rotation setup explicitly supports it.</div>
      <label class="section-label" for="newReleaseKeyPath">Key store path</label><input class="field" id="newReleaseKeyPath" value="~/keys/release-key.jks" autocomplete="off" spellcheck="false" placeholder="~/keys/my-release-key.jks"><p class="hint">Choose the file name and folder inside Termux private storage. Missing folders are created. Existing files are never overwritten.</p>
      <label class="section-label" for="newReleaseKeyAlias">Key alias</label><input class="field" id="newReleaseKeyAlias" value="release" autocomplete="off">
-     <label class="section-label" for="newReleaseKeyValidity">Validity (years)</label><input class="field" id="newReleaseKeyValidity" type="number" min="1" max="100" value="27" inputmode="numeric">
+     <label class="section-label" for="newReleaseKeyValidity">Validity (years)</label><input class="field" id="newReleaseKeyValidity" type="number" min="1" max="100" value="25" inputmode="numeric">
      <div class="form-grid">
       <div><label class="section-label" for="newReleaseFirstName">First and last name</label><input class="field" id="newReleaseFirstName" autocomplete="name" placeholder="First name"></div>
       <div><label class="section-label" for="newReleaseLastName">Last name</label><input class="field" id="newReleaseLastName" autocomplete="family-name" placeholder="Last name"></div>
@@ -411,7 +411,7 @@
     <li>Select <strong>Release APK</strong> in Step 4. The Release signing panel appears.</li>
     <li>Choose your existing production keystore, enter its alias and keystore password, then select <strong>Validate &amp; save existing release key</strong>.</li>
     <li>DevConsole copies it into private Termux storage and validates it with <code>keytool</code>. The original file is not changed.</li>
-    <li>For a new app, open <strong>Create a new signing key</strong>, enter the alias, certificate owner, validity and matching passwords, then generate the JKS directly in private Termux storage. Replacing an active key requires a separate confirmation; the previous key file is retained.</li>
+    <li>For a new app, open <strong>Create a new signing key</strong>, enter the keystore file path, alias, validity in years, password pairs and certificate identity details (name, unit, organization, city, state and country code), then generate the JKS at that private Termux path. Replacing an active key requires a separate confirmation; the previous key file is retained.</li>
     <li>To keep a separate copy, tap <strong>Save a copy to Android storage</strong>. DevConsole verifies the copy and refuses to overwrite an earlier export. This is a direct keystore file copy, not an additionally encrypted archive. Its private-key entry remains protected by the keystore password, but shared storage may be accessible to other apps; encrypted Backup &amp; Restore is safer.</li>
     <li>If the key is saved but not active, tap <strong>Use this key for Release builds</strong>.</li>
     <li>Start the build. A masked dialog requests the keystore and private-key passwords for that build only.</li>
