@@ -136,7 +136,7 @@ The built-in guide is available here for quick reference without leaving the das
 
 ### DevConsole verification
 
-The Workspace tools home page has a separate **DevConsole verification** action. It runs the installed source checkout's `tools/devconsole-local-checks.sh` on the phone and shows the job output. This suite checks DevConsole shell/Python/JavaScript syntax, signing integration, dashboard API, updater, backup, JDK and other internal components. It is distinct from the Android project's Gradle **Validation** tasks. It runs locally and does not dispatch GitHub Actions. The Chromium browser suite is included only when Playwright and Chromium are already available.
+The Workspace tools home page has a separate **DevConsole verification** action. It runs the installed source checkout's `tools/devconsole-local-checks.sh` on the phone and keeps the full job output available in the dashboard. This suite checks DevConsole shell/Python/JavaScript syntax, signing integration, dashboard API, updater, backup, JDK and other internal components. It is distinct from the Android project's Gradle **Validation** tasks. It runs locally and does not dispatch GitHub Actions. The Chromium browser suite is included only when Playwright and Chromium are already available. If you used the in-dashboard source updater and the source checkout is now on a different commit, update that checkout and run `bash install.sh` before launching the suite; Studio checks the installed and source revisions so it does not report stale tests as current.
 
 ### Pre-build checks
 
