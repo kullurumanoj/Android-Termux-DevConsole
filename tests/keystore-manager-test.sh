@@ -34,6 +34,20 @@ FIRST_PATH="$LOCAL_KEYSTORE_PATH"
 [[ "$(stat -c '%a' "$SIGNING")" == 700 ]]
 [[ "$(stat -c '%a' "$SIGNING/keystores/manager-test")" == 700 ]]
 keytool -list -keystore "$FIRST_PATH" -storepass 'throwaway-pass-1' -alias first-test-key >/dev/null 2>&1
+FIRST_HASH="$(sha256sum "$FIRST_PATH" | awk '{print $1}')"
+# A user-selected path outside private Termux home must be rejected before creating its folder.
+set +e
+printf '%s\n' "$TMP/outside-folder/outside.jks" 'outside-key' 3650 'DevConsole' 'Test' '' '' '' '' 'IN' 'outside-pass' 'outside-pass' |
+  bash "$MANAGER" create "$SIGNING" "$PROFILE" > "$TMP/outside-path.log" 2>&1
+outside_status=$?
+set -e
+[[ "$outside_status" != 0 && ! -e "$TMP/outside-folder" ]]
+# An existing destination must never be overwritten.
+set +e
+create_key first-test-key 'throwaway-pass-1' > "$TMP/existing-path.log" 2>&1
+existing_status=$?
+set -e
+[[ "$existing_status" != 0 && "$(sha256sum "$FIRST_PATH" | awk '{print $1}')" == "$FIRST_HASH" ]]
 ! grep -R -E 'throwaway-pass-1|throwaway-pass-2' "$STATE" "$HOME/keys" >/dev/null
 
 # A second create must not replace the configured identity without an explicit UI confirmation.
@@ -54,7 +68,7 @@ SECOND_PATH="$LOCAL_KEYSTORE_PATH"
 [[ "$SECOND_PATH" != "$FIRST_PATH" && -s "$SECOND_PATH" && -s "$FIRST_PATH" ]]
 [[ "$LOCAL_KEY_ALIAS" == second-test-key ]]
 keytool -list -keystore "$SECOND_PATH" -storepass 'throwaway-pass-2' -alias second-test-key >/dev/null 2>&1
-! grep -R -E 'throwaway-pass-1|throwaway-pass-2' "$STATE" "$SIGNING/keystores" >/dev/null
+! grep -R -E 'throwaway-pass-1|throwaway-pass-2' "$STATE" "$HOME/keys" >/dev/null
 
 # Device export is byte-verified and refuses to overwrite an existing copy.
 bash "$MANAGER" export "$SIGNING" "$PROFILE" "$SECOND_PATH" second-test-key > "$TMP/export.log"
