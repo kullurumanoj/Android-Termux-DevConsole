@@ -1303,7 +1303,12 @@ function formatBytes(bytes){
     if(selectedMode!==savedMode||(selectedMode==="custom"&&selectedHome!==(profile.jdk_home||"")))
      throw new Error("Save the changed JDK preference before starting the build.");
    }
-   if(executionMode==="github"&&!workflow)throw new Error("Select a GitHub Actions workflow.");
+   if(executionMode!=="github"&&task!=="validate"&&$("runProjectValidation").checked){
+     $("progressTitle").textContent="Running project validation before build…";
+     $("viewResult").disabled=true;
+     await startAction("validate",[],"Project tests, lint and validation tasks",false,"build");
+    }
+    if(executionMode==="github"&&!workflow)throw new Error("Select a GitHub Actions workflow.");
    if(task==="release"&&executionMode==="github"&&profile){
     const releaseRef=(profile.github_release_ref||"main").trim()||"main";
     if(profile.branch!==releaseRef)throw new Error("This project's GitHub Release ref is configured as "+releaseRef+". Select that branch or change GITHUB_RELEASE_REF in the project profile.");
@@ -1732,6 +1737,30 @@ function formatBytes(bytes){
    $("releaseSigningFeedback").textContent="Production keystore validated and saved. Passwords are not retained.";
   }finally{$("configureReleaseKey").disabled=false;}
  }
+
+ async function createNewReleaseKeystore(){
+  const alias=$("newReleaseKeyAlias").value.trim(),owner=$("newReleaseKeyOwner").value.trim();
+  const validity=$("newReleaseKeyValidity").value.trim(),store=$("newReleaseStorePassword").value,key=$("newReleaseKeyPassword").value;
+  if(!alias||!owner||!validity||!store||!key)throw new Error("Complete every new-key field.");
+  if(store.length<6||key.length<6)throw new Error("Use passwords with at least 6 characters.");
+  if(!/^[0-9]{1,6}$/.test(validity)||Number(validity)<365)throw new Error("Certificate validity must be at least 365 days.");
+  if(!await confirmAction("Generate a new signing identity? It normally cannot update an app installed with a different key. Continue only for a new app or a supported Play App Signing/key-rotation setup.","Create new signing key","Generate key"))return;
+  const button=$("createReleaseKey");button.disabled=true;
+  $("createReleaseKeyFeedback").textContent="Generating and validating the new key inside private Termux storage…";
+  try{
+   await startAction("createkey",[alias,owner,validity,store,key],"Creating new release signing key");
+   await startAction("signmode",["local"],"Enabling Local Termux release signing");
+   $("newReleaseStorePassword").value="";$("newReleaseKeyPassword").value="";
+   $("releaseKeyAlias").value=alias;editingReleaseKey=false;
+   await refreshState();renderExecution();
+   $("createReleaseKeyFeedback").textContent="New signing key created, validated and saved privately. Passwords were not retained.";
+  }finally{button.disabled=false;}
+ }
+ async function exportReleaseKeystore(){
+  if(!await confirmAction("Copy the signing key to Android shared storage? The exported file is unencrypted and may be accessible to other apps. For safer long-term protection, use encrypted Backup & Restore.","Export signing key","Copy key"))return;
+  await settingsAction("exportkey",[]);
+  notify("Signing key copied to Android storage. Keep that copy private.","success");
+ }
  async function enableLocalReleaseSigning(){
   await settingsAction("signmode",["local"]);
   await refreshState();renderExecution();
@@ -2040,6 +2069,16 @@ function formatBytes(bytes){
   $("openHistoryTools").onclick=()=>showToolsView("historyView");
   $("openAdvancedTools").onclick=()=>showToolsView("advancedView");
   $("openBackupTools").onclick=()=>showToolsView("backupView");
+  $("runDevConsoleTests").onclick=async()=>{
+   const button=$("runDevConsoleTests");button.disabled=true;
+   try{
+    showToolsView("utilityHome");
+    const result=await startAction("selftest",[],"Complete DevConsole verification suite",false,"backup");
+    const output=String(result&&result.job&&result.job.output||"");
+    notify(output.slice(-500)||"DevConsole verification completed.","success");
+   }catch(error){notify("DevConsole verification failed: "+error.message,"error");}
+   finally{button.disabled=false;}
+  };
   $("returnToWorkflow").onclick=()=>showStep(activeStep);
   document.querySelectorAll("[data-tool-home]").forEach(button=>button.onclick=()=>showToolsView("utilityHome"));
   document.querySelectorAll("[data-workflow-return]").forEach(button=>button.onclick=()=>showStep(activeStep));
@@ -2084,6 +2123,8 @@ function formatBytes(bytes){
   $("installCompatibleJdk").onclick=()=>installCompatibleJdk().catch(error=>notify(error.message));
   $("saveJdkPreference").onclick=()=>saveJdkPreference().catch(error=>notify(error.message));
   $("configureReleaseKey").onclick=()=>configureKeystore().catch(e=>{$("releaseSigningFeedback").textContent=e.message;notify(e.message);});
+  $("createReleaseKey").onclick=()=>createNewReleaseKeystore().catch(e=>{$("createReleaseKeyFeedback").textContent=e.message;notify(e.message,"error");});
+  $("saveReleaseKeyToDevice").onclick=()=>exportReleaseKeystore().catch(e=>notify(e.message,"error"));
   $("useLocalReleaseSigning").onclick=()=>enableLocalReleaseSigning().catch(e=>notify(e.message));
   $("replaceReleaseKey").onclick=()=>{editingReleaseKey=true;renderReleaseSigning();};
   $("syncSource").onclick=async()=>{try{await prepareSource();}catch(e){$("syncFeedback").textContent=e.message;notify(e.message);}};
