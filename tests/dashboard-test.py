@@ -147,6 +147,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         "data=sys.stdin.read()\n"
         "print('PROFILE_SLUG='+os.environ.get('ANDROID_DEVCONSOLE_PROFILE_SLUG','missing'), flush=True)\n"
         "if action == 'localkey': sys.exit(7 if 'FAIL_LOCALKEY' in data else 0)\n"
+        "if action == 'createkey': print('CREATE_KEY_INPUTS='+str(len(data.splitlines())))\n"
+        "if action == 'exportkey': print('KEY_EXPORT_ACTION')\n"
+        "if action == 'selftest': print('DEVCONSOLE_SELFTEST_ACTION')\n"
         "if action == 'status': print('DASHBOARD_ACTION_OK')\n"
         "elif action == 'sync': print('STDIN_SECRET_RECEIVED' if data == 'TEST_SECRET\\n' else 'STDIN_MISMATCH')\n"
         "elif action == 'build': print('GRADLE_MODE='+os.environ.get('ANDROID_DEVCONSOLE_GRADLE_MODE','missing'), flush=True); print('TERMUX_EXEC_MODE='+os.environ.get('TERMUX_EXEC__SYSTEM_LINKER_EXEC__MODE','missing'), flush=True); print('BUILD_DONE')\n"
@@ -594,6 +597,36 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         copy_result = wait_job(base, token, copy_job)
         assert copy_result["status"] == "completed"
         assert "ACTION_COPYRELEASE" in copy_result["output"]
+
+        # New signing-key creation, device export and DevConsole self-tests are
+        # separate allowlisted actions with their own input and lock policies.
+        invalid_key = {
+            "action": "createkey", "inputs": ["bad alias!", "CN=Test", "3650", "secret1", "secret2"],
+            "confirmed": True
+        }
+        try:
+            request(base, token, "/api/action?profile=test", invalid_key, "POST")
+            raise AssertionError("invalid signing alias was accepted")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+        create_key_job = request(base, token, "/api/action?profile=test", {
+            "action": "createkey",
+            "inputs": ["release-test", "CN=Dashboard Test, O=DevConsole, C=IN", "3650", "store-pass-1", "key-pass-1"],
+            "confirmed": True
+        }, "POST")["job_id"]
+        create_key_result = wait_job(base, token, create_key_job)
+        assert create_key_result["status"] == "completed"
+        assert "CREATE_KEY_INPUTS=5" in create_key_result["output"]
+        export_key_job = request(base, token, "/api/action?profile=test", {
+            "action": "exportkey", "inputs": [], "confirmed": True
+        }, "POST")["job_id"]
+        assert wait_job(base, token, export_key_job)["status"] == "completed"
+        selftest_job = request(base, token, "/api/action", {
+            "action": "selftest", "inputs": [], "confirmed": True
+        }, "POST")["job_id"]
+        selftest_result = wait_job(base, token, selftest_job)
+        assert selftest_result["status"] == "completed"
+        assert "DEVCONSOLE_SELFTEST_ACTION" in selftest_result["output"]
 
         # The default limit admits five distinct project jobs, serializes a given
         # project, and rejects a sixth job until capacity becomes available.
