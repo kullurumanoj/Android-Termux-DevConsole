@@ -1692,6 +1692,13 @@ def main():
             assert not narrow_layout["overlap"], f"header brand and controls must not overlap: {narrow_layout}"
             small_touch = mobile.locator("#themeSelectPickerTrigger").evaluate("(node) => node.getBoundingClientRect().height")
             assert small_touch >= 44, f"theme selector trigger should remain a comfortable touch target: {small_touch}"
+            short_targets = mobile.locator('button, summary, [role="button"], a.btn').evaluate_all("""nodes =>
+                nodes.filter(node => node.getClientRects().length).map(node => ({
+                    tag: node.tagName, id: node.id, label: (node.getAttribute("aria-label") || node.textContent || "").trim().slice(0, 40),
+                    height: node.getBoundingClientRect().height
+                })).filter(item => item.height < 44)
+            """)
+            assert not short_targets, f"visible compact controls must retain 44px hit areas: {short_targets}"
 
             desktop = browser.new_page(viewport={"width": 1365, "height": 900}, device_scale_factor=1)
             desktop.goto(base, wait_until="load")
