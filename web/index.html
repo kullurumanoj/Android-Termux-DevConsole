@@ -177,7 +177,7 @@
  
  <label class="section-label" for="buildKind">What do you want to build?</label>
  <select id="buildKind"><option value="build">Debug APK</option><option value="validate">Validation (tests, lint and build)</option><option value="release">Release APK · signed</option></select>
- <label class="check-row" id="projectValidationOption"><input id="runProjectValidation" type="checkbox"><span><strong>Run project validation before this build</strong><small>Runs the profile's configured Gradle tests, lint and validation tasks first. The build stops if validation fails.</small></span></label>
+ <label class="check-row" id="projectValidationOption"><input id="runProjectValidation" type="checkbox"><span><strong>Run project validation before this build</strong><small id="projectValidationHelp">Runs the project profile's configured Gradle validation tasks first. The build stops if validation fails.</small></span></label>
  <div class="card hidden" id="releaseSigningPanel">
   <div class="row"><div><div class="card-title">Release signing</div><p class="card-copy">Use the same production key as the installed app.</p></div><span class="pill" id="releaseSigningStatus">Setup required</span></div>
   <p class="hint" id="releaseSigningContext">A signed Release APK is required to update an existing release installation.</p>
