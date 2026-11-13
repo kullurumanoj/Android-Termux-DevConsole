@@ -147,6 +147,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         "data=sys.stdin.read()\n"
         "print('PROFILE_SLUG='+os.environ.get('ANDROID_DEVCONSOLE_PROFILE_SLUG','missing'), flush=True)\n"
         "if action == 'localkey': sys.exit(7 if 'FAIL_LOCALKEY' in data else 0)\n"
+        "if action == 'createkey': print('CREATE_KEY_INPUTS='+str(len(data.splitlines())))\n"
+        "if action == 'exportkey': print('KEY_EXPORT_ACTION')\n"
+        "if action == 'selftest': print('DEVCONSOLE_SELFTEST_ACTION')\n"
         "if action == 'status': print('DASHBOARD_ACTION_OK')\n"
         "elif action == 'sync': print('STDIN_SECRET_RECEIVED' if data == 'TEST_SECRET\\n' else 'STDIN_MISMATCH')\n"
         "elif action == 'build': print('GRADLE_MODE='+os.environ.get('ANDROID_DEVCONSOLE_GRADLE_MODE','missing'), flush=True); print('TERMUX_EXEC_MODE='+os.environ.get('TERMUX_EXEC__SYSTEM_LINKER_EXEC__MODE','missing'), flush=True); print('BUILD_DONE')\n"
@@ -281,6 +284,12 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'async function loadJdkSettings(force=false)' in html
         assert 'async function saveJdkPreference()' in html
         assert 'id="releaseSigningPanel"' in html and 'id="configureReleaseKey"' in html
+        assert 'id="createReleaseKeyDetails"' in html and 'id="newReleaseKeyPasswordConfirm"' in html
+        assert 'id="saveReleaseKeyToDevice"' in html and 'id="runDevConsoleTests"' in html
+        assert 'id="projectValidationOption"' in html and 'id="runProjectValidation"' in html
+        assert 'async function createNewReleaseKeystore()' in html
+        assert 'await startAction("selftest",[],"Complete DevConsole verification suite"' in html
+        assert '["studio-update","selftest"].includes(purpose)' in html
         assert 'id="installFeedback"' in html and 'id="installLog"' in html
         assert 'id="debugCopyHint"' in html and 'id="releaseCopyHint"' in html
         assert 'function renderArtifactActions()' in html
@@ -506,6 +515,62 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert job["status"] == "completed" and "STDIN_SECRET_RECEIVED" in job["output"]
         assert secret not in job["output"] and secret not in Path(job["log_file"]).read_text(encoding="utf-8")
 
+        # New signing-key operations require explicit confirmation and keep credentials out of logs.
+        for payload in (
+            {"action": "createkey", "inputs": ["~/keys/test.jks", "test-alias", "3650", "DevConsole", "Test", "QA", "Disposable Fixture", "Hyderabad", "Telangana", "IN", "create-store-secret", "create-key-secret"]},
+            {"action": "exportkey", "inputs": []},
+        ):
+            try:
+                request(base, token, "/api/action", payload, "POST")
+                raise AssertionError("signing-key action was accepted without explicit confirmation")
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 400
+        try:
+            request(base, token, "/api/action", {
+                "action": "createkey", "inputs": ["~/keys/invalid.jks", "invalid alias!", "3650", "DevConsole", "Test", "", "", "", "", "IN", "long-password", "long-password"],
+                "confirmed": True,
+            }, "POST")
+            raise AssertionError("invalid signing-key alias was accepted")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+        create_job_id = request(base, token, "/api/action", {
+            "action": "createkey",
+            "inputs": ["~/keys/test.jks", "test-alias", "3650", "DevConsole", "Test", "QA", "Disposable Fixture", "Hyderabad", "Telangana", "IN", "create-store-secret", "create-key-secret"],
+            "confirmed": True,
+        }, "POST")["job_id"]
+        create_job = wait_job(base, token, create_job_id)
+        assert create_job["status"] == "completed" and "CREATE_KEY_INPUTS=12" in create_job["output"]
+        create_log = Path(create_job["log_file"]).read_text(encoding="utf-8")
+        assert "create-store-secret" not in create_log and "create-key-secret" not in create_log
+        try:
+            request(base, token, "/api/action", {
+                "action": "createkey",
+                "inputs": ["~/keys/test.jks", "test-alias", "3650", "DevConsole", "Test", "QA", "Disposable Fixture", "Hyderabad", "Telangana", "IN", "create-store-secret", "create-key-secret", "unexpected"],
+                "confirmed": True,
+            }, "POST")
+            raise AssertionError("unrecognized key replacement flag was accepted")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+        replace_job_id = request(base, token, "/api/action", {
+            "action": "createkey",
+            "inputs": ["~/keys/test-replacement.jks", "test-alias", "3650", "DevConsole", "Test", "QA", "Disposable Fixture", "Hyderabad", "Telangana", "IN", "replace-store-secret", "replace-key-secret", "replace"],
+            "confirmed": True,
+        }, "POST")["job_id"]
+        replace_job = wait_job(base, token, replace_job_id)
+        assert replace_job["status"] == "completed" and "CREATE_KEY_INPUTS=13" in replace_job["output"]
+        replace_log = Path(replace_job["log_file"]).read_text(encoding="utf-8")
+        assert "replace-store-secret" not in replace_log and "replace-key-secret" not in replace_log
+        export_job_id = request(base, token, "/api/action", {
+            "action": "exportkey", "inputs": [], "confirmed": True,
+        }, "POST")["job_id"]
+        export_job = wait_job(base, token, export_job_id)
+        assert export_job["status"] == "completed" and "KEY_EXPORT_ACTION" in export_job["output"]
+        selftest_job_id = request(base, token, "/api/action", {
+            "action": "selftest", "inputs": [], "confirmed": True,
+        }, "POST")["job_id"]
+        selftest_job = wait_job(base, token, selftest_job_id)
+        assert selftest_job["status"] == "completed" and "DEVCONSOLE_SELFTEST_ACTION" in selftest_job["output"]
+
         # Branches are listed from remote-tracking refs, without switching the source checkout.
         branch_data = request(base, token, "/api/branches")
         names = {item["name"] for item in branch_data["branches"]}
@@ -594,6 +659,44 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         copy_result = wait_job(base, token, copy_job)
         assert copy_result["status"] == "completed"
         assert "ACTION_COPYRELEASE" in copy_result["output"]
+
+        # New signing-key creation, device export and DevConsole self-tests are
+        # separate allowlisted actions with their own input and lock policies.
+        try:
+            request(base, token, "/api/action?profile=test", {
+                "action": "createkey",
+                "inputs": ["~/keys/release-test.jks", "release-test", "3650", "Dashboard", "Test", "QA", "DevConsole", "Hyderabad", "Telangana", "IN", "store-pass-1", "key-pass-1"]
+            }, "POST")
+            raise AssertionError("unconfirmed key creation was accepted")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+        invalid_key = {
+            "action": "createkey", "inputs": ["~/keys/bad.jks", "bad alias!", "3650", "Test", "Invalid", "", "", "", "", "IN", "secret1", "secret2"],
+            "confirmed": True
+        }
+        try:
+            request(base, token, "/api/action?profile=test", invalid_key, "POST")
+            raise AssertionError("invalid signing alias was accepted")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+        create_key_job = request(base, token, "/api/action?profile=test", {
+            "action": "createkey",
+            "inputs": ["~/keys/release-test.jks", "release-test", "3650", "Dashboard", "Test", "QA", "DevConsole", "Hyderabad", "Telangana", "IN", "store-pass-1", "key-pass-1"],
+            "confirmed": True
+        }, "POST")["job_id"]
+        create_key_result = wait_job(base, token, create_key_job)
+        assert create_key_result["status"] == "completed"
+        assert "CREATE_KEY_INPUTS=12" in create_key_result["output"]
+        export_key_job = request(base, token, "/api/action?profile=test", {
+            "action": "exportkey", "inputs": [], "confirmed": True
+        }, "POST")["job_id"]
+        assert wait_job(base, token, export_key_job)["status"] == "completed"
+        selftest_job = request(base, token, "/api/action", {
+            "action": "selftest", "inputs": [], "confirmed": True
+        }, "POST")["job_id"]
+        selftest_result = wait_job(base, token, selftest_job)
+        assert selftest_result["status"] == "completed"
+        assert "DEVCONSOLE_SELFTEST_ACTION" in selftest_result["output"]
 
         # The default limit admits five distinct project jobs, serializes a given
         # project, and rejects a sixth job until capacity becomes available.
@@ -827,6 +930,40 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         }, "POST")["job_id"]
         assert wait_job(base, token, failed_key_job)["status"] == "failed"
         assert not failed_upload.exists()
+
+        # New signing-key, device-export and full local self-test actions are admitted only
+        # with their validated inputs and run through the same queued job system.
+        try:
+            request(base, token, "/api/action", {
+                "action": "createkey",
+                "inputs": ["~/keys/release.jks", "release", "10000", "Test", "User", "Engineering", "Example", "Hyderabad", "Telangana", "IN", "store-password", "key-password"],
+                "confirmed": False,
+            }, "POST")
+            raise AssertionError("new-key creation must require explicit confirmation")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+        create_key_job = request(base, token, "/api/action", {
+            "action": "createkey",
+            "inputs": ["~/keys/release.jks", "release", "10000", "Test", "User", "Engineering", "Example", "Hyderabad", "Telangana", "IN", "store-password", "key-password"],
+            "confirmed": True,
+        }, "POST")["job_id"]
+        created_key = wait_job(base, token, create_key_job)
+        assert created_key["status"] == "completed"
+        assert "CREATE_KEY_INPUTS=12" in created_key["output"]
+
+        export_key_job = request(base, token, "/api/action", {
+            "action": "exportkey", "inputs": [], "confirmed": True,
+        }, "POST")["job_id"]
+        exported_key = wait_job(base, token, export_key_job)
+        assert exported_key["status"] == "completed"
+        assert "KEY_EXPORT_ACTION" in exported_key["output"]
+
+        selftest_job = request(base, token, "/api/action", {
+            "action": "selftest", "inputs": [], "confirmed": True,
+        }, "POST")["job_id"]
+        selftest_result = wait_job(base, token, selftest_job)
+        assert selftest_result["status"] == "completed"
+        assert "DEVCONSOLE_SELFTEST_ACTION" in selftest_result["output"]
 
         # Restart recovery: retained completed builds survive, in-flight records are marked interrupted.
         server.terminate()

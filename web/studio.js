@@ -86,7 +86,7 @@
  }
  function shouldHideTerminalOperation(purpose,status){
   const terminal=isTerminalJob(status)||status==="missing";
-  return terminal&&(hasInlineOperationDiagnostics(purpose)||(status==="completed"&&purpose!=="studio-update"));
+  return terminal&&(hasInlineOperationDiagnostics(purpose)||(status==="completed"&&!["studio-update","selftest"].includes(purpose)));
  }
  function syncOperationControls(purpose,status,hasOutput){
   const terminal=isTerminalJob(status)||status==="missing",failed=terminal&&status!=="completed";
@@ -95,7 +95,8 @@
   const canInspectOutput=!!hasOutput&&!inlineDiagnostics;
   $("operationDetailsToggle").classList.toggle("hidden",!canInspectOutput);
   $("operationCopyLog").classList.toggle("hidden",!canInspectOutput||!detailsOpen);
-  $("operationDismiss").classList.toggle("hidden",!failed||inlineDiagnostics);
+  const canDismiss=failed||(terminal&&purpose==="selftest");
+  $("operationDismiss").classList.toggle("hidden",!canDismiss||inlineDiagnostics);
  }
  function operationFailure(message,unknown=false,purpose=activeOperationPurpose){
   const d=$("operationDock"),status=unknown?"missing":"failed",detail=String(message||"Operation could not be confirmed.");
@@ -146,7 +147,7 @@
  }
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
  const executionLabels={offline:"On this phone · Offline",online:"On this phone · Online",github:"GitHub Actions"};
- let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false;
+ let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false,validationOptionProfileSlug="";
  let branchFetchInProgress=false,branchFetchRequired=false,branchFetchMessage="",sourceSyncInProgress=false;
  let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
  let githubRepositories=[],githubImportLoading=false;
@@ -996,12 +997,14 @@ function formatBytes(bytes){
    $("installLog").textContent=job.output||"Preparing the versioned APK copy…";
   }
  }
- async function startAction(action,inputs,label,returnJob=false,purpose="action"){
+ async function startAction(action,inputs,label,returnJob=false,purpose="action",networkMode=null){
   beginOperation(purpose,label||action,"Starting "+(label||action)+"…");
-  let started;try{started=await postWithQueue("/api/action",{action,inputs:inputs||[],confirmed:true},label||action);}
+  const payload={action,inputs:inputs||[],confirmed:true};
+  if(networkMode==="offline"||networkMode==="online")payload.network_mode=networkMode;
+  let started;try{started=await postWithQueue("/api/action",payload,label||action);}
   catch(error){operationFailure(error.message,false,purpose);throw error;}
   const result=await pollJob(started.job_id,purpose);
-  if(["profile","signmode","localkey"].includes(action))await refreshState().catch(()=>{});
+  if(["profile","signmode","localkey","createkey"].includes(action))await refreshState().catch(()=>{});
   if(result.status!=="completed")throw new Error((result.output||label+" failed").slice(-1200));
   return returnJob?result:{status:result.status,job:result};
  }
@@ -1280,6 +1283,19 @@ function formatBytes(bytes){
   renderBuildAvailability();
  }
  function renderExecution(){
+  const validationOption=$("projectValidationOption");
+  const validationTasks=String(profile&&profile.gradle_tasks&&profile.gradle_tasks.validate||"").trim();
+  const validationInput=$("runProjectValidation");
+  if(validationOptionProfileSlug!==selectedProfileSlug){
+   validationInput.checked=false;
+   validationOptionProfileSlug=selectedProfileSlug;
+  }
+  if(!validationTasks)validationInput.checked=false;
+  validationInput.disabled=!validationTasks;
+  $("projectValidationHelp").textContent=validationTasks
+   ?"Runs these configured Gradle tasks before the selected build: "+validationTasks
+   :"No validation tasks are configured for this project. Set GRADLE_VALIDATE_TASKS in its project profile to enable this option.";
+  validationOption.classList.toggle("hidden",executionMode==="github"||$("buildKind").value==="validate");
   $("executionTitle").textContent=executionLabels[executionMode]+" · "+$("buildKind").selectedOptions[0].textContent;
   $("executionSub").textContent=executionMode==="github"?"Builds remotely on GitHub.":"Builds a separate working copy on this phone.";
   $("executionBranch").textContent="Branch: "+(profile?profile.branch:selectedBranch);
@@ -1303,12 +1319,19 @@ function formatBytes(bytes){
     if(selectedMode!==savedMode||(selectedMode==="custom"&&selectedHome!==(profile.jdk_home||"")))
      throw new Error("Save the changed JDK preference before starting the build.");
    }
-   if(executionMode==="github"&&!workflow)throw new Error("Select a GitHub Actions workflow.");
+    if(executionMode==="github"&&!workflow)throw new Error("Select a GitHub Actions workflow.");
    if(task==="release"&&executionMode==="github"&&profile){
     const releaseRef=(profile.github_release_ref||"main").trim()||"main";
     if(profile.branch!==releaseRef)throw new Error("This project's GitHub Release ref is configured as "+releaseRef+". Select that branch or change GITHUB_RELEASE_REF in the project profile.");
    }
    if(executionMode!=="github"&&task==="release"&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))throw new Error("Release signing is not ready. Configure the existing production keystore in the Release signing section above, then enable Local Termux signing.");
+   if(executionMode!=="github"&&task!=="validate"&&$("runProjectValidation").checked){
+     const validationTasks=String(profile&&profile.gradle_tasks&&profile.gradle_tasks.validate||"").trim();
+     if(!validationTasks)throw new Error("No project validation tasks are configured. Set GRADLE_VALIDATE_TASKS in this project's profile before enabling pre-build validation.");
+     $("progressTitle").textContent="Running project validation before build…";
+     $("viewResult").disabled=true;
+     await startAction("validate",[],"Project tests, lint and validation tasks",false,"action",executionMode);
+    }
    $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
    try{
     const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[]},"build");
@@ -1726,11 +1749,56 @@ function formatBytes(bytes){
    const uploaded=await api("/api/keystore-upload",{method:"POST",headers:{"Content-Type":"application/octet-stream","X-File-Name":encodeURIComponent(file.name)},body:file});
    await startAction("localkey",[uploaded.path,alias,password],"Validating release keystore");
    await startAction("signmode",["local"],"Enabling Local Termux release signing");
-   $("releaseKeystorePassword").value="";$("releaseKeystoreFile").value="";
    editingReleaseKey=false;
    await refreshState();renderExecution();
    $("releaseSigningFeedback").textContent="Production keystore validated and saved. Passwords are not retained.";
-  }finally{$("configureReleaseKey").disabled=false;}
+  }finally{
+   $("releaseKeystorePassword").value="";$("releaseKeystoreFile").value="";
+   $("configureReleaseKey").disabled=false;
+  }
+ }
+
+ async function createNewReleaseKeystore(){
+  const path=$("newReleaseKeyPath").value.trim(),alias=$("newReleaseKeyAlias").value.trim();
+  const validityYears=Number($("newReleaseKeyValidity").value);
+  const validityDays=String(Math.round(validityYears*365));
+  const first=$("newReleaseFirstName").value.trim(),last=$("newReleaseLastName").value.trim();
+  const unit=$("newReleaseUnit").value.trim(),organization=$("newReleaseOrganization").value.trim();
+  const city=$("newReleaseCity").value.trim(),state=$("newReleaseState").value.trim(),country=$("newReleaseCountry").value.trim().toUpperCase();
+  const store=$("newReleaseStorePassword").value,key=$("newReleaseKeyPassword").value;
+  const storeConfirm=$("newReleaseStorePasswordConfirm").value,keyConfirm=$("newReleaseKeyPasswordConfirm").value;
+  const certificateFields=[first,last,unit,organization,city,state];
+  if(!path||!alias||!first||!last||!store||!key||!storeConfirm||!keyConfirm)
+   throw new Error("Complete the keystore path, alias, first and last name, and both password pairs.");
+  if(!/^[A-Za-z0-9_.-]{1,128}$/.test(alias))throw new Error("Use letters, numbers, dots, underscores or hyphens for the key alias.");
+  if(!/^(~\/|\/|[A-Za-z0-9_.-])/.test(path)||!/[.]((jks)|(keystore))$/i.test(path))throw new Error("Enter a valid .jks or .keystore file path.");
+  if(!Number.isInteger(validityYears)||validityYears<1||validityYears>100)throw new Error("Certificate validity must be between 1 and 100 years.");
+  if(country&&!/^[A-Z]{2}$/.test(country))throw new Error("Country code must contain two letters, such as IN or US.");
+  if(certificateFields.some(value=>value.length>128||/[,+=<>#;"\\]/.test(value)))throw new Error("Certificate fields must be at most 128 characters and cannot contain X.500 separator characters.");
+  if(store.length<6||key.length<6)throw new Error("Use passwords with at least 6 characters.");
+  if(store!==storeConfirm||key!==keyConfirm)throw new Error("The password confirmations do not match.");
+  const replacementWarning=editingReleaseKey
+   ?"This will make a newly generated key the active signing key for this project. The previous keystore file will be retained unchanged, but builds signed with the new key normally cannot update installations signed with the previous key."
+   :"A new signing identity normally cannot update an app installed with a different key.";
+  if(!await confirmAction(replacementWarning+" The keystore will be created at "+path+". Continue only for a new app, or when your Play App Signing/key-rotation setup explicitly supports it.","Create new signing key",editingReleaseKey?"Replace active key":"Generate key"))return;
+  const button=$("createReleaseKey");button.disabled=true;
+  $("createReleaseKeyFeedback").textContent="Generating and validating the keystore at the selected private Termux path…";
+  try{
+   const inputs=[path,alias,validityDays,first,last,unit,organization,city,state,country,store,key,...(editingReleaseKey?["replace"]:[])];
+   await startAction("createkey",inputs,"Creating new release signing key");
+   $("releaseKeyAlias").value=alias;editingReleaseKey=false;
+   renderExecution();
+   $("createReleaseKeyFeedback").textContent="New keystore created and validated at "+path+". Passwords were not retained.";
+  }finally{
+   $("newReleaseStorePassword").value="";$("newReleaseStorePasswordConfirm").value="";
+   $("newReleaseKeyPassword").value="";$("newReleaseKeyPasswordConfirm").value="";
+   button.disabled=false;
+  }
+ }
+ async function exportReleaseKeystore(){
+  if(!await confirmAction("Copy the signing key file to Android shared storage? This is a direct keystore copy, not an additionally encrypted backup archive. The private-key entry remains protected by the keystore password, but shared storage may be accessible to other apps. For safer long-term protection, use encrypted Backup & Restore.","Export signing key","Copy key"))return;
+  await settingsAction("exportkey",[]);
+  notify("Signing key copied to Android storage. Keep that copy private.","success");
  }
  async function enableLocalReleaseSigning(){
   await settingsAction("signmode",["local"]);
@@ -2040,6 +2108,16 @@ function formatBytes(bytes){
   $("openHistoryTools").onclick=()=>showToolsView("historyView");
   $("openAdvancedTools").onclick=()=>showToolsView("advancedView");
   $("openBackupTools").onclick=()=>showToolsView("backupView");
+  $("runDevConsoleTests").onclick=async()=>{
+   const button=$("runDevConsoleTests");button.disabled=true;
+   try{
+    showToolsView("utilityHome");
+    const result=await startAction("selftest",[],"Complete DevConsole verification suite",false,"selftest");
+    const output=String(result&&result.job&&result.job.output||"");
+    notify(output.slice(-500)||"DevConsole verification completed.","success");
+   }catch(error){notify("DevConsole verification failed: "+error.message,"error");}
+   finally{button.disabled=false;}
+  };
   $("returnToWorkflow").onclick=()=>showStep(activeStep);
   document.querySelectorAll("[data-tool-home]").forEach(button=>button.onclick=()=>showToolsView("utilityHome"));
   document.querySelectorAll("[data-workflow-return]").forEach(button=>button.onclick=()=>showStep(activeStep));
@@ -2084,6 +2162,8 @@ function formatBytes(bytes){
   $("installCompatibleJdk").onclick=()=>installCompatibleJdk().catch(error=>notify(error.message));
   $("saveJdkPreference").onclick=()=>saveJdkPreference().catch(error=>notify(error.message));
   $("configureReleaseKey").onclick=()=>configureKeystore().catch(e=>{$("releaseSigningFeedback").textContent=e.message;notify(e.message);});
+  $("createReleaseKey").onclick=()=>createNewReleaseKeystore().catch(e=>{$("createReleaseKeyFeedback").textContent=e.message;notify(e.message,"error");});
+  $("saveReleaseKeyToDevice").onclick=()=>exportReleaseKeystore().catch(e=>notify(e.message,"error"));
   $("useLocalReleaseSigning").onclick=()=>enableLocalReleaseSigning().catch(e=>notify(e.message));
   $("replaceReleaseKey").onclick=()=>{editingReleaseKey=true;renderReleaseSigning();};
   $("syncSource").onclick=async()=>{try{await prepareSource();}catch(e){$("syncFeedback").textContent=e.message;notify(e.message);}};

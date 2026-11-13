@@ -7,7 +7,7 @@ trap 'rm -rf "$TMP"' EXIT
 bash -n "$ROOT/bin/android-devconsole"
 bash -n "$ROOT/install.sh"
 python3 -m py_compile "$ROOT/web/server.py" "$ROOT/web/project_import.py" "$ROOT/web/update_support.py" \
-  "$ROOT/tools/gradle_distribution.py" "$ROOT/tools/termux_backup.py" "$ROOT/tests/backup-test.py" "$ROOT/tests/gradle-distribution-test.py"
+  "$ROOT/tools/gradle_distribution.py" "$ROOT/tools/termux_backup.py" "$ROOT/tools/keystore-manager.sh" "$ROOT/tests/backup-test.py" "$ROOT/tests/gradle-distribution-test.py"
 
 # A stale source checkout must refuse to overwrite an installed Studio runtime.
 STUDIO_HOME="$TMP/studio-home"
@@ -46,6 +46,8 @@ PROFILE="$TMP/termux-home/.config/android-devconsole/profiles/localvault.conf"
 [[ -s "$TMP/prefix/share/android-devconsole/web/manifest.webmanifest" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/tools/gradle_distribution.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/tools/termux_backup.py" ]]
+[[ -x "$TMP/prefix/share/android-devconsole/web/tools/keystore-manager.sh" ]]
+[[ "$(stat -c '%a' "$TMP/prefix/share/android-devconsole/web/tools/keystore-manager.sh")" == 700 ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/app-icon.svg" ]]
 [[ -x "$TMP/termux-home/.shortcuts/Android Dev Console" ]]
 [[ "$(stat -c '%a' "$PROFILE")" == 600 ]]

@@ -39,7 +39,7 @@ printf 'Network use: none required; GitHub Actions are not invoked.\n'
 
 run_check "Shell syntax" bash -c '
   bash -n bin/android-devconsole install.sh tools/setup-aapt2-compat.sh \
-    tools/devconsole-local-checks.sh tests/smoke-test.sh \
+    tools/keystore-manager.sh tools/devconsole-local-checks.sh tests/keystore-manager-test.sh tests/smoke-test.sh \
     tests/signing-integration-test.sh tests/gradle-network-mode-test.sh \
     tests/gradle-profile-repair-test.sh tests/termux-device-setup-test.sh tests/aapt2-compat-test.sh
 '
@@ -68,6 +68,7 @@ run_check "Encrypted Termux backup/restore safety tests" python3 tests/backup-te
 run_check "AAPT2 compatibility wrapper" bash tests/aapt2-compat-test.sh
 run_check "Installer, dashboard startup/shutdown and signing-profile smoke tests" bash tests/smoke-test.sh
 run_check "Local signing safety integration" bash tests/signing-integration-test.sh
+run_check "Keystore creation, replacement and device export safety" bash tests/keystore-manager-test.sh
 run_check "Gradle network-mode and nested-project tests" bash tests/gradle-network-mode-test.sh
 run_check "Legacy Gradle profile auto-repair" bash tests/gradle-profile-repair-test.sh
 run_check "Gradle distribution cache, offline, checksum, resume and failover tests" python3 tests/gradle-distribution-test.py

@@ -350,4 +350,44 @@ if HOME="$TMP/home" \
 fi
 grep -q 'configured artifact is a symlink, missing, or resolves outside the build worktree' "$TMP/install-release-symlink-output"
 
+# New-key creation stores a validated private key without persisting passwords.
+mkdir -p "$TMP/prefix/share/android-devconsole/web/tools" "$TMP/home/storage/shared"
+cp "$ROOT/tools/keystore-manager.sh" "$TMP/prefix/share/android-devconsole/web/tools/keystore-manager.sh"
+if printf '%s\n' '~/keys/generated-release.jks' 'test-generated-alias' '9125' 'Generated' 'Test' 'Engineering' 'DevConsole' 'Hyderabad' 'Telangana' 'IN' 'generated-store-pass' 'generated-key-pass' |
+  HOME="$TMP/home" PREFIX="$TMP/prefix" ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
+  ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" ANDROID_DEVCONSOLE_PROFILE_SLUG="signing-test" \
+  bash "$ROOT/bin/android-devconsole" --web-action createkey > "$TMP/create-key-refused-output" 2>&1; then
+  echo "Expected creation to refuse replacing an existing configured signing key without explicit confirmation." >&2
+  exit 1
+fi
+grep -q 'Choose Replace keystore' "$TMP/create-key-refused-output"
+[[ -s "$PRIVATE_COPY" ]]
+printf '%s\n' '~/keys/generated-release.jks' 'test-generated-alias' '9125' 'Generated' 'Test' 'Engineering' 'DevConsole' 'Hyderabad' 'Telangana' 'IN' 'generated-store-pass' 'generated-key-pass' 'replace' |
+  HOME="$TMP/home" PREFIX="$TMP/prefix" ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
+  ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" ANDROID_DEVCONSOLE_PROFILE_SLUG="signing-test" \
+  bash "$ROOT/bin/android-devconsole" --web-action createkey > "$TMP/create-key-output" 2>&1
+generated_state="$CONFIG/signing/signing-test.conf"
+generated_path="$(sed -n 's/^LOCAL_KEYSTORE_PATH=//p' "$generated_state" | sed 's/^"//;s/"$//')"
+[[ -s "$generated_path" && "$(stat -c '%a' "$generated_path")" == "600" ]]
+# Replacing the active signing identity must never delete the previously configured key.
+[[ -s "$PRIVATE_COPY" ]]
+grep -q "LOCAL_KEY_ALIAS=test-generated-alias" "$generated_state"
+! grep -q 'generated-store-pass\|generated-key-pass' "$generated_state"
+keytool -list -keystore "$generated_path" -storepass generated-store-pass -alias test-generated-alias >/dev/null 2>&1
+
+# Explicit device export creates a separate keystore-file copy and refuses overwrite.
+HOME="$TMP/home" PREFIX="$TMP/prefix" ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
+ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" ANDROID_DEVCONSOLE_PROFILE_SLUG="signing-test" \
+  bash "$ROOT/bin/android-devconsole" --web-action exportkey > "$TMP/export-key-output" 2>&1
+exported_path="$TMP/home/storage/shared/TermuxPortable/SigningKeys/signing-test/$(basename "$generated_path")"
+[[ -s "$exported_path" ]]
+cmp -s "$generated_path" "$exported_path"
+if HOME="$TMP/home" PREFIX="$TMP/prefix" ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
+  ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" ANDROID_DEVCONSOLE_PROFILE_SLUG="signing-test" \
+  bash "$ROOT/bin/android-devconsole" --web-action exportkey > "$TMP/export-key-repeat-output" 2>&1; then
+  echo "Expected key export to refuse overwriting an existing device copy." >&2
+  exit 1
+fi
+grep -q 'Refusing to overwrite existing backup' "$TMP/export-key-repeat-output"
+
 printf 'PASS: APK path containment and signature enforcement for local/GitHub Release modes.\\n'

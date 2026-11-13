@@ -52,14 +52,14 @@ PROJECT_REGISTRY_LOCK = threading.RLock()
 
 GLOBAL_JOB_ACTIONS = {
     "jdk-install", "self-update", "backup-local", "backup-github",
-    "restore-local", "restore-github", "profile",
+    "restore-local", "restore-github", "profile", "selftest",
 }
 INDEPENDENT_JOB_KEYS = {
     "github-import": "github-import",
     "fileshare": "termux-settings",
     "doctor-toolchain": "toolchain-doctor",
 }
-ALLOWED_ACTIONS = {"status","sync","build","validate","release","signmode","localkey","ghsecrets","ghstatus","install","installrelease","fileshare","copydebug","copyrelease","sshtest","remotessh","profile","backup-local","backup-github","restore-local","restore-github","doctor-toolchain"}
+ALLOWED_ACTIONS = {"status","sync","build","validate","release","signmode","localkey","ghsecrets","ghstatus","install","installrelease","fileshare","copydebug","copyrelease","sshtest","remotessh","profile","backup-local","backup-github","restore-local","restore-github","doctor-toolchain","createkey","exportkey","selftest"}
 MAX_BODY = 32 * 1024
 MAX_KEYSTORE_BYTES = 20 * 1024 * 1024
 MAX_OUTPUT_LINES = 4000
@@ -2359,12 +2359,30 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)}); return
         action=payload.get("action"); inputs=payload.get("inputs",[])
         if action not in ALLOWED_ACTIONS: self._json(400,{"error":"Unsupported action"}); return
-        if not isinstance(inputs,list) or len(inputs)>8 or any(not isinstance(v,str) or len(v)>4096 or "\n" in v or "\r" in v for v in inputs):
+        if not isinstance(inputs,list) or len(inputs)>16 or any(not isinstance(v,str) or len(v)>4096 or "\n" in v or "\r" in v for v in inputs):
             self._json(400,{"error":"Invalid action input"}); return
         if action in ("fileshare","copydebug","copyrelease") and inputs:
             self._json(400,{"error":"This Termux file operation does not accept input values."}); return
         if action=="localkey" and (len(inputs)!=3 or not inputs[0].strip() or not inputs[1].strip() or not inputs[2]):
             self._json(400,{"error":"Choose a keystore file, enter the alias and password."}); return
+        if action=="createkey" and (
+            len(inputs) not in (12, 13)
+            or not inputs[0].strip() or len(inputs[0])>1024
+            or not (inputs[0].startswith("~/") or inputs[0].startswith("/") or re.fullmatch(r"[A-Za-z0-9_.-][A-Za-z0-9_./-]*", inputs[0]))
+            or not re.search(r"\.(jks|keystore)$", inputs[0], re.I)
+            or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", inputs[1])
+            or not re.fullmatch(r"[0-9]{1,6}", inputs[2]) or int(inputs[2])<365 or int(inputs[2])>36500
+            or not inputs[3].strip() or not inputs[4].strip()
+            or any(len(value)>128 or re.search(r'[,+=<>#;"\\]', value) for value in inputs[3:9])
+            or (inputs[9] and not re.fullmatch(r"[A-Za-z]{2}", inputs[9]))
+            or len(inputs[10])<6 or len(inputs[11])<6
+            or (len(inputs)==13 and inputs[12] != "replace")
+        ):
+            self._json(400,{"error":"Enter a valid keystore path, alias, certificate identity, validity of 1–100 years and passwords of at least 6 characters. Use a two-letter country code. Replacement must be explicitly confirmed."}); return
+        if action in ("exportkey","selftest") and inputs:
+            self._json(400,{"error":"This action does not accept input values."}); return
+        if action in ("createkey", "exportkey") and payload.get("confirmed") is not True:
+            self._json(400,{"error":"Explicit confirmation is required for this signing-key operation."}); return
         if action=="ghsecrets" and (len(inputs)!=3 or any(not v for v in inputs)):
             self._json(400,{"error":"Enter all three signing secret values."}); return
         if action=="signmode" and (len(inputs)!=1 or inputs[0] not in ("local","github","unsigned")):
@@ -2401,13 +2419,13 @@ class Handler(BaseHTTPRequestHandler):
         if network_mode not in ("offline","online"): self._json(400,{"error":"Invalid local Gradle network mode."}); return
         input_blob="".join(v+"\n" for v in inputs)
         context = None
-        if action not in ("fileshare", "profile", "backup-local", "backup-github", "restore-local", "restore-github", "doctor-toolchain"):
+        if action not in ("fileshare", "profile", "backup-local", "backup-github", "restore-local", "restore-github", "doctor-toolchain", "selftest"):
             try:
                 state, _, _ = self._profile_or_error(profile_slug)
             except ValueError as exc:
                 self._json(400, {"error": str(exc)}); return
             context = {"profile_slug": state["slug"], "profile_name": state["name"]}
-        if action in ("backup-local", "backup-github", "restore-local", "restore-github", "profile"):
+        if action in ("backup-local", "backup-github", "restore-local", "restore-github", "profile", "selftest"):
             lock_scope, lock_key = "global", ""
         elif action in ("fileshare", "doctor-toolchain"):
             lock_scope, lock_key = "independent", INDEPENDENT_JOB_KEYS[action]

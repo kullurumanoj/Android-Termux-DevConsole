@@ -1121,3 +1121,31 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
  .update-controls[open]{flex:1 1 100%;min-width:0}
  .update-controls-body{position:static;top:auto;right:auto;width:100%;max-width:100%;margin-top:8px}
 }
+
+
+/* Optional project validation before a local build. */
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin: 0.9rem 0 1.1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line, rgba(120, 140, 130, 0.24));
+  border-radius: 1rem;
+  background: var(--surface-soft, rgba(120, 140, 130, 0.08));
+  cursor: pointer;
+}
+.check-row input {
+  flex: 0 0 auto;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0.15rem 0 0;
+  accent-color: var(--accent, #3b8067);
+}
+.check-row span { display: grid; gap: 0.25rem; }
+.check-row strong { font-size: 0.92rem; }
+.check-row small { color: var(--muted, #77847d); line-height: 1.45; }
+
+/* Android Studio-style signing certificate fields */
+#createReleaseKeyDetails .signing-certificate-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media(max-width:560px){#createReleaseKeyDetails .signing-certificate-grid{grid-template-columns:minmax(0,1fr)}}

@@ -85,21 +85,23 @@ Choose the configured operation:
 
 - **Debug APK** builds the profile's Debug APK.
 - **Validation** runs the profile's configured test, lint and package task list.
+- For Debug or Release builds, the optional **Run project validation before this build** checkbox runs that same configured validation task list first and stops the build if it fails.
 - **Release APK** runs the profile's Release task list.
 
-Task names and APK/AAB output paths are profile settings. Studio does not guess the Gradle tasks for every Android app.
+Task names and APK/AAB output paths are profile settings. Studio does not guess the Gradle tasks for every Android app. The pre-build checkbox is disabled when `GRADLE_VALIDATE_TASKS` is empty; configure the task list in the selected project profile before using it.
 
 **Release signing in the dashboard**
 
 For a local Release build, the dashboard requires a configured local keystore and **Local Termux** signing:
 
 1. Select **Release APK**. The Release signing panel appears on the Build screen.
-2. Choose the existing production keystore file, enter its key alias and keystore password, then tap **Validate & save existing release key**.
-3. DevConsole copies the selected key into private Termux storage and validates it with `keytool`. The original file is not changed.
-4. Tap **Use this key for Release builds** when the key is saved but local signing is not enabled.
-5. Tap **Start build**. A masked dialog asks for the keystore and private-key passwords for this build only.
+2. To use an existing production key, choose the file, enter its alias and keystore password, then tap **Validate & save existing release key**. DevConsole copies it into private Termux storage and validates it; the original is unchanged.
+3. To create a key for a new app, open **Create a new signing key**, enter the keystore file path, alias, validity in years, keystore and key passwords, and certificate details (first/last name, organizational unit, organization, city, state and country code), then tap **Generate & save new key**. The JKS is created at that selected location inside Termux private storage, validated and registered as the selected local key. Existing files are never overwritten.
+4. Tap **Use this key for Release builds** when a configured key is saved but local signing is not enabled.
+5. To keep a separate device copy, tap **Save a copy to Android storage**. The export is written under `~/storage/shared/TermuxPortable/SigningKeys/<project>/` and refuses to overwrite an existing file. This is a direct keystore file copy, not an additionally encrypted archive. The private-key entry remains protected by the keystore password, but shared storage may be accessible to other apps; use encrypted **Backup & Restore** for safer long-term protection.
+6. Tap **Start build**. A masked dialog asks for the keystore and private-key passwords for this build only.
 
-Use the same signing certificate as the installed app when you need Android to accept an in-place update. Do not generate a replacement key for an app that is already installed. Passwords are not retained in profiles, state files, command-line arguments or logs. Only the local keystore path and alias are saved.
+A newly generated key has a new signing identity and normally cannot update an app installed with a different certificate. Use the same signing certificate for in-place updates, unless your Play App Signing/key-rotation setup explicitly supports the change. Existing key files are never deleted by key creation or export. Passwords are not retained in profiles, state files, command-line arguments or logs; only the private key path and alias are saved.
 
 For a GitHub Actions Release, select the workflow and the branch configured as `GITHUB_RELEASE_REF` in the profile. Studio and the server both reject a Release dispatch from another branch. The target workflow must use the matching GitHub environment and secret names. A successful dispatch only means GitHub accepted the request; check the workflow run's final status and artifacts.
 
@@ -131,6 +133,10 @@ Open Workspace tools from the upper-right toolbar.
 ### How to use Studio
 
 The built-in guide is available here for quick reference without leaving the dashboard. Use it to revisit the workflow, signing and troubleshooting steps.
+
+### DevConsole verification
+
+The Workspace tools home page has a separate **DevConsole verification** action. It runs the installed source checkout's `tools/devconsole-local-checks.sh` on the phone and keeps the full job output available in the dashboard. This suite checks DevConsole shell/Python/JavaScript syntax, signing integration, dashboard API, updater, backup, JDK and other internal components. It is distinct from the Android project's Gradle **Validation** tasks. It runs locally and does not dispatch GitHub Actions. The Chromium browser suite is included only when Playwright and Chromium are already available. If you used the in-dashboard source updater and the source checkout is now on a different commit, update that checkout and run `bash install.sh` before launching the suite; Studio checks the installed and source revisions so it does not report stale tests as current.
 
 ### Pre-build checks
 

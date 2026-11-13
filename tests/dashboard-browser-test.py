@@ -30,6 +30,7 @@ PROFILE = {
     "last_sync_at": "",
     "last_sync_branch": "",
     "network_mode": "online",
+    "gradle_tasks": {"build": ":app:assembleDebug", "validate": ":app:testDebugUnitTest :app:lintDebug", "release": ":app:assembleRelease"},
     "github_release_ref": "production",
     "signing_mode": "unsigned",
     "local_keystore_configured": False,
@@ -349,7 +350,9 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self.send_payload(200, {"cleared": count, "message": "History records cleared."})
         if path == "/api/action":
             action = body.get("action", "")
-            job = {"id": "copy-browser-1", "action": action, "label": "Copy Debug APK",
+            self.server.last_action = action
+            label = "Complete DevConsole verification suite" if action == "selftest" else "Copy Debug APK"
+            job = {"id": "copy-browser-1", "action": action, "label": label,
                    "status": "completed", "started_at": stamp, "finished_at": stamp, "exit_code": 0,
                    "current_task": "Copied", "last_output_at": stamp, "elapsed_seconds": 1,
                    "output": "APK_COPY_PATH=/sdcard/Download/example-1.2.3.apk"}
@@ -1320,6 +1323,7 @@ def main():
             mobile.screenshot(path=str(artifacts / "studio-jdk-mobile.png"), full_page=True)
             mobile.locator('input[name="executionMode"][value="github"]').check()
             expect(jdk_panel).to_be_hidden()
+            expect(mobile.locator("#projectValidationOption")).to_be_hidden()
             expect(mobile.locator("#workflowPanel")).to_be_visible()
             build_trigger = mobile.locator("#buildKindPickerTrigger")
             build_trigger.click()
@@ -1329,6 +1333,18 @@ def main():
             expect(mobile.locator("#buildKind")).to_have_value("release")
             expect(build_trigger).to_contain_text("Release APK")
             expect(mobile.locator("#releaseSigningContext")).to_contain_text("configured as production")
+            expect(mobile.locator("#createReleaseKeyDetails")).to_be_visible()
+            expect(mobile.locator("#createReleaseKeyDetails summary")).to_be_visible()
+            expect(mobile.locator("#saveReleaseKeyToDevice")).to_be_hidden()
+            mobile.locator("#createReleaseKeyDetails summary").click()
+            expect(mobile.locator("#newReleaseKeyPath")).to_be_visible()
+            expect(mobile.locator("#newReleaseKeyAlias")).to_be_visible()
+            expect(mobile.locator("#newReleaseKeyValidity")).to_have_value("25")
+            for field_id in ("newReleaseFirstName", "newReleaseLastName", "newReleaseUnit",
+                             "newReleaseOrganization", "newReleaseCity", "newReleaseState",
+                             "newReleaseCountry", "newReleaseStorePasswordConfirm",
+                             "newReleaseKeyPassword", "newReleaseKeyPasswordConfirm"):
+                expect(mobile.locator("#" + field_id)).to_be_visible()
             release_file = mobile.locator("#releaseKeystoreFile")
             release_alias = mobile.locator("#releaseKeyAlias")
             expect(release_file).to_be_visible()
@@ -1367,6 +1383,10 @@ def main():
                 "warningBackground": "rgb(255, 245, 223)"
             }, f"release signing should return cleanly to the light glass palette: {light_release_palette}"
             mobile.locator('input[name="executionMode"][value="online"]').check()
+            expect(mobile.locator("#projectValidationOption")).to_be_visible()
+            expect(mobile.locator("#runProjectValidation")).to_be_enabled()
+            expect(mobile.locator("#projectValidationHelp")).to_contain_text(":app:testDebugUnitTest :app:lintDebug")
+            expect(mobile.locator("#runProjectValidation")).not_to_be_checked()
             expect(mobile.locator("#step4")).to_be_visible()
             build_trigger.click()
             build_menu.locator('[data-value="build"]').click()
@@ -1738,6 +1758,11 @@ def main():
             backup_page.screenshot(path=str(artifacts / "studio-backup-desktop.png"), full_page=True)
             backup_page.locator('#backupView [data-tool-home]').click()
             expect(backup_page.locator("#utilityHome")).to_be_visible()
+            expect(backup_page.locator("#runDevConsoleTests")).to_contain_text("DevConsole verification")
+            backup_page.locator("#runDevConsoleTests").click()
+            expect(backup_page.locator("#operationTitle")).to_have_text("Complete DevConsole verification suite")
+            expect(backup_page.locator("#operationStatus")).to_have_text("Completed", timeout=8000)
+            assert server.last_action == "selftest"
             backup_page.close()
 
             # A failed branch discovery must keep its actionable error visible, and Check must retry discovery.
@@ -1905,6 +1930,7 @@ def main():
                 release_dialog_page.locator("#startBuild").click()
                 release_dialog = release_dialog_page.locator("#releaseDialog")
                 expect(release_dialog).to_be_visible()
+                expect(release_dialog_page.locator("#saveReleaseKeyToDevice")).to_be_visible()
                 expect(release_dialog).to_have_attribute("aria-labelledby", "releaseDialogTitle")
                 expect(release_dialog).to_have_attribute("aria-describedby", "releaseDialogDescription")
                 expect(release_dialog).to_have_accessible_name("Release signing passwords")
