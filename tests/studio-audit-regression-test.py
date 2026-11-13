@@ -35,6 +35,12 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn('id="branchRefreshTitle"', step)
         self.assertIn('title.textContent="Branches refreshed"', self.js)
         self.assertIn("branchFetchCompletedAt=Date.now()", self.js)
+        self.assertIn("branchFetchRequired=true;branchFetchMessage=\"\";branchFetchCompletedAt=0", self.js)
+        fetch_logic = self.js[self.js.index("async function fetchBranches()"):self.js.index("async function loadBranches")]
+        self.assertIn("branchFetchCompletedAt=Date.now()", fetch_logic)
+        self.assertIn("Prepare the selected branch before starting a build", self.js)
+        branch_logic = self.js[self.js.index("async function loadBranches"):self.js.index("function renderBranches")]
+        self.assertIn("profile.build_head", branch_logic)
         self.assertIn('id="fetchBranches"', step)
         self.assertIn("Continue unlocks after the refresh succeeds.", step)
         self.assertIn("let branchFetchInProgress=false,branchFetchRequired=true", self.js)
