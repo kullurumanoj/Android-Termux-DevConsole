@@ -44,7 +44,7 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn('id="fetchBranches"', step)
         self.assertIn("Continue unlocks after the refresh succeeds.", step)
         self.assertIn("let branchFetchInProgress=false,branchFetchRequired=true", self.js)
-        self.assertIn("branchFetchRequired=true;branchFetchMessage=\"\";sourceSyncInProgress=false", self.js)
+        self.assertIn("branchFetchRequired=true;branchFetchMessage=\"\";branchFetchCompletedAt=0;sourceSyncInProgress=false", self.js)
         self.assertIn("branchFetchInProgress||branchFetchRequired||!branches.some", self.js)
         self.assertIn(".branch-refresh-card{display:grid", self.css)
 
