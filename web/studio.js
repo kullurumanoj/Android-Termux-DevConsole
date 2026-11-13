@@ -147,7 +147,7 @@
  }
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
  const executionLabels={offline:"On this phone · Offline",online:"On this phone · Online",github:"GitHub Actions"};
- let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false;
+ let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false,validationOptionProfileSlug="";
  let branchFetchInProgress=false,branchFetchRequired=false,branchFetchMessage="",sourceSyncInProgress=false;
  let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
  let githubRepositories=[],githubImportLoading=false;
@@ -1286,6 +1286,11 @@ function formatBytes(bytes){
   const validationOption=$("projectValidationOption");
   const validationTasks=String(profile&&profile.gradle_tasks&&profile.gradle_tasks.validate||"").trim();
   const validationInput=$("runProjectValidation");
+  if(validationOptionProfileSlug!==selectedProfileSlug){
+   validationInput.checked=false;
+   validationOptionProfileSlug=selectedProfileSlug;
+  }
+  if(!validationTasks)validationInput.checked=false;
   validationInput.disabled=!validationTasks;
   $("projectValidationHelp").textContent=validationTasks
    ?"Runs these configured Gradle tasks before the selected build: "+validationTasks
