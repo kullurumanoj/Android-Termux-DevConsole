@@ -37,16 +37,47 @@ save_state() {
 case "$action" in
   create)
     command -v keytool >/dev/null 2>&1 || { echo "Java keytool is not available." >&2; exit 1; }
+    IFS= read -r requested_path
     IFS= read -r alias_value
-    IFS= read -r dname
     IFS= read -r validity
+    IFS= read -r first_name
+    IFS= read -r last_name
+    IFS= read -r unit_name
+    IFS= read -r organization
+    IFS= read -r city
+    IFS= read -r state_name
+    IFS= read -r country_code
     IFS= read -r store_password
     IFS= read -r key_password
     IFS= read -r replace_existing || replace_existing=""
     [[ "$alias_value" =~ ^[A-Za-z0-9_.-]{1,128}$ ]] || { echo "Invalid key alias." >&2; exit 1; }
-    [[ -n "$dname" && ${#dname} -le 512 ]] || { echo "Invalid certificate owner." >&2; exit 1; }
     [[ "$validity" =~ ^[0-9]{1,6}$ ]] && ((validity >= 365)) || { echo "Certificate validity must be at least 365 days." >&2; exit 1; }
+    [[ -n "$first_name" && -n "$last_name" ]] || { echo "Enter both certificate first and last names." >&2; exit 1; }
+    [[ -z "$country_code" || "$country_code" =~ ^[A-Za-z]{2}$ ]] || { echo "Country must be a two-letter ISO country code." >&2; exit 1; }
+    for field in "$first_name" "$last_name" "$unit_name" "$organization" "$city" "$state_name"; do
+      [[ ${#field} -le 128 && "$field" != *[,+=\<\>\#\;\"\\]* ]] || { echo "Certificate fields must be at most 128 characters and cannot contain X.500 separators." >&2; exit 1; }
+    done
+    [[ -n "$requested_path" && ${#requested_path} -le 1024 ]] || { echo "Enter a keystore file location." >&2; exit 1; }
+    [[ "$requested_path" == *.jks || "$requested_path" == *.keystore ]] || { echo "Choose a .jks or .keystore file name." >&2; exit 1; }
     [[ ${#store_password} -ge 6 && ${#key_password} -ge 6 ]] || { echo "Passwords must contain at least 6 characters." >&2; exit 1; }
+    case "$requested_path" in
+      "~") requested_path="$HOME" ;;
+      "~/"*) requested_path="$HOME/${requested_path#\~/}" ;;
+      /*) ;;
+      *) requested_path="$HOME/$requested_path" ;;
+    esac
+    requested_parent="$(dirname "$requested_path")"
+    requested_name="$(basename "$requested_path")"
+    [[ "$requested_name" != "." && "$requested_name" != "/" && "$requested_name" != ".." ]] || { echo "Invalid keystore file name." >&2; exit 1; }
+    mkdir -p -- "$requested_parent"
+    resolved_parent="$(realpath -e -- "$requested_parent")" || { echo "Could not resolve the selected keystore folder." >&2; exit 1; }
+    home_real="$(realpath -e -- "$HOME")" || exit 1
+    case "$resolved_parent/" in
+      "$home_real/"*) ;;
+      *) echo "For security, create the working keystore inside Termux private home storage. Use the explicit device-copy option for shared storage." >&2; exit 1 ;;
+    esac
+    destination="$resolved_parent/$requested_name"
+    [[ ! -e "$destination" && ! -L "$destination" ]] || { echo "A file already exists at the selected keystore location. Choose another name; existing keys are never overwritten." >&2; exit 1; }
     state_file="$signing_dir/$slug.conf"
     if [[ -L "$state_file" || ( -e "$state_file" && ! -f "$state_file" ) ]]; then
       echo "The signing state file is not a safe regular file; refusing to modify it." >&2
@@ -62,8 +93,12 @@ case "$action" in
         exit 3
       fi
     fi
-    destination="$secure_dir/release-$(date +%Y%m%d-%H%M%S)-$RANDOM.jks"
-    [[ ! -e "$destination" && ! -L "$destination" ]] || { echo "A keystore already exists at the generated destination; retry." >&2; exit 1; }
+    dn="CN=$first_name $last_name"
+    [[ -z "$unit_name" ]] || dn+=", OU=$unit_name"
+    [[ -z "$organization" ]] || dn+=", O=$organization"
+    [[ -z "$city" ]] || dn+=", L=$city"
+    [[ -z "$state_name" ]] || dn+=", ST=$state_name"
+    [[ -z "$country_code" ]] || dn+=", C=${country_code^^}"
     temporary="$destination.tmp.${BASHPID}.${RANDOM}"
     [[ ! -e "$temporary" && ! -L "$temporary" ]] || { echo "A temporary keystore path already exists; retry." >&2; exit 1; }
     export DEVCONSOLE_NEW_STORE_PASSWORD="$store_password" DEVCONSOLE_NEW_KEY_PASSWORD="$key_password"
@@ -71,7 +106,7 @@ case "$action" in
     set +e
     keytool -genkeypair -noprompt -alias "$alias_value" -keyalg RSA -keysize 3072 -sigalg SHA256withRSA \
       -keystore "$temporary" -storetype JKS -storepass:env DEVCONSOLE_NEW_STORE_PASSWORD \
-      -keypass:env DEVCONSOLE_NEW_KEY_PASSWORD -dname "$dname" -validity "$validity"
+      -keypass:env DEVCONSOLE_NEW_KEY_PASSWORD -dname "$dn" -validity "$validity"
     status=$?
     if ((status == 0)); then
       keytool -list -keystore "$temporary" -storepass:env DEVCONSOLE_NEW_STORE_PASSWORD -alias "$alias_value"
@@ -91,7 +126,7 @@ case "$action" in
       echo "The new key was created but could not be registered. It remains safely stored at: $destination" >&2
       exit 1
     fi
-    printf 'Created and validated a new private keystore.\nAlias: %s\nPrivate path: %s\n' "$alias_value" "$destination"
+    printf 'Created and validated a new private keystore.\\nAlias: %s\\nPrivate path: %s\\n' "$alias_value" "$destination"
     ;;
   export)
     [[ -n "$keystore_path" && -f "$keystore_path" && ! -L "$keystore_path" ]] || { echo "No configured private keystore was found." >&2; exit 1; }
