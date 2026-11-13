@@ -104,7 +104,8 @@ case "$action" in
     [[ -z "$city" ]] || dn+=", L=$city"
     [[ -z "$state_name" ]] || dn+=", ST=$state_name"
     [[ -z "$country_code" ]] || dn+=", C=${country_code^^}"
-    temporary="$(mktemp "${destination}.tmp.XXXXXXXX")" || { echo "Could not create a private temporary keystore file." >&2; exit 1; }
+    temporary_dir="$(mktemp -d "${destination}.tmp.XXXXXXXX")" || { echo "Could not create a private temporary keystore folder." >&2; exit 1; }
+    temporary="$temporary_dir/$(basename "$destination")"
     export DEVCONSOLE_NEW_STORE_PASSWORD="$store_password" DEVCONSOLE_NEW_KEY_PASSWORD="$key_password"
     unset store_password key_password
     set +e
@@ -121,6 +122,7 @@ case "$action" in
     if ((status != 0)) || [[ ! -s "$temporary" ]]; then
       ((status != 0)) || status=1
       rm -f -- "$temporary"
+      rmdir -- "$temporary_dir" 2>/dev/null || true
       echo "Keystore generation or validation failed; the existing configured key was not changed." >&2
       exit "$status"
     fi
@@ -128,9 +130,11 @@ case "$action" in
     mv -n -- "$temporary" "$destination"
     if [[ -e "$temporary" ]]; then
       rm -f -- "$temporary"
+      rmdir -- "$temporary_dir" 2>/dev/null || true
       echo "A file appeared at the selected keystore location; refusing to overwrite it." >&2
       exit 1
     fi
+    rmdir -- "$temporary_dir" 2>/dev/null || true
     if ! save_state local "$destination" "$alias_value"; then
       echo "The new key was created but could not be registered. It remains safely stored at: $destination" >&2
       exit 1
