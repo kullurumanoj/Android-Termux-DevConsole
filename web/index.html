@@ -190,7 +190,7 @@
    <p class="hint" id="releaseSigningFeedback">No keystore configured yet.</p>
    <aside class="inline-guidance" id="releaseLearnMore"><div class="inline-guidance-copy"><p>The keystore is copied to private Termux storage; the original stays untouched. Passwords are requested only when building and are never saved.</p></div></aside>
    <details class="technical-disclosure" id="createReleaseKeyDetails">
-    <summary>Create a new signing key</summary>
+    <summary>Create new keystore</summary>
     <div class="setting-block">
      <div class="notice warn">A new key has a different signing identity. It normally cannot update an app installed with another key. Use this only for a new app, or when your Play App Signing/key-rotation setup explicitly supports it.</div>
      <label class="section-label" for="newReleaseKeyPath">Key store path</label><input class="field" id="newReleaseKeyPath" value="~/keys/release-key.jks" autocomplete="off" spellcheck="false" placeholder="~/keys/my-release-key.jks"><p class="hint">Enter the file name and folder inside Termux private storage (for example, ~/keys/my-release-key.jks). Missing folders are created. Existing files are never overwritten. Shared storage is available through the separate copy action after creation.</p>
@@ -210,7 +210,7 @@
      <label class="section-label" for="newReleaseKeyPassword">Key password</label><input class="field" id="newReleaseKeyPassword" type="password" autocomplete="new-password" placeholder="At least 6 characters">
      <label class="section-label" for="newReleaseKeyPasswordConfirm">Confirm private-key password</label><input class="field" id="newReleaseKeyPasswordConfirm" type="password" autocomplete="new-password" placeholder="Re-enter private-key password">
      <button class="btn block" id="createReleaseKey" type="button">Generate &amp; save new key</button>
-     <p class="hint" id="createReleaseKeyFeedback" role="status" aria-live="polite">The new key is created at the selected path inside private Termux storage and validated before activation.</p>
+     <p class="hint" id="createReleaseKeyFeedback" role="status" aria-live="polite">The new keystore is created at the selected path inside private Termux storage and validated before activation.</p>
     </div>
    </details>
   </div>
