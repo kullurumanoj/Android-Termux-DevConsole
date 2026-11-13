@@ -79,7 +79,7 @@
 <nav class="stepper" id="stepper" aria-label="Build workflow">
  <div class="stepmark active" data-step="1"><span class="num"><svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg></span><span class="stepname">Project</span></div>
  <div class="stepmark" data-step="2"><span class="num"><svg class="icon" aria-hidden="true"><use href="#i-git-branch"></use></svg></span><span class="stepname">Branch</span></div>
- <div class="stepmark" data-step="3"><span class="num"><svg class="icon" aria-hidden="true"><use href="#i-sync"></use></svg></span><span class="stepname">Sync</span></div>
+ <div class="stepmark" data-step="3"><span class="num"><svg class="icon" aria-hidden="true"><use href="#i-sync"></use></svg></span><span class="stepname">Prepare</span></div>
   <div class="stepmark" data-step="4"><span class="num"><svg class="icon" aria-hidden="true"><use href="#i-hammer"></use></svg></span><span class="stepname">Build</span></div>
  <div class="stepmark" data-step="5"><span class="num"><svg class="icon" aria-hidden="true"><use href="#i-package"></use></svg></span><span class="stepname">Result</span></div>
 </nav>
@@ -396,8 +396,8 @@
   <section class="card guide-section" id="guide-workflow">
    <h2>2. Follow the five workflow steps</h2>
    <div class="guide-step-grid">
-    <article class="guide-step"><span class="guide-number">1</span><h3>Project</h3><p>Choose a configured Android project profile. Its summary shows the repository, original checkout and separate build-worktree path. A profile must point to an existing Git checkout with a Gradle wrapper.</p></article>
-    <article class="guide-step"><span class="guide-number">2</span><h3>Branch</h3><p>Search cached local and remote-tracking branches. The list shows branch type, last commit date and short SHA. Use <strong>Fetch branches</strong> to refresh remote branches; this needs internet even when Gradle will run offline.</p></article>
+    <article class="guide-step"><span class="guide-number">1</span><h3>Project</h3><p>Choose the Android project you want to build. Studio checks that the project is configured and ready before you continue.</p></article>
+    <article class="guide-step"><span class="guide-number">2</span><h3>Branch</h3><p>Search your available local and remote branches, then select the branch to prepare. Use <strong>Fetch branches</strong> when you need to refresh remote branches; this requires internet access.</p></article>
     <article class="guide-step"><span class="guide-number">3</span><h3>Prepare</h3><p>Tap <strong>Prepare build copy</strong>. Studio prepares an isolated working copy for the selected branch. Your original project folder stays untouched; changes in a dirty build copy are preserved.</p></article>
     <article class="guide-step"><span class="guide-number">4</span><h3>Build</h3><p>Choose <strong>On this phone · Offline</strong>, <strong>On this phone · Online</strong> or <strong>GitHub Actions</strong>, then choose Debug APK, Validation (configured tests/lint/package tasks), or Release APK. For local Debug/Release builds, the optional pre-build checkbox runs the configured validation task list first and stops if it fails. Set <code>GRADLE_VALIDATE_TASKS</code> in the project profile. Java version settings appear for on-device builds; GitHub workflow settings appear for remote builds. Release signing appears when Release is selected.</p></article>
      <article class="guide-step"><span class="guide-number">5</span><h3>Result</h3><p>Review status, commit and available APKs. Detailed file paths and saved logs stay tucked under their advanced disclosures. Local APKs can be copied to Downloads or handed to Android’s installer.</p></article>
