@@ -1454,10 +1454,10 @@ def main():
             expect(mobile.locator("#artifactOverview")).to_contain_text("Outputs from earlier builds are not shown as current results")
             expect(mobile.locator("#debugArtifactCard")).to_be_hidden()
             expect(mobile.locator("#aabArtifactCard")).to_be_hidden()
-            expect(mobile.locator("#newWorkflow")).to_be_hidden()
             expect(mobile.locator("#step5")).to_be_visible()
             expect(mobile.locator("#workspaceTools")).to_be_disabled()
-            expect(mobile.locator("#newWorkflow")).to_be_disabled()
+            expect(mobile.locator("#newWorkflow")).to_be_visible()
+            expect(mobile.locator("#newWorkflow")).to_be_enabled()
             assert mobile.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')"), (
                 "a failed build must retain its workflow lock and resume pointer"
             )
@@ -2010,6 +2010,16 @@ def main():
             expect(build_retry_page.locator("#progressStatus")).to_have_text("Completed", timeout=5000)
             expect(build_retry_page.locator("#progressTitle")).to_have_text("Build completed")
             expect(build_retry_page.locator("#buildLog")).to_contain_text("CURRENT RUN COMPLETED")
+            expect(build_retry_page.locator("#newWorkflow")).to_be_hidden()
+            build_retry_page.locator("#viewResult").click()
+            expect(build_retry_page.locator("#step5")).to_be_visible()
+            expect(build_retry_page.locator("#newWorkflow")).to_be_visible()
+            expect(build_retry_page.locator("#newWorkflow")).to_be_enabled()
+            expect(build_retry_page.locator("#buildAgain")).to_be_enabled()
+            build_retry_page.locator("#newWorkflow").click()
+            expect(build_retry_page.locator("#step1")).to_be_visible()
+            expect(build_retry_page.locator("#continue1")).to_be_enabled()
+            assert build_retry_page.evaluate("sessionStorage.getItem('devconsole.lastBuildJobId.browser-qa')") is None, "starting a new build must clear only the previous workflow resume pointer"
             build_retry_page.close()
             browser.close()
     finally:
