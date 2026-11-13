@@ -148,7 +148,7 @@
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
  const executionLabels={offline:"On this phone · Offline",online:"On this phone · Online",github:"GitHub Actions"};
  let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false,validationOptionProfileSlug="",buildPreferenceProfileSlug="",lastBuildTask="build";
- let branchFetchInProgress=false,branchFetchRequired=true,branchFetchMessage="",sourceSyncInProgress=false;
+ let branchFetchInProgress=false,branchFetchRequired=true,branchFetchMessage="",branchFetchCompletedAt=0,sourceSyncInProgress=false;
  let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
  let githubRepositories=[],githubImportLoading=false;
  let jdkInspection=null,jdkLastLoadedSlug="",jdkLoading=false,jdkInstalling=false,jdkRepairing=false,jdkManagerMissing=false,buildSubmitting=false;
@@ -559,7 +559,7 @@ function formatBytes(bytes){
     $("progressPanel").classList.add("hidden");
     $("viewResult").disabled=true;$("viewResult").textContent="View result";
     branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;
-    branchFetchRequired=false;branchFetchMessage="";sourceSyncInProgress=false;synced=false;
+    branchFetchRequired=false;branchFetchMessage="";branchFetchCompletedAt=Date.now();sourceSyncInProgress=false;synced=false;
    }
    await refreshState();
    feedback.textContent=result.message||("Removed "+projectName+" from DevConsole.");
@@ -696,7 +696,7 @@ function formatBytes(bytes){
   setSelectedProject(slug);
   projectSelectionSlug=slug;
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";jobDone=false;lastBuildStatus="";
-  branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;branchFetchRequired=true;branchFetchMessage="";sourceSyncInProgress=false;synced=false;
+  branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;branchFetchRequired=true;branchFetchMessage="";branchFetchCompletedAt=0;sourceSyncInProgress=false;synced=false;
   lastBuildArtifacts=[];lastBuildRemoteUrl="";lastBuildJobId="";
   $("removeProject").disabled=true;$("continue1").disabled=true;
   const selectedOption=$("profileSelect").selectedOptions[0];
@@ -754,6 +754,12 @@ function formatBytes(bytes){
   }catch(e){$("branchList").textContent=e.message;$("branchNotice").textContent="Unable to read branches. Verify this project is a Git checkout.";$("branchNotice").classList.remove("hidden");if(reload)throw e;}
  }
  function renderBranches(){
+  const title=$("branchRefreshTitle"),copy=title&&title.parentElement?title.parentElement.querySelector(".card-copy"):null;
+  if(title&&copy){
+   if(branchFetchInProgress){title.textContent="Refreshing remote branches…";copy.textContent="Fetching the latest remote branches. Continue is unavailable until the refresh succeeds."}
+   else if(branchFetchRequired){title.textContent="First, refresh your branches";copy.textContent="Fetch the latest remote branches for this project. Continue unlocks after the refresh succeeds."}
+   else{title.textContent="Branches refreshed";const when=branchFetchCompletedAt?new Date(branchFetchCompletedAt).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"";copy.textContent=(when?"Last successful refresh at "+when+". ":"")+"Your branch list is ready. Refresh again anytime to check for updates."}
+  }
   const query=$("branchSelect").value.trim().toLowerCase(),list=$("branchList");list.innerHTML="";
   const filtered=branches.filter(b=>b.name.toLowerCase().includes(query)).slice(0,100);
   if(!filtered.length){const msg=document.createElement("p");msg.className="card-copy";msg.textContent="No matching branch. Refine the search or fetch remote branches.";list.append(msg);}
