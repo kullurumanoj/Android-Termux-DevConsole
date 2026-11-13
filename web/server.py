@@ -2369,11 +2369,11 @@ class Handler(BaseHTTPRequestHandler):
             len(inputs) not in (12, 13)
             or not inputs[0].strip() or len(inputs[0])>1024
             or not (inputs[0].startswith("~/") or inputs[0].startswith("/") or re.fullmatch(r"[A-Za-z0-9_.-][A-Za-z0-9_./-]*", inputs[0]))
-            or not re.search(r"\\.(jks|keystore)$", inputs[0], re.I)
+            or not re.search(r"\.(jks|keystore)$", inputs[0], re.I)
             or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", inputs[1])
             or not re.fullmatch(r"[0-9]{1,6}", inputs[2]) or int(inputs[2])<365 or int(inputs[2])>36500
             or not inputs[3].strip() or not inputs[4].strip()
-            or any(len(value)>128 or re.search(r"[,+=<>#;\\"\\\\]", value) for value in inputs[3:9])
+            or any(len(value)>128 or re.search(r'[,+=<>#;"\\]', value) for value in inputs[3:9])
             or (inputs[9] and not re.fullmatch(r"[A-Za-z]{2}", inputs[9]))
             or len(inputs[10])<6 or len(inputs[11])<6
             or (len(inputs)==13 and inputs[12] != "replace")
