@@ -2161,6 +2161,17 @@ function formatBytes(bytes){
   $("repairJdkManager").onclick=()=>repairJdkManager().catch(error=>notify(error.message));
   $("installCompatibleJdk").onclick=()=>installCompatibleJdk().catch(error=>notify(error.message));
   $("saveJdkPreference").onclick=()=>saveJdkPreference().catch(error=>notify(error.message));
+  const setKeystoreSetupMode=mode=>{
+   const create=mode==="new";
+   $("existingReleaseKeyOptions").classList.toggle("hidden",create);
+   $("newReleaseKeyOptions").classList.toggle("hidden",!create);
+   $("chooseExistingKeystore").classList.toggle("selected",!create);
+   $("chooseNewKeystore").classList.toggle("selected",create);
+   $("chooseExistingKeystore").setAttribute("aria-pressed",String(!create));
+   $("chooseNewKeystore").setAttribute("aria-pressed",String(create));
+  };
+  $("chooseExistingKeystore").onclick=()=>setKeystoreSetupMode("existing");
+  $("chooseNewKeystore").onclick=()=>setKeystoreSetupMode("new");
   $("configureReleaseKey").onclick=()=>configureKeystore().catch(e=>{$("releaseSigningFeedback").textContent=e.message;notify(e.message);});
   $("createReleaseKey").onclick=()=>createNewReleaseKeystore().catch(e=>{$("createReleaseKeyFeedback").textContent=e.message;notify(e.message,"error");});
   $("saveReleaseKeyToDevice").onclick=()=>exportReleaseKeystore().catch(e=>notify(e.message,"error"));
