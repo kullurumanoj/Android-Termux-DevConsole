@@ -49,10 +49,15 @@ class StudioAuditRegressionTests(unittest.TestCase):
     def test_server_adds_resource_policy(self):
         self.assertIn('self.send_header("Cross-Origin-Resource-Policy", "same-origin")', self.server)
 
-    def test_server_rejects_cross_site_fetch_metadata(self):
+    def test_api_retains_same_origin_fetch_metadata_and_token_checks(self):
         self.assertIn('fetch_site = self.headers.get("Sec-Fetch-Site", "")', self.server)
         self.assertIn('if fetch_site and fetch_site != "same-origin": return False', self.server)
         self.assertIn("secrets.compare_digest", self.server)
+
+    def test_dashboard_root_does_not_reject_cross_site_navigation(self):
+        root_handler = self.server.split('if path=="/":', 1)[1].split('if path=="/studio.css":', 1)[0]
+        self.assertNotIn("Sec-Fetch-Site", root_handler)
+        self.assertNotIn("Cross-site dashboard navigation is not allowed", root_handler)
 
     def test_css_uses_one_authoritative_theme_palette(self):
         self.assertIn("--bg:var(--dc-canvas)", self.css)
@@ -77,11 +82,12 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertNotIn("GRADLE_VALIDATE_TASKS", guide.split("<details", 1)[0])
         self.assertNotIn("Validity (years)", guide)
 
-    def test_security_headers_and_bootstrap_navigation_guard(self):
+    def test_security_headers_and_unrestricted_dashboard_bootstrap(self):
         self.assertIn('self.send_header("X-Frame-Options", "DENY")', self.server)
-        self.assertIn('fetch_site not in ("none", "same-origin")', self.server)
         self.assertIn('"Cache-Control":"no-store"', self.server)
         self.assertIn('self.send_header("Referrer-Policy", "no-referrer")', self.server)
+        root_handler = self.server.split('if path=="/":', 1)[1].split('if path=="/studio.css":', 1)[0]
+        self.assertNotIn("Sec-Fetch-Site", root_handler)
 
     def test_public_health_does_not_disclose_process_identity_or_uptime(self):
         start = self.server.index('if path=="/api/health":')
