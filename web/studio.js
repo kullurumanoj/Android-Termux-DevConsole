@@ -1282,7 +1282,19 @@ function formatBytes(bytes){
   }
   renderBuildAvailability();
  }
+ function updateDefaultKeystorePath(){
+  const field=$("newReleaseKeyPath");
+  if(!field||!profile||!profile.slug)return;
+  const previous=field.dataset.defaultProfileSlug||"";
+  const previousDefault=previous?"~/keys/devconsole-"+previous+"-release.jks":"~/keys/release-key.jks";
+  const nextDefault="~/keys/devconsole-"+profile.slug+"-release.jks";
+  if(!field.value.trim()||field.value.trim()===previousDefault||field.value.trim()==="~/keys/release-key.jks"){
+   field.value=nextDefault;
+  }
+  field.dataset.defaultProfileSlug=profile.slug;
+ }
  function renderExecution(){
+  updateDefaultKeystorePath();
   const validationOption=$("projectValidationOption");
   const validationTasks=String(profile&&profile.gradle_tasks&&profile.gradle_tasks.validate||"").trim();
   const validationInput=$("runProjectValidation");
@@ -1778,9 +1790,9 @@ function formatBytes(bytes){
   if(store.length<6||key.length<6)throw new Error("Use passwords with at least 6 characters.");
   if(store!==storeConfirm||key!==keyConfirm)throw new Error("The password confirmations do not match.");
   const replacementWarning=editingReleaseKey
-   ?"This will make a newly generated key the active signing key for this project. The previous keystore file will be retained unchanged, but builds signed with the new key normally cannot update installations signed with the previous key."
-   :"A new signing identity normally cannot update an app installed with a different key.";
-  if(!await confirmAction(replacementWarning+" The keystore will be created at "+path+". Continue only for a new app, or when your Play App Signing/key-rotation setup explicitly supports it.","Create new signing key",editingReleaseKey?"Replace active key":"Generate key"))return;
+   ?"This changes the active signing key for "+(profile&&profile.name?profile.name:"this project profile")+" only. Other DevConsole project profiles and their keystores are not changed. The previous keystore file is retained. APKs signed with the new key normally cannot update installations signed with the previous key."
+   :"This creates a separate signing identity for "+(profile&&profile.name?profile.name:"this project profile")+". Other project profiles and their keystores are not changed. A different key normally cannot update an app installed with another key.";
+  if(!await confirmAction(replacementWarning+" The new keystore will be created at "+path+". Continue only if this is the correct app/profile and, for an existing app, your Play App Signing/key-rotation setup supports it.","Create new signing key",editingReleaseKey?"Use new key for this project":"Generate key"))return;
   const button=$("createReleaseKey");button.disabled=true;
   $("createReleaseKeyFeedback").textContent="Generating and validating the keystore at the selected private Termux path…";
   try{
