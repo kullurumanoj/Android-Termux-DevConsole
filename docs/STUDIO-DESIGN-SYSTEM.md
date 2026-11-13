@@ -12,7 +12,7 @@ This document defines the shared visual and interaction contract for the mobile 
 
 ## Visual tokens
 
-The shared token layer is in web/studio.css under the --dc-* namespace. Components should reference tokens rather than introduce per-screen hex values.
+The shared token layer is in web/studio.css under the --dc-* namespace. The older --bg/--surface/--glass-* names are compatibility aliases only; they resolve to the canonical --dc-* palette and must not define independent light/dark values. Components should reference canonical tokens rather than introduce per-screen hex values.
 
 | Token | Purpose |
 |---|---|
@@ -29,7 +29,7 @@ The shared token layer is in web/studio.css under the --dc-* namespace. Componen
 | --dc-glass-edge / --dc-glass-highlight | Glass edge definition and inset light |
 | --dc-glass-shadow / --dc-glass-blur | Layer depth and backdrop treatment |
 
-Light and dark theme values must be defined together. Status colors are semantic and should continue to distinguish success, warning, failure and neutral states rather than rely on accent color alone.\n\n### Glass surfaces\n\nThe dashboard uses a real layered-glass treatment, not simply dark translucent panels: the canvas has soft ambient color fields; primary panels use translucent gradients, backdrop blur and saturation; cards use a lighter secondary glass layer; borders include subtle edge highlights; and elevation uses broad soft shadows plus a restrained inset highlight. Dark mode must preserve the same depth hierarchy with low-opacity cool highlights and readable text. Controls and text fields remain more opaque than decorative surfaces for legibility. Always provide a solid-surface fallback when backdrop-filter is unavailable. Do not use blur as a substitute for contrast.
+Light and dark theme values must be defined together in the single authoritative token block. Compatibility aliases must never carry a second palette. Status colors are semantic and should continue to distinguish success, warning, failure and neutral states rather than rely on accent color alone.\n\n### Glass surfaces\n\nThe dashboard uses a real layered-glass treatment, not simply dark translucent panels: the canvas has soft ambient color fields; primary panels use translucent gradients, backdrop blur and saturation; cards use a lighter secondary glass layer; borders include subtle edge highlights; and elevation uses broad soft shadows plus a restrained inset highlight. Dark mode must preserve the same depth hierarchy with low-opacity cool highlights and readable text. Controls and text fields remain more opaque than decorative surfaces for legibility. Always provide a solid-surface fallback when backdrop-filter is unavailable. Do not use blur as a substitute for contrast.
 
 ## Components and hierarchy
 
@@ -84,3 +84,11 @@ Do not add CDN scripts, remote stylesheets or external icon dependencies. When c
 
 Capture or exercise Project, Branch, Prepare, Build, Result, Workspace Tools, Device Readiness, Build History, Advanced Settings and Backup & Restore in mobile/desktop and light/dark variants. Also cover 320px width, landscape, 200% text scaling, reduced motion, keyboard menus, dialog focus, empty/loading/error/success states, and the server's offline recovery boundary.
 \n\n## Security boundary notes\n\nThe server is loopback-only and API requests require the per-start bearer token. Host and Origin validation remain mandatory; when browsers send Fetch Metadata, API requests must be same-origin. Responses include `Cross-Origin-Resource-Policy: same-origin`. This is defense in depth against cross-origin browser access and resource embedding, not an isolation boundary against another application running locally on the same Android device. Treat all local processes with access to loopback as part of the local trust boundary; do not claim that the token bootstrap can distinguish the intended browser from a malicious local application.\n\n## Audit regression requirements\n\n- Keep the five stage labels identical in the stepper, stage headings and guide.\n- User-facing help must describe visible controls and must not promise metadata that is not rendered.\n- Signing password fields must be cleared after both successful and failed secret uploads.\n- Compact controls must preserve a 44 CSS pixel touch target.\n- The glass system must include light/dark layered surfaces, edge highlights, depth, readable form controls and a no-backdrop-filter fallback.\n- API Fetch Metadata, loopback peer checks, Host/Origin validation, token comparison and response resource policy must be regression checked.\n
+
+## CSS maintenance contract
+
+- Keep one authoritative light/dark token block in the unified product layer.
+- Treat pre-unification variable names as aliases only; do not add a second palette.
+- Keep the final touch-target rule after responsive component rules so compact styles cannot shrink the clickable area below 44 CSS pixels.
+- Preserve legacy selector hooks while migrating component declarations into the unified product layer in focused, visually verified changes. Do not mechanically merge same-named selectors across media queries; their cascade and responsive order are behavior.
+- New component rules belong in the unified product layer. New responsive rules should be grouped by breakpoint, and reduced-motion rules should remain explicit.
