@@ -1667,11 +1667,8 @@ class Handler(BaseHTTPRequestHandler):
                 "active_project_jobs": active_jobs,
             }); return
         if path=="/":
-            # Refuse cross-site browser navigations before bootstrapping the bearer token.
-            # "none" is the normal address-bar or explicit app-launch navigation value.
-            fetch_site = self.headers.get("Sec-Fetch-Site", "")
-            if fetch_site and fetch_site not in ("none", "same-origin"):
-                self._json(403, {"error": "Cross-site dashboard navigation is not allowed."}); return
+            # The dashboard is loopback-only; allow normal browser entry points to load it.
+            # API mutations retain their own token and same-origin Fetch Metadata checks.
             try: html=HTML_PATH.read_text(encoding="utf-8").replace("__DEVCONSOLE_TOKEN__",TOKEN)
             except OSError: self._json(500,{"error":"Dashboard assets are missing. Run install.sh again."}); return
             html,csp_value=self._html_with_nonce(html)
