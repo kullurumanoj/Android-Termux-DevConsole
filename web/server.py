@@ -2374,6 +2374,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400,{"error":"Enter a valid alias, certificate owner, validity of at least 365 days and passwords of at least 6 characters."}); return
         if action in ("exportkey","selftest") and inputs:
             self._json(400,{"error":"This action does not accept input values."}); return
+        if action in ("createkey", "exportkey") and payload.get("confirmed") is not True:
+            self._json(400,{"error":"Explicit confirmation is required for this signing-key operation."}); return
         if action=="ghsecrets" and (len(inputs)!=3 or any(not v for v in inputs)):
             self._json(400,{"error":"Enter all three signing secret values."}); return
         if action=="signmode" and (len(inputs)!=1 or inputs[0] not in ("local","github","unsigned")):
