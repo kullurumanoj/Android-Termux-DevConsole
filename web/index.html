@@ -177,6 +177,7 @@
  
  <label class="section-label" for="buildKind">What do you want to build?</label>
  <select id="buildKind"><option value="build">Debug APK</option><option value="validate">Validation (tests, lint and build)</option><option value="release">Release APK · signed</option></select>
+ <label class="check-row" id="projectValidationOption"><input id="runProjectValidation" type="checkbox"><span><strong>Run project validation before this build</strong><small>Runs the profile's configured Gradle tests, lint and validation tasks first. The build stops if validation fails.</small></span></label>
  <div class="card hidden" id="releaseSigningPanel">
   <div class="row"><div><div class="card-title">Release signing</div><p class="card-copy">Use the same production key as the installed app.</p></div><span class="pill" id="releaseSigningStatus">Setup required</span></div>
   <p class="hint" id="releaseSigningContext">A signed Release APK is required to update an existing release installation.</p>
@@ -188,10 +189,24 @@
    <button class="btn block" id="configureReleaseKey">Validate &amp; save existing release key</button>
    <p class="hint" id="releaseSigningFeedback">No keystore configured yet.</p>
    <aside class="inline-guidance" id="releaseLearnMore"><div class="inline-guidance-copy"><p>The keystore is copied to private Termux storage; the original stays untouched. Passwords are requested only when building and are never saved.</p></div></aside>
+   <details class="technical-disclosure" id="createReleaseKeyDetails">
+    <summary>Create a new signing key</summary>
+    <div class="setting-block">
+     <div class="notice warn">A new key has a different signing identity. It normally cannot update an app installed with another key. Use this only for a new app, or when your Play App Signing/key-rotation setup explicitly supports it.</div>
+     <label class="section-label" for="newReleaseKeyAlias">New key alias</label><input class="field" id="newReleaseKeyAlias" value="release" autocomplete="off">
+     <label class="section-label" for="newReleaseKeyOwner">Certificate owner</label><input class="field" id="newReleaseKeyOwner" value="CN=Android Release, OU=Mobile, O=Your Organization, C=IN" autocomplete="off">
+     <label class="section-label" for="newReleaseKeyValidity">Certificate validity (days)</label><input class="field" id="newReleaseKeyValidity" type="number" min="365" max="999999" value="10000" inputmode="numeric">
+     <label class="section-label" for="newReleaseStorePassword">New keystore password</label><input class="field" id="newReleaseStorePassword" type="password" autocomplete="new-password" placeholder="At least 6 characters">
+     <label class="section-label" for="newReleaseKeyPassword">New private-key password</label><input class="field" id="newReleaseKeyPassword" type="password" autocomplete="new-password" placeholder="At least 6 characters">
+     <button class="btn block" id="createReleaseKey" type="button">Generate &amp; save new key</button>
+     <p class="hint" id="createReleaseKeyFeedback" role="status" aria-live="polite">The new key is generated inside private Termux storage and validated before activation.</p>
+    </div>
+   </details>
   </div>
   <div id="releaseSigningReady" class="hidden">
    <div class="notice ok" id="releaseSigningReadyNote">Your production keystore is configured.</div>
-   <div class="actions"><button class="btn secondary small" id="useLocalReleaseSigning">Use this key for Release builds</button><button class="btn ghost small" id="replaceReleaseKey">Replace keystore</button></div>
+   <div class="actions"><button class="btn secondary small" id="useLocalReleaseSigning">Use this key for Release builds</button><button class="btn ghost small" id="saveReleaseKeyToDevice">Save a copy to Android storage</button><button class="btn ghost small" id="replaceReleaseKey">Replace keystore</button></div>
+   <p class="hint">Device export is an unencrypted copy. For a safer long-term backup, use Backup &amp; Restore with encryption.</p>
   </div>
  </div>
  <div class="card"><div class="row"><div><div class="card-title" id="executionTitle">On this phone · Online · Debug APK</div><p class="card-copy" id="executionSub">Builds a separate working copy on this phone.</p></div><span class="pill" id="executionBranch">Branch: —</span></div></div>
@@ -257,6 +272,7 @@
    <button class="utility-option" id="openHistoryTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-history"></use></svg></span><span><strong>Recent builds</strong><small>Find past builds, download artifacts and revisit saved logs.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
    <button class="utility-option" id="openAdvancedTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-sliders"></use></svg></span><span><strong>Advanced settings</strong><small>Configure optional GitHub signing and connection settings.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
    <button class="utility-option" id="openBackupTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-shield"></use></svg></span><span><strong>Backup &amp; Restore</strong><small>Create or restore an encrypted copy of your Termux development environment.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
+   <button class="utility-option" id="runDevConsoleTests" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-terminal"></use></svg></span><span><strong>DevConsole verification</strong><small>Run the full local DevConsole self-test suite, separate from Android project tests.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
   </div>
   <div class="navrow"><button class="btn secondary" id="returnToWorkflow">Back to workflow</button></div>
  </section>
