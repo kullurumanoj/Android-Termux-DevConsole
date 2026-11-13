@@ -1317,3 +1317,13 @@ button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
   border-color:var(--dc-line);
  }
 }
+
+
+/* Release keystore setup: make both paths equally visible and easy to switch. */
+.signing-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0 18px}
+.signing-choice{display:flex;flex-direction:column;align-items:flex-start;gap:7px;min-height:92px;padding:16px;text-align:left;color:var(--dc-text);background:var(--dc-surface,rgba(20,35,39,.72));border:1px solid var(--dc-border,rgba(255,255,255,.16));border-radius:18px;cursor:pointer}
+.signing-choice.selected{border:2px solid var(--dc-accent,#79d3b5);background:var(--dc-accent-soft,rgba(121,211,181,.14));box-shadow:inset 0 0 0 1px rgba(121,211,181,.12)}
+.signing-choice-title{font-weight:750;font-size:1rem}
+.signing-choice-copy{font-size:.88rem;line-height:1.4;color:var(--dc-muted,#aab9b4)}
+.signing-options{padding:16px;border:1px solid var(--dc-border,rgba(255,255,255,.16));border-radius:18px;background:var(--dc-surface,rgba(20,35,39,.52))}
+@media(max-width:560px){.signing-choice-grid{grid-template-columns:1fr}.signing-choice{min-height:0}}
