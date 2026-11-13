@@ -54,6 +54,40 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn('if fetch_site and fetch_site != "same-origin": return False', self.server)
         self.assertIn("secrets.compare_digest", self.server)
 
+    def test_css_uses_one_authoritative_theme_palette(self):
+        self.assertIn("--bg:var(--dc-canvas)", self.css)
+        self.assertIn("--surface:var(--dc-surface)", self.css)
+        self.assertIn("--glass-panel:var(--dc-glass-bg-strong)", self.css)
+        self.assertIn("--dc-glass-bg:rgba(255,255,255,.62)", self.css)
+        self.assertIn("--dc-glass-bg:rgba(29,37,44,.62)", self.css)
+        self.assertNotIn("--glass-panel:rgba(", self.css)
+        self.assertNotIn("--bg:#121519", self.css)
+
+    def test_all_compact_interactive_controls_keep_44px_targets(self):
+        self.assertIn('button,summary,[role="button"],a.btn{min-height:44px}', self.css)
+        self.assertIn(".iconbtn,.branch-picker-trigger,.studio-select-trigger{min-width:44px;min-height:44px}", self.css)
+
+    def test_quick_guide_is_short_and_advanced_details_are_collapsed(self):
+        start = self.html.index('id="guideView"')
+        end = self.html.index('id="deviceChecksView"', start)
+        guide = self.html[start:end]
+        for stage in ("Project", "Branch", "Prepare", "Build", "Result"):
+            self.assertIn(f"<strong>{stage}:", guide)
+        self.assertIn('<details class="guide-advanced">', guide)
+        self.assertNotIn("GRADLE_VALIDATE_TASKS", guide.split("<details", 1)[0])
+        self.assertNotIn("Validity (years)", guide)
+
+    def test_security_headers_and_bootstrap_navigation_guard(self):
+        self.assertIn('self.send_header("X-Frame-Options", "DENY")', self.server)
+        self.assertIn('fetch_site not in ("none", "same-origin")', self.server)
+        self.assertIn('"Cache-Control":"no-store"', self.server)
+        self.assertIn('self.send_header("Referrer-Policy", "no-referrer")', self.server)
+
+    def test_public_health_does_not_disclose_process_identity_or_uptime(self):
+        self.assertNotIn('"pid": os.getpid()', self.server)
+        self.assertNotIn('"uptime_seconds":', self.server)
+        self.assertIn('"active_project_jobs": active_jobs', self.server)
+
     def test_design_system_documents_glass_and_trust_boundary(self):
         self.assertIn("### Glass surfaces", self.design)
         self.assertIn("not an isolation boundary", self.design)
