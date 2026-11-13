@@ -2366,12 +2366,13 @@ class Handler(BaseHTTPRequestHandler):
         if action=="localkey" and (len(inputs)!=3 or not inputs[0].strip() or not inputs[1].strip() or not inputs[2]):
             self._json(400,{"error":"Choose a keystore file, enter the alias and password."}); return
         if action=="createkey" and (
-            len(inputs)!=5 or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", inputs[0])
+            len(inputs) not in (5, 6) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", inputs[0])
             or not inputs[1].strip() or len(inputs[1])>512
             or not re.fullmatch(r"[0-9]{1,6}", inputs[2]) or int(inputs[2])<365
             or len(inputs[3])<6 or len(inputs[4])<6
+            or (len(inputs)==6 and inputs[5] != "replace")
         ):
-            self._json(400,{"error":"Enter a valid alias, certificate owner, validity of at least 365 days and passwords of at least 6 characters."}); return
+            self._json(400,{"error":"Enter a valid alias, certificate owner, validity of at least 365 days and passwords of at least 6 characters. Replacement must be explicitly confirmed."}); return
         if action in ("exportkey","selftest") and inputs:
             self._json(400,{"error":"This action does not accept input values."}); return
         if action in ("createkey", "exportkey") and payload.get("confirmed") is not True:
