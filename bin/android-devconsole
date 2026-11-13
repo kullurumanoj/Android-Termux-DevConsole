@@ -1421,7 +1421,10 @@ select_action() {
     build "Build Debug APK (Gradle)"
     release "Build Release using selected signing mode"
     signmode "Set Release signing mode"
-    localkey "Configure and validate local keystore"\n    createkey "Create a new release signing keystore"\n    exportkey "Copy configured signing key to Android storage"\n    selftest "Run the complete DevConsole verification suite"
+    localkey "Configure and validate local keystore"
+    createkey "Create a new release signing keystore"
+    exportkey "Copy configured signing key to Android storage"
+    selftest "Run the complete DevConsole verification suite"
     ghsecrets "Upload local keystore/secrets to GitHub environment"
     ghstatus "Check recent GitHub Release workflow runs"
     validate "Run configured tests, lint and package tasks in one Gradle invocation"
@@ -1461,7 +1464,10 @@ select_action() {
       load_profile "$selected_profile" || return 1
       message "Project switched" "Active profile: $PROFILE_NAME\n\nProject directory: $PROJECT_DIR"
       ;;
-    localkey) configure_local_keystore ;;\n    createkey) create_local_keystore ;;\n    exportkey) export_local_keystore_to_device ;;\n    selftest) run_devconsole_self_tests ;;
+    localkey) configure_local_keystore ;;
+    createkey) create_local_keystore ;;
+    exportkey) export_local_keystore_to_device ;;
+    selftest) run_devconsole_self_tests ;;
     ghsecrets) configure_github_signing_secrets ;;
     ghstatus) check_github_release_status ;;
     validate) ensure_profile && run_gradle_tasks "Combined validation" "$GRADLE_VALIDATE_TASKS" ;;
