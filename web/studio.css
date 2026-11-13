@@ -1327,3 +1327,15 @@ button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
 .signing-choice-copy{font-size:.88rem;line-height:1.4;color:var(--dc-muted)}
 .signing-options{padding:16px;border:1px solid var(--dc-line);border-radius:18px;background:var(--dc-surface-soft)}
 @media(max-width:560px){.signing-choice-grid{grid-template-columns:1fr}.signing-choice{min-height:0}}
+
+/* The release-signing form already sits inside its own card; keep the
+   choice-specific content flat instead of drawing a second nested card. */
+#releaseSigningPanel .signing-options{
+ padding:0;
+ border:0;
+ border-radius:0;
+ background:transparent;
+ box-shadow:none;
+}
+#releaseSigningPanel .signing-options>.notice:first-child{margin-top:8px}
+#releaseSigningPanel .signing-options .hint{max-width:68ch}
