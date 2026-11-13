@@ -179,6 +179,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
                 assert health.status == 200
                 health_payload = json.loads(health.read().decode("utf-8"))
                 assert health_payload["api_version"] == 3
+                assert "pid" not in health_payload and "uptime_seconds" not in health_payload
                 assert {
                     "project_profile_removal", "configurable_project_concurrency",
                     "jdk_manager_self_repair", "termux_jdk_auto_install",
@@ -194,6 +195,15 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         with urllib.request.urlopen(base + "/", timeout=2) as response:
             html = response.read().decode("utf-8")
             dashboard_csp = response.headers.get("Content-Security-Policy", "")
+            assert response.headers.get("Cache-Control") == "no-store"
+            assert response.headers.get("X-Frame-Options") == "DENY"
+            assert response.headers.get("Cross-Origin-Resource-Policy") == "same-origin"
+        cross_site = urllib.request.Request(base + "/", headers={"Sec-Fetch-Site": "cross-site"})
+        try:
+            urllib.request.urlopen(cross_site, timeout=2)
+            raise AssertionError("cross-site dashboard navigation must not receive the bootstrap token")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 403
         with urllib.request.urlopen(base + "/studio.css", timeout=2) as response:
             studio_css = response.read().decode("utf-8")
             assert response.headers.get("Content-Type", "").startswith("text/css")
