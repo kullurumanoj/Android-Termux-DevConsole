@@ -869,6 +869,40 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert wait_job(base, token, failed_key_job)["status"] == "failed"
         assert not failed_upload.exists()
 
+        # New signing-key, device-export and full local self-test actions are admitted only
+        # with their validated inputs and run through the same queued job system.
+        try:
+            request(base, token, "/api/action", {
+                "action": "createkey",
+                "inputs": ["release", "CN=Test", "10000", "store-password", "key-password"],
+                "confirmed": False,
+            }, "POST")
+            raise AssertionError("new-key creation must require explicit confirmation")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+        create_key_job = request(base, token, "/api/action", {
+            "action": "createkey",
+            "inputs": ["release", "CN=Test", "10000", "store-password", "key-password"],
+            "confirmed": True,
+        }, "POST")["job_id"]
+        created_key = wait_job(base, token, create_key_job)
+        assert created_key["status"] == "completed"
+        assert "CREATE_KEY_INPUTS=5" in created_key["output"]
+
+        export_key_job = request(base, token, "/api/action", {
+            "action": "exportkey", "inputs": [], "confirmed": True,
+        }, "POST")["job_id"]
+        exported_key = wait_job(base, token, export_key_job)
+        assert exported_key["status"] == "completed"
+        assert "KEY_EXPORT_ACTION" in exported_key["output"]
+
+        selftest_job = request(base, token, "/api/action", {
+            "action": "selftest", "inputs": [], "confirmed": True,
+        }, "POST")["job_id"]
+        selftest_result = wait_job(base, token, selftest_job)
+        assert selftest_result["status"] == "completed"
+        assert "DEVCONSOLE_SELFTEST_ACTION" in selftest_result["output"]
+
         # Restart recovery: retained completed builds survive, in-flight records are marked interrupted.
         server.terminate()
         try:
