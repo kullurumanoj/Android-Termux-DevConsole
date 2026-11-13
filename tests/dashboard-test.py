@@ -199,11 +199,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
             assert response.headers.get("X-Frame-Options") == "DENY"
             assert response.headers.get("Cross-Origin-Resource-Policy") == "same-origin"
         cross_site = urllib.request.Request(base + "/", headers={"Sec-Fetch-Site": "cross-site"})
-        try:
-            urllib.request.urlopen(cross_site, timeout=2)
-            raise AssertionError("cross-site dashboard navigation must not receive the bootstrap token")
-        except urllib.error.HTTPError as exc:
-            assert exc.code == 403
+        with urllib.request.urlopen(cross_site, timeout=2) as response:
+            assert response.status == 200
+            assert "__DEVCONSOLE_TOKEN__" not in response.read().decode("utf-8")
         with urllib.request.urlopen(base + "/studio.css", timeout=2) as response:
             studio_css = response.read().decode("utf-8")
             assert response.headers.get("Content-Type", "").startswith("text/css")
