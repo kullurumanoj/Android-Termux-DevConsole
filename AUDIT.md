@@ -359,7 +359,7 @@ This section records the implementation state on `security-hardening/phase-1-to-
 - Diagnostics exports can omit logs, saved history and repository/build identifiers independently.
 - CLI logs are streamed through a 4 MiB bounded-tail writer.
 - Backup restore rejects compressed inputs above 1.9 GB, paths above 1,024 UTF-8 bytes or 32 components, and declared expansion ratios above 500:1.
-- Static project and JDK metadata now expose source/confidence; unknown/conflicting AGP values are not resolved by selecting the largest version.
+- Static project and JDK metadata expose source/confidence. Unknown or conflicting AGP versions do not inherit stale compatibility rows; automatic JDK selection/installation pauses until the user verifies official requirements and makes an explicit manual choice.
 
 ## Verification boundary
 

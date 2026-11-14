@@ -145,6 +145,9 @@ The Workspace tools home page has a separate **DevConsole verification** action.
 
 Shows availability of the APK-sharing command, Termux file-sharing preference, Java, keytool, GitHub CLI, SSH and Android Downloads. **Enable APK hand-off** is a separate opt-in Termux setting; it changes `allow-external-apps` in `~/.termux/termux.properties` and requires confirmation. Consider its security implications before enabling it.
 
+The JDK resolver reports the detected Gradle/AGP version, detection source and confidence, and explains why a candidate JDK is accepted or rejected. If AGP is newer than or ambiguous against the supported compatibility table, automatic JDK selection and installation are paused. Verify the official Android Gradle Plugin, Gradle wrapper and JDK compatibility requirements, then choose a JDK manually; Studio labels that choice as an override with AGP compatibility still unverified. Static pre-build module/application-ID values are estimates, not substitutes for the metadata in a produced APK/AAB.
+
+
 ### Build history
 
 Studio keeps the latest 60 local and GitHub build records across server restarts. Each record includes project, branch, commit, mode, status, duration and available log/artifact metadata.
