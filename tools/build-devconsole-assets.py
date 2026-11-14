@@ -34,9 +34,9 @@ JS_PARTS = (
     "web/studio-src/80-init.js",
 )
 BUNDLES = (
-    ("bin/android-devconsole", CLI_PARTS),
-    ("web/studio.css", CSS_PARTS),
-    ("web/studio.js", JS_PARTS),
+    ("bin/android-devconsole", CLI_PARTS, 0o755),
+    ("web/studio.css", CSS_PARTS, 0o644),
+    ("web/studio.js", JS_PARTS, 0o644),
 )
 
 
@@ -53,9 +53,9 @@ def assemble(parts: tuple[str, ...]) -> bytes:
     return b"".join(chunks)
 
 
-def write_atomic(target: Path, payload: bytes) -> None:
-    if target.is_symlink():
-        raise OSError(f"Refusing to replace a symlinked DevConsole bundle: {target}")
+def write_atomic(target: Path, payload: bytes, mode: int) -> None:
+    if target.is_symlink() or (target.exists() and not target.is_file()):
+        raise OSError(f"Refusing to replace a non-regular DevConsole bundle: {target}")
     temporary = target.with_name(f".{target.name}.tmp-{os.getpid()}-{secrets.token_hex(6)}")
     try:
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
@@ -64,7 +64,7 @@ def write_atomic(target: Path, payload: bytes) -> None:
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
-        os.chmod(temporary, target.stat().st_mode & 0o777 if target.exists() else 0o644)
+        os.chmod(temporary, mode)
         os.replace(temporary, target)
     except Exception:
         try:
@@ -82,11 +82,11 @@ def main() -> int:
     args = parser.parse_args()
 
     stale = []
-    for output_name, source_parts in BUNDLES:
+    for output_name, source_parts, output_mode in BUNDLES:
         output = ROOT / output_name
         expected = assemble(source_parts)
         if args.write:
-            write_atomic(output, expected)
+            write_atomic(output, expected, output_mode)
             print(f"UPDATED {output_name} ({len(expected)} bytes)")
         else:
             if output.is_symlink() or not output.is_file() or output.read_bytes() != expected:
