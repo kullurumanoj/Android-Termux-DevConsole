@@ -227,6 +227,41 @@ class UpdateSupportTests(unittest.TestCase):
                 lambda _line: None,
             )
 
+    def test_apply_update_rejects_invalid_backup_python_before_replacing_installed_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            cli = root / "bin" / "android-devconsole"
+            web = root / "share" / "web"
+            server = web / "server.py"
+            html = web / "index.html"
+            update = web / "update_support.py"
+            state = root / "config" / "install-state"
+            cli.parent.mkdir(parents=True)
+            web.mkdir(parents=True)
+            state.parent.mkdir(parents=True)
+            cli.write_text("OLD_CLI")
+            server.write_text("OLD_SERVER")
+            html.write_text("<!doctype html><title>Old dashboard</title>")
+            update.write_text("OLD_UPDATER")
+            state.write_text("UPDATE_BRANCH=main\\nINSTALLED_SHA=" + "b" * 40 + "\\n")
+
+            invalid_files = dict(FILES)
+            invalid_files["tools/termux_backup.py"] = b"def broken(:\\n"
+            latest = {"sha": SHA, "date": "", "message": "Update", "url": ""}
+            with patch.object(updater, "_latest_commit", return_value=latest), \\
+                 patch.object(updater, "_request", return_value=make_archive(invalid_files)):
+                with self.assertRaisesRegex(updater.UpdateError, "downloaded update failed validation"):
+                    updater.apply_update(
+                        cli, server, html, update, state, "main", SHA, lambda _line: None
+                    )
+
+            self.assertEqual(cli.read_text(), "OLD_CLI")
+            self.assertEqual(server.read_text(), "OLD_SERVER")
+            self.assertEqual(html.read_text(), "<!doctype html><title>Old dashboard</title>")
+            self.assertEqual(update.read_text(), "OLD_UPDATER")
+            self.assertIn("INSTALLED_SHA=" + "b" * 40, state.read_text())
+            self.assertFalse((web / "tools").exists())
+
     def test_apply_update_rolls_back_new_files_after_state_write_failure(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
