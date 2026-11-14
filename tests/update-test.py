@@ -243,17 +243,19 @@ class UpdateSupportTests(unittest.TestCase):
             server.write_text("OLD_SERVER")
             html.write_text("<!doctype html><title>Old dashboard</title>")
             update.write_text("OLD_UPDATER")
-            state.write_text("UPDATE_BRANCH=main\\nINSTALLED_SHA=" + "b" * 40 + "\\n")
+            state.write_text(
+                "UPDATE_BRANCH=main" + chr(10) + "INSTALLED_SHA=" + "b" * 40 + chr(10)
+            )
 
             invalid_files = dict(FILES)
-            invalid_files["tools/termux_backup.py"] = b"def broken(:\\n"
+            invalid_files["tools/termux_backup.py"] = b"def broken(:" + bytes([10])
             latest = {"sha": SHA, "date": "", "message": "Update", "url": ""}
-            with patch.object(updater, "_latest_commit", return_value=latest), \\
-                 patch.object(updater, "_request", return_value=make_archive(invalid_files)):
-                with self.assertRaisesRegex(updater.UpdateError, "downloaded update failed validation"):
-                    updater.apply_update(
-                        cli, server, html, update, state, "main", SHA, lambda _line: None
-                    )
+            with patch.object(updater, "_latest_commit", return_value=latest):
+                with patch.object(updater, "_request", return_value=make_archive(invalid_files)):
+                    with self.assertRaisesRegex(updater.UpdateError, "downloaded update failed validation"):
+                        updater.apply_update(
+                            cli, server, html, update, state, "main", SHA, lambda _line: None
+                        )
 
             self.assertEqual(cli.read_text(), "OLD_CLI")
             self.assertEqual(server.read_text(), "OLD_SERVER")
