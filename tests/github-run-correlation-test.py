@@ -10,7 +10,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "web"))
-import server  # noqa: E402\nimport workflow_runs  # noqa: E402
+import server  # noqa: E402
+import workflow_runs  # noqa: E402
 
 
 dispatch_at = datetime(2026, 11, 1, 10, 0, 0, tzinfo=timezone.utc)
