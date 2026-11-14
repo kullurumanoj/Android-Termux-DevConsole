@@ -2100,6 +2100,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(403,{"error":"Local dashboard authorization failed. Reopen it from Termux."}); return
         if path == "/api/trust":
             try:
+                profile_slug = self._requested_profile_slug()
                 state, values, _ = self._profile_or_error(profile_slug)
                 trust = project_trust_status(
                     self.server.config_root, state["slug"], values.get("GITHUB_REPO") or state["project_dir"],
