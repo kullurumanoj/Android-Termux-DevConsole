@@ -422,10 +422,10 @@ These are source and test-harness changes. The test suites were not executed dur
 
 ## 2026-11-14 generated source-module architecture
 
-- Split the CLI implementation into ordered shell fragments under `bin/cli-src/`, dashboard CSS into ordered fragments under `web/styles/`, and dashboard JavaScript into ordered feature sections under `web/studio-src/`.
-- Added `tools/build-devconsole-assets.py` to concatenate the source sections deterministically into the existing `bin/android-devconsole`, `web/studio.css` and `web/studio.js` files. The build tool supports atomic `--write` and stale-bundle `--check` modes. The local verification script now runs the bundle parity test; the existing installer/updater still deploy their previous single-file runtime assets.
+- Split the CLI implementation into ordered shell fragments under `bin/cli-src/`, the Python server into ten ordered source sections under `web/server-src/`, dashboard CSS into ordered fragments under `web/styles/`, and dashboard JavaScript into ordered feature sections under `web/studio-src/`.
+- Added `tools/build-devconsole-assets.py` to concatenate the source sections deterministically into the existing `bin/android-devconsole`, `web/server.py`, `web/studio.css` and `web/studio.js` files. The build tool supports atomic `--write` and stale-bundle `--check` modes. The local verification script now runs the bundle parity test; the existing installer/updater still deploy their previous single-file runtime assets.
 - Extracted diagnostics redaction and GitHub Actions run correlation into standalone server helper modules. The server uses them when installed, with an inline compatibility fallback for one-step upgrades from older updaters whose file manifests do not yet know these module names. The installer, current updater and rollback tests deploy the standalone modules.
-- The dashboard and CLI now have maintainable source sections while preserving their existing runtime entry points. The HTTP request handler/job lifecycle and profile-state composition remain one large stateful server module; this backend boundary is the remaining source modularization item.
+- The CLI, server, and dashboard now have ordered maintainable source sections while preserving their existing runtime entry points. The handler/job lifecycle remains a single runtime class with shared process state, but its project/profile, artifact/provenance, history, scheduling, read-route, write-route, worker and startup sections can now be maintained separately and are parity-checked against the shipped server bundle.
 - The build parity checks and regression tests are committed, but this session did not execute them. No test-pass claim is made.
 
 
