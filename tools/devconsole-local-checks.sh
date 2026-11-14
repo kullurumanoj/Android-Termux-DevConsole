@@ -54,7 +54,7 @@ wrapper = Path("tools/aapt2-compat")
 compile(wrapper.read_text(encoding="utf-8"), str(wrapper), "exec")
 '
 
-run_check "DevConsole CLI and Studio runtime bundles are current" python3 tests/studio-assets-bundle-test.py
+run_check "DevConsole CLI, server and Studio runtime bundles are current" python3 tests/studio-assets-bundle-test.py
 
 if command -v node >/dev/null 2>&1; then
   run_check "Dashboard JavaScript syntax" node --check web/studio.js
