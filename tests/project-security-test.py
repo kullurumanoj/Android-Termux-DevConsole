@@ -189,8 +189,11 @@ class ProjectTrustTests(unittest.TestCase):
                 swapped = True
             return descriptor
 
-        with mock.patch.object(security.os, "open", side_effect=swap_parent_after_open):
-            state = self.status()
+        supported_openers = set(security.os.supports_dir_fd)
+        supported_openers.add(swap_parent_after_open)
+        with mock.patch.object(security.os, "supports_dir_fd", supported_openers):
+            with mock.patch.object(security.os, "open", new=swap_parent_after_open):
+                state = self.status()
         self.assertTrue(swapped, "the test must replace the parent after its directory fd is opened")
         self.assertFalse(state["trusted"])
         self.assertEqual(state["identity"], "")
