@@ -480,6 +480,48 @@ class RestoreTransactionTests(unittest.TestCase):
             finally:
                 backup.HOME, backup.PREFIX = old_home, old_prefix
 
+    def test_post_apply_configuration_failure_rolls_back_archive_and_guarded_files(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = self._archive(root, {"home/project/data.txt": b"new data"})
+            old_home, old_prefix = backup.HOME, backup.PREFIX
+            home, prefix = root / "home", root / "prefix"
+            (home / "project").mkdir(parents=True)
+            prefix.mkdir()
+            (home / "project" / "data.txt").write_bytes(b"old data")
+            (home / ".bashrc").write_text("original shell config\n", encoding="utf-8")
+            backup.HOME, backup.PREFIX = home, prefix
+
+            def late_configuration_failure():
+                (home / ".bashrc").write_text("partially changed\n", encoding="utf-8")
+                config = home / ".config" / "android-devconsole"
+                config.mkdir(parents=True)
+                (config / "android-sdk-env.sh").write_text("new generated config\n", encoding="utf-8")
+                raise OSError("injected post-apply configuration failure")
+
+            try:
+                with self.assertRaisesRegex(backup.BackupError, "rolled back"):
+                    backup.extract_snapshot(
+                        archive,
+                        {"home"},
+                        post_apply=late_configuration_failure,
+                        rollback_paths={
+                            "home": [
+                                ".bashrc",
+                                ".config/android-devconsole/android-sdk-env.sh",
+                            ],
+                        },
+                    )
+                self.assertEqual((home / "project" / "data.txt").read_bytes(), b"old data")
+                self.assertEqual((home / ".bashrc").read_text(encoding="utf-8"), "original shell config\n")
+                self.assertFalse((home / ".config" / "android-devconsole" / "android-sdk-env.sh").exists())
+                self.assertFalse((home / ".config" / "android-devconsole").exists())
+                transaction_root = home / ".local" / "state" / "android-devconsole" / "restore-transactions"
+                self.assertFalse(list(transaction_root.glob("restore-*")))
+            finally:
+                backup.HOME, backup.PREFIX = old_home, old_prefix
+
     def test_preflight_space_failure_leaves_live_tree_untouched(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as temp:

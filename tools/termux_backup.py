@@ -1322,6 +1322,8 @@ def extract_snapshot(
     roots_to_restore: set[str] | None = None,
     root_overrides: dict[str, Path] | None = None,
     sdk_manifest: dict | None = None,
+    post_apply=None,
+    rollback_paths: dict[str, list[str]] | None = None,
 ) -> tuple[int, int]:
     """Preflight, stage and transactionally apply selected archive trees.
 
@@ -1419,6 +1421,62 @@ def extract_snapshot(
                 "backup": backup_name,
             }
             plan.append((member, path, entry))
+
+        # Snapshot configuration files generated after extraction in the same
+        # journal. A late callback failure can therefore restore or remove them.
+        rollback_entries = []
+        planned_targets = {(entry["root"], entry["relative"]) for _member, _path, entry in plan}
+        for root_name, relative_names in (rollback_paths or {}).items():
+            if root_name not in roots or not isinstance(relative_names, list):
+                raise BackupError("Restore rollback-path configuration is invalid.")
+            root = roots[root_name]
+            for relative_name in relative_names:
+                if not isinstance(relative_name, str) or not relative_name:
+                    raise BackupError("A guarded restore configuration path is invalid.")
+                guarded_path = safe_member_path(root_name + "/" + relative_name)
+                relative_parts = tuple(guarded_path.parts[1:])
+                relative_value = "/".join(relative_parts)
+                if (root_name, relative_value) in planned_targets:
+                    continue
+                missing = _restore_parent_plan(root, relative_parts[:-1])
+                for missing_path in missing:
+                    created_dirs.add((root_name, missing_path))
+                target = root.joinpath(*relative_parts)
+                if target.is_symlink():
+                    old_kind = "symlink"
+                    link_target = os.readlink(target)
+                    mode = atime_ns = mtime_ns = 0
+                    backup_name = ""
+                elif target.exists() and target.is_dir():
+                    raise BackupError("A guarded restore configuration file is unexpectedly a directory.")
+                elif target.exists():
+                    if not target.is_file():
+                        raise BackupError("A guarded restore configuration path is an unsupported special file.")
+                    old_kind = "file"
+                    stat = target.stat()
+                    mode, atime_ns, mtime_ns = stat.st_mode & 0o777, stat.st_atime_ns, stat.st_mtime_ns
+                    link_target = ""
+                    backup_name = "file-" + str(backup_index)
+                    backup_index += 1
+                    backup_bytes += stat.st_size
+                else:
+                    old_kind = "missing"
+                    mode = atime_ns = mtime_ns = 0
+                    link_target = ""
+                    backup_name = ""
+                rollback_entries.append({
+                    "root": root_name,
+                    "relative": relative_value,
+                    "member_type": "guarded-file",
+                    "old_kind": old_kind,
+                    "mode": mode,
+                    "atime_ns": atime_ns,
+                    "mtime_ns": mtime_ns,
+                    "link_target": link_target,
+                    "backup": backup_name,
+                })
+                planned_targets.add((root_name, relative_value))
+
         required_space = int(summary["declared_uncompressed_bytes"]) + backup_bytes + RESTORE_SPACE_RESERVE_BYTES
         free_space = shutil.disk_usage(transaction_root).free
         if free_space < required_space:
@@ -1475,15 +1533,18 @@ def extract_snapshot(
             if problems:
                 raise BackupError("The staged Android SDK failed validation; no live files were changed: " + "; ".join(problems[:8]))
 
-        # Copy existing targets to the private rollback area before recording
-        # the complete write-ahead plan. No live file changes happen in this block.
-        for _member, _path, entry in plan:
+        # Copy every pre-existing file that may be changed by archive extraction
+        # or the post-apply configuration callback before any live write occurs.
+        journal_entries = [entry for _member, _path, entry in plan] + rollback_entries
+        for entry in journal_entries:
             if entry["old_kind"] == "file":
                 source = roots[entry["root"]] / Path(entry["relative"])
+                if source.is_symlink() or not source.is_file():
+                    raise BackupError("A pre-restore file changed type while its rollback copy was being made.")
                 destination = backup_root / entry["backup"]
                 shutil.copy2(source, destination, follow_symlinks=False)
                 os.chmod(destination, 0o600)
-        journal["entries"] = [entry for _member, _path, entry in plan]
+        journal["entries"] = journal_entries
         journal["created_dirs"] = [
             {"root": name, "relative": "/".join(parts)}
             for name, parts in sorted(created_dirs, key=lambda item: (item[0], len(item[1])))
@@ -1531,6 +1592,11 @@ def extract_snapshot(
             if directory.exists() and not directory.is_symlink():
                 os.chmod(directory, mode)
                 os.utime(directory, (mtime, mtime), follow_symlinks=False)
+
+        # Keep generated settings inside the file transaction. If this callback
+        # fails, the same journal rolls back the restored files and guarded paths.
+        if post_apply is not None:
+            post_apply()
 
         journal["status"] = "committed"
         _write_restore_journal(transaction, journal)
@@ -1784,6 +1850,22 @@ def verify_gradle_distributions(development: dict) -> list[str]:
         if executable.stat().st_size != record.get("size") or sha256_file(executable) != record.get("sha256"):
             problems.append("Extracted Gradle executable checksum mismatch: " + str(record.get("path")))
     return problems
+
+
+def saved_java_selection_is_usable(manifest: dict) -> bool:
+    """Check saved Java/Javac executables without changing alternatives or PATH."""
+    development = manifest.get("android_development", {})
+    java_record = development.get("java", {}) if isinstance(development, dict) else {}
+    java_path = resolve_portable_path(java_record.get("java_path") or manifest.get("java_path"))
+    javac_path = resolve_portable_path(java_record.get("javac_path"))
+    if not java_path or not javac_path or not java_path.is_file() or not javac_path.is_file():
+        return False
+    if not os.access(java_path, os.X_OK) or not os.access(javac_path, os.X_OK):
+        return False
+    return (
+        capture([str(java_path), "-version"], timeout=30).returncode == 0
+        and capture([str(javac_path), "-version"], timeout=30).returncode == 0
+    )
 
 
 def restore_java_selection(manifest: dict) -> bool:
@@ -2219,18 +2301,49 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
         say(f"Saved manual package count: {len(packages)}")
         say("Termux package-manager state is never copied. Saved OpenJDK versions are attempted first when still published; other packages use current repository versions.")
         say("Preflight and restore preview…")
-        summary, _validated = _inspect_snapshot_archive(plain, verify_payload=False)
+        summary, validated = _inspect_snapshot_archive(plain, verify_payload=False)
         say(
             "Snapshot contents: " + str(summary["member_count"]) + " entries, "
             + str(summary["regular_file_count"]) + " files, about "
             + str(summary["declared_uncompressed_bytes"] // (1024 * 1024)) + " MiB uncompressed"
         )
+        included_roots = sorted({
+            path.parts[0] for _member, path in validated
+            if path.parts[0] in ("home", "prefix-etc", "prefix-opt") and len(path.parts) > 1
+        })
+        root_labels = {
+            "home": "Termux HOME → " + str(HOME),
+            "prefix-etc": "$PREFIX/etc → " + str(PREFIX / "etc"),
+            "prefix-opt": "$PREFIX/opt → " + str(PREFIX / "opt"),
+        }
+        say("Restore targets (matching archive paths are replaced; unrelated files are preserved):")
+        for root_name in included_roots:
+            say("  - " + root_labels[root_name])
+        if not included_roots:
+            say("  - No filesystem components were selected from the archive.")
+        say("Generated configuration protected by the same file transaction:")
+        for relative in (
+            ".config/android-devconsole/android-sdk-env.sh",
+            ".bashrc",
+            ".gradle/gradle.properties",
+        ):
+            say("  - " + str(HOME / relative))
         development_inventory = manifest.get("android_development", {})
         sdk_inventory = development_inventory.get("sdk", {}) if isinstance(development_inventory, dict) else {}
-        say("Restoring repository configuration, HOME data and Android SDK through one staged file transaction…")
+        java_ready = saved_java_selection_is_usable(manifest)
+        say("Restoring HOME, Termux configuration, Android SDK and generated shell/Gradle configuration through one staged file transaction…")
         files, skipped_files = extract_snapshot(
-            plain, {"home", "prefix-etc", "prefix-opt"},
+            plain,
+            {"home", "prefix-etc", "prefix-opt"},
             sdk_manifest=sdk_inventory if isinstance(sdk_inventory, dict) else None,
+            post_apply=lambda: restore_environment_configuration(manifest, java_ready),
+            rollback_paths={
+                "home": [
+                    ".config/android-devconsole/android-sdk-env.sh",
+                    ".bashrc",
+                    ".gradle/gradle.properties",
+                ],
+            },
         )
         sdk_restored = bool(
             isinstance(sdk_inventory, dict) and sdk_inventory.get("present")
@@ -2246,7 +2359,6 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
         for problem in gradle_problems:
             say("[WARN] " + problem)
         java_restored = restore_java_selection(manifest)
-        restore_environment_configuration(manifest, java_restored)
         rerun_devconsole_installer()
 
         say("Running automatic Android toolchain verification…")
@@ -2260,8 +2372,10 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
     if not sdk_restored:
         say("Android SDK was not present in the snapshot and was not replaced.")
     say(f"Gradle distribution verification warnings: {len(gradle_problems)}")
+    if not java_restored:
+        say("Saved Java alternatives were not selected; the existing Java selection was retained.")
     if doctor_status:
-        say("RESTORE FILES EXTRACTED, BUT TOOLCHAIN VERIFICATION FAILED. Review doctor failures before building.")
+        say("RESTORE FILE TRANSACTION COMMITTED, BUT POST-RESTORE TOOLCHAIN VERIFICATION FAILED. Review doctor failures; package-manager and installer side effects are not globally reversible.")
     else:
         say("Android toolchain verification passed.")
     say("Restart Termux, then run: android-devconsole doctor --toolchain")
