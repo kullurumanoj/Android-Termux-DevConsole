@@ -78,7 +78,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="fail if generated bundles are stale (default)")
-    mode.add_argument("--write", action="store_true", help="atomically regenerate both runtime bundles")
+    mode.add_argument("--write", action="store_true", help="atomically regenerate all runtime bundles")
     args = parser.parse_args()
 
     stale = []
