@@ -472,7 +472,7 @@ The percentages below are engineering estimates based on the six-phase dispositi
 ## 2026-11-14 Android Termux signer-history path traversal fix
 
 - The Termux runtime log showed `PermissionError: [Errno 13] Permission denied: '/'` in `signer_policy._open_absolute_directory` while `GET /api/state` built the project profile payload. The helper attempted to open filesystem root with `O_RDONLY | O_DIRECTORY | O_NOFOLLOW`, which Android's app sandbox denied even though the app-owned HOME directory was accessible.
-- Updated secure directory traversal to use the app-owned HOME as its anchor when the configured signer-history root is below HOME. Every descendant is still opened component-by-component with `O_NOFOLLOW` using the existing directory descriptor; non-HOME absolute paths retain filesystem-root traversal.
+- Updated secure directory traversal to use app-owned anchors when the configured signer-history root is below Termux HOME or its temporary directory (with the Termux prefix as another supported anchor). Every descendant is still opened component-by-component with `O_NOFOLLOW` using the existing directory descriptor; absolute paths outside those anchors retain filesystem-root traversal.
 - The helper now also verifies the opened configuration root is owned by the current user.
 - Added a regression test simulating an inaccessible filesystem root while confirming signer-history read/write succeeds from HOME and symlinked HOME descendants remain rejected.
 - This fix addresses the reported `/api/state` connection drop without changing project profiles, trust records, signer pins, keystores or build files. The Termux device and full local suite have not yet been rerun after the fix.
