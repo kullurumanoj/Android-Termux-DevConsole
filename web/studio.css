@@ -1294,7 +1294,6 @@ button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
 /* Android mobile fallback: avoid nested glass/backdrop-filter layers painting
    over adjacent workflow cards in Chromium on narrow viewports. */
 @media(max-width:640px){
- #workspace-content.panel::before{display:none}
  #workspace-content .card,
  #workspace-content .notice,
  #workspace-content .mode-choice,
@@ -1420,6 +1419,7 @@ button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
  -webkit-backdrop-filter:none;
  backdrop-filter:none;
 }
+#workspace-content.panel::before,
 #utilities-content.panel::before{
  content:none!important;
  display:none!important;

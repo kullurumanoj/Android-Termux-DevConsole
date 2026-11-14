@@ -59,6 +59,17 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertRegex(handler, r"finally\s*\{[^}]*\$\(\"ghStorePassword\"\)\.value=\"\";[^}]*\$\(\"ghKeyPassword\"\)\.value=\"\";")
         self.assertIn('catch(e){notify(e.message);}', handler)
 
+    def test_each_top_level_panel_uses_only_one_outer_outline(self):
+        import re
+        shells = re.findall(r'<main class="panel(?: hidden)?" id="([^"]+)"', self.html)
+        self.assertEqual(shells, ["workspace-content", "utilities-content"])
+        for shell in shells:
+            selector = f"#{shell}.panel::before"
+            self.assertIn(selector, self.css)
+            rule = self.css.split(selector, 1)[1].split("}", 1)[0]
+            self.assertIn("content:none!important", rule)
+            self.assertIn("display:none!important", rule)
+
     def test_glass_layers_have_depth_and_fallback(self):
         self.assertIn("--dc-glass-bg", self.css)
         self.assertIn("backdrop-filter:blur(22px)", self.css)
