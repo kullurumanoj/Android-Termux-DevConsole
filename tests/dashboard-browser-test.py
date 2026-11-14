@@ -1014,6 +1014,19 @@ def main():
                 "node => getComputedStyle(node).backdropFilter"
             )
             assert utility_surface_filter == "none", f"mobile utility cards must not stack backdrop filters: {utility_surface_filter}"
+            utility_surface_style = mobile.locator("#utilityHome .utility-option").first.evaluate(
+                """node => {
+                    const style = getComputedStyle(node);
+                    return {
+                        backgroundImage: style.backgroundImage,
+                        boxShadow: style.boxShadow,
+                        radius: parseFloat(style.borderTopLeftRadius)
+                    };
+                }"""
+            )
+            assert "linear-gradient" in utility_surface_style["backgroundImage"], f"utility cards must retain a layered surface: {utility_surface_style}"
+            assert utility_surface_style["boxShadow"] != "none", f"utility cards must retain visual depth: {utility_surface_style}"
+            assert utility_surface_style["radius"] >= 18, f"utility cards must retain rounded corners: {utility_surface_style}"
             mobile.locator("#toolsHeaderBack").click()
             expect(mobile.locator("#step1")).to_be_visible()
             expect(mobile.locator("body")).to_have_attribute("data-app-view", "workflow")
@@ -1783,7 +1796,8 @@ def main():
                     createCardFilter: getComputedStyle(document.querySelector("#backupCreateDetails")).backdropFilter,
                     createCardShadow: getComputedStyle(document.querySelector("#backupCreateDetails")).boxShadow,
                     safetyRadius: parseFloat(getComputedStyle(document.querySelector(".backup-safety-note")).borderTopLeftRadius),
-                    createCardRadius: parseFloat(getComputedStyle(document.querySelector("#backupCreateDetails")).borderTopLeftRadius)
+                    createCardRadius: parseFloat(getComputedStyle(document.querySelector("#backupCreateDetails")).borderTopLeftRadius),
+                    createCardBackground: getComputedStyle(document.querySelector("#backupCreateDetails")).backgroundImage
                 })"""
             )
             assert backup_layers["shellFilter"] == "none", f"backup view wrapper must not stack a glass layer: {backup_layers}"
@@ -1792,6 +1806,7 @@ def main():
             assert backup_layers["createCardShadow"] == "none", f"backup card shadow must not bleed across adjacent content: {backup_layers}"
             assert backup_layers["safetyRadius"] >= 14, f"backup safety notice should remain rounded: {backup_layers}"
             assert backup_layers["createCardRadius"] >= 16, f"backup create card should remain rounded: {backup_layers}"
+            assert "linear-gradient" in backup_layers["createCardBackground"], f"backup cards must retain layered surfaces: {backup_layers}"
             expect(backup_page.locator("#backupPassphrase")).to_be_visible()
             expect(backup_page.locator("#backupLocalPath")).to_be_hidden()
             assert backup_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "backup screen overflows on mobile"

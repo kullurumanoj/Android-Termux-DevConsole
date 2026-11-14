@@ -576,3 +576,56 @@ button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
  }
  #utilities-content .utility-view .notice{border-radius:14px}
 }
+
+
+/* Restore the individual glass card surfaces; only the page-level nested frame stays transparent. */
+/* Keep the page shell clear, but restore contrast, layered surfaces and soft highlights
+   on the individual cards. Blur stays disabled on phones to avoid Android Chromium's
+   adjacent-layer repaint artefacts; translucent gradients retain the glass treatment. */
+@media(max-width:640px){
+ #workspace-content .card,
+ #workspace-content .history-panel,
+ #workspace-content .settings,
+ #workspace-content .progress,
+ #workspace-content .stat,
+ #utilities-content .utility-view .utility-option,
+ #utilities-content .utility-view .card:not(.setting-block),
+ #utilities-content .utility-view .history-panel,
+ #utilities-content .utility-view .settings,
+ #utilities-content .utility-view .backup-flow-card,
+ #utilities-content .utility-view .stat,
+ #utilities-content .utility-view .guide-step,
+ #utilities-content .utility-view .operation-card{
+  border:1px solid rgba(255,255,255,.76)!important;
+  border-radius:20px!important;
+  background:linear-gradient(145deg,rgba(255,255,255,.88),rgba(236,245,240,.72))!important;
+  box-shadow:0 10px 26px rgba(20,45,35,.10),inset 0 1px 0 rgba(255,255,255,.88)!important;
+ }
+ #utilities-content .utility-view .utility-option{border-radius:18px!important}
+ #utilities-content .utility-view .notice{
+  border-radius:16px!important;
+  box-shadow:0 8px 20px rgba(20,45,35,.08),inset 0 1px 0 rgba(255,255,255,.34)!important;
+ }
+}
+@media(max-width:640px){
+ :root[data-theme="dark"] #workspace-content .card,
+ :root[data-theme="dark"] #workspace-content .history-panel,
+ :root[data-theme="dark"] #workspace-content .settings,
+ :root[data-theme="dark"] #workspace-content .progress,
+ :root[data-theme="dark"] #workspace-content .stat,
+ :root[data-theme="dark"] #utilities-content .utility-view .utility-option,
+ :root[data-theme="dark"] #utilities-content .utility-view .card:not(.setting-block),
+ :root[data-theme="dark"] #utilities-content .utility-view .history-panel,
+ :root[data-theme="dark"] #utilities-content .utility-view .settings,
+ :root[data-theme="dark"] #utilities-content .utility-view .backup-flow-card,
+ :root[data-theme="dark"] #utilities-content .utility-view .stat,
+ :root[data-theme="dark"] #utilities-content .utility-view .guide-step,
+ :root[data-theme="dark"] #utilities-content .utility-view .operation-card{
+  border-color:rgba(220,245,241,.17)!important;
+  background:linear-gradient(145deg,rgba(43,56,65,.84),rgba(29,39,47,.74))!important;
+  box-shadow:0 10px 28px rgba(0,0,0,.24),inset 0 1px 0 rgba(236,255,251,.14)!important;
+ }
+ :root[data-theme="dark"] #utilities-content .utility-view .notice{
+  box-shadow:0 8px 20px rgba(0,0,0,.18),inset 0 1px 0 rgba(236,255,251,.08)!important;
+ }
+}
