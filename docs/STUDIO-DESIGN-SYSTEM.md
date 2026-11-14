@@ -92,3 +92,8 @@ Capture or exercise Project, Branch, Prepare, Build, Result, Workspace Tools, De
 - Keep the final touch-target rule after responsive component rules so compact styles cannot shrink the clickable area below 44 CSS pixels.
 - Preserve legacy selector hooks while migrating component declarations into the unified product layer in focused, visually verified changes. Do not mechanically merge same-named selectors across media queries; their cascade and responsive order are behavior.
 - New component rules belong in the unified product layer. New responsive rules should be grouped by breakpoint, and reduced-motion rules should remain explicit.
+
+
+## Source and runtime bundle layout
+
+The maintainable dashboard sources are split into ordered CSS fragments under `web/styles/` and ordered JavaScript sections under `web/studio-src/`. These are source fragments in one shared runtime scope, not independently loaded browser modules: the build tool concatenates them in a fixed order into `web/studio.css` and `web/studio.js`. Keep the generated bundles committed because the loopback server, installer and self-updater intentionally retain their single-file asset contract. Run `python3 tools/build-studio-assets.py --write` after source edits and `python3 tools/build-studio-assets.py --check` in verification. Do not hand-edit the generated bundles.
