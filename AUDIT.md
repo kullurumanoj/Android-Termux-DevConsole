@@ -334,3 +334,37 @@ The shared operation dock is now a transient progress indicator, not a second di
 ### Verification boundary
 
 Repository-level checks are being run against this branch after the complete file and test updates. CI/browser screenshots do not certify actual Android rendering, TalkBack, APK hand-off or restore-on-device behavior. Complete `docs/DEVICE-ACCEPTANCE.md` on the target Termux device before calling this release device-verified.
+
+
+# Security hardening implementation follow-up — 14 November 2026
+
+This section records the implementation state on `security-hardening/phase-1-to-6` after the six-phase handover. It supersedes any implication in earlier audit notes that source-level presence alone proves end-to-end acceptance.
+
+## Phase disposition
+
+| Phase | State | Implemented in source | Remaining acceptance / limitations |
+|---|---|---|---|
+| 1 — Trust boundary and signing | **Partially complete** | Repository/branch/commit/worktree trust gate; first-run consent; reset on changed identity; untracked file contents and symlink target fingerprinting; bounded fingerprint work; sanitized Gradle child environment; explicit local Release signing consent; secret cleanup/redaction paths. | Termux does not sandbox same-user imported code. Trusted Gradle-side signing still exposes the signing file and requested signing values to project code for that explicitly consented operation. Post-build DevConsole signing is not the universal path. Device threat-model acceptance is outstanding. |
+| 2 — Gradle, artifact integrity and provenance | **Partially complete** | Central verified Gradle launcher; Release requires supported verified distribution; job-scoped output snapshots and hashes; shared APK/AAB validator; server artifact collection invokes it; Release validation fails closed; download API and UI use recorded validation state; CLI Release APK uses the shared validator; optional expected Release signer fingerprint is validated and enforced. | The terminal CLI does not yet provide an equivalent complete AAB validation path. Bundletool availability/version is not cryptographically pinned by this implementation. No real APK/AAB build or certificate verification was executed in this handover. |
+| 3 — Transactional restore and archive limits | **Partially complete** | Preflight, staging, journal and rollback for DevConsole-managed filesystem roots; archive member, per-file and aggregate expanded-size limits; actual extracted-byte checks; duplicate/path/symlink/conflict checks; compressed input, path length/depth and compression-ratio limits. | Package-manager reinstalls, Java alternatives and other external installer side effects are not part of one globally reversible filesystem transaction. The recovery report must be followed on-device; interruption/low-storage acceptance remains outstanding. |
+| 4 — Bounded jobs and logs | **Implemented in source; runtime verification pending** | Bounded worker/queue admission and duplicate guard; server streaming log cap/tail marker; CLI streaming writer retains a 4 MiB tail, uses private file permissions and rejects symlink destinations. Regression tests were added for queue/log behavior. | The tests have not been run in this environment. The CLI and server use separate implementations with the same bounded-retention goal rather than one shared writer module. |
+| 5 — Metadata, diagnostics, CI and governance | **Partially complete** | Diagnostics redaction and preview; user-selectable inclusion of logs, history and repository metadata; immutable workflow action pins; branch triggers and least-privilege workflow policy; offline static-check script; static project module/application-ID source and confidence; JDK resolver marks conflicting/out-of-table AGP as unknown rather than guessing. | Static pre-build version, flavor and build type inference remains unavailable; a fully supported trusted Gradle model discovery/manual override flow is not complete. CI quota remains exhausted. No repository ruleset/settings were changed. |
+| 6 — UI, resilience and modularization | **Partially complete** | Offline exponential backoff/manual retry; trust state and artifact validation/provenance status in the UI; static metadata confidence/source shown in Project details; existing glass fallback/reduced-motion patterns retained. | The broad source/CSS modularization and accessibility/responsive polish items are not all completed. Browser and target-device/TalkBack visual acceptance have not been run. |
+
+## Additional changes in this follow-up
+
+- Trust fingerprints now include contents of untracked regular files and symlink targets, with bounded file count/size and fail-closed handling.
+- The server now runs the common APK/AAB validation helper before recording build outputs; Release outputs are not accepted/downloadable if validation is invalid or incomplete.
+- The terminal CLI Release APK path invokes the same helper and can enforce `RELEASE_EXPECTED_SIGNER_SHA256`.
+- Diagnostics exports can omit logs, saved history and repository/build identifiers independently.
+- CLI logs are streamed through a 4 MiB bounded-tail writer.
+- Backup restore rejects compressed inputs above 1.9 GB, paths above 1,024 UTF-8 bytes or 32 components, and declared expansion ratios above 500:1.
+- Static project and JDK metadata now expose source/confidence; unknown/conflicting AGP values are not resolved by selecting the largest version.
+
+## Verification boundary
+
+No local test command was executed during this GitHub-connected implementation session: this session had repository read/write access through the GitHub integration but did not have a local checkout/runtime in which to execute `bash tools/devconsole-local-checks.sh`. The test files and local script were updated, but they are **not reported as passing**.
+
+GitHub Actions were not invoked because the repository/account Actions quota is exhausted. No APK/AAB was built, no signature was checked with real Android SDK tools, no Play Console operation was performed, and no browser/device/TalkBack test was run. Complete `docs/DEVICE-ACCEPTANCE.md` on a disposable test project and target Termux device before treating this branch as release-verified.
+
+The base `main` was `a0d8b6021dfe27f70b1fb7ac973e978f0d9097e4` at the start of this work. This follow-up was committed only to the implementation branch; `main` was not modified and no merge was performed.

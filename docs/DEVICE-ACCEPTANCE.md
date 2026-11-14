@@ -74,3 +74,24 @@ Use this checklist before calling a DevConsole Studio release production-verifie
 - Result: Pass / Fail / Blocked
 - Issues and screenshots:
 - Follow-up owner:
+
+
+## Security-hardening acceptance (manual; not yet executed)
+
+- [ ] Import a disposable repository and inspect it before granting execution trust. Confirm the consent names the exact repository, branch and commit, explains that imported Gradle code runs with Termux-user permissions, and does not call it a sandbox.
+- [ ] Confirm an untrusted import cannot run a Gradle task, preparation helper that executes project code, or local Release signing operation before affirmative trust.
+- [ ] Grant trust, then change the contents of an untracked `build.gradle` or init script without renaming it. Confirm the trust state is revoked and the next build requires renewed consent.
+- [ ] Change an untracked symlink target and confirm trust is revoked. Test tracked edits, branch/commit changes and re-import reset behavior.
+- [ ] Use a disposable test Gradle task to inspect only the names/presence of selected child environment variables. Confirm DevConsole/GitHub/cloud/SSH credential variables and signing values are absent from ordinary builds; never print actual environment values.
+- [ ] Attempt a local Release without signing consent and confirm it is blocked. Accept the explicit signing-risk consent only for a disposable trusted project and verify secrets never appear in Gradle command text, log files, diagnostics or project files.
+- [ ] Configure an expected Release certificate fingerprint. Confirm a matching Release signer is accepted, a mismatching signer fails closed, malformed fingerprints are rejected, and Debug output is not compared to the production Release pin.
+- [ ] Build a valid APK with real installed Android SDK Build Tools. Confirm ZIP integrity, `zipalign -c -v 4`, `apksigner verify --verbose --print-certs`, metadata and SHA-256 appear in the job manifest. Confirm missing tools produce incomplete validation rather than success.
+- [ ] Build a valid AAB and run the supported bundletool/JAR signature checks. Confirm malformed, unsigned or wrong-signer bundles are rejected. Record exact tool versions and certificate fingerprints.
+- [ ] Leave an old Release APK/AAB in the output directory, then run Debug, failed Release and no-op builds. Confirm only files changed by the current job appear in its artifact list and download links.
+- [ ] Inject restore failures in a disposable Termux environment at each filesystem stage and during package/JDK restoration. Confirm the journal and recovery report distinguish restored filesystem roots from external package-manager operations.
+- [ ] Test an archive exceeding the compressed-size limit, member/path/depth quotas, duplicate paths, expansion-ratio limit and actual expanded-byte cap. Confirm rejection occurs before live files are replaced.
+- [ ] Fill the job queue to the configured limit and submit a duplicate/overflow job. Confirm the UI/API reports the rejection without creating extra waiting threads.
+- [ ] Generate more than 4 MiB of CLI output and server build output. Confirm the saved log remains bounded during execution, contains the truncation marker and retains recent output.
+- [ ] Preview diagnostics and independently exclude logs, history and repository metadata. Confirm fake tokens, URL credentials, paths and PEM material remain redacted.
+- [ ] Import projects with Groovy/Kotlin DSL, version catalogs, variables, flavors, placeholders and multiple modules. Confirm static estimates show source/confidence and ambiguous/new AGP versions remain unknown until verified.
+- [ ] Verify mobile layout, keyboard focus, screen-reader labels/status announcements, Light/Dark themes, backdrop-filter fallback and reduced-motion behavior after the UI changes.

@@ -205,3 +205,10 @@ The complete SDK and Gradle distributions can be large. Before backup, DevConsol
 - Because the archive includes GitHub CLI credentials, SSH private keys and Android release keystores, do not upload it to a public repository or share it with anyone.
 - A completed upload is not a substitute for checking that the encrypted release assets are visible in the intended private repository.
 - This feature does not alter HP Pay or bypass an app's security checks. If HP Pay blocks Termux, uninstall Termux only after the backup and GitHub Release are verified.
+
+
+## Restore preflight resource limits and transaction boundary
+
+Restore preflight rejects compressed archive files larger than 1,900,000,000 bytes, more than 100,000 members, an individual file larger than 8 GiB, aggregate declared/actual expanded data larger than 16 GiB, paths longer than 1,024 UTF-8 bytes or deeper than 32 components, and declared expansion ratios above 500:1. It also rejects duplicate/conflicting paths, unsupported special files, hard links, and absolute or escaping symbolic links. Declared limits are checked before application; payload bytes are counted while reading as an additional check.
+
+The staged/journalled file transaction covers the DevConsole-managed filesystem targets described above. Package-manager operations, reinstalling Termux packages from current repositories, changing Java alternatives, and other external installer effects are not one atomic filesystem transaction. A failure in those later operations must be handled using the reported recovery state and the manual recovery instructions; do not assume the entire Termux environment has been rolled back merely because the file transaction succeeded or rolled back.
