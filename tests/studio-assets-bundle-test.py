@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 result = subprocess.run(
-    [sys.executable, str(ROOT / "tools" / "build-studio-assets.py"), "--check"],
+    [sys.executable, str(ROOT / "tools" / "build-devconsole-assets.py"), "--check"],
     cwd=ROOT,
     text=True,
     capture_output=True,
