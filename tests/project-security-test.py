@@ -59,6 +59,29 @@ class ProjectTrustTests(unittest.TestCase):
         (self.project / "settings.gradle").write_text("rootProject.name = 'changed'\n")
         self.assertFalse(self.status()["trusted"])
 
+    def test_untracked_file_content_changes_revoke_trust(self):
+        initial = self.status()
+        self.accept(initial["identity"])
+        script = self.project / "local-build.gradle"
+        script.write_text("tasks.register('safe') {}\\n")
+        self.assertFalse(self.status()["trusted"])
+        self.accept(self.status()["identity"])
+        script.write_text("tasks.register('changed') {}\\n")
+        self.assertFalse(self.status()["trusted"])
+
+    def test_untracked_symlink_target_changes_revoke_trust(self):
+        target_a = self.project / "target-a"
+        target_b = self.project / "target-b"
+        target_a.write_text("one")
+        target_b.write_text("two")
+        link = self.project / "local-build.gradle"
+        link.symlink_to(target_a.name)
+        initial = self.status()
+        self.accept(initial["identity"])
+        link.unlink()
+        link.symlink_to(target_b.name)
+        self.assertFalse(self.status()["trusted"])
+
     def test_stale_consent_and_import_reset(self):
         initial = self.status()
         with self.assertRaisesRegex(ValueError, "changed while trust confirmation"):

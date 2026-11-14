@@ -30,13 +30,67 @@ def _git(project: Path, *args: str) -> str:
     return result.stdout if result.returncode == 0 else ""
 
 
+def _untracked_content_fingerprint(project: Path) -> str:
+    """Hash untracked file contents and symlink targets, failing closed on unsafe bounds."""
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(project), "ls-files", "--others", "--exclude-standard", "-z"],
+            capture_output=True, timeout=30, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise OSError("Could not inspect untracked project files for trust.") from exc
+    if result.returncode != 0:
+        raise OSError("Could not list untracked project files for trust.")
+    paths = [item for item in result.stdout.split(b"\\0") if item]
+    if len(paths) > 10000:
+        raise OSError("Too many untracked files to fingerprint safely; remove generated files or add intended sources to Git.")
+    root = project.resolve()
+    digest = hashlib.sha256()
+    total_bytes = 0
+    for raw_path in sorted(paths):
+        relative = Path(os.fsdecode(raw_path))
+        if relative.is_absolute() or any(part in ("", ".", "..") for part in relative.parts):
+            raise OSError("An untracked project path is unsafe; trust was not granted.")
+        candidate = root / relative
+        try:
+            metadata = candidate.lstat()
+        except OSError as exc:
+            raise OSError("An untracked project file changed while its trust fingerprint was calculated.") from exc
+        digest.update(raw_path + b"\\0")
+        digest.update(str(metadata.st_mode & 0o7777).encode("ascii") + b"\\0")
+        if candidate.is_symlink():
+            target = os.fsencode(os.readlink(candidate))
+            digest.update(b"symlink\\0" + target + b"\\0")
+            continue
+        if not candidate.is_file():
+            raise OSError("An untracked project entry is not a regular file or symlink; trust was not granted.")
+        if metadata.st_size > 64 * 1024 * 1024:
+            raise OSError("An untracked file exceeds the 64 MiB trust-fingerprint limit.")
+        total_bytes += metadata.st_size
+        if total_bytes > 256 * 1024 * 1024:
+            raise OSError("Untracked project files exceed the 256 MiB trust-fingerprint limit.")
+        file_digest = hashlib.sha256()
+        actual_size = 0
+        with candidate.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                actual_size += len(chunk)
+                if actual_size > 64 * 1024 * 1024:
+                    raise OSError("An untracked file changed or exceeded the trust-fingerprint limit.")
+                file_digest.update(chunk)
+        if actual_size != metadata.st_size:
+            raise OSError("An untracked project file changed while its trust fingerprint was calculated.")
+        digest.update(b"file\\0" + file_digest.digest())
+    return digest.hexdigest()
+
+
 def working_tree_fingerprint(project_dir: str | Path) -> str:
-    """Fingerprint staged and unstaged tracked edits plus untracked paths."""
+    """Fingerprint tracked edits plus untracked file contents and symlink targets."""
     project = Path(project_dir).expanduser()
     status = _git(project, "status", "--porcelain=v1", "--untracked-files=all")
     diff = _git(project, "diff", "--binary", "HEAD", "--")
     staged = _git(project, "diff", "--cached", "--binary", "--")
-    data = (status + "\0" + diff + "\0" + staged).encode("utf-8", errors="replace")
+    untracked = _untracked_content_fingerprint(project)
+    data = (status + "\0" + diff + "\0" + staged + "\0" + untracked).encode("utf-8", errors="replace")
     return hashlib.sha256(data).hexdigest()
 
 
