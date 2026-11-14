@@ -8,6 +8,8 @@ Run the same full verification command used by the **DevConsole tests** GitHub A
 
 ```bash
 bash tools/devconsole-local-checks.sh
+
+After editing the modular CLI or dashboard source fragments, regenerate the committed runtime files with `python3 tools/build-devconsole-assets.py --write`. Run `python3 tools/build-devconsole-assets.py --check` to verify that `bin/android-devconsole`, `web/studio.css` and `web/studio.js` exactly match their ordered source fragments.
 ```
 
 The script checks shell and Python syntax, dashboard/service-worker JavaScript, installer and signing safety, Gradle network/distribution handling, Termux device setup, dashboard API/concurrency, project import, updater behavior, GitHub run correlation and bounded job history. It also runs the mobile/desktop Chromium suite when Playwright and Chromium are installed.
