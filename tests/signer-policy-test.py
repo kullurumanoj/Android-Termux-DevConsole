@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("signer_policy", ROOT / "web" / "signer_policy.py")
@@ -89,6 +91,39 @@ class SignerPolicyTests(unittest.TestCase):
             record["at"] = "2026-11-14T12:00:00"
             with self.assertRaises(ValueError):
                 policy.write_rotation_history(root, "sample-project", [record])
+
+    def test_history_access_uses_home_anchor_when_filesystem_root_is_not_openable(self):
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp) / "termux-home"
+            home.mkdir()
+            config_root = home / ".config" / "android-devconsole"
+            config_root.mkdir(parents=True)
+            record = [policy.make_rotation_record("", "ab" * 32)]
+            real_open = os.open
+            root_open_attempts = []
+
+            def deny_filesystem_root(path, *args, **kwargs):
+                if os.fspath(path) == os.sep and "dir_fd" not in kwargs:
+                    root_open_attempts.append(os.fspath(path))
+                    raise PermissionError(13, "simulated Android app-sandbox root restriction", os.sep)
+                return real_open(path, *args, **kwargs)
+
+            with patch.object(policy.Path, "home", return_value=home):
+                with patch.object(policy.os, "open", side_effect=deny_filesystem_root):
+                    policy.write_rotation_history(config_root, "sample-project", record)
+                    self.assertEqual(
+                        policy.read_rotation_history(config_root, "sample-project"),
+                        record,
+                    )
+
+                    # The HOME-relative path walk must still reject symlinked
+                    # descendants instead of weakening the original boundary.
+                    alias = home / "config-alias"
+                    alias.symlink_to(config_root, target_is_directory=True)
+                    with self.assertRaises(OSError):
+                        policy.read_rotation_history(alias, "sample-project")
+
+            self.assertEqual(root_open_attempts, [])
 
     def test_missing_profile_history_is_empty_even_when_directory_exists(self):
         with tempfile.TemporaryDirectory() as temp:
