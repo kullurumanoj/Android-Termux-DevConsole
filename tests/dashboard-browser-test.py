@@ -1003,13 +1003,15 @@ def main():
                     borderTopWidth: getComputedStyle(node).borderTopWidth,
                     borderRadius: parseFloat(getComputedStyle(node).borderTopLeftRadius),
                     backgroundImage: getComputedStyle(node).backgroundImage,
-                    backdropFilter: getComputedStyle(node).backdropFilter
+                    backdropFilter: getComputedStyle(node).backdropFilter,
+                    beforeDisplay: getComputedStyle(node, "::before").display
                 })"""
             )
             assert tools_panel_style["borderTopWidth"] == "5px", f"Workspace Tools must retain its single outer frame: {tools_panel_style}"
             assert tools_panel_style["borderRadius"] >= 20, f"Workspace Tools outer frame must remain rounded: {tools_panel_style}"
             assert "linear-gradient" in tools_panel_style["backgroundImage"], f"Workspace Tools outer frame must retain its surface: {tools_panel_style}"
             assert tools_panel_style["backdropFilter"] == "none", f"outer frame must not introduce a nested backdrop filter: {tools_panel_style}"
+            assert tools_panel_style["beforeDisplay"] == "none", f"Workspace Tools must render one outer border, not an extra inherited glass outline: {tools_panel_style}"
             mode_bar_style = mobile.locator("#utilityModeBar").evaluate(
                 """node => ({
                     backgroundColor: getComputedStyle(node).backgroundColor,

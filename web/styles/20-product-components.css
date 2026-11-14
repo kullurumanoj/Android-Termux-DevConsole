@@ -530,6 +530,10 @@ button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
  -webkit-backdrop-filter:none;
  backdrop-filter:none;
 }
+#utilities-content.panel::before{
+ content:none!important;
+ display:none!important;
+}
 #utilities-content .utility-mode-bar{
  display:flex;
  align-items:center;
