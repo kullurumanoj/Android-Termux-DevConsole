@@ -1057,6 +1057,14 @@ def _profile_state(config_root: Path, profile_slug: str | None = None) -> dict:
         "package": values.get("ANDROID_PACKAGE", ""),
         "package_source": values.get("ANDROID_PACKAGE_SOURCE", "not recorded"),
         "package_confidence": values.get("ANDROID_PACKAGE_CONFIDENCE", "unknown"),
+        "version_name": values.get("ANDROID_VERSION_NAME", ""),
+        "version_name_source": values.get("ANDROID_VERSION_NAME_SOURCE", "not configured"),
+        "version_code": values.get("ANDROID_VERSION_CODE", ""),
+        "version_code_source": values.get("ANDROID_VERSION_CODE_SOURCE", "not configured"),
+        "flavor": values.get("ANDROID_FLAVOR", ""),
+        "flavor_source": values.get("ANDROID_FLAVOR_SOURCE", "not configured"),
+        "build_type": values.get("ANDROID_BUILD_TYPE", ""),
+        "build_type_source": values.get("ANDROID_BUILD_TYPE_SOURCE", "not configured"),
         "gradle_project_dir": values.get("GRADLE_PROJECT_DIR", ""),
         "gradle_module_name": values.get("GRADLE_MODULE_NAME", ""),
         "gradle_module_source": values.get("GRADLE_MODULE_SOURCE", "not recorded"),
@@ -2569,6 +2577,57 @@ class Handler(BaseHTTPRequestHandler):
             except FileNotFoundError as exc:
                 self._json(503, {"error": str(exc)})
             except (ValueError, RuntimeError, OSError, UnicodeDecodeError, json.JSONDecodeError, subprocess.TimeoutExpired) as exc:
+                self._json(400, {"error": str(exc)})
+            return
+
+        if path=="/api/profile/metadata":
+            try:
+                payload = self._body_json(8192)
+                allowed_fields = {"package", "version_name", "version_code", "flavor", "build_type"}
+                if not isinstance(payload, dict) or set(payload) - allowed_fields:
+                    raise ValueError("Submit only supported Android metadata fields.")
+                raw_values = {}
+                for field in allowed_fields:
+                    value = payload.get(field, "")
+                    if not isinstance(value, str) or len(value) > 160 or any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+                        raise ValueError(f"The {field.replace('_', ' ')} value is invalid or too long.")
+                    raw_values[field] = value.strip()
+                package = raw_values["package"]
+                if package and not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+", package):
+                    raise ValueError("Application ID must use dot-separated Android package segments.")
+                if raw_values["version_code"] and not re.fullmatch(r"[1-9][0-9]{0,11}", raw_values["version_code"]):
+                    raise ValueError("Version code must be a positive integer.")
+                for field in ("flavor", "build_type"):
+                    value = raw_values[field]
+                    if value and not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", value):
+                        raise ValueError(f"{field.replace('_', ' ').title()} may contain letters, numbers, dot, underscore and hyphen only.")
+                field_keys = {
+                    "package": "ANDROID_PACKAGE", "version_name": "ANDROID_VERSION_NAME",
+                    "version_code": "ANDROID_VERSION_CODE", "flavor": "ANDROID_FLAVOR",
+                    "build_type": "ANDROID_BUILD_TYPE",
+                }
+                updates = {field_keys[field]: value for field, value in raw_values.items()}
+                for field, value in raw_values.items():
+                    key = field_keys[field]
+                    updates[key + "_SOURCE"] = "user-verified manual override" if value else "not configured"
+                updates["ANDROID_PACKAGE_CONFIDENCE"] = "user-verified" if package else "unknown"
+                with JOB_START_LOCK:
+                    with PROJECT_REGISTRY_LOCK:
+                        state, _values, profile_path = self._profile_or_error(profile_slug)
+                        slug = state["slug"]
+                        with JOBS_LOCK:
+                            active = [
+                                job for job in JOBS.values()
+                                if job.get("status") in ("queued", "running")
+                                and _safe_job_context(job.get("context", {})).get("profile_slug") == slug
+                            ]
+                        if active:
+                            raise OperationBusyError("This project's operation is still running. Save metadata after it finishes.")
+                        _write_profile_values(profile_path, updates)
+                self._json(200, {"saved": True, "profile": _profile_state(self.server.config_root, slug)})
+            except OperationBusyError as exc:
+                self._json(409, {"error": str(exc)})
+            except (ValueError, OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
                 self._json(400, {"error": str(exc)})
             return
 

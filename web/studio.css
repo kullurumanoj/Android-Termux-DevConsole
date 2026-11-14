@@ -1348,3 +1348,14 @@ button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
 .other-artifacts-details[open]>summary::after{content:"Hide"}
 .other-artifacts-details>.artifact-grid{padding:0 12px 12px}
 #artifactPrimaryLabel{margin:12px 0 8px;font-size:13px;font-weight:700;color:var(--dc-ink)}
+
+.project-metadata-editor{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.project-metadata-editor>summary{font-size:12px;font-weight:850;color:var(--accent);cursor:pointer;min-height:44px;display:flex;align-items:center}
+.project-metadata-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:6px}
+.project-metadata-field{min-width:0}
+.project-metadata-field .section-label{margin:8px 0 5px}
+.project-metadata-field .field{min-height:44px;padding:9px 11px;font-size:13px}
+.project-metadata-source{display:block;margin-top:4px;color:var(--muted);font-size:10px;line-height:1.4;overflow-wrap:anywhere}
+.project-metadata-actions{display:flex;gap:8px;align-items:center;margin-top:12px}
+.project-metadata-editor .hint{margin:4px 0 0}
+@media(max-width:480px){.project-metadata-grid{grid-template-columns:minmax(0,1fr)}}

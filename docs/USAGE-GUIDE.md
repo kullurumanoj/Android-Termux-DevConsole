@@ -90,6 +90,8 @@ Choose the configured operation:
 
 Task names and APK/AAB output paths are profile settings. Studio does not guess the Gradle tasks for every Android app. The pre-build checkbox is disabled when `GRADLE_VALIDATE_TASKS` is empty; configure the task list in the selected project profile before using it.
 
+Project details also provides **Project metadata · manual overrides**. Use this to save the application ID, version name/code, product flavor and build type only after checking the values in the project or a trusted release artifact. The values are stored in that project's profile, tagged as user-verified manual overrides, and validated before saving. Leave a field blank when it is not known; DevConsole does not infer dynamic Gradle values from arbitrary build scripts.
+
 **Release signing in the dashboard**
 
 For a local Release build, the dashboard requires a configured local keystore and **Local Termux** signing:

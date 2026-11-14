@@ -751,8 +751,45 @@ function formatBytes(bytes){
   const estimate=document.createElement("p");estimate.className="card-copy";
   const appConfidence=String(profile.package_confidence||"unknown");
   const moduleConfidence=String(profile.gradle_module_confidence||"unknown");
-  estimate.textContent="Static pre-build estimate · module "+(profile.gradle_module_name||"unknown")+" ("+moduleConfidence+"; "+(profile.gradle_module_source||"source not recorded")+") · application ID "+(profile.package||"unknown")+" ("+appConfidence+"; "+(profile.package_source||"source not recorded")+"). Version, flavor and build type remain unknown until trusted model or artifact inspection.";
-  summary.append(title,details,meta,estimate);
+  estimate.textContent="Static pre-build estimate · module "+(profile.gradle_module_name||"unknown")+" ("+moduleConfidence+"; "+(profile.gradle_module_source||"source not recorded")+") · application ID "+(profile.package||"unknown")+" ("+appConfidence+"; "+(profile.package_source||"source not recorded")+"). Dynamic Gradle values may need manual verification.";
+   const metadataEditor=document.createElement("details");metadataEditor.className="project-metadata-editor";
+   const editorSummary=document.createElement("summary");editorSummary.textContent="Project metadata · manual overrides";metadataEditor.appendChild(editorSummary);
+   const editorNote=document.createElement("p");editorNote.className="card-copy";editorNote.textContent="Use values verified from your project or its release artifact. DevConsole does not guess dynamic Gradle values.";metadataEditor.appendChild(editorNote);
+   const fields=[
+    {key:"package",label:"Application ID",value:profile.package||"",placeholder:"com.example.app",max:160},
+    {key:"version_name",label:"Version name",value:profile.version_name||"",placeholder:"1.2.3",max:160},
+    {key:"version_code",label:"Version code",value:profile.version_code||"",placeholder:"123",max:12},
+    {key:"flavor",label:"Product flavor",value:profile.flavor||"",placeholder:"free",max:64},
+    {key:"build_type",label:"Build type",value:profile.build_type||"",placeholder:"release",max:64}
+   ];
+   const grid=document.createElement("div");grid.className="project-metadata-grid";
+   fields.forEach(field=>{
+    const wrapper=document.createElement("div");wrapper.className="project-metadata-field";
+    const label=document.createElement("label");label.className="section-label";label.htmlFor="metadata-"+field.key;label.textContent=field.label;
+    const input=document.createElement("input");input.className="field";input.type="text";input.id="metadata-"+field.key;input.name=field.key;input.maxLength=field.max;input.autocomplete="off";input.spellcheck=false;input.placeholder=field.placeholder;input.value=field.value;
+    wrapper.append(label,input);
+    const source=field.key==="package"?profile.package_source:profile[field.key+"_source"];
+    if(source){const note=document.createElement("small");note.className="project-metadata-source";note.textContent="Source: "+source;wrapper.appendChild(note);}
+    grid.appendChild(wrapper);
+   });
+   metadataEditor.appendChild(grid);
+   const saveRow=document.createElement("div");saveRow.className="project-metadata-actions";
+   const save=document.createElement("button");save.type="button";save.className="btn secondary small";save.textContent="Save verified metadata";
+   const feedback=document.createElement("p");feedback.className="hint";feedback.id="metadataSaveFeedback";feedback.setAttribute("role","status");feedback.setAttribute("aria-live","polite");
+   save.addEventListener("click",async()=>{
+    save.disabled=true;save.textContent="Saving…";feedback.textContent="Validating and saving project metadata…";
+    try{
+     const body={};fields.forEach(field=>{body[field.key]=$("metadata-"+field.key).value.trim();});
+     const result=await api("/api/profile/metadata",{method:"POST",body:JSON.stringify(body)});
+     if(!result.saved)throw new Error("Project metadata was not saved.");
+     await refreshState();
+     feedback.textContent="Verified metadata saved to this project profile.";
+     notify("Project metadata saved.","success");
+    }catch(error){feedback.textContent=error.message;notify(error.message,"error");}
+    finally{save.disabled=false;save.textContent="Save verified metadata";}
+   });
+   saveRow.append(save);metadataEditor.append(saveRow,feedback);
+  summary.append(title,details,meta,estimate,metadataEditor);
   $("profileSelect").value=profile.slug||$("profileSelect").value;syncCustomSelect($("profileSelect"));
  }async function selectProject(){
   const slug=$("profileSelect").value;if(!slug)throw new Error("Choose a configured project.");

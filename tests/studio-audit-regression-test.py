@@ -128,6 +128,13 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn("validation_state", self.server)
         self.assertIn("validationState", self.js)
 
+    def test_manual_metadata_override_is_profile_scoped_and_validated(self):
+        self.assertIn('if path=="/api/profile/metadata":', self.server)
+        self.assertIn("user-verified manual override", self.server)
+        self.assertIn("project-metadata-editor", self.js)
+        self.assertIn("Save verified metadata", self.js)
+        self.assertIn("manual overrides", self.js.lower())
+
     def test_design_system_documents_glass_and_trust_boundary(self):
         self.assertIn("### Glass surfaces", self.design)
         self.assertIn("not an isolation boundary", self.design)

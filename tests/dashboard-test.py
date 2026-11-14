@@ -608,6 +608,30 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         # The project JDK endpoint resolves against the isolated worktree and persists only this profile.
         jdk_state = request(base, token, "/api/jdk", timeout=90)
         assert jdk_state["project"]["gradle_version"] == "8.5.0"
+        metadata_saved = request(base, token, "/api/profile/metadata", {
+            "package": "org.example.manualapp", "version_name": "2.4.1",
+            "version_code": "20401", "flavor": "free", "build_type": "release",
+        }, "POST")
+        assert metadata_saved["saved"]
+        manual_metadata = request(base, token, "/api/state")["profile"]
+        assert manual_metadata["package"] == "org.example.manualapp"
+        assert manual_metadata["package_confidence"] == "user-verified"
+        assert manual_metadata["version_name"] == "2.4.1"
+        assert manual_metadata["version_code"] == "20401"
+        assert manual_metadata["flavor"] == "free"
+        assert manual_metadata["build_type"] == "release"
+        assert manual_metadata["version_name_source"] == "user-verified manual override"
+        for invalid in (
+            {"package": "com..bad", "version_name": "", "version_code": "", "flavor": "", "build_type": ""},
+            {"package": "org.example.app", "version_name": "", "version_code": "-1", "flavor": "", "build_type": ""},
+            {"package": "org.example.app", "version_name": "", "version_code": "", "flavor": "../escape", "build_type": ""},
+        ):
+            try:
+                request(base, token, "/api/profile/metadata", invalid, "POST")
+            except urllib.error.HTTPError as error:
+                assert error.code == 400
+            else:
+                raise AssertionError("invalid manual metadata was accepted")
         saved_jdk = request(base, token, "/api/profile/jdk", {"selection": "auto", "jdk_home": ""}, "POST", timeout=90)
         assert saved_jdk["saved"] is True and saved_jdk["selection"] == "auto"
         profile_state = request(base, token, "/api/state")["profile"]
