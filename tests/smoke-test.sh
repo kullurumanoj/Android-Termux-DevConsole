@@ -51,6 +51,8 @@ PROFILE="$TMP/termux-home/.config/android-devconsole/profiles/localvault.conf"
 [[ -s "$TMP/prefix/share/android-devconsole/web/project_import.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/project_security.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/signer_policy.py" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/diagnostics_export.py" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/workflow_runs.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/index.html" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/studio.css" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/studio.js" ]]
