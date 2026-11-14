@@ -476,3 +476,13 @@ The percentages below are engineering estimates based on the six-phase dispositi
 - The helper now also verifies the opened configuration root is owned by the current user.
 - Added a regression test simulating an inaccessible filesystem root while confirming signer-history read/write succeeds from HOME and symlinked HOME descendants remain rejected.
 - This fix addresses the reported `/api/state` connection drop without changing project profiles, trust records, signer pins, keystores or build files. The Termux device and full local suite have not yet been rerun after the fix.
+
+
+## 2026-11-14 Studio UI density and progressive-disclosure pass
+
+- Removed the heavy outer Workspace tools panel background and flattened nested settings blocks so the individual actions remain the visual focus.
+- Moved the Gradle/module/application-ID pre-build estimate into a closed-by-default project-details disclosure; kept branch, build-copy and trust state visible with shorter labels.
+- Reduced Java settings to a compact readiness row. Manual selection and compatibility diagnostics are behind a disclosure, which opens automatically when custom selection or a JDK repair/install is needed.
+- Simplified validation help so routine build screens no longer print internal Gradle task names.
+- Made configured Release signing compact and collapsible; the setup form opens automatically when no keystore is configured or replacement is in progress. Publisher fingerprint and key-rotation history are grouped under a separate disclosure inside Release signing, and an invalid pin opens it for review.
+- Updated the generated Studio JS/CSS bundles alongside their source fragments. No Android build or device-side UI test was run for this presentation-only pass.
