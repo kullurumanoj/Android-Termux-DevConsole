@@ -48,8 +48,10 @@ run_check "Shell syntax" bash -c '
 run_check "Python syntax for every maintained module and test" python3 -c '
 from pathlib import Path
 for folder in ("web", "tools", "tests"):
-    for path in sorted((Path(folder)).rglob("*.py")):
+    for path in sorted(Path(folder).rglob("*.py")):
         compile(path.read_text(encoding="utf-8"), str(path), "exec")
+wrapper = Path("tools/aapt2-compat")
+compile(wrapper.read_text(encoding="utf-8"), str(wrapper), "exec")
 '
 
 if command -v node >/dev/null 2>&1; then
