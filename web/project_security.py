@@ -7,8 +7,8 @@ import hashlib
 import json
 import os
 import re
-import subprocess
 import stat
+import subprocess
 import sys
 import tempfile
 from datetime import datetime, timezone
@@ -80,7 +80,7 @@ def _untracked_content_fingerprint(project: Path) -> str:
         raise OSError("Could not inspect untracked project files for trust.") from exc
     if result.returncode != 0:
         raise OSError("Could not list untracked project files for trust.")
-    paths = [item for item in result.stdout.split(b"\\0") if item]
+    paths = [item for item in result.stdout.split(b"\0") if item]
     if len(paths) > 10000:
         raise OSError("Too many untracked files to fingerprint safely; remove generated files or add intended sources to Git.")
     root = project.resolve()
@@ -107,8 +107,8 @@ def _untracked_content_fingerprint(project: Path) -> str:
             metadata = candidate.lstat()
         except OSError as exc:
             raise OSError("An untracked project file changed while its trust fingerprint was calculated.") from exc
-        digest.update(raw_path + b"\\0")
-        digest.update(str(metadata.st_mode & 0o7777).encode("ascii") + b"\\0")
+        digest.update(raw_path + b"\0")
+        digest.update(str(metadata.st_mode & 0o7777).encode("ascii") + b"\0")
 
         if stat.S_ISLNK(metadata.st_mode):
             try:
@@ -126,7 +126,7 @@ def _untracked_content_fingerprint(project: Path) -> str:
             ):
                 raise OSError("Untracked symlinks must remain stable and resolve to regular files inside the project.")
             target_bytes = os.fsencode(target)
-            digest.update(b"symlink\\0" + target_bytes + b"\\0")
+            digest.update(b"symlink\\0" + target_bytes + b"\0")
             target_size = target_stat.st_size
             if target_size > 64 * 1024 * 1024:
                 raise OSError("An untracked symlink target exceeds the 64 MiB trust-fingerprint limit.")
