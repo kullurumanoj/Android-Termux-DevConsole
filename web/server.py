@@ -571,7 +571,9 @@ def _validate_job_artifact(path: Path, label: str, context: dict) -> dict:
     kind = "aab" if label == "Release AAB" or path.suffix.lower() == ".aab" else "apk"
     release_artifact = label in ("Release APK", "Release AAB")
     command = [sys.executable, str(helper), "--kind", kind, "--path", str(path)]
-    if context.get("expected_signer_sha256"):
+    # A production-certificate pin applies only to Release outputs. Debug builds
+    # use a different debug key and must not be rejected by the release pin.
+    if release_artifact and context.get("expected_signer_sha256"):
         command.extend(["--expected-signer", context["expected_signer_sha256"]])
     if context.get("expected_package"):
         command.extend(["--expected-package", context["expected_package"]])
@@ -2725,6 +2727,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(inputs,list) or len(inputs)>3 or any(not isinstance(v,str) or len(v)>4096 or "\n" in v or "\r" in v for v in inputs):
                     raise ValueError("Invalid build input.")
                 state,values,_=self._profile_or_error(profile_slug)
+                expected_signer = str(values.get("RELEASE_EXPECTED_SIGNER_SHA256", "")).replace(":", "").strip().lower()
+                if expected_signer and not re.fullmatch(r"[0-9a-f]{64}", expected_signer):
+                    raise ValueError("RELEASE_EXPECTED_SIGNER_SHA256 must be a SHA-256 certificate fingerprint with exactly 64 hexadecimal characters (colons are optional).")
                 trust = project_trust_status(
                     self.server.config_root, state["slug"], values.get("GITHUB_REPO") or state["project_dir"],
                     values.get("TARGET_BRANCH", "main"), state.get("build_head", ""), state["build_dir"],
@@ -2754,7 +2759,7 @@ class Handler(BaseHTTPRequestHandler):
                         "branch": branch, "commit": state["build_commit"], "mode": mode, "task": task,
                         "github_repo": values.get("GITHUB_REPO", ""),
                         "expected_package": values.get("ANDROID_PACKAGE", ""),
-                        "expected_signer_sha256": values.get("RELEASE_EXPECTED_SIGNER_SHA256", "").replace(":", "").lower(),
+                        "expected_signer_sha256": expected_signer,
                         "artifact_candidates": [
                             {"label": "Debug APK", "relative_path": values.get("APK_RELATIVE_PATH", "app/build/outputs/apk/debug/app-debug.apk")},
                             {"label": "Release APK", "relative_path": values.get("RELEASE_APK_RELATIVE_PATH", "app/build/outputs/apk/release/app-release.apk")},
@@ -2777,7 +2782,7 @@ class Handler(BaseHTTPRequestHandler):
                         "build_dir": state["build_dir"],
                         "github_repo": values.get("GITHUB_REPO", ""),
                         "expected_package": values.get("ANDROID_PACKAGE", ""),
-                        "expected_signer_sha256": values.get("RELEASE_EXPECTED_SIGNER_SHA256", "").replace(":", "").lower(),
+                        "expected_signer_sha256": expected_signer,
                         "artifact_candidates": [
                             {"label": "Debug APK", "relative_path": values.get("APK_RELATIVE_PATH", "app/build/outputs/apk/debug/app-debug.apk")},
                             {"label": "Release APK", "relative_path": values.get("RELEASE_APK_RELATIVE_PATH", "app/build/outputs/apk/release/app-release.apk")},
