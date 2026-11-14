@@ -227,6 +227,16 @@ class UpdateSupportTests(unittest.TestCase):
                 lambda _line: None,
             )
 
+    @unittest.skipUnless(__import__("shutil").which("node"), "Node.js is unavailable")
+    def test_javascript_validation_rejects_escaped_empty_string_corruption(self):
+        malformed = r'async function check(){const message=await response.text().catch(()=>\\"\\");}'
+        with self.assertRaisesRegex(updater.UpdateError, "JavaScript failed syntax validation"):
+            updater._validate_javascript_sources(
+                malformed,
+                "self.addEventListener('fetch', () => {}); // offline.html",
+                lambda _line: None,
+            )
+
     def test_apply_update_rejects_invalid_backup_python_before_replacing_installed_files(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
