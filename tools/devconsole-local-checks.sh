@@ -52,6 +52,7 @@ files = [
     "tests/project-import-test.py", "tests/operation-progress-test.py", "tests/update-test.py",
     "tests/github-run-correlation-test.py", "tests/job-history-test.py",
     "tools/gradle_distribution.py", "tools/jdk_manager.py", "tools/termux_backup.py",
+    "tools/bounded_log.py", "tests/bounded-log-test.py",
     "tests/backup-test.py", "tests/gradle-distribution-test.py", "tests/jdk-manager-test.py",
 ]
 for name in files:
@@ -74,6 +75,7 @@ run_check "Gradle network-mode and nested-project tests" bash tests/gradle-netwo
 run_check "Legacy Gradle profile auto-repair" bash tests/gradle-profile-repair-test.sh
 run_check "Gradle distribution cache, offline, checksum, resume and failover tests" python3 tests/gradle-distribution-test.py
 run_check "APK/AAB validation state and signer-pinning tests" python3 tests/artifact-validation-test.py
+run_check "Bounded CLI streaming log writer" python3 tests/bounded-log-test.py
 run_check "Project-aware JDK compatibility, health and selection tests" python3 tests/jdk-manager-test.py
 run_check "Termux device setup and APK export tests" bash tests/termux-device-setup-test.sh
 run_check "Dashboard API and multi-project concurrency tests" python3 tests/dashboard-test.py

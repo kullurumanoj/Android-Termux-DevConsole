@@ -168,6 +168,7 @@ stage_install_copy "$ROOT/tools/aapt2-compat" "$SHARE_DIR/tools/aapt2-compat" 75
 stage_install_copy "$ROOT/tools/setup-aapt2-compat.sh" "$SHARE_DIR/tools/setup-aapt2-compat.sh" 755
 stage_install_copy "$ROOT/tools/gradle_distribution.py" "$SHARE_DIR/tools/gradle_distribution.py" 644
 stage_install_copy "$ROOT/tools/artifact_validation.py" "$SHARE_DIR/tools/artifact_validation.py" 644
+stage_install_copy "$ROOT/tools/bounded_log.py" "$SHARE_DIR/tools/bounded_log.py" 644
 stage_install_copy "$ROOT/tools/jdk_manager.py" "$SHARE_DIR/tools/jdk_manager.py" 644
 stage_install_copy "$ROOT/tools/termux_backup.py" "$SHARE_DIR/tools/termux_backup.py" 644
 stage_install_copy "$ROOT/tools/keystore-manager.sh" "$SHARE_DIR/tools/keystore-manager.sh" 700
