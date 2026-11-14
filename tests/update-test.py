@@ -21,8 +21,10 @@ FILES = {
     "web/signer_policy.py": b"SIGNER_POLICY_VALID = True\n",
     "web/diagnostics_export.py": b"DIAGNOSTICS_EXPORT_VALID = True\n",
     "web/workflow_runs.py": b"WORKFLOW_RUNS_VALID = True\n",
-    "web/index.html": b'<!doctype html><html><head><link rel="stylesheet" href="/studio.css"></head><body><script src="/studio.js" defer></script>updated</body></html>',
+    "web/index.html": b'<!doctype html><html><head><link rel="stylesheet" href="/studio.css"><link rel="stylesheet" href="/studio-motion.css"><link rel="stylesheet" href="/studio-components.css"></head><body><script src="/studio.js" defer></script>updated</body></html>',
     "web/studio.css": b"body{color:#000}\n",
+    "web/studio-motion.css": b".surface-enter{opacity:1}\n",
+    "web/studio-components.css": b":root{--dc-canvas:#fff}\n",
     "web/studio.js": b"const updated = true;\n",
     "web/offline.html": b"<!doctype html><html><body>DevConsole is not running</body></html>",
     "web/sw.js": b"self.addEventListener('fetch', () => {}); // offline.html\n",
@@ -275,7 +277,7 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual((web / "signer_policy.py").read_text(), "OLD_SIGNER_POLICY")
             self.assertEqual((web / "diagnostics_export.py").read_text(), "OLD_DIAGNOSTICS_EXPORT")
             self.assertEqual((web / "workflow_runs.py").read_text(), "OLD_WORKFLOW_RUNS")
-            for name in ("studio.css", "studio.js", "offline.html", "sw.js", "manifest.webmanifest", "app-icon.svg"):
+            for name in ("studio.css", "studio-motion.css", "studio-components.css", "studio.js", "offline.html", "sw.js", "manifest.webmanifest", "app-icon.svg"):
                 self.assertFalse((web / name).exists(), name)
             self.assertFalse((web / "tools" / "gradle_distribution.py").exists())
             self.assertFalse((web / "tools" / "jdk_manager.py").exists())
@@ -291,6 +293,8 @@ class UpdateSupportTests(unittest.TestCase):
             server = web / "server.py"
             html = web / "index.html"
             studio_css = web / "studio.css"
+            studio_motion_css = web / "studio-motion.css"
+            studio_components_css = web / "studio-components.css"
             studio_js = web / "studio.js"
             offline = web / "offline.html"
             service_worker = web / "sw.js"
@@ -332,6 +336,8 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(server.read_bytes(), FILES["web/server.py"])
             self.assertEqual(html.read_bytes(), FILES["web/index.html"])
             self.assertEqual(studio_css.read_bytes(), FILES["web/studio.css"])
+            self.assertEqual(studio_motion_css.read_bytes(), FILES["web/studio-motion.css"])
+            self.assertEqual(studio_components_css.read_bytes(), FILES["web/studio-components.css"])
             self.assertEqual(studio_js.read_bytes(), FILES["web/studio.js"])
             self.assertEqual(offline.read_bytes(), FILES["web/offline.html"])
             self.assertEqual(service_worker.read_bytes(), FILES["web/sw.js"])
