@@ -15,6 +15,8 @@ for folder in ("web", "tools", "tests"):
     for path in sorted((root / folder).rglob("*.py")):
         compile(path.read_text(encoding="utf-8"), str(path.relative_to(root)), "exec")
 wrapper = root / "tools" / "aapt2-compat"
+compile(wrapper.read_text(encoding="utf-8"), "tools/aapt2-compat", "exec")
+wrapper = root / "tools" / "aapt2-compat"
 compile(wrapper.read_text(encoding="utf-8"), str(wrapper.relative_to(root)), "exec")
 PY
 
