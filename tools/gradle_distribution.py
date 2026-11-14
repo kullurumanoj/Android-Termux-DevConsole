@@ -595,23 +595,9 @@ def run(args: argparse.Namespace) -> int:
     checksum_file = archive_dir / (filename + ".sha256")
     installed_root = cache_root / "installed"
 
-    # A completed Gradle Wrapper installation is already shared by projects
-    # through GRADLE_USER_HOME. Reuse it rather than downloading the same version
-    # again. When the project pins a checksum, verify the retained ZIP first.
-    if native:
-        gradle_home, native_zip, _marker = native
-        native_is_acceptable = not explicit_checksum and not args.require_official
-        if explicit_checksum and native_zip.is_file() and not native_zip.is_symlink():
-            native_is_acceptable = sha256_file(native_zip).lower() == explicit_checksum
-            if not native_is_acceptable:
-                log("Existing Wrapper cache does not match distributionSha256Sum; it will not be used.")
-        elif explicit_checksum:
-            log("Pinned SHA-256 is configured, but the Wrapper cache ZIP is unavailable for verification.")
-        if native_is_acceptable:
-            log(f"Reusing existing Gradle Wrapper installation at {gradle_home}.")
-            command = [str(gradle_home / "bin" / "gradle"), *task_args]
-            log(f"Starting Gradle {version_dir} from the existing local installation.")
-            return subprocess.run(command, cwd=gradle_dir, env=build_gradle_environment(args.signing_env_name), check=False).returncode
+    # A native Wrapper cache is only a source ZIP candidate. Its extracted
+    # directory and .ok marker are not integrity proofs; the ZIP must match a
+    # pinned or official SHA-256 and then pass through DevConsole's safe extractor.
 
     if cache_root.is_symlink() or archive_dir.is_symlink():
         raise DistributionError("Refusing to use a symbolic-link Gradle distribution cache path.")
@@ -630,24 +616,41 @@ def run(args: argparse.Namespace) -> int:
         # guidance or suppress checksum retrieval for online builds.
         expected = explicit_checksum or None
         if expected is None:
-            if checksum_file.is_file():
-                expected = parse_sha256(checksum_file.read_text(encoding="ascii", errors="ignore"))
-            if expected is None and not offline:
-                expected = fetch_official_checksum(original_url, filename)
-        if expected is None:
-            if native and not args.require_official:
-                gradle_home, _zip_file, _marker = native
-                log("Offline mode: no DevConsole archive is cached, but Gradle's own completed wrapper installation is available.")
-                log(f"Using existing local installation at {gradle_home}.")
-                command = [str(gradle_home / "bin" / "gradle"), *task_args]
-                log(f"Starting Gradle {version_dir} from the existing local installation.")
-                return subprocess.run(command, cwd=gradle_dir,
-                                      env=build_gradle_environment(args.signing_env_name), check=False).returncode
             raise DistributionError(
-                f"Offline mode has no SHA-256-verified cached archive or completed Gradle Wrapper installation for {version_dir}. "
-                "Run this project once in Online mode to cache the exact configured distribution. "
+                f"Offline mode has no SHA-256-verified Gradle distribution cache for {version_dir}. "
+                "A Wrapper .ok marker or extracted directory is not proof of integrity. "
+                "Run this project once in Online mode or configure distributionSha256Sum, then retry. "
                 "No network request was attempted."
             )
+
+        # Gradle's native Wrapper cache is not trusted merely because .ok and
+        # bin/gradle exist. Verify the retained ZIP against the pinned/official
+        # digest, copy it into DevConsole's private cache, and extract it again
+        # through the same path used for all other builds.
+        if native:
+            _native_home, native_zip, _native_marker = native
+            if native_zip.is_file() and not native_zip.is_symlink():
+                native_digest = sha256_file(native_zip).lower()
+                if native_digest == expected.lower():
+                    validate_distribution_zip(native_zip, filename)
+                    if not archive.exists():
+                        temporary_archive = archive.with_name(archive.name + f".native-{os.getpid()}.tmp")
+                        try:
+                            shutil.copyfile(native_zip, temporary_archive)
+                            if sha256_file(temporary_archive).lower() != expected.lower():
+                                raise DistributionError("Gradle Wrapper cache ZIP changed while it was being copied.")
+                            os.chmod(temporary_archive, 0o600)
+                            os.replace(temporary_archive, archive)
+                        finally:
+                            try:
+                                temporary_archive.unlink()
+                            except FileNotFoundError:
+                                pass
+                    log("Reusing the native Wrapper ZIP only after SHA-256 verification; it will be extracted by DevConsole.")
+                else:
+                    log("Existing Gradle Wrapper cache ZIP failed SHA-256 verification; it will not be used.")
+            else:
+                log("Existing Gradle Wrapper cache ZIP is missing or unsafe; it will not be used.")
 
         actual = cached_archive(archive, checksum_file, expected)
         if actual is None:

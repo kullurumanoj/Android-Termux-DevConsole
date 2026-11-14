@@ -253,14 +253,12 @@ class GradleDistributionTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("SHA-256-verified persistent cache", result.stdout)
 
-    def test_native_gradle_wrapper_cache_is_reused_offline(self):
+    def test_unverified_native_gradle_wrapper_cache_is_rejected_offline(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             gradle_dir, wrapper = create_project(root)
             props, _ = manager.read_java_properties(gradle_dir / "gradle/wrapper/gradle-wrapper.properties")
             user_home = root / "gradle-user-home"
-            # Populate the documented Gradle Wrapper default cache layout first;
-            # native_wrapper_distribution only returns a hit for existing files.
             url_hash = manager._base36(
                 int.from_bytes(hashlib.md5(DISTRIBUTION_URL.encode("utf-8")).digest(), "big")
             )
@@ -271,26 +269,63 @@ class GradleDistributionTests(unittest.TestCase):
             launcher = gradle_home / "bin" / "gradle"
             launcher.parent.mkdir(parents=True)
             launcher.write_text(
-                "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" > \"$GRADLE_ARGS_CAPTURE\"\n",
+                "#!/usr/bin/env bash\nprintf 'SHOULD_NOT_RUN\n' > \"$GRADLE_ARGS_CAPTURE\"\n",
                 encoding="utf-8",
             )
             launcher.chmod(0o755)
             marker.parent.mkdir(parents=True, exist_ok=True)
+            zip_file.write_bytes(make_distribution_zip())
             marker.touch()
             native = manager.native_wrapper_distribution(props, DISTRIBUTION_URL, user_home, gradle_dir, FILENAME)
             self.assertEqual(native, (gradle_home, zip_file, marker))
-            os.environ["GRADLE_ARGS_CAPTURE"] = str(root / "native-args.txt")
-            try:
-                result = run_helper(
-                    gradle_dir, wrapper, root / "cache", user_home,
-                    ":app:tasks", offline=True,
-                )
-            finally:
-                os.environ.pop("GRADLE_ARGS_CAPTURE", None)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("Reusing existing Gradle Wrapper installation", result.stdout)
-            self.assertEqual((root / "native-args.txt").read_text().strip(), ":app:tasks")
+            capture = root / "native-args.txt"
+            result = run_helper(
+                gradle_dir, wrapper, root / "cache", user_home,
+                ":app:tasks", offline=True,
+                env={"GRADLE_ARGS_CAPTURE": str(capture)},
+            )
+            self.assertEqual(result.returncode, 86, result.stdout + result.stderr)
+            self.assertIn("Wrapper .ok marker or extracted directory is not proof", result.stderr)
+            self.assertFalse(capture.exists())
             self.assertFalse((root / "cache").exists())
+
+    def test_native_gradle_wrapper_zip_is_reused_only_after_checksum_verification(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive_bytes = make_distribution_zip()
+            checksum = hashlib.sha256(archive_bytes).hexdigest()
+            gradle_dir, wrapper = create_project(root, checksum=checksum)
+            props, _ = manager.read_java_properties(gradle_dir / "gradle/wrapper/gradle-wrapper.properties")
+            user_home = root / "gradle-user-home"
+            url_hash = manager._base36(
+                int.from_bytes(hashlib.md5(DISTRIBUTION_URL.encode("utf-8")).digest(), "big")
+            )
+            wrapper_cache = user_home / "wrapper" / "dists" / FILENAME[:-4] / url_hash
+            gradle_home = wrapper_cache / VERSION_DIR
+            zip_file = wrapper_cache / FILENAME
+            marker = zip_file.with_name(zip_file.name + ".ok")
+            launcher = gradle_home / "bin" / "gradle"
+            launcher.parent.mkdir(parents=True)
+            launcher.write_text(
+                "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" > \"$GRADLE_ARGS_CAPTURE\"\nprintf 'NATIVE_GRADLE_EXECUTED\\n'\n",
+                encoding="utf-8",
+            )
+            launcher.chmod(0o755)
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            zip_file.write_bytes(archive_bytes)
+            marker.touch()
+            capture = root / "verified-native-args.txt"
+            result = run_helper(
+                gradle_dir, wrapper, root / "cache", user_home,
+                ":app:tasks", offline=True,
+                env={"GRADLE_ARGS_CAPTURE": str(capture)},
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("Reusing the native Wrapper ZIP only after SHA-256 verification", result.stdout)
+            self.assertIn("SHA-256-verified persistent cache", result.stdout)
+            self.assertIn("NATIVE_GRADLE_EXECUTED", result.stdout)
+            self.assertEqual(capture.read_text(encoding="utf-8").strip(), ":app:tasks")
+            self.assertTrue((root / "cache" / "installed" / f"{VERSION_DIR}-bin-{checksum[:16]}" / ".devconsole-sha256").is_file())
 
     def test_download_resumes_partial_file_after_connection_drop(self):
         with tempfile.TemporaryDirectory() as temporary:
