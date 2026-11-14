@@ -748,7 +748,11 @@ function formatBytes(bytes){
   const isolation=document.createElement("span");isolation.className="pill";isolation.textContent=profile.build_dir?"Separate build copy":"Build location not configured";
   const trust=document.createElement("span");trust.className="pill "+(profile.project_trust&&profile.project_trust.trusted?"status-result-success":"status-result-warning");trust.textContent=profile.project_trust&&profile.project_trust.trusted?"Execution trusted":"Execution not trusted";
   meta.append(branch,isolation,trust);
-  summary.append(title,details,meta);
+  const estimate=document.createElement("p");estimate.className="card-copy";
+  const appConfidence=String(profile.package_confidence||"unknown");
+  const moduleConfidence=String(profile.gradle_module_confidence||"unknown");
+  estimate.textContent="Static pre-build estimate · module "+(profile.gradle_module_name||"unknown")+" ("+moduleConfidence+"; "+(profile.gradle_module_source||"source not recorded")+") · application ID "+(profile.package||"unknown")+" ("+appConfidence+"; "+(profile.package_source||"source not recorded")+"). Version, flavor and build type remain unknown until trusted model or artifact inspection.";
+  summary.append(title,details,meta,estimate);
   $("profileSelect").value=profile.slug||$("profileSelect").value;syncCustomSelect($("profileSelect"));
  }async function selectProject(){
   const slug=$("profileSelect").value;if(!slug)throw new Error("Choose a configured project.");

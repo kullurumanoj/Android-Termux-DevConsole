@@ -141,6 +141,10 @@ class ProjectImportTests(unittest.TestCase):
         profile = self.config / "profiles" / "podlink.conf"
         content = profile.read_text(encoding="utf-8")
         self.assertEqual(result["application_id"], "io.auralink.podlink")
+        self.assertEqual(result["application_id_source"], "README.md declaration")
+        self.assertEqual(result["application_id_confidence"], "low")
+        self.assertEqual(result["module_detection_confidence"], "low")
+        self.assertIn("Version, flavor and build type", result["prebuild_metadata_note"])
         self.assertIn("GRADLE_PROJECT_DIR=.build-source/PodLink", content)
         self.assertIn("GRADLE_PREPARE_SCRIPT=build.sh", content)
         self.assertIn("GRADLE_PREPARE_ARGS=--extract-only", content)
