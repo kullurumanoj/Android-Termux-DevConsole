@@ -20,7 +20,7 @@ REPOSITORY = "kullurumanoj/Android-Termux-DevConsole"
 API_ROOT = f"https://api.github.com/repos/{REPOSITORY}"
 MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
 MAX_FILE_BYTES = 2 * 1024 * 1024
-REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/project_import.py", "web/index.html", "web/studio.css", "web/studio.js", "web/offline.html", "web/sw.js", "web/update_support.py", "web/manifest.webmanifest", "web/app-icon.svg", "tools/gradle_distribution.py", "tools/jdk_manager.py", "tools/termux_backup.py", "tools/keystore-manager.sh")
+REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/project_import.py", "web/project_security.py", "web/signer_policy.py", "web/index.html", "web/studio.css", "web/studio.js", "web/offline.html", "web/sw.js", "web/update_support.py", "web/manifest.webmanifest", "web/app-icon.svg", "tools/gradle_distribution.py", "tools/jdk_manager.py", "tools/termux_backup.py", "tools/keystore-manager.sh")
 
 
 class UpdateError(RuntimeError):
@@ -323,6 +323,8 @@ def apply_update(
         cli_text = files["bin/android-devconsole"].decode("utf-8")
         server_text = files["web/server.py"].decode("utf-8")
         project_import_text = files["web/project_import.py"].decode("utf-8")
+        project_security_text = files["web/project_security.py"].decode("utf-8")
+        signer_policy_text = files["web/signer_policy.py"].decode("utf-8")
         update_text = files["web/update_support.py"].decode("utf-8")
         html_text = files["web/index.html"].decode("utf-8")
         studio_css_text = files["web/studio.css"].decode("utf-8")
@@ -344,6 +346,8 @@ def apply_update(
         subprocess.run(["bash", "-n"], input=keystore_manager_text, text=True, check=True, capture_output=True, timeout=10)
         compile(server_text, str(server_path), "exec")
         compile(project_import_text, "project_import.py", "exec")
+        compile(project_security_text, "project_security.py", "exec")
+        compile(signer_policy_text, "signer_policy.py", "exec")
         compile(update_text, "update_support.py", "exec")
         compile(gradle_distribution_text, "gradle_distribution.py", "exec")
         compile(jdk_manager_text, "jdk_manager.py", "exec")
@@ -379,6 +383,8 @@ def apply_update(
         cli_path: files["bin/android-devconsole"],
         server_path: files["web/server.py"],
         server_path.with_name("project_import.py"): files["web/project_import.py"],
+        server_path.with_name("project_security.py"): files["web/project_security.py"],
+        server_path.with_name("signer_policy.py"): files["web/signer_policy.py"],
         update_support_path: files["web/update_support.py"],
         server_path.parent / "tools" / "gradle_distribution.py": files["tools/gradle_distribution.py"],
         server_path.parent / "tools" / "jdk_manager.py": files["tools/jdk_manager.py"],

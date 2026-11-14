@@ -17,6 +17,8 @@ FILES = {
     "bin/android-devconsole": b"#!/usr/bin/env bash\nset -e\necho updated\n",
     "web/server.py": b"APP_VERSION = 'updated'\n",
     "web/project_import.py": b"PROJECT_IMPORT_VALID = True\n",
+    "web/project_security.py": b"PROJECT_SECURITY_VALID = True\\n",
+    "web/signer_policy.py": b"SIGNER_POLICY_VALID = True\\n",
     "web/index.html": b'<!doctype html><html><head><link rel="stylesheet" href="/studio.css"></head><body><script src="/studio.js" defer></script>updated</body></html>',
     "web/studio.css": b"body{color:#000}\n",
     "web/studio.js": b"const updated = true;\n",
@@ -239,6 +241,8 @@ class UpdateSupportTests(unittest.TestCase):
             server.write_text("OLD_SERVER")
             update.write_text("OLD_UPDATER")
             (web / "project_import.py").write_text("OLD_PROJECT_IMPORT")
+            (web / "project_security.py").write_text("OLD_PROJECT_SECURITY")
+            (web / "signer_policy.py").write_text("OLD_SIGNER_POLICY")
             old_html = "<!doctype html><title>Old dashboard</title>"
             html.write_text(old_html)
             state.write_text("UPDATE_BRANCH=main\nINSTALLED_SHA=" + "b" * 40 + "\n")
@@ -263,6 +267,8 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(update.read_text(), "OLD_UPDATER")
             self.assertEqual(html.read_text(), old_html)
             self.assertEqual((web / "project_import.py").read_text(), "OLD_PROJECT_IMPORT")
+            self.assertEqual((web / "project_security.py").read_text(), "OLD_PROJECT_SECURITY")
+            self.assertEqual((web / "signer_policy.py").read_text(), "OLD_SIGNER_POLICY")
             for name in ("studio.css", "studio.js", "offline.html", "sw.js", "manifest.webmanifest", "app-icon.svg"):
                 self.assertFalse((web / name).exists(), name)
             self.assertFalse((web / "tools" / "gradle_distribution.py").exists())
@@ -284,6 +290,8 @@ class UpdateSupportTests(unittest.TestCase):
             service_worker = web / "sw.js"
             update_support = web / "update_support.py"
             project_import = web / "project_import.py"
+            project_security = web / "project_security.py"
+            signer_policy = web / "signer_policy.py"
             manifest = web / "manifest.webmanifest"
             app_icon = web / "app-icon.svg"
             gradle_distribution = web / "tools" / "gradle_distribution.py"
@@ -323,6 +331,8 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(service_worker.read_bytes(), FILES["web/sw.js"])
             self.assertEqual(update_support.read_bytes(), FILES["web/update_support.py"])
             self.assertEqual(project_import.read_bytes(), FILES["web/project_import.py"])
+            self.assertEqual(project_security.read_bytes(), FILES["web/project_security.py"])
+            self.assertEqual(signer_policy.read_bytes(), FILES["web/signer_policy.py"])
             self.assertEqual(manifest.read_bytes(), FILES["web/manifest.webmanifest"])
             self.assertEqual(app_icon.read_bytes(), FILES["web/app-icon.svg"])
             self.assertEqual(gradle_distribution.read_bytes(), FILES["tools/gradle_distribution.py"])
