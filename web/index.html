@@ -149,40 +149,47 @@
  <section class="card jdk-panel" id="jdkPanel">
   <div class="jdk-heading">
    <div class="jdk-heading-copy">
-    <div class="card-title">Java version</div>
-    <p class="card-copy">DevConsole selects a Java version compatible with this project's Gradle setup. Automatic selection is recommended.</p>
+    <div class="card-title">Java</div>
+    <p class="card-copy">DevConsole chooses a compatible version for this project automatically.</p>
    </div>
    <span class="pill jdk-status" id="jdkStatus">Not checked</span>
   </div>
-  <div class="jdk-settings-grid">
-   <div class="jdk-setting">
-    <label class="section-label" for="jdkSelection">Java selection</label>
-    <select id="jdkSelection"><option value="auto">Automatic (recommended)</option><option value="custom">Choose a version manually</option></select>
+  <details class="technical-disclosure jdk-settings-disclosure">
+   <summary>Change Java settings</summary>
+   <div class="jdk-settings-content">
+    <div class="jdk-settings-grid">
+     <div class="jdk-setting">
+      <label class="section-label" for="jdkSelection">Java version</label>
+      <select id="jdkSelection"><option value="auto">Automatic (recommended)</option><option value="custom">Choose a version manually</option></select>
+     </div>
+     <div class="jdk-setting hidden" id="jdkOverrideBlock">
+      <label class="section-label" for="jdkHomeSelect">Installed Java version</label>
+      <select id="jdkHomeSelect"><option value="">Choose a compatible JDK</option></select>
+     </div>
+    </div>
+    <details class="technical-disclosure jdk-technical">
+     <summary>Compatibility details</summary>
+     <div class="jdk-details" id="jdkDetails" role="status" aria-live="polite">Java compatibility will be checked when this step opens.</div>
+    </details>
+    <div class="jdk-actions">
+     <button class="btn secondary hidden" id="repairJdkManager" type="button">Repair Java tools</button>
+     <button class="btn hidden" id="installCompatibleJdk" type="button">Install Java version</button>
+     <button class="btn secondary hidden" id="saveJdkPreference" type="button">Save Java preference</button>
+    </div>
    </div>
-   <div class="jdk-setting hidden" id="jdkOverrideBlock">
-    <label class="section-label" for="jdkHomeSelect">Installed Java version</label>
-    <select id="jdkHomeSelect"><option value="">Choose a compatible JDK</option></select>
-   </div>
-  </div>
-  <details class="technical-disclosure jdk-technical">
-   <summary>Java compatibility details</summary>
-   <div class="jdk-details" id="jdkDetails" role="status" aria-live="polite">Java compatibility will be checked when this step opens.</div>
   </details>
-  <div class="jdk-actions">
-   <button class="btn secondary hidden" id="repairJdkManager" type="button">Repair Java tools</button>
-   <button class="btn hidden" id="installCompatibleJdk" type="button">Install Java version</button>
-   <button class="btn secondary hidden" id="saveJdkPreference" type="button">Save Java preference</button>
-  </div>
-  <p class="jdk-feedback" id="jdkFeedback" role="status" aria-live="polite">No Java packages are installed without your confirmation.</p>
+  <p class="jdk-feedback" id="jdkFeedback" role="status" aria-live="polite">Java compatibility will be checked when this step opens.</p>
  </section>
  
  <div id="workflowPanel" class="card hidden"><label class="section-label" for="workflowSelect">GitHub Actions workflow</label><select id="workflowSelect"><option value="">Loading workflows…</option></select><div class="workflow-file-inline"><span>Workflow file</span><code class="technical-value" id="workflowFilePath">Select a workflow to see its file path.</code></div><p class="hint" id="workflowHint">GitHub CLI must be installed and authenticated in Termux.</p><button class="btn secondary small" id="reloadWorkflows">Refresh workflows</button></div>
  
  <label class="section-label" for="buildKind">What do you want to build?</label>
  <select id="buildKind"><option value="build">Debug APK</option><option value="validate">Validation (tests, lint and build)</option><option value="release">Release APK · signed</option></select>
- <label class="check-row" id="projectValidationOption"><input id="runProjectValidation" type="checkbox"><span><strong>Run project validation before this build</strong><small id="projectValidationHelp">Runs the project profile's configured Gradle validation tasks first. The build stops if validation fails.</small></span></label>
- <div class="card hidden" id="releaseSigningPanel">
-  <div class="row"><div><div class="card-title">Release signing</div><p class="card-copy">Use the same production key as the installed app.</p></div><span class="pill" id="releaseSigningStatus">Setup required</span></div>
+ <label class="check-row" id="projectValidationOption"><input id="runProjectValidation" type="checkbox"><span><strong>Run extra checks before building</strong><small id="projectValidationHelp">Runs configured checks before the build. The build stops if a check fails.</small></span></label>
+ <details class="card hidden release-signing-panel" id="releaseSigningPanel">
+  <summary class="release-signing-summary"><span class="release-signing-summary-title">Release signing</span><span class="pill" id="releaseSigningStatus">Setup required</span></summary>
+  <div class="release-signing-content">
+  <p class="card-copy">Use the same production key as the app installed on this phone.</p>
   <p class="hint" id="releaseSigningContext">A signed Release APK is required to update an existing release installation.</p>
   <div id="releaseSigningForm">
    <p class="section-label">How do you want to set up release signing?</p>
@@ -225,16 +232,21 @@
    <div class="actions"><button class="btn secondary small" id="useLocalReleaseSigning">Use this key for Release builds</button><button class="btn ghost small" id="saveReleaseKeyToDevice">Save a copy to Android storage</button><button class="btn ghost small" id="replaceReleaseKey">Replace keystore</button></div>
    <p class="hint">Device export is a direct keystore file copy, not an additionally encrypted archive. The private-key entry remains protected by its keystore password; encrypted Backup &amp; Restore is safer for long-term protection.</p>
   </div>
- </div>
- <section class="signer-pin-panel" aria-labelledby="signerPinHeading">
-  <div class="card-title" id="signerPinHeading">Expected production signer</div>
-  <p class="card-copy">Pin the SHA-256 certificate fingerprint allowed to sign production Release APKs/AABs. A mathematically valid signature alone does not prove publisher identity.</p>
-  <label class="section-label" for="expectedSignerFingerprint">Certificate SHA-256 fingerprint</label>
-  <input class="field" id="expectedSignerFingerprint" type="text" maxlength="95" autocomplete="off" spellcheck="false" placeholder="64 hexadecimal characters (colons optional)">
-  <div class="actions"><button class="btn secondary small" id="saveExpectedSigner" type="button">Save expected signer</button><span class="pill" id="signerPinStatus">No publisher pin</span></div>
-  <p class="hint" id="signerPinFeedback" role="status" aria-live="polite">Without a pin, DevConsole can check signature validity but cannot confirm the expected production publisher.</p>
-  <details class="signer-rotation-history"><summary>Signer pin and key-rotation history</summary><ol id="signerRotationHistory"><li>No signer pin changes recorded.</li></ol></details>
- </section>
+   <details class="signer-pin-panel technical-disclosure" id="signerPinPanel">
+   <summary class="signer-pin-summary"><span>Publisher verification</span><span class="pill" id="signerPinStatus">No publisher pin</span></summary>
+   <div class="signer-pin-content">
+    <div class="card-title" id="signerPinHeading">Expected production signer</div>
+    <p class="card-copy">Optionally save the certificate fingerprint you expect to sign production Release APKs/AABs.</p>
+    <label class="section-label" for="expectedSignerFingerprint">Certificate SHA-256 fingerprint</label>
+    <input class="field" id="expectedSignerFingerprint" type="text" maxlength="95" autocomplete="off" spellcheck="false" placeholder="64 hexadecimal characters (colons optional)">
+    <div class="actions"><button class="btn secondary small" id="saveExpectedSigner" type="button">Save expected signer</button></div>
+    <p class="hint" id="signerPinFeedback" role="status" aria-live="polite">Without a pin, DevConsole can check signature validity but cannot confirm the expected production publisher.</p>
+    <details class="signer-rotation-history"><summary>Key-rotation history</summary><ol id="signerRotationHistory"><li>No signer pin changes recorded.</li></ol></details>
+   </div>
+  </details>
+  </div>
+ </details>
+ 
  <div class="card"><div class="row"><div><div class="card-title" id="executionTitle">On this phone · Online · Debug APK</div><p class="card-copy" id="executionSub">Builds a separate working copy on this phone.</p></div><span class="pill" id="executionBranch">Branch: —</span></div></div>
  <button class="btn block green" id="startBuild" type="button" disabled aria-disabled="true" title="Wait for project JDK compatibility detection."><svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>Start build</button>
  <div class="progress hidden" id="progressPanel" aria-live="off">
