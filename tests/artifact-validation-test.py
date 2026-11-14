@@ -105,6 +105,55 @@ class ArtifactValidationTests(unittest.TestCase):
             self.assertEqual(wrong_pin["state"], "invalid")
             self.assertEqual(wrong_pin["checks"]["bundletool"], "digest_mismatch")
 
+    def test_aab_expected_signer_fingerprint_match_and_mismatch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = root / "sample.aab"
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("BundleConfig.pb", b"cfg")
+                archive.writestr("base/manifest/AndroidManifest.xml", b"manifest")
+            bundletool = root / "bundletool"
+            bundletool.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            bundletool.chmod(0o700)
+            expected = "ab" * 32
+
+            class Completed:
+                def __init__(self, stdout="", returncode=0):
+                    self.returncode = returncode
+                    self.stdout = stdout
+                    self.stderr = ""
+
+            def fake_run(command, timeout=120):
+                if command[0] == str(bundletool):
+                    return Completed()
+                if command[0] == "/usr/bin/jarsigner":
+                    return Completed("jar verified.")
+                if command[0] == "/usr/bin/keytool":
+                    return Completed("SHA256: " + ":".join(expected[i:i + 2] for i in range(0, 64, 2)))
+                raise AssertionError("Unexpected validation tool: " + str(command[0]))
+
+            with mock.patch.object(validator, "find_tool",
+                                   side_effect=lambda name, explicit_path="": str(bundletool) if name == "bundletool" else None), \
+                 mock.patch.object(validator.shutil, "which",
+                                   side_effect=lambda name: "/usr/bin/" + name if name in ("jarsigner", "keytool") else None), \
+                 mock.patch.object(validator, "run", side_effect=fake_run):
+                tool_digest = validator.sha256(bundletool)
+                matched = validator.validate(
+                    path, "aab", expected_signer=expected,
+                    require_signature=True, require_release_tools=True,
+                    bundletool_path=str(bundletool), bundletool_sha256=tool_digest,
+                )
+                mismatch = validator.validate(
+                    path, "aab", expected_signer="cd" * 32,
+                    require_signature=True, require_release_tools=True,
+                    bundletool_path=str(bundletool), bundletool_sha256=tool_digest,
+                )
+            self.assertEqual(matched["checks"]["signature"], "valid")
+            self.assertEqual(matched["checks"]["expected_signer"], "matched")
+            self.assertEqual(matched["state"], "fully_validated")
+            self.assertEqual(mismatch["checks"]["expected_signer"], "mismatch")
+            self.assertEqual(mismatch["state"], "invalid")
+
     def test_aab_requires_bundletool_and_signature_tools_when_release(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "sample.aab"
