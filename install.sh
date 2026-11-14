@@ -165,6 +165,8 @@ stage_install_copy "$ROOT/web/update_support.py" "$SHARE_DIR/update_support.py" 
 stage_install_copy "$ROOT/web/project_import.py" "$SHARE_DIR/project_import.py" 644
 stage_install_copy "$ROOT/web/project_security.py" "$SHARE_DIR/project_security.py" 644
 stage_install_copy "$ROOT/web/signer_policy.py" "$SHARE_DIR/signer_policy.py" 644
+stage_install_copy "$ROOT/web/diagnostics_export.py" "$SHARE_DIR/diagnostics_export.py" 644
+stage_install_copy "$ROOT/web/workflow_runs.py" "$SHARE_DIR/workflow_runs.py" 644
 stage_install_copy "$ROOT/tools/aapt2-compat" "$SHARE_DIR/tools/aapt2-compat" 755
 stage_install_copy "$ROOT/tools/setup-aapt2-compat.sh" "$SHARE_DIR/tools/setup-aapt2-compat.sh" 755
 stage_install_copy "$ROOT/tools/gradle_distribution.py" "$SHARE_DIR/tools/gradle_distribution.py" 644
