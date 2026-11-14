@@ -19,6 +19,8 @@ FILES = {
     "web/project_import.py": b"PROJECT_IMPORT_VALID = True\n",
     "web/project_security.py": b"PROJECT_SECURITY_VALID = True\\n",
     "web/signer_policy.py": b"SIGNER_POLICY_VALID = True\\n",
+    "web/diagnostics_export.py": b"DIAGNOSTICS_EXPORT_VALID = True\\n",
+    "web/workflow_runs.py": b"WORKFLOW_RUNS_VALID = True\\n",
     "web/index.html": b'<!doctype html><html><head><link rel="stylesheet" href="/studio.css"></head><body><script src="/studio.js" defer></script>updated</body></html>',
     "web/studio.css": b"body{color:#000}\n",
     "web/studio.js": b"const updated = true;\n",
@@ -243,6 +245,8 @@ class UpdateSupportTests(unittest.TestCase):
             (web / "project_import.py").write_text("OLD_PROJECT_IMPORT")
             (web / "project_security.py").write_text("OLD_PROJECT_SECURITY")
             (web / "signer_policy.py").write_text("OLD_SIGNER_POLICY")
+            (web / "diagnostics_export.py").write_text("OLD_DIAGNOSTICS_EXPORT")
+            (web / "workflow_runs.py").write_text("OLD_WORKFLOW_RUNS")
             old_html = "<!doctype html><title>Old dashboard</title>"
             html.write_text(old_html)
             state.write_text("UPDATE_BRANCH=main\nINSTALLED_SHA=" + "b" * 40 + "\n")
@@ -269,6 +273,8 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual((web / "project_import.py").read_text(), "OLD_PROJECT_IMPORT")
             self.assertEqual((web / "project_security.py").read_text(), "OLD_PROJECT_SECURITY")
             self.assertEqual((web / "signer_policy.py").read_text(), "OLD_SIGNER_POLICY")
+            self.assertEqual((web / "diagnostics_export.py").read_text(), "OLD_DIAGNOSTICS_EXPORT")
+            self.assertEqual((web / "workflow_runs.py").read_text(), "OLD_WORKFLOW_RUNS")
             for name in ("studio.css", "studio.js", "offline.html", "sw.js", "manifest.webmanifest", "app-icon.svg"):
                 self.assertFalse((web / name).exists(), name)
             self.assertFalse((web / "tools" / "gradle_distribution.py").exists())
@@ -333,6 +339,8 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(project_import.read_bytes(), FILES["web/project_import.py"])
             self.assertEqual(project_security.read_bytes(), FILES["web/project_security.py"])
             self.assertEqual(signer_policy.read_bytes(), FILES["web/signer_policy.py"])
+            self.assertEqual((web / "diagnostics_export.py").read_bytes(), FILES["web/diagnostics_export.py"])
+            self.assertEqual((web / "workflow_runs.py").read_bytes(), FILES["web/workflow_runs.py"])
             self.assertEqual(manifest.read_bytes(), FILES["web/manifest.webmanifest"])
             self.assertEqual(app_icon.read_bytes(), FILES["web/app-icon.svg"])
             self.assertEqual(gradle_distribution.read_bytes(), FILES["tools/gradle_distribution.py"])
