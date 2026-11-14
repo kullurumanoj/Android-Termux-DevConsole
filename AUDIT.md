@@ -460,3 +460,11 @@ The percentages below are engineering estimates based on the six-phase dispositi
 - Added an updater regression that feeds the same escaped-quote corruption to the JavaScript syntax validator and expects rejection.
 - The update validator had prevented the malformed JavaScript from being installed. The corrected files and regression are committed to `security-hardening/phase-1-to-6`.
 - No local test suite or device update was run in this editing pass. The device should retry the update against the new branch head; successful install is not yet claimed.
+
+## 2026-11-14 second dashboard JavaScript syntax correction
+
+- The next device-reported syntax error pinpointed an extra closing parenthesis in both fetch-error fallback expressions in `web/studio-src/00-core.js`. The prior fix removed the escaped quote characters but retained the original extra parenthesis, leaving `catch(()=>\\"\\"));` rather than the valid `catch(()=>"")`.
+- Removed the extra parenthesis in both expressions and regenerated `web/studio.js` from all nine ordered Studio source fragments.
+- Parsed the complete regenerated dashboard bundle with the V8 JavaScript parser. Also confirmed that a negative fixture containing the extra parenthesis is rejected by that parser.
+- Updated the updater regression fixture to cover the actual extra-parenthesis failure observed on the device.
+- The source fix is committed to `security-hardening/phase-1-to-6`. Full updater/device installation and the broader regression suite remain unverified in this session.
