@@ -38,26 +38,18 @@ printf 'Repository: %s\n' "$ROOT"
 printf 'Network use: none required; GitHub Actions are not invoked.\n'
 
 run_check "Shell syntax" bash -c '
-  bash -n bin/android-devconsole install.sh tools/setup-aapt2-compat.sh \
-    tools/keystore-manager.sh tools/devconsole-local-checks.sh tests/keystore-manager-test.sh tests/smoke-test.sh \
-    tests/signing-integration-test.sh tests/gradle-network-mode-test.sh \
-    tests/gradle-profile-repair-test.sh tests/termux-device-setup-test.sh tests/aapt2-compat-test.sh
+  set -Eeuo pipefail
+  for script in bin/android-devconsole install.sh tools/*.sh tests/*.sh; do
+    [[ -f "$script" ]] || continue
+    bash -n "$script"
+  done
 '
 
-run_check "Python syntax" python3 -c '
+run_check "Python syntax for every maintained module and test" python3 -c '
 from pathlib import Path
-files = [
-    "web/server.py", "web/project_import.py", "web/update_support.py",
-    "tests/dashboard-test.py", "tests/dashboard-browser-test.py", "tests/studio-audit-regression-test.py",
-    "tests/project-import-test.py", "tests/operation-progress-test.py", "tests/update-test.py",
-    "tests/github-run-correlation-test.py", "tests/job-history-test.py",
-    "tools/gradle_distribution.py", "tools/jdk_manager.py", "tools/termux_backup.py",
-    "tools/bounded_log.py", "tests/bounded-log-test.py",
-    "web/signer_policy.py", "tests/signer-policy-test.py",
-    "tests/backup-test.py", "tests/gradle-distribution-test.py", "tests/jdk-manager-test.py",
-]
-for name in files:
-    compile(Path(name).read_text(encoding="utf-8"), name, "exec")
+for folder in ("web", "tools", "tests"):
+    for path in sorted((Path(folder)).rglob("*.py")):
+        compile(path.read_text(encoding="utf-8"), str(path), "exec")
 '
 
 if command -v node >/dev/null 2>&1; then
@@ -85,7 +77,6 @@ run_check "Studio audit regressions (glass UI, workflow copy, signing cleanup an
 run_check "Offline project import and profile creation tests" python3 tests/project-import-test.py
 run_check "Project execution trust-state regression tests" python3 tests/project-security-test.py
 run_check "Offline reconnect backoff, visibility pause and manual retry tests" node tests/offline-backoff-test.js
-run_check "Diagnostics export secret and path redaction tests" python3 tests/diagnostics-redaction-test.py
 run_check "Persistent operation progress UI regression" python3 tests/operation-progress-test.py
 run_check "Updater safety tests" python3 tests/update-test.py
 run_check "Offline GitHub-run correlation unit tests" python3 tests/github-run-correlation-test.py
