@@ -1129,7 +1129,10 @@ def _inspect_snapshot_archive(
                 "verified_uncompressed_bytes": actual_total if verify_payload else None,
             }, validated
     except BackupError:
-        radef _restore_roots(root_overrides: dict[str, Path] | None = None) -> dict[str, Path]:
+        raise
+
+
+def _restore_roots(root_overrides: dict[str, Path] | None = None) -> dict[str, Path]:
     roots = {"home": HOME, "prefix-etc": PREFIX / "etc", "prefix-opt": PREFIX / "opt"}
     roots.update(root_overrides or {})
     return roots
