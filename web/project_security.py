@@ -35,36 +35,109 @@ def _git(project: Path, *args: str) -> str:
     return result.stdout
 
 
-def _hash_regular_file(path: Path, expected_stat: os.stat_result) -> bytes:
-    """Hash a regular file without following a final symlink or accepting a race."""
+def _directory_open_flags() -> int:
+    """Return flags that make every directory traversal component no-follow."""
+    directory = getattr(os, "O_DIRECTORY", 0)
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    if (
+        not directory or not nofollow
+        or os.open not in getattr(os, "supports_dir_fd", set())
+        or os.stat not in getattr(os, "supports_dir_fd", set())
+        or os.stat not in getattr(os, "supports_follow_symlinks", set())
+        or os.readlink not in getattr(os, "supports_dir_fd", set())
+    ):
+        raise OSError("This platform cannot safely fingerprint project paths without following symlinked parents.")
+    return os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | directory | nofollow
+
+
+def _open_absolute_directory(path: Path) -> int:
+    """Open an absolute directory one component at a time without following links."""
+    if not path.is_absolute():
+        raise OSError("The project path must be absolute for safe trust fingerprinting.")
+    flags = _directory_open_flags()
+    descriptor = os.open(os.sep, flags)
+    try:
+        for part in path.parts[1:]:
+            if part in ("", ".", ".."):
+                raise OSError("The project directory path is unsafe.")
+            child = os.open(part, flags, dir_fd=descriptor)
+            os.close(descriptor)
+            descriptor = child
+        if not stat.S_ISDIR(os.fstat(descriptor).st_mode):
+            raise OSError("The project root is not a directory.")
+        return descriptor
+    except Exception:
+        os.close(descriptor)
+        raise
+
+
+def _open_project_directory(root_fd: int, parts: tuple[str, ...] | list[str]) -> int:
+    """Open a directory below root_fd without following any component symlink."""
+    flags = _directory_open_flags()
+    descriptor = os.dup(root_fd)
+    try:
+        for part in parts:
+            if part in ("", ".", "..") or "/" in part:
+                raise OSError("An untracked project path contains an unsafe directory component.")
+            child = os.open(part, flags, dir_fd=descriptor)
+            os.close(descriptor)
+            descriptor = child
+        return descriptor
+    except Exception:
+        os.close(descriptor)
+        raise
+
+
+def _verify_project_directory(
+    root_fd: int, parts: tuple[str, ...] | list[str], expected_stat: os.stat_result,
+) -> None:
+    """Reject a directory that was replaced or redirected during file hashing."""
+    descriptor = _open_project_directory(root_fd, parts)
+    try:
+        current = os.fstat(descriptor)
+        if (current.st_dev, current.st_ino) != (expected_stat.st_dev, expected_stat.st_ino):
+            raise OSError("An untracked project directory changed while its trust fingerprint was calculated.")
+    finally:
+        os.close(descriptor)
+
+
+def _hash_regular_file(parent_fd: int, name: str, expected_stat: os.stat_result) -> bytes:
+    """Hash a regular file relative to a pinned parent directory descriptor."""
     flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
     try:
-        descriptor = os.open(path, flags)
+        descriptor = os.open(name, flags, dir_fd=parent_fd)
     except OSError as exc:
         raise OSError("An untracked project file changed while its trust fingerprint was calculated.") from exc
     digest = hashlib.sha256()
     actual_size = 0
-    with os.fdopen(descriptor, "rb") as stream:
-        opened_stat = os.fstat(stream.fileno())
-        if (
-            not stat.S_ISREG(opened_stat.st_mode)
-            or (opened_stat.st_dev, opened_stat.st_ino)
-            != (expected_stat.st_dev, expected_stat.st_ino)
-            or opened_stat.st_size != expected_stat.st_size
-        ):
-            raise OSError("An untracked project file changed while its trust fingerprint was calculated.")
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            actual_size += len(chunk)
-            if actual_size > 64 * 1024 * 1024:
-                raise OSError("An untracked file changed or exceeded the trust-fingerprint limit.")
-            digest.update(chunk)
-        final_stat = os.fstat(stream.fileno())
-        stable_fields = ("st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns")
-        if (
-            actual_size != opened_stat.st_size
-            or any(getattr(opened_stat, field) != getattr(final_stat, field) for field in stable_fields)
-        ):
-            raise OSError("An untracked project file changed while its trust fingerprint was calculated.")
+    owned_descriptor = descriptor
+    try:
+        stream = os.fdopen(descriptor, "rb")
+        owned_descriptor = -1
+        with stream:
+            opened_stat = os.fstat(stream.fileno())
+            stable_fields = ("st_dev", "st_ino", "st_mode", "st_size", "st_mtime_ns", "st_ctime_ns")
+            if (
+                not stat.S_ISREG(opened_stat.st_mode)
+                or any(getattr(opened_stat, field) != getattr(expected_stat, field) for field in stable_fields)
+            ):
+                raise OSError("An untracked project file changed while its trust fingerprint was calculated.")
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                actual_size += len(chunk)
+                if actual_size > 64 * 1024 * 1024:
+                    raise OSError("An untracked file changed or exceeded the trust-fingerprint limit.")
+                digest.update(chunk)
+            final_stat = os.fstat(stream.fileno())
+            path_stat = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+            if (
+                actual_size != opened_stat.st_size
+                or any(getattr(opened_stat, field) != getattr(final_stat, field) for field in stable_fields)
+                or any(getattr(final_stat, field) != getattr(path_stat, field) for field in stable_fields)
+            ):
+                raise OSError("An untracked project file changed while its trust fingerprint was calculated.")
+    finally:
+        if owned_descriptor >= 0:
+            os.close(owned_descriptor)
     return digest.digest()
 
 
@@ -72,7 +145,7 @@ def _untracked_content_fingerprint(project: Path) -> str:
     """Hash untracked and relevant ignored files, excluding standard generated trees."""
     try:
         # Ignored project files can still be loaded by Gradle, so include them.
-        # Gradle/build outputs are excluded to avoid revoking trust after every build.
+        # Generated build/cache trees are excluded to avoid revoking trust after each build.
         common = ["git", "-C", str(project), "ls-files", "--others"]
         visible = subprocess.run(
             [*common, "--exclude-standard", "-z"],
@@ -94,69 +167,103 @@ def _untracked_content_fingerprint(project: Path) -> str:
     paths = sorted(set(visible_paths + ignored_paths))
     if len(paths) > 10000:
         raise OSError("Too many untracked files to fingerprint safely; remove generated files or add intended sources to Git.")
-    root = project.resolve()
-    digest = hashlib.sha256()
-    total_bytes = 0
-    for raw_path in paths:
-        relative = Path(os.fsdecode(raw_path))
-        if relative.is_absolute() or any(part in ("", ".", "..") for part in relative.parts):
-            raise OSError("An untracked project path is unsafe; trust was not granted.")
-        candidate = root / relative
+    root = project.resolve(strict=True)
+    root_fd = _open_absolute_directory(root)
+    try:
+        root_stat = os.fstat(root_fd)
+        digest = hashlib.sha256()
+        total_bytes = 0
+        for raw_path in paths:
+            relative = Path(os.fsdecode(raw_path))
+            if relative.is_absolute() or any(part in ("", ".", "..") for part in relative.parts):
+                raise OSError("An untracked project path is unsafe; trust was not granted.")
+            if not relative.parts:
+                raise OSError("An untracked project path is empty; trust was not granted.")
 
-        # Never traverse a symlinked parent while walking an untracked path.
-        parent = root
-        for part in relative.parts[:-1]:
-            parent = parent / part
             try:
-                parent_stat = parent.lstat()
+                parent_fd = _open_project_directory(root_fd, relative.parts[:-1])
             except OSError as exc:
-                raise OSError("An untracked project path changed while its trust fingerprint was calculated.") from exc
-            if not stat.S_ISDIR(parent_stat.st_mode):
-                raise OSError("An untracked project path contains a symlink or non-directory parent; trust was not granted.")
-
-        try:
-            metadata = candidate.lstat()
-        except OSError as exc:
-            raise OSError("An untracked project file changed while its trust fingerprint was calculated.") from exc
-        digest.update(raw_path + b"\0")
-        digest.update(str(metadata.st_mode & 0o7777).encode("ascii") + b"\0")
-
-        if stat.S_ISLNK(metadata.st_mode):
+                raise OSError("An untracked project path contains a symlink or changed parent; trust was not granted.") from exc
             try:
-                target = os.readlink(candidate)
-                after_link_stat = candidate.lstat()
-                resolved_target = candidate.resolve(strict=True)
-                resolved_target.relative_to(root)
-                target_stat = resolved_target.stat()
-            except (OSError, ValueError) as exc:
-                raise OSError("An untracked symlink is dangling or resolves outside the project; trust was not granted.") from exc
-            if (
-                (metadata.st_dev, metadata.st_ino)
-                != (after_link_stat.st_dev, after_link_stat.st_ino)
-                or not stat.S_ISREG(target_stat.st_mode)
-            ):
-                raise OSError("Untracked symlinks must remain stable and resolve to regular files inside the project.")
-            target_bytes = os.fsencode(target)
-            digest.update(b"symlink\0" + target_bytes + b"\0")
-            target_size = target_stat.st_size
-            if target_size > 64 * 1024 * 1024:
-                raise OSError("An untracked symlink target exceeds the 64 MiB trust-fingerprint limit.")
-            total_bytes += target_size
-            if total_bytes > 256 * 1024 * 1024:
-                raise OSError("Untracked project files exceed the 256 MiB trust-fingerprint limit.")
-            digest.update(_hash_regular_file(resolved_target, target_stat))
-            continue
+                parent_stat = os.fstat(parent_fd)
+                try:
+                    metadata = os.stat(relative.name, dir_fd=parent_fd, follow_symlinks=False)
+                except OSError as exc:
+                    raise OSError("An untracked project file changed while its trust fingerprint was calculated.") from exc
+                digest.update(raw_path + b"\0")
+                digest.update(str(metadata.st_mode & 0o7777).encode("ascii") + b"\0")
 
-        if not stat.S_ISREG(metadata.st_mode):
-            raise OSError("An untracked project entry is not a regular file or symlink; trust was not granted.")
-        if metadata.st_size > 64 * 1024 * 1024:
-            raise OSError("An untracked file exceeds the 64 MiB trust-fingerprint limit.")
-        total_bytes += metadata.st_size
-        if total_bytes > 256 * 1024 * 1024:
-            raise OSError("Untracked project files exceed the 256 MiB trust-fingerprint limit.")
-        digest.update(b"file\0" + _hash_regular_file(candidate, metadata))
-    return digest.hexdigest()
+                if stat.S_ISLNK(metadata.st_mode):
+                    try:
+                        target = os.readlink(relative.name, dir_fd=parent_fd)
+                        after_link_stat = os.stat(relative.name, dir_fd=parent_fd, follow_symlinks=False)
+                        resolved_target = (root / relative).resolve(strict=True)
+                        target_relative = resolved_target.relative_to(root)
+                    except (OSError, ValueError, RuntimeError) as exc:
+                        raise OSError("An untracked symlink is dangling or resolves outside the project; trust was not granted.") from exc
+                    if (
+                        (metadata.st_dev, metadata.st_ino) != (after_link_stat.st_dev, after_link_stat.st_ino)
+                        or target != os.readlink(relative.name, dir_fd=parent_fd)
+                        or not stat.S_ISLNK(after_link_stat.st_mode)
+                    ):
+                        raise OSError("An untracked symlink changed while its trust fingerprint was calculated.")
+                    if not target_relative.parts:
+                        raise OSError("An untracked symlink must resolve to a regular file inside the project.")
+                    try:
+                        target_parent_fd = _open_project_directory(root_fd, target_relative.parts[:-1])
+                    except OSError as exc:
+                        raise OSError("An untracked symlink target contains a symlink or changed parent; trust was not granted.") from exc
+                    try:
+                        target_parent_stat = os.fstat(target_parent_fd)
+                        try:
+                            target_stat = os.stat(target_relative.name, dir_fd=target_parent_fd, follow_symlinks=False)
+                        except OSError as exc:
+                            raise OSError("An untracked symlink target changed while its trust fingerprint was calculated.") from exc
+                        if not stat.S_ISREG(target_stat.st_mode):
+                            raise OSError("Untracked symlinks must resolve to regular files inside the project.")
+                        if target_stat.st_size > 64 * 1024 * 1024:
+                            raise OSError("An untracked symlink target exceeds the 64 MiB trust-fingerprint limit.")
+                        total_bytes += target_stat.st_size
+                        if total_bytes > 256 * 1024 * 1024:
+                            raise OSError("Untracked project files exceed the 256 MiB trust-fingerprint limit.")
+                        digest.update(b"symlink\0" + os.fsencode(target) + b"\0")
+                        digest.update(_hash_regular_file(target_parent_fd, target_relative.name, target_stat))
+                        _verify_project_directory(root_fd, target_relative.parts[:-1], target_parent_stat)
+                    finally:
+                        os.close(target_parent_fd)
+                    final_link_stat = os.stat(relative.name, dir_fd=parent_fd, follow_symlinks=False)
+                    final_target = os.readlink(relative.name, dir_fd=parent_fd)
+                    if (
+                        (metadata.st_dev, metadata.st_ino) != (final_link_stat.st_dev, final_link_stat.st_ino)
+                        or target != final_target
+                    ):
+                        raise OSError("An untracked symlink changed while its trust fingerprint was calculated.")
+                    _verify_project_directory(root_fd, relative.parts[:-1], parent_stat)
+                    continue
 
+                if not stat.S_ISREG(metadata.st_mode):
+                    raise OSError("An untracked project entry is not a regular file or symlink; trust was not granted.")
+                if metadata.st_size > 64 * 1024 * 1024:
+                    raise OSError("An untracked file exceeds the 64 MiB trust-fingerprint limit.")
+                total_bytes += metadata.st_size
+                if total_bytes > 256 * 1024 * 1024:
+                    raise OSError("Untracked project files exceed the 256 MiB trust-fingerprint limit.")
+                digest.update(b"file\0" + _hash_regular_file(parent_fd, relative.name, metadata))
+                _verify_project_directory(root_fd, relative.parts[:-1], parent_stat)
+            finally:
+                os.close(parent_fd)
+
+        # Re-open the project path to ensure its directory was not replaced mid-scan.
+        current_root_fd = _open_absolute_directory(root)
+        try:
+            current_root_stat = os.fstat(current_root_fd)
+            if (root_stat.st_dev, root_stat.st_ino) != (current_root_stat.st_dev, current_root_stat.st_ino):
+                raise OSError("The project root changed while its trust fingerprint was calculated.")
+        finally:
+            os.close(current_root_fd)
+        return digest.hexdigest()
+    finally:
+        os.close(root_fd)
 
 def working_tree_fingerprint(project_dir: str | Path) -> str:
     """Fingerprint tracked edits plus untracked file contents and symlink targets."""

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import subprocess
 import tempfile
 import unittest
@@ -91,6 +92,108 @@ class ProjectTrustTests(unittest.TestCase):
         self.accept(initial["identity"])
         script.write_text("tasks.register('changed') {}\n")
         self.assertFalse(self.status()["trusted"])
+
+
+    def test_ignored_generated_build_and_cache_output_does_not_invalidate_trust(self):
+        ignore_file = self.project / ".gitignore"
+        ignore_file.write_text(
+            ".gradle/\n.kotlin/\n.idea/\n.cache/\nbuild/\nout/\ntarget/\n"
+            "node_modules/\ncoverage/\n"
+        )
+        subprocess.run(["git", "-C", str(self.project), "add", ".gitignore"], check=True)
+        subprocess.run(["git", "-C", str(self.project), "commit", "-qm", "ignore generated build output"], check=True)
+        self.commit = subprocess.run(
+            ["git", "-C", str(self.project), "rev-parse", "HEAD"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+
+        initial = self.status()
+        self.accept(initial["identity"])
+
+        generated = {
+            ".gradle/caches/8.12/execution.bin": "gradle-cache",
+            ".kotlin/daemon/session.bin": "kotlin-cache",
+            ".cache/devconsole/state.bin": "tool-cache",
+            "app/build/intermediates/compile.bin": "build-output",
+            "out/generated/index.bin": "out-output",
+            "target/generated/index.bin": "target-output",
+            "node_modules/example/cache.bin": "node-cache",
+            "coverage/tmp/coverage.bin": "coverage-output",
+        }
+        for relative, content in generated.items():
+            path = self.project / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content)
+            ignored = subprocess.run(
+                ["git", "-C", str(self.project), "check-ignore", "-q", relative],
+                check=False,
+            )
+            self.assertEqual(ignored.returncode, 0, f"{relative} must be ignored by Git")
+
+        self.assertTrue(
+            self.status()["trusted"],
+            "normal generated build/cache output must not revoke project trust",
+        )
+
+        for relative in generated:
+            (self.project / relative).write_text("changed generated output")
+        extra = self.project / "app" / "build" / "intermediates" / "second-build.bin"
+        extra.write_text("new output from another build")
+        self.assertTrue(
+            self.status()["trusted"],
+            "repeated build output changes must not force users to grant trust again",
+        )
+
+    def test_file_modified_during_hash_fails_closed(self):
+        script = self.project / "local-build.gradle"
+        script.write_text("tasks.register('before') {}\n")
+        real_fstat = security.os.fstat
+        changed = False
+
+        def mutate_after_open(descriptor):
+            nonlocal changed
+            result = real_fstat(descriptor)
+            if not changed and result.st_ino == script.stat().st_ino:
+                script.write_text("tasks.register('changed-during-fingerprint') {}\n")
+                changed = True
+            return result
+
+        with mock.patch.object(security.os, "fstat", side_effect=mutate_after_open):
+            state = self.status()
+        self.assertTrue(changed, "the test must mutate the file after it is opened")
+        self.assertFalse(state["trusted"])
+        self.assertEqual(state["identity"], "")
+        self.assertIn("changed while", state["reason"])
+
+    def test_symlinked_parent_swap_during_fingerprint_fails_closed(self):
+        parent = self.project / "nested"
+        parent.mkdir()
+        (parent / "local.gradle").write_text("tasks.register('inside') {}\n")
+        outside = self.root / "outside"
+        outside.mkdir()
+        (outside / "local.gradle").write_text("tasks.register('outside') {}\n")
+
+        real_open = security.os.open
+        swapped = False
+
+        def swap_parent_after_open(path, flags, *args, **kwargs):
+            nonlocal swapped
+            descriptor = real_open(path, flags, *args, **kwargs)
+            if (
+                not swapped
+                and kwargs.get("dir_fd") is not None
+                and os.fspath(path) == "nested"
+            ):
+                parent.rename(self.project / "nested-original")
+                parent.symlink_to(outside, target_is_directory=True)
+                swapped = True
+            return descriptor
+
+        with mock.patch.object(security.os, "open", side_effect=swap_parent_after_open):
+            state = self.status()
+        self.assertTrue(swapped, "the test must replace the parent after its directory fd is opened")
+        self.assertFalse(state["trusted"])
+        self.assertEqual(state["identity"], "")
 
     def test_git_inspection_failure_fails_closed(self):
         with mock.patch.object(security.subprocess, "run", side_effect=OSError("git unavailable")):
