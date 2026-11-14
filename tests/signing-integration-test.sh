@@ -79,12 +79,30 @@ case "${1:-} ${2:-}" in
 esac
 GH
 chmod +x "$TMP/bin/gh"
+cat > "$TMP/bin/zipalign" <<'ZIPALIGN'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ "${1:-}" == -c && "${2:-}" == -v && "${3:-}" == 4 ]]
+apk="${@: -1}"
+[[ -s "$apk" ]]
+ZIPALIGN
+chmod +x "$TMP/bin/zipalign"
+cat > "$TMP/bin/aapt" <<'AAPT'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ "${1:-}" == dump && "${2:-}" == badging ]]
+printf "package: name='com.example.signingtest' versionCode='1' versionName='1.0'\\n"
+AAPT
+chmod +x "$TMP/bin/aapt"
 cat > "$TMP/bin/apksigner" <<'APKSIGNER'
 #!/usr/bin/env bash
 set -Eeuo pipefail
 apk="${@: -1}"
 [[ -n "$apk" && -s "$apk" ]]
 printf 'verify %s\\n' "$apk" >> "$DEVCONSOLE_APKSIGNER_LOG"
+case " $* " in
+  *" --print-certs "*) printf 'Signer #1 certificate SHA-256 digest: %064d\\n' 0 ;;
+esac
 exit 0
 APKSIGNER
 chmod +x "$TMP/bin/apksigner"
