@@ -479,7 +479,12 @@ function formatBytes(bytes){
        const use=document.createElementNS("http://www.w3.org/2000/svg","use");use.setAttribute("href","#i-package");icon.append(use);
        const label=document.createElement("span");label.textContent=(artifact.label||"Artifact")+" · "+(artifact.filename||"file")+" · "+formatBytes(artifact.size_bytes);
        const download=document.createElement("button");download.type="button";download.className="btn secondary small";download.textContent="Download";
-       download.addEventListener("click",()=>downloadHistoryArtifact(job.id,index,artifact.filename,download));
+        const validationState=String(artifact.validation_state||"not_verified");
+        const releaseArtifact=["Release APK","Release AAB"].includes(artifact.label);
+        const valid=releaseArtifact?["signature_valid","fully_validated"].includes(validationState):["structurally_valid","signature_valid","fully_validated"].includes(validationState);
+        download.disabled=!valid;
+        download.title=valid?"Download validated artifact":"Download blocked: validation is "+validationState;
+        download.addEventListener("click",()=>downloadHistoryArtifact(job.id,index,artifact.filename,download));
        row.append(icon,label,download);artifactList.append(row);
       });item.append(artifactList);
      }else{
@@ -1499,7 +1504,11 @@ function formatBytes(bytes){
     typeof record.filename==="string"&&typeof record.relative_path==="string"&&
     Number.isFinite(Number(record.size_bytes)));
    const record=recordIndex>=0?artifacts[recordIndex]:null;
-   const ready=lastBuildStatus==="completed"&&!!record;
+   const validationState=record&&record.validation_state?String(record.validation_state):"not_verified";
+   const validationAllowed=item.kind==="debug"
+    ?["structurally_valid","signature_valid","fully_validated"].includes(validationState)
+    :["signature_valid","fully_validated"].includes(validationState);
+   const ready=lastBuildStatus==="completed"&&!!record&&validationAllowed;
    const card=$(item.kind+"ArtifactCard"),button=$(item.button),hint=$(item.hint);
    if(card)card.classList.toggle("hidden",!ready);
    const status=$(item.kind+"ArtifactStatus"),meta=$(item.kind+"ArtifactMeta");
@@ -1521,12 +1530,15 @@ function formatBytes(bytes){
     status.classList.remove("status-result-success","status-result-warning");
     status.classList.add(ready?"status-result-success":"status-result-warning");
    }
-   if(meta)meta.textContent=ready?record.filename+" · "+formatBytes(Number(record.size_bytes)||0):
-    (item.kind==="aab"?"Build a Release AAB to enable download":"Build this variant to generate an APK");
+   if(meta)meta.textContent=record
+    ?record.filename+" · "+formatBytes(Number(record.size_bytes)||0)+" · Validation: "+validationState
+    :(item.kind==="aab"?"Build a Release AAB to enable download":"Build this variant to generate an APK");
    if(!ready){
-    hint.textContent=lastBuildStatus==="completed"
-     ?"The latest build did not produce this artifact."
-     :"Only outputs from the latest successful build are shown here.";
+    hint.textContent=record
+     ?"Artifact is not available for download: validation is "+validationState+". "+((record.validation&&record.validation.missing_tools||[]).join(", ")||"Review the validation report or rebuild.")
+     :lastBuildStatus==="completed"
+      ?"The latest build did not produce this artifact."
+      :"Only outputs from the latest successful build are shown here.";
     hint.className="artifact-action-hint missing";
    }else if(item.kind==="aab"){
     hint.textContent="Ready for Google Play Console. An AAB cannot be installed directly on your phone.";

@@ -121,6 +121,13 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertNotIn('"uptime_seconds":', health)
         self.assertIn('"active_project_jobs": active_jobs', health)
 
+    def test_release_artifacts_are_validated_before_download(self):
+        self.assertIn("def _validate_job_artifact", self.server)
+        self.assertIn('"tools" / "artifact_validation.py"', self.server)
+        self.assertIn('"--require-signature", "--require-metadata", "--require-release-tools"', self.server)
+        self.assertIn("validation_state", self.server)
+        self.assertIn("validationState", self.js)
+
     def test_design_system_documents_glass_and_trust_boundary(self):
         self.assertIn("### Glass surfaces", self.design)
         self.assertIn("not an isolation boundary", self.design)
