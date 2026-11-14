@@ -127,6 +127,32 @@ class ProjectImportTests(unittest.TestCase):
         self.assertTrue(repositories[0]["is_private"])
         self.assertEqual(repositories[0]["default_branch"], "main")
 
+    def test_static_metadata_does_not_evaluate_dynamic_gradle_expressions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            module = Path(temp)
+            source = "\n".join((
+                'defaultConfig {',
+                ' versionName = libs.versions.app.get()',
+                ' versionCode = computedVersion',
+                '}',
+                'productFlavors {',
+                ' demo {}',
+                ' production {}',
+                '}',
+                'buildTypes {',
+                ' debug {}',
+                ' release {}',
+                '}',
+            ))
+            (module / "build.gradle.kts").write_text(source, encoding="utf-8")
+            metadata = importer._static_android_metadata(module)
+        self.assertEqual(metadata["version_name"], "")
+        self.assertEqual(metadata["version_code"], "")
+        self.assertEqual(metadata["version_name_confidence"], "unknown")
+        self.assertEqual(metadata["version_code_confidence"], "unknown")
+        self.assertEqual(metadata["flavor_candidates"], ["demo", "production"])
+        self.assertEqual(metadata["build_type_candidates"], ["debug", "release"])
+
     def test_beta_watch_import_creates_profile_with_detected_android_settings(self):
         progress = []
         result = importer.import_repository(self.config, "kullurumanoj/BetaWatch", emit=progress.append)
