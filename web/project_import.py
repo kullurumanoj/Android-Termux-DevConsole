@@ -797,7 +797,13 @@ def import_repository(
             + detected.get("application_id_confidence", "unknown") + "; "
             + detected.get("application_id_source", "source unknown") + ")."
         )
-        log("Version, product flavor and build type remain unknown until trusted Gradle model or produced-artifact inspection.")
+        if detected.get("version_name") or detected.get("version_code"):
+            log("Literal defaultConfig version: name " + (detected.get("version_name") or "unknown")
+                + " (" + detected.get("version_name_confidence", "unknown") + "), code "
+                + (detected.get("version_code") or "unknown") + " (" + detected.get("version_code_confidence", "unknown") + ").")
+        else:
+            log("No unambiguous literal defaultConfig version name/code was detected; dynamic Gradle expressions remain unknown.")
+        log("Product flavor/build type declarations are candidates only; no selected variant is inferred.")
         log("Preparing the DevConsole project profile…")
 
         with (profile_lock if profile_lock is not None else nullcontext()):
@@ -822,18 +828,38 @@ def import_repository(
                     profile_path, destination, detected
                 )
                 existing_package = _profile_assignment(profile_path, "ANDROID_PACKAGE").strip()
+                existing_package_source = _profile_assignment(profile_path, "ANDROID_PACKAGE_SOURCE").strip()
                 package_source = detected.get("application_id_source", "not detected")
                 package_confidence = detected.get("application_id_confidence", "unknown")
-                if existing_package and existing_package != detected.get("application_id", ""):
+                if existing_package and existing_package_source == "user-verified manual override":
+                    package_source = existing_package_source
+                    package_confidence = "user-verified"
+                elif existing_package and existing_package != detected.get("application_id", ""):
                     package_source = "existing local profile value (manually managed; not artifact verified)"
                     package_confidence = "user-specified-unverified"
-                _write_profile_assignments(profile_path, {
+                profile_updates = {
                     "GRADLE_MODULE_NAME": detected.get("module_name", ""),
                     "GRADLE_MODULE_SOURCE": detected.get("module_detection_source", "unknown"),
                     "GRADLE_MODULE_CONFIDENCE": detected.get("module_detection_confidence", "unknown"),
                     "ANDROID_PACKAGE_SOURCE": package_source,
                     "ANDROID_PACKAGE_CONFIDENCE": package_confidence,
-                })
+                    "ANDROID_FLAVOR_CANDIDATES": ",".join(detected.get("flavor_candidates", [])),
+                    "ANDROID_FLAVOR_CANDIDATES_SOURCE": detected.get("flavor_candidates_source", "not detected"),
+                    "ANDROID_BUILD_TYPE_CANDIDATES": ",".join(detected.get("build_type_candidates", [])),
+                    "ANDROID_BUILD_TYPE_CANDIDATES_SOURCE": detected.get("build_type_candidates_source", "not detected"),
+                }
+                for field, confidence in (("VERSION_NAME", "version_name_confidence"), ("VERSION_CODE", "version_code_confidence")):
+                    profile_key = "ANDROID_" + field
+                    if not _profile_assignment(profile_path, profile_key).strip() and detected.get(field.lower()):
+                        profile_updates[profile_key] = detected[field.lower()]
+                        profile_updates[profile_key + "_SOURCE"] = detected[field.lower() + "_source"]
+                        profile_updates[profile_key + "_CONFIDENCE"] = detected.get(confidence, "unknown")
+                for field in ("FLAVOR", "BUILD_TYPE"):
+                    if not _profile_assignment(profile_path, "ANDROID_" + field).strip():
+                        source_key = "ANDROID_" + field + "_SOURCE"
+                        if not _profile_assignment(profile_path, source_key).strip():
+                            profile_updates[source_key] = "not selected; see declared candidates"
+                _write_profile_assignments(profile_path, profile_updates)
                 if profile_migrated:
                     log("Migrated the obsolete archive-based Gradle settings to the currently detected project root.")
             else:
@@ -862,6 +888,18 @@ def import_repository(
                     ("GRADLE_MODULE_CONFIDENCE", detected.get("module_detection_confidence", "unknown")),
                     ("ANDROID_PACKAGE_SOURCE", detected.get("application_id_source", "unknown")),
                     ("ANDROID_PACKAGE_CONFIDENCE", detected.get("application_id_confidence", "unknown")),
+                     ("ANDROID_VERSION_NAME", detected.get("version_name", "")),
+                     ("ANDROID_VERSION_NAME_SOURCE", detected.get("version_name_source", "not detected by static inspection")),
+                     ("ANDROID_VERSION_NAME_CONFIDENCE", detected.get("version_name_confidence", "unknown")),
+                     ("ANDROID_VERSION_CODE", detected.get("version_code", "")),
+                     ("ANDROID_VERSION_CODE_SOURCE", detected.get("version_code_source", "not detected by static inspection")),
+                     ("ANDROID_VERSION_CODE_CONFIDENCE", detected.get("version_code_confidence", "unknown")),
+                     ("ANDROID_FLAVOR_CANDIDATES", ",".join(detected.get("flavor_candidates", []))),
+                     ("ANDROID_FLAVOR_CANDIDATES_SOURCE", detected.get("flavor_candidates_source", "not detected by static inspection")),
+                     ("ANDROID_BUILD_TYPE_CANDIDATES", ",".join(detected.get("build_type_candidates", []))),
+                     ("ANDROID_BUILD_TYPE_CANDIDATES_SOURCE", detected.get("build_type_candidates_source", "not detected by static inspection")),
+                     ("ANDROID_FLAVOR_SOURCE", "not selected; see declared candidates"),
+                     ("ANDROID_BUILD_TYPE_SOURCE", "not selected; see declared candidates"),
                     ("GRADLE_PREPARE_SCRIPT", detected["prepare_script"]),
                     ("GRADLE_PREPARE_ARGS", detected["prepare_args"]),
                     ("APK_RELATIVE_PATH", prefix_path + module + "/build/outputs/apk/debug/app-debug.apk" if module else prefix_path + "build/outputs/apk/debug/app-debug.apk"),
@@ -910,10 +948,18 @@ def import_repository(
         "application_id": detected["application_id"],
         "application_id_source": detected.get("application_id_source", "unknown"),
         "application_id_confidence": detected.get("application_id_confidence", "unknown"),
+         "version_name": detected.get("version_name", ""),
+         "version_name_source": detected.get("version_name_source", "unknown"),
+         "version_name_confidence": detected.get("version_name_confidence", "unknown"),
+         "version_code": detected.get("version_code", ""),
+         "version_code_source": detected.get("version_code_source", "unknown"),
+         "version_code_confidence": detected.get("version_code_confidence", "unknown"),
+         "flavor_candidates": detected.get("flavor_candidates", []),
+         "build_type_candidates": detected.get("build_type_candidates", []),
         "module_name": detected.get("module_name", ""),
         "module_detection_source": detected.get("module_detection_source", "unknown"),
         "module_detection_confidence": detected.get("module_detection_confidence", "unknown"),
-        "prebuild_metadata_note": "Version, flavor and build type are not statically authoritative; inspect trusted Gradle model or built artifact.",
+         "prebuild_metadata_note": "Only unambiguous literal defaultConfig version values are estimated statically. Flavor/build-type declarations are candidates, not selected variants; dynamic Gradle values require trusted project or artifact inspection.",
         "reused_checkout": reused_checkout,
         "reused_profile": reused_profile,
         "profile_migrated": profile_migrated,
