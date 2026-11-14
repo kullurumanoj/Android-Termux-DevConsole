@@ -17,6 +17,7 @@ from pathlib import Path
 SCHEMA_VERSION = 1
 PROFILE_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+IGNORED_GENERATED_DIRS = frozenset({".gradle", ".kotlin", ".idea", ".cache", "build", "out", "target", "node_modules", "coverage"})
 
 
 def _git(project: Path, *args: str) -> str:
@@ -68,25 +69,35 @@ def _hash_regular_file(path: Path, expected_stat: os.stat_result) -> bytes:
 
 
 def _untracked_content_fingerprint(project: Path) -> str:
-    """Hash all untracked files (including ignored build scripts) and symlink targets."""
+    """Hash untracked and relevant ignored files, excluding standard generated trees."""
     try:
-        # Do not use --exclude-standard: ignored files such as local Gradle scripts
-        # can still be executed by the build and must invalidate prior consent.
-        result = subprocess.run(
-            ["git", "-C", str(project), "ls-files", "--others", "-z"],
+        # Ignored project files can still be loaded by Gradle, so include them.
+        # Gradle/build outputs are excluded to avoid revoking trust after every build.
+        common = ["git", "-C", str(project), "ls-files", "--others"]
+        visible = subprocess.run(
+            [*common, "--exclude-standard", "-z"],
+            capture_output=True, timeout=30, check=False,
+        )
+        ignored = subprocess.run(
+            [*common, "--ignored", "--exclude-standard", "-z"],
             capture_output=True, timeout=30, check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise OSError("Could not inspect untracked project files for trust.") from exc
-    if result.returncode != 0:
+    if visible.returncode != 0 or ignored.returncode != 0:
         raise OSError("Could not list untracked project files for trust.")
-    paths = [item for item in result.stdout.split(b"\0") if item]
+    visible_paths = [item for item in visible.stdout.split(b"\0") if item]
+    ignored_paths = [
+        item for item in ignored.stdout.split(b"\0")
+        if item and not (set(Path(os.fsdecode(item)).parts) & IGNORED_GENERATED_DIRS)
+    ]
+    paths = sorted(set(visible_paths + ignored_paths))
     if len(paths) > 10000:
         raise OSError("Too many untracked files to fingerprint safely; remove generated files or add intended sources to Git.")
     root = project.resolve()
     digest = hashlib.sha256()
     total_bytes = 0
-    for raw_path in sorted(paths):
+    for raw_path in paths:
         relative = Path(os.fsdecode(raw_path))
         if relative.is_absolute() or any(part in ("", ".", "..") for part in relative.parts):
             raise OSError("An untracked project path is unsafe; trust was not granted.")
@@ -126,7 +137,7 @@ def _untracked_content_fingerprint(project: Path) -> str:
             ):
                 raise OSError("Untracked symlinks must remain stable and resolve to regular files inside the project.")
             target_bytes = os.fsencode(target)
-            digest.update(b"symlink\\0" + target_bytes + b"\0")
+            digest.update(b"symlink\0" + target_bytes + b"\0")
             target_size = target_stat.st_size
             if target_size > 64 * 1024 * 1024:
                 raise OSError("An untracked symlink target exceeds the 64 MiB trust-fingerprint limit.")
@@ -143,7 +154,7 @@ def _untracked_content_fingerprint(project: Path) -> str:
         total_bytes += metadata.st_size
         if total_bytes > 256 * 1024 * 1024:
             raise OSError("Untracked project files exceed the 256 MiB trust-fingerprint limit.")
-        digest.update(b"file\\0" + _hash_regular_file(candidate, metadata))
+        digest.update(b"file\0" + _hash_regular_file(candidate, metadata))
     return digest.hexdigest()
 
 
