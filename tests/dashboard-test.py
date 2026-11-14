@@ -230,6 +230,8 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
             assert "<svg" in icon and "</svg>" in icon
         marker = 'name="devconsole-token" content="'
         token = html.split(marker, 1)[1].split('"', 1)[0]
+        trust_status = request(base, token, "/api/trust?profile=test")
+        assert isinstance(trust_status.get("trusted"), bool), "project trust route must resolve its selected profile"
         dashboard_nonce = dashboard_csp.split("nonce-", 1)[1].split("'", 1)[0]
         offline_nonce = offline_csp.split("nonce-", 1)[1].split("'", 1)[0]
         assert dashboard_nonce and f"nonce-{dashboard_nonce}" in dashboard_csp
