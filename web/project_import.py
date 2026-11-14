@@ -184,6 +184,185 @@ def _application_id_details(module_dir: Path, repository_dir: Path) -> dict:
     return {"value": "", "source": "not detected by static inspection", "confidence": "unknown"}
 
 
+
+
+def _strip_gradle_comments(source: str) -> str:
+    """Remove Gradle comments while preserving quoted literals and line positions."""
+    result = list(source)
+    state = "code"
+    index = 0
+    while index < len(source):
+        if state == "code":
+            if source.startswith("//", index):
+                result[index] = result[index + 1] = " "
+                index += 2
+                state = "line"
+            elif source.startswith("/*", index):
+                result[index] = result[index + 1] = " "
+                index += 2
+                state = "block"
+            elif source.startswith('"""', index):
+                index += 3
+                state = "triple_double"
+            elif source.startswith("'''", index):
+                index += 3
+                state = "triple_single"
+            elif source[index] == '"':
+                index += 1
+                state = "double"
+            elif source[index] == "'":
+                index += 1
+                state = "single"
+            else:
+                index += 1
+            continue
+        if state == "line":
+            if source[index] == "\n":
+                state = "code"
+            else:
+                result[index] = " "
+            index += 1
+            continue
+        if state == "block":
+            if source.startswith("*/", index):
+                result[index] = result[index + 1] = " "
+                index += 2
+                state = "code"
+            else:
+                if source[index] != "\n":
+                    result[index] = " "
+                index += 1
+            continue
+        if state in ("single", "double"):
+            quote = "'" if state == "single" else '"'
+            if source[index] == "\\":
+                index += 2
+            elif source[index] == quote:
+                index += 1
+                state = "code"
+            else:
+                index += 1
+            continue
+        if state == "triple_double":
+            if source.startswith('"""', index):
+                index += 3
+                state = "code"
+            else:
+                index += 1
+            continue
+        if state == "triple_single":
+            if source.startswith("'''", index):
+                index += 3
+                state = "code"
+            else:
+                index += 1
+    return "".join(result)
+
+
+def _gradle_named_block(source: str, name: str) -> str:
+    """Extract a balanced named Gradle block, ignoring braces inside string literals."""
+    clean = _strip_gradle_comments(source)
+    match = re.search(r"\b" + re.escape(name) + r"\s*\{", clean)
+    if not match:
+        return ""
+    opening = clean.find("{", match.start(), match.end())
+    depth = 0
+    state = "code"
+    index = opening
+    while index < len(clean):
+        if state == "code":
+            if clean.startswith('"""', index):
+                index += 3
+                state = "triple_double"
+                continue
+            if clean.startswith("'''", index):
+                index += 3
+                state = "triple_single"
+                continue
+            if clean[index] == '"':
+                index += 1
+                state = "double"
+                continue
+            if clean[index] == "'":
+                index += 1
+                state = "single"
+                continue
+            if clean[index] == "{":
+                depth += 1
+            elif clean[index] == "}":
+                depth -= 1
+                if depth == 0:
+                    return clean[opening + 1:index]
+            index += 1
+            continue
+        if state in ("single", "double"):
+            quote = "'" if state == "single" else '"'
+            if clean[index] == "\\":
+                index += 2
+            elif clean[index] == quote:
+                index += 1
+                state = "code"
+            else:
+                index += 1
+            continue
+        if state == "triple_double":
+            if clean.startswith('"""', index):
+                index += 3
+                state = "code"
+            else:
+                index += 1
+            continue
+        if state == "triple_single":
+            if clean.startswith("'''", index):
+                index += 3
+                state = "code"
+            else:
+                index += 1
+    return ""
+
+
+def _declared_gradle_blocks(block: str) -> list[str]:
+    """List literal nested block names without guessing which variant is selected."""
+    names = set(re.findall(r"(?m)^\s*([A-Za-z][A-Za-z0-9_-]*)\s*\{", block))
+    names.update(re.findall(
+        r"""(?m)^\s*(?:create|register)\s*\(\s*["']([A-Za-z][A-Za-z0-9_-]*)["']\s*\)\s*\{""",
+        block,
+    ))
+    return sorted(names, key=str.casefold)
+
+
+def _static_android_metadata(module_dir: Path) -> dict:
+    """Read only unambiguous literal defaultConfig versions; never evaluate Gradle code."""
+    build_name = "build.gradle.kts" if (module_dir / "build.gradle.kts").is_file() else "build.gradle"
+    source = _read_text(module_dir / build_name)
+    default_config = _gradle_named_block(source, "defaultConfig")
+    version_names = re.findall(
+        r"""(?m)\bversionName\s*(?:=\s*)?["']([^"'\r\n]{1,160})["']""",
+        default_config,
+    )
+    version_codes = re.findall(
+        r"""(?m)\bversionCode\s*(?:=\s*)?([0-9]{1,12})(?=\s*(?:;|$|\}))""",
+        default_config,
+    )
+    version_name = version_names[0] if len(version_names) == 1 else ""
+    if "$" in version_name or "\\" in version_name:
+        version_name = ""
+    version_code = version_codes[0] if len(version_codes) == 1 else ""
+    flavors = _declared_gradle_blocks(_gradle_named_block(source, "productFlavors"))
+    build_types = _declared_gradle_blocks(_gradle_named_block(source, "buildTypes"))
+    return {
+        "version_name": version_name,
+        "version_name_source": build_name + " literal defaultConfig.versionName" if version_name else "not detected by static inspection",
+        "version_name_confidence": "high" if version_name else "unknown",
+        "version_code": version_code,
+        "version_code_source": build_name + " literal defaultConfig.versionCode" if version_code else "not detected by static inspection",
+        "version_code_confidence": "high" if version_code else "unknown",
+        "flavor_candidates": flavors,
+        "flavor_candidates_source": build_name + " productFlavors declarations" if flavors else "not detected by static inspection",
+        "build_type_candidates": build_types,
+        "build_type_candidates_source": build_name + " buildTypes declarations" if build_types else "not detected by static inspection",
+    }
+
 def _application_id(module_dir: Path, repository_dir: Path) -> str:
     """Compatibility wrapper for callers that need only the estimated package string."""
     return str(_application_id_details(module_dir, repository_dir)["value"])
@@ -214,6 +393,7 @@ def _detect_project(repository_dir: Path) -> dict:
             module_name = "app"
             module_dir = repository_dir / gradle_relative / module_name
             package = _application_id_details(module_dir, repository_dir)
+            metadata = _static_android_metadata(module_dir)
             return {
                 "gradle_project_dir": gradle_relative,
                 "prepare_script": "build.sh",
@@ -224,6 +404,7 @@ def _detect_project(repository_dir: Path) -> dict:
                 "application_id": package["value"],
                 "application_id_source": package["source"],
                 "application_id_confidence": package["confidence"],
+                **metadata,
             }
         raise GitHubImportError(
             "This repository does not contain a detectable Android Gradle project or supported build.sh source archive."
@@ -235,6 +416,7 @@ def _detect_project(repository_dir: Path) -> dict:
         gradle_relative = ""
     module = _module_detection_details(gradle_root, module_dir)
     package = _application_id_details(module_dir, repository_dir)
+    metadata = _static_android_metadata(module_dir)
     return {
         "gradle_project_dir": gradle_relative,
         "prepare_script": "",
@@ -245,6 +427,7 @@ def _detect_project(repository_dir: Path) -> dict:
         "application_id": package["value"],
         "application_id_source": package["source"],
         "application_id_confidence": package["confidence"],
+        **metadata,
     }
 
 
