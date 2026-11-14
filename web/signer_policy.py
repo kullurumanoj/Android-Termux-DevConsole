@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import stat
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -48,34 +49,51 @@ def _directory_flags() -> int:
 
 
 def _open_absolute_directory(path: Path) -> int:
-    """Open an absolute path without following symlinks in traversed components.
+    """Open an absolute path without following symlinks below a trusted anchor.
 
-    Android app sandboxes may permit access to the app's HOME directory while
-    denying an O_RDONLY open of the filesystem root. When the config root is
-    below HOME, use HOME as the trusted traversal anchor and keep every
-    user-controlled descendant protected by O_NOFOLLOW. Other absolute paths
-    retain the filesystem-root traversal used on conventional platforms.
+    Android app sandboxes may permit access to HOME and Termux's temporary
+    directory while denying an O_RDONLY open of filesystem root. Prefer those
+    app-owned anchors when the target is beneath them. Descendants remain
+    protected by component-wise O_NOFOLLOW opens through dir_fd. Conventional
+    absolute paths outside those anchors retain root-based traversal.
     """
     path = Path(path).expanduser()
     if not path.is_absolute() or any(part in ("", ".", "..") for part in path.parts[1:]):
         raise OSError("Signer history requires a safe absolute configuration directory.")
     flags = _directory_flags()
 
+    anchors: list[Path] = []
+    try:
+        anchors.append(Path.home().expanduser())
+    except (RuntimeError, OSError):
+        pass
+    try:
+        anchors.append(Path(tempfile.gettempdir()))
+    except (OSError, RuntimeError):
+        pass
+    prefix = os.environ.get("PREFIX", "")
+    if prefix:
+        anchors.append(Path(prefix).expanduser())
+
     anchor = Path(os.sep)
     remaining = path.parts[1:]
-    home = Path.home().expanduser()
-    if home.is_absolute() and not home.is_symlink():
+    seen: set[str] = set()
+    for candidate in anchors:
+        if not candidate.is_absolute() or candidate.is_symlink():
+            continue
+        candidate_key = os.fspath(candidate)
+        if candidate_key in seen:
+            continue
+        seen.add(candidate_key)
         try:
-            relative_to_home = path.relative_to(home)
+            relative = path.relative_to(candidate)
         except ValueError:
-            pass
-        else:
-            # HOME is the Termux app-owned starting point. Descendants are
-            # still opened one at a time with O_NOFOLLOW through dir_fd.
-            anchor = home
-            remaining = relative_to_home.parts
+            continue
+        anchor = candidate
+        remaining = relative.parts
+        break
 
-    descriptor = os.open(str(anchor), flags)
+    descriptor = os.open(os.fspath(anchor), flags)
     try:
         for part in remaining:
             child = os.open(part, flags, dir_fd=descriptor)
