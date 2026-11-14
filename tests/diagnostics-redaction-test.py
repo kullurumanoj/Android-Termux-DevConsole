@@ -40,6 +40,25 @@ class DiagnosticsRedactionTests(unittest.TestCase):
         self.assertNotIn(str(Path.home()), output)
         self.assertIn("[REDACTED_REPOSITORY]", output)
 
+    def test_repository_metadata_can_be_excluded_without_dropping_job_status(self):
+        record = {
+            "id": "job-1",
+            "status": "completed",
+            "context": {
+                "github_repo": "acme/private",
+                "branch": "production",
+                "commit": "deadbeef",
+                "build_dir": "/private/build",
+                "artifact_candidates": [{"relative_path": "app/build.apk"}],
+                "task": "release",
+            },
+        }
+        output = server._without_diagnostic_repository_metadata(record)
+        self.assertEqual(output["status"], "completed")
+        self.assertEqual(output["context"]["task"], "release")
+        for private_value in ("acme/private", "production", "deadbeef", "/private/build", "artifact_candidates"):
+            self.assertNotIn(private_value, repr(output))
+
     def test_recursively_redacts_sensitive_json_keys_and_string_values(self):
         record = {
             "job": "build",

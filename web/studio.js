@@ -159,9 +159,13 @@
     "Automatic redaction: passwords/passphrases, tokens/API keys, authorization values, URL credentials, private-key blocks, GitHub repository URLs and common local path prefixes.",
     "The export stays on this device until you choose to share it. Inspect the ZIP before sending it."
    ];
-   const accepted=await confirmAction(lines.join("\\n\\n"),"Review diagnostics export","Download redacted bundle");
+   const accepted=await confirmAction(lines.join("\\n\\n"),"Review diagnostics export","Choose export contents");
    if(!accepted)return;
-   const response=await fetch("/api/diagnostics",{headers,cache:"no-store"});
+   const includeLogs=await confirmAction("Include the recent bounded server and browser logs? Log text is automatically redacted, but may still contain useful project or device context.","Include diagnostic logs?","Include logs");
+   const includeHistory=await confirmAction("Include saved job history and artifact provenance records?","Include job history?","Include history");
+   const includeRepository=await confirmAction("Include repository, branch, commit, profile and build-path metadata from history? Choose No to omit those identifiers from the exported history.","Include repository metadata?","Include metadata");
+   const query="?logs="+(includeLogs?"1":"0")+"&history="+(includeHistory?"1":"0")+"&repo="+(includeRepository?"1":"0");
+   const response=await fetch("/api/diagnostics"+query,{headers,cache:"no-store"});
    if(!response.ok){const message=await response.text().catch(()=>\"\");throw new Error(message||("HTTP "+response.status));}
    const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement("a");
    link.href=url;link.download="devconsole-diagnostics-redacted-"+new Date().toISOString().replace(/[:.]/g,"-")+".zip";

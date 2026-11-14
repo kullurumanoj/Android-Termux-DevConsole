@@ -141,6 +141,26 @@ def _redact_diagnostic_json(value: object, key: str = "") -> object:
         return _redact_diagnostic_text(value)
     return value
 
+
+_DIAGNOSTIC_REPOSITORY_KEYS = {
+    "repository", "github_repo", "repo", "remote", "branch", "commit",
+    "build_dir", "project_dir", "profile_name", "profile_slug",
+    "artifact_candidates", "artifact_snapshot", "relative_path",
+}
+
+
+def _without_diagnostic_repository_metadata(value: object) -> object:
+    """Remove project-identifying metadata when the user excludes it from an export."""
+    if isinstance(value, dict):
+        return {
+            str(key): _without_diagnostic_repository_metadata(item)
+            for key, item in value.items()
+            if str(key).lower() not in _DIAGNOSTIC_REPOSITORY_KEYS
+        }
+    if isinstance(value, list):
+        return [_without_diagnostic_repository_metadata(item) for item in value]
+    return value
+
 RUNTIME_FAULT_STREAM = None
 DEFAULT_MAX_CONCURRENT_PROJECT_JOBS = 5
 MIN_MAX_CONCURRENT_PROJECT_JOBS = 1
@@ -2281,8 +2301,12 @@ class Handler(BaseHTTPRequestHandler):
         })
 
     def _send_diagnostics_bundle(self):
-        """Download a bounded diagnostics bundle after applying secret/path redaction."""
+        """Download a bounded diagnostics bundle with explicit user-selected data classes."""
         _log_dir, candidates, index_path, history_available = self._diagnostics_inventory()
+        options = parse_qs(urlparse(self.path).query)
+        include_logs = options.get("logs", ["1"])[0] == "1"
+        include_history = options.get("history", ["1"])[0] == "1"
+        include_repository_metadata = options.get("repo", ["1"])[0] == "1"
         with JOBS_LOCK:
             jobs = list(JOBS.values())
             job_summary = [{
@@ -2298,6 +2322,11 @@ class Handler(BaseHTTPRequestHandler):
             "app": "Android Termux DevConsole Studio",
             "api_version": 3,
             "generated_at": now_iso(),
+            "export_options": {
+                "logs": include_logs,
+                "history": include_history and history_available,
+                "repository_metadata": include_repository_metadata,
+            },
             "python": sys.version.split()[0],
             "platform": _redact_diagnostic_text(platform.platform()),
             "uptime_seconds": max(0, int(time.time() - getattr(self.server, "started_at", time.time()))),
@@ -2311,11 +2340,13 @@ class Handler(BaseHTTPRequestHandler):
         payload = io.BytesIO()
         with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.writestr("diagnostics.json", json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
-            if history_available:
+            if include_history and history_available:
                 try:
                     raw_history = index_path.read_bytes()[-MAX_HISTORY_INDEX_BYTES:]
                     try:
                         history = json.loads(raw_history.decode("utf-8"))
+                        if not include_repository_metadata:
+                            history = _without_diagnostic_repository_metadata(history)
                         sanitized_history = json.dumps(
                             _redact_diagnostic_json(history), ensure_ascii=False, indent=2
                         ) + "\n"
@@ -2324,17 +2355,18 @@ class Handler(BaseHTTPRequestHandler):
                     archive.writestr("job-history.json", sanitized_history)
                 except OSError:
                     pass
-            for candidate in candidates:
-                try:
-                    with candidate.open("rb") as stream:
-                        stream.seek(0, os.SEEK_END)
-                        size = stream.tell()
-                        stream.seek(max(0, size - MAX_DIAGNOSTIC_FILE_BYTES))
-                        content = stream.read(MAX_DIAGNOSTIC_FILE_BYTES)
-                    text = content.decode("utf-8", errors="replace")
-                    archive.writestr("logs/" + candidate.name, _redact_diagnostic_text(text))
-                except OSError:
-                    continue
+            if include_logs:
+                for candidate in candidates:
+                    try:
+                        with candidate.open("rb") as stream:
+                            stream.seek(0, os.SEEK_END)
+                            size = stream.tell()
+                            stream.seek(max(0, size - MAX_DIAGNOSTIC_FILE_BYTES))
+                            content = stream.read(MAX_DIAGNOSTIC_FILE_BYTES)
+                        text = content.decode("utf-8", errors="replace")
+                        archive.writestr("logs/" + candidate.name, _redact_diagnostic_text(text))
+                    except OSError:
+                        continue
         self._send(
             200, payload.getvalue(), "application/zip",
             {"Content-Disposition": 'attachment; filename="devconsole-diagnostics-redacted.zip"'},
