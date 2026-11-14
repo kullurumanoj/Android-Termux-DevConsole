@@ -6,6 +6,7 @@ import importlib.util
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,6 +69,45 @@ class ProjectTrustTests(unittest.TestCase):
         self.accept(self.status()["identity"])
         script.write_text("tasks.register('changed') {}\\n")
         self.assertFalse(self.status()["trusted"])
+
+    def test_ignored_untracked_gradle_script_changes_revoke_trust(self):
+        (self.project / ".gitignore").write_text("ignored.gradle\n")
+        subprocess.run(["git", "-C", str(self.project), "add", ".gitignore"], check=True)
+        subprocess.run(["git", "-C", str(self.project), "commit", "-qm", "add ignore rule"], check=True)
+        self.commit = subprocess.run(
+            ["git", "-C", str(self.project), "rev-parse", "HEAD"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+
+        script = self.project / "ignored.gradle"
+        script.write_text("tasks.register('first') {}\n")
+        ignored = subprocess.run(
+            ["git", "-C", str(self.project), "check-ignore", "-q", str(script)],
+            check=False,
+        )
+        self.assertEqual(ignored.returncode, 0, "fixture must actually be ignored by Git")
+        initial = self.status()
+        self.assertTrue(initial["identity"])
+        self.accept(initial["identity"])
+        script.write_text("tasks.register('changed') {}\n")
+        self.assertFalse(self.status()["trusted"])
+
+    def test_git_inspection_failure_fails_closed(self):
+        with mock.patch.object(security.subprocess, "run", side_effect=OSError("git unavailable")):
+            state = self.status()
+        self.assertFalse(state["trusted"])
+        self.assertEqual(state["identity"], "")
+        self.assertIn("Could not verify", state["reason"])
+
+    def test_untracked_symlink_outside_project_fails_closed(self):
+        outside = self.root / "outside.gradle"
+        outside.write_text("tasks.register('external') {}\n")
+        link = self.project / "external.gradle"
+        link.symlink_to(outside)
+        state = self.status()
+        self.assertFalse(state["trusted"])
+        self.assertEqual(state["identity"], "")
+        self.assertIn("outside the project", state["reason"])
 
     def test_untracked_symlink_target_changes_revoke_trust(self):
         target_a = self.project / "target-a"
