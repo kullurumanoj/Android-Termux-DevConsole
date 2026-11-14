@@ -1359,3 +1359,47 @@ button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
 .project-metadata-actions{display:flex;gap:8px;align-items:center;margin-top:12px}
 .project-metadata-editor .hint{margin:4px 0 0}
 @media(max-width:480px){.project-metadata-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Less chrome in Workspace tools: use one clear page surface, not stacked panels. */
+#utilities-content{max-width:960px;padding:0;background:transparent;border:0;border-radius:0;box-shadow:none}
+.utility-mode-bar{margin:0 0 18px;padding:0 0 12px;border:0;border-bottom:1px solid var(--dc-line);border-radius:0;background:transparent;box-shadow:none}
+.utility-mode-tag{min-height:0;padding:0;border:0;border-radius:0;background:transparent;color:var(--dc-muted);font-size:9px;letter-spacing:.09em}
+#utilities-content .setting-block.card{margin:0;padding:14px 0;border:0;border-top:1px solid var(--dc-line);border-radius:0;background:transparent;box-shadow:none}
+#utilities-content .setting-block.card:first-child{border-top:0}
+#utilities-content .settings{border:0;border-radius:0;background:transparent;box-shadow:none}
+#utilities-content .settings[open]{background:transparent}
+
+/* Keep routine build choices visible; advanced Java diagnostics open only when needed. */
+.jdk-panel{padding:14px 15px}
+.jdk-panel .jdk-heading{margin:0}
+.jdk-panel .jdk-heading-copy .card-title{font-size:13px}
+.jdk-panel .jdk-heading-copy .card-copy{margin:3px 0 0}
+.jdk-settings-disclosure{margin-top:10px}
+.jdk-settings-content{padding:0 12px 12px}
+.jdk-settings-content .technical-disclosure{margin-top:10px}
+.jdk-panel .jdk-feedback{margin:8px 0 0;font-size:11px}
+
+/* Configured release signing is a compact disclosure; setup opens when a key is missing. */
+.release-signing-panel{padding:13px 15px}
+.release-signing-summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px;list-style:none;cursor:pointer}
+.release-signing-summary::-webkit-details-marker{display:none}
+.release-signing-summary::after{content:"+";color:var(--dc-accent);font-size:18px;line-height:1}
+.release-signing-panel[open]>.release-signing-summary::after{content:"−"}
+.release-signing-summary-title{font-size:13px;font-weight:850;color:var(--dc-ink)}
+.release-signing-content{margin-top:10px;padding-top:12px;border-top:1px solid var(--dc-line)}
+.release-signing-content>.card-copy{margin-top:0}
+
+/* Publisher pinning and rotation history stay available without crowding every release build. */
+.signer-pin-panel{margin-top:13px;padding:0;border:1px solid var(--dc-line);border-radius:13px;background:var(--dc-surface-soft)}
+.signer-pin-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:9px 12px;list-style:none;cursor:pointer}
+.signer-pin-summary::-webkit-details-marker{display:none}
+.signer-pin-summary::after{content:"+";color:var(--dc-accent);font-size:18px;line-height:1}
+.signer-pin-panel[open]>.signer-pin-summary::after{content:"−"}
+.signer-pin-summary>span:first-child{font-size:12px;font-weight:800;color:var(--dc-ink)}
+.signer-pin-content{padding:0 12px 12px}
+.signer-pin-content>.card-copy{margin:0 0 8px}
+@media(max-width:560px){
+ #utilities-content{padding:0}
+ .jdk-panel{padding:12px}
+ .release-signing-panel{padding:12px}
+}
