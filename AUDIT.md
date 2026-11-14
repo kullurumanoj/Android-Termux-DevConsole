@@ -393,3 +393,17 @@ GitHub Actions run [43602678148](https://github.com/kullurumanoj/Android-Termux-
 
 No real APK/AAB build, real certificate inspection, Play Console upload, Android device/browser/TalkBack validation, restore-on-device interruption test or repository ruleset change was performed. These remain acceptance gates. The six-phase disposition above therefore remains partially complete where it already says runtime, device, external-setting or threat-model acceptance is outstanding.
 
+---
+
+## 2026-11-14 source follow-up — signer-history safety and verification coverage
+
+### Fixes completed
+
+- **Signer-history path safety:** rotation-history reads and writes now walk absolute directory paths with directory file descriptors and refuse symlinked path components. History files are opened with no-follow semantics, checked for regular-file ownership, private permissions and size limits, and written through a same-directory temporary file plus descriptor-relative atomic replacement. Malformed timestamps and action/fingerprint mismatches are rejected.
+- **Signer-history regression coverage:** added checks for a symlinked configuration root, a symlinked history directory, a symlinked history file, malformed timezone-free timestamps, permission modes, and a missing profile history file when the shared directory already exists.
+- **Smoke-test correction:** the installer smoke test previously passed `tools/keystore-manager.sh` to Python's bytecode compiler even though it is a Bash script. It now syntax-compiles every maintained Python file under `web/`, `tools/` and `tests/`, and separately checks deployed security/runtime helper files after installation.
+- **Local verification coverage:** the local script now syntax-checks every maintained Bash script and compiles every maintained Python module/test. Removed a duplicate diagnostics-redaction test invocation.
+
+### Verification boundary
+
+These are source and test-harness changes. The test suites were not executed during this repository-editing pass, so no new test pass is claimed. The remaining non-source acceptance boundaries are unchanged: physical Android/TalkBack and APK hand-off tests, real APK/AAB/certificate validation, restore interruption and post-commit package-manager behavior, and the repository owner's branch-protection settings. The larger behavior-preserving CLI/server/dashboard modularization remains a separate refactor rather than a mixed-in security patch.
