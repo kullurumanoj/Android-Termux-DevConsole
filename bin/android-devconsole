@@ -429,6 +429,16 @@ resolve_project_security_helper() {
   return 1
 }
 
+resolve_artifact_validation_helper() {
+  local script_dir candidate
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)" || return 1
+  candidate="$script_dir/../share/android-devconsole/web/tools/artifact_validation.py"
+  if [[ -f "$candidate" && ! -L "$candidate" ]]; then printf '%s\n' "$candidate"; return 0; fi
+  candidate="$script_dir/../tools/artifact_validation.py"
+  if [[ -f "$candidate" && ! -L "$candidate" ]]; then printf '%s\n' "$candidate"; return 0; fi
+  return 1
+}
+
 require_project_trust() {
   ensure_profile || return 1
   local helper slug commit repository status_json identity
@@ -966,13 +976,29 @@ PY
     fi
   fi
 
-  if [[ "$kind" == release && "$require_signature" == true ]]; then
-    local signer_tool
-    signer_tool="$(android_build_tool apksigner 2>/dev/null || true)"
-    [[ -n "$signer_tool" ]] || { printf 'Release APK rejected: apksigner is missing, so its production signature cannot be verified. Install Android SDK Build Tools.\n' >&2; return 1; }
-    "$signer_tool" verify --verbose "$apk" >/dev/null 2>&1 || { printf 'Release APK rejected: signature verification failed. Configure the intended release keystore and rebuild.\n' >&2; return 1; }
+  local validation_helper
+  validation_helper="$(resolve_artifact_validation_helper)" || {
+    printf 'APK validation failed: the shared DevConsole artifact validator is missing. Update DevConsole and run install.sh.\n' >&2
+    return 1
+  }
+  local -a validation_command=(python3 "$validation_helper" --kind apk --path "$apk")
+  if [[ "$kind" == release ]]; then
+    validation_command+=(--require-signature --require-metadata --require-release-tools)
+    if [[ -n "$RELEASE_EXPECTED_SIGNER_SHA256" ]]; then
+      validation_command+=(--expected-signer "$RELEASE_EXPECTED_SIGNER_SHA256")
+    fi
+  elif [[ "$require_signature" == true ]]; then
+    validation_command+=(--require-signature)
   fi
-  printf 'APK validation passed: %s (%s bytes)\n' "$apk" "$bytes"
+  if [[ -n "$ANDROID_PACKAGE" ]]; then
+    validation_command+=(--expected-package "$ANDROID_PACKAGE")
+  fi
+  local validation_output
+  if ! validation_output="$(python3 "${validation_command[@]}" 2>&1)"; then
+    printf 'APK validation failed: %s\n' "$validation_output" >&2
+    return 1
+  fi
+  printf 'APK validation passed: %s (%s bytes); %s\n' "$apk" "$bytes" "$validation_output"
 }
 
 run_release_gradle() {
