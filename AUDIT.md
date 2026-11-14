@@ -368,3 +368,28 @@ No local test command was executed during this GitHub-connected implementation s
 GitHub Actions run 43562513687 was created for commit `56cf3cf73952ca0fcd452036209afd7991c116df`, but its `shell-tests` job completed with a failure before any steps were recorded. GitHub returned no job steps and the job log was unavailable, so this is **not evidence that the test suite ran or that source assertions failed**. CI remains unverified. No APK/AAB was built, no signature was checked with real Android SDK tools, no Play Console operation was performed, and no browser/device/TalkBack test was run. Complete `docs/DEVICE-ACCEPTANCE.md` on a disposable test project and target Termux device before treating this branch as release-verified.
 
 The base `main` was `a0d8b6021dfe27f70b1fb7ac973e978f0d9097e4` at the start of this work. This follow-up was committed only to the implementation branch; `main` was not modified and no merge was performed.
+
+
+---
+
+## 2026-11-14 implementation delta — current branch follow-up
+
+**Branch:** \`security-hardening/phase-1-to-6\`  
+**Base:** \`main\` at \`a0d8b6021dfe27f70b1fb7ac973e978f0d9097e4\`  
+**Implementation head before this audit update:** \`e2af24a535e909db7fa5f9f06006dd73b0fc84e5\`  
+**Relation to main:** 54 commits ahead, 0 behind. Main was not modified.
+
+### Source changes added after the six-phase handover
+
+- **Gradle Wrapper cache integrity:** the fast path that trusted Gradle's extracted directory and \`.ok\` marker was removed. The retained native Wrapper ZIP is now only reused after it matches the project's pinned or official SHA-256, is copied into DevConsole's private cache, and is passed through DevConsole's safe ZIP validation and extraction. Offline mode without a verifiable digest fails closed. Added regressions for an unverified native cache and a verified ZIP reuse.
+- **Restore transaction boundary:** generated shell/Gradle configuration (\`~/.bashrc\`, \`~/.config/android-devconsole/android-sdk-env.sh\` and \`~/.gradle/gradle.properties\`) is now snapshotted in the same write-ahead restore transaction. These files are written before the filesystem transaction commits; a failure in the post-extraction configuration callback rolls back both archive entries and generated settings. Added a late-callback failure regression. Termux package installation, Java alternatives, the DevConsole installer and the final doctor remain post-commit operations and cannot be claimed as globally atomic.
+- **Expected Release signer workflow:** Studio now exposes a profile-scoped SHA-256 publisher pin. Adding, rotating or clearing the pin requires explicit confirmation; each change is recorded in a private, bounded per-profile rotation history. Local Release validation uses the configured pin for APK/AAB publisher matching. Added normalization, path/symlink, audit-history and AAB matching/mismatch tests.
+- **Delivery integration:** the installer now deploys \`web/signer_policy.py\`; the self-updater's required-file manifest, syntax validation, staged install map and rollback tests include both \`project_security.py\` and \`signer_policy.py\`.
+- **Verification script:** the new signer-policy regression is included in \`tools/devconsole-local-checks.sh\`.
+
+### CI and runtime verification
+
+GitHub Actions run [43602678148](https://github.com/kullurumanoj/Android-Termux-DevConsole/actions/runs/43602678148) was created for commit \`e2af24a535e909db7fa5f9f06006dd73b0fc84e5\`. Its \`shell-tests\` job failed before a runner was assigned: GitHub reported runner ID \`0\`, an empty step list, and no retrievable job log. This is **not evidence that the test suite executed**, and it is not being reported as a source-test failure or a pass. The local verification script was not executed in this GitHub-connected session.
+
+No real APK/AAB build, real certificate inspection, Play Console upload, Android device/browser/TalkBack validation, restore-on-device interruption test or repository ruleset change was performed. These remain acceptance gates. The six-phase disposition above therefore remains partially complete where it already says runtime, device, external-setting or threat-model acceptance is outstanding.
+
