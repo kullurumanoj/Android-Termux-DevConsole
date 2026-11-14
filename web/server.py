@@ -438,7 +438,7 @@ def _safe_job_context(value: object) -> dict:
     safe = {}
     limits = {"profile_slug": 64, "profile_name": 120, "branch": 240,
               "commit": 40, "mode": 20, "task": 20, "build_dir": 4096,
-              "github_repo": 200}
+              "github_repo": 200, "expected_signer_sha256": 64, "expected_package": 160
     for key, limit in limits.items():
         item = value.get(key, "")
         if isinstance(item, str) and len(item) <= limit:
@@ -485,6 +485,12 @@ def _safe_job_context(value: object) -> dict:
             safe_snapshot.append({"relative_path": relative, "exists": exists,
                                   "size_bytes": size, "mtime_ns": mtime_ns, "sha256": digest})
     safe["artifact_snapshot"] = safe_snapshot
+    signer = value.get("expected_signer_sha256", "")
+    if isinstance(signer, str) and re.fullmatch(r"[0-9a-f]{64}", signer):
+        safe["expected_signer_sha256"] = signer
+    package = value.get("expected_package", "")
+    if isinstance(package, str) and len(package) <= 160:
+        safe["expected_package"] = package
     return safe
 
 
@@ -537,8 +543,62 @@ def _snapshot_job_artifacts(job: dict) -> None:
             current["context"] = _safe_job_context(context)
 
 
+def _validate_job_artifact(path: Path, label: str, context: dict) -> dict:
+    """Run the shared APK/AAB validator; missing validation tooling stays explicit."""
+    helper = ROOT / "tools" / "artifact_validation.py"
+    if not helper.is_file() or helper.is_symlink():
+        return {"state": "incomplete_validation", "errors": ["The DevConsole artifact validator is missing."]}
+    kind = "aab" if label == "Release AAB" or path.suffix.lower() == ".aab" else "apk"
+    release_artifact = label in ("Release APK", "Release AAB")
+    command = [sys.executable, str(helper), "--kind", kind, "--path", str(path)]
+    if context.get("expected_signer_sha256"):
+        command.extend(["--expected-signer", context["expected_signer_sha256"]])
+    if context.get("expected_package"):
+        command.extend(["--expected-package", context["expected_package"]])
+    if release_artifact:
+        command.extend(["--require-signature", "--require-metadata", "--require-release-tools"])
+    try:
+        completed = subprocess.run(
+            command, capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=180, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {"state": "incomplete_validation", "errors": [f"Artifact validation could not complete: {type(exc).__name__}."]}
+    try:
+        result = json.loads(completed.stdout)
+    except (TypeError, ValueError):
+        result = {}
+    allowed_states = ("fully_validated", "signature_valid", "structurally_valid",
+                      "incomplete_validation", "invalid")
+    if not isinstance(result, dict) or result.get("state") not in allowed_states:
+        return {"state": "incomplete_validation", "errors": ["Artifact validator returned no recognized result."]}
+    if completed.returncode not in (0, 1, 2):
+        result["state"] = "incomplete_validation"
+        result.setdefault("errors", []).append("Artifact validator exited unexpectedly.")
+    return result
+
+
+def _safe_validation_result(value: object) -> dict:
+    """Persist only bounded, non-secret validation fields in job history."""
+    if not isinstance(value, dict):
+        return {}
+    checks = value.get("checks", {})
+    return {
+        "checks": {str(key)[:40]: str(item)[:40] for key, item in checks.items()}
+            if isinstance(checks, dict) else {},
+        "missing_tools": [str(item)[:100] for item in value.get("missing_tools", [])[:12]]
+            if isinstance(value.get("missing_tools"), list) else [],
+        "errors": [str(item)[:300] for item in value.get("errors", [])[:8]]
+            if isinstance(value.get("errors"), list) else [],
+        "package_id": str(value.get("package_id", ""))[:160],
+        "version_code": str(value.get("version_code", ""))[:40],
+        "version_name": str(value.get("version_name", ""))[:80],
+        "signer_sha256": str(value.get("signer_sha256", ""))[:64],
+    }
+
+
 def _collect_job_artifacts(job: dict) -> list[dict]:
-    """Return only files whose content was created or changed by this exact job."""
+    """Return changed files with per-job provenance and shared validator results."""
     context = _safe_job_context(job.get("context", {}))
     build_dir = context.get("build_dir", "")
     if not build_dir:
@@ -561,6 +621,7 @@ def _collect_job_artifacts(job: dict) -> list[dict]:
             before = previous.get(relative, {"exists": False})
             if before.get("exists") and before.get("sha256") == digest:
                 continue
+            validation = _validate_job_artifact(path, candidate["label"], context)
             artifacts.append({
                 "job_id": str(job.get("id", "")), "label": candidate["label"],
                 "filename": path.name, "relative_path": relative,
@@ -572,7 +633,8 @@ def _collect_job_artifacts(job: dict) -> list[dict]:
                 "variant": candidate["label"][:80],
                 "started_at": context.get("build_started_at", job.get("started_at", "")),
                 "finished_at": job.get("finished_at") or now_iso(),
-                "validation_state": "not_verified",
+                "validation_state": str(validation.get("state", "incomplete_validation"))[:40],
+                "validation": _safe_validation_result(validation),
                 "provenance_state": "created_or_changed_by_this_job",
             })
         except (OSError, ValueError):
@@ -650,6 +712,7 @@ def _safe_job_artifacts(value: object) -> list[dict]:
             "started_at": str(item.get("started_at", ""))[:40],
             "finished_at": str(item.get("finished_at", ""))[:40],
             "validation_state": str(item.get("validation_state", "not_verified"))[:40],
+            "validation": _safe_validation_result(item.get("validation", {})),
             "provenance_state": str(item.get("provenance_state", ""))[:60],
         })
     return safe
@@ -1716,6 +1779,11 @@ class Handler(BaseHTTPRequestHandler):
             completed_local_build = job["status"] == "completed" and job.get("action") == "local-build"
         if completed_local_build:
             artifacts = _collect_job_artifacts(job)
+            failed_release_validation = [
+                item for item in artifacts
+                if item.get("label") in ("Release APK", "Release AAB")
+                and item.get("validation_state") not in ("signature_valid", "fully_validated")
+            ]
             try:
                 _write_artifact_manifest(self.server.state_root, job, artifacts)
             except (OSError, ValueError) as exc:
@@ -1725,6 +1793,20 @@ class Handler(BaseHTTPRequestHandler):
                 current = JOBS.get(job_id)
                 if current is not None:
                     current["artifacts"] = artifacts
+                    if failed_release_validation:
+                        current["status"] = "failed"
+                        current["exit_code"] = 1
+                        current["current_task"] = "Release artifact validation failed"
+            if failed_release_validation:
+                details = "; ".join(
+                    item.get("label", "Release artifact") + ": " + item.get("validation_state", "not_verified")
+                    for item in failed_release_validation
+                )
+                self._append_job_message(
+                    job_id,
+                    "Release build was not accepted because artifact validation was invalid or incomplete. "
+                    + details + ". Install the required Android SDK/bundletool validation tools or correct the artifact before distribution."
+                )
             if not artifacts:
                 self._append_job_message(job_id, "No new APK/AAB output was produced by this job. Existing files from earlier builds were not attached.")
         _persist_job_index(self.server.state_root)
@@ -2093,6 +2175,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(artifacts, list) or artifact_index >= len(artifacts):
                     self._json(404, {"error": "Build artifact not found."}); return
                 selected = artifacts[artifact_index]
+                validation_state = selected.get("validation_state", "not_verified")
+                allowed_validation = ("signature_valid", "fully_validated") if selected.get("label") in ("Release APK", "Release AAB") else ("structurally_valid", "signature_valid", "fully_validated")
+                if validation_state not in allowed_validation:
+                    self._json(409, {
+                        "error": "This artifact is not downloadable because its validation is " + str(validation_state) + ". Review the validation report and install the missing tools or rebuild."
+                    }); return
             try:
                 root = Path(context.get("build_dir", "")).resolve()
                 relative = selected.get("relative_path", "")
@@ -2633,6 +2721,8 @@ class Handler(BaseHTTPRequestHandler):
                         "profile_slug": state["slug"], "profile_name": state["name"],
                         "branch": branch, "commit": state["build_commit"], "mode": mode, "task": task,
                         "github_repo": values.get("GITHUB_REPO", ""),
+                        "expected_package": values.get("ANDROID_PACKAGE", ""),
+                        "expected_signer_sha256": values.get("RELEASE_EXPECTED_SIGNER_SHA256", "").replace(":", "").lower(),
                         "artifact_candidates": [
                             {"label": "Debug APK", "relative_path": values.get("APK_RELATIVE_PATH", "app/build/outputs/apk/debug/app-debug.apk")},
                             {"label": "Release APK", "relative_path": values.get("RELEASE_APK_RELATIVE_PATH", "app/build/outputs/apk/release/app-release.apk")},
@@ -2653,6 +2743,9 @@ class Handler(BaseHTTPRequestHandler):
                         "profile_slug": state["slug"], "profile_name": state["name"],
                         "branch": branch, "commit": state["build_commit"], "mode": mode, "task": task,
                         "build_dir": state["build_dir"],
+                        "github_repo": values.get("GITHUB_REPO", ""),
+                        "expected_package": values.get("ANDROID_PACKAGE", ""),
+                        "expected_signer_sha256": values.get("RELEASE_EXPECTED_SIGNER_SHA256", "").replace(":", "").lower(),
                         "artifact_candidates": [
                             {"label": "Debug APK", "relative_path": values.get("APK_RELATIVE_PATH", "app/build/outputs/apk/debug/app-debug.apk")},
                             {"label": "Release APK", "relative_path": values.get("RELEASE_APK_RELATIVE_PATH", "app/build/outputs/apk/release/app-release.apk")},
