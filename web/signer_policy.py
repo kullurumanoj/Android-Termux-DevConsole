@@ -135,7 +135,10 @@ def read_rotation_history(config_root: Path, slug: str) -> list[dict]:
     fd = -1
     try:
         flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
-        fd = os.open(filename, flags, dir_fd=directory_fd)
+        try:
+            fd = os.open(filename, flags, dir_fd=directory_fd)
+        except FileNotFoundError:
+            return []
         info = os.fstat(fd)
         if (
             not stat.S_ISREG(info.st_mode)
