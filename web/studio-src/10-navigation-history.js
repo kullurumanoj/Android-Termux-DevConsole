@@ -1,0 +1,228 @@
+ function scrollWorkspaceToTop(){
+  const reduceMotion=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({top:0,behavior:reduceMotion?"auto":"smooth"});
+ }
+ function playEntrance(node,className){
+  if(!node)return;
+  node.classList.remove(className);
+  if(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  void node.offsetWidth;
+  node.classList.add(className);
+  const finish=event=>{
+   if(event.target!==node)return;
+   node.classList.remove(className);
+   node.removeEventListener("animationend",finish);
+   node.removeEventListener("animationcancel",finish);
+  };
+  node.addEventListener("animationend",finish);
+  node.addEventListener("animationcancel",finish);
+ }
+ function setAppView(view){
+   const tools=view==="tools";
+   document.body.dataset.appView=tools?"tools":"workflow";
+   const subtitle=$("appContextSubtitle");
+   if(subtitle)subtitle.textContent=tools?"Workspace tools · Settings and maintenance":"Android build workspace · Termux local";
+   const button=$("workspaceTools");
+   if(button){
+    const label=tools?"Back to build workflow":"Open workspace tools";
+    button.setAttribute("aria-label",label);button.title=label;
+    const symbol=button.querySelector("use");if(symbol)symbol.setAttribute("href",tools?"#i-arrow-left":"#i-sliders");
+   }
+  }
+  function showStep(n,focusHeading=true,persistNavigation=true){
+   if(hasStartedBuild()&&n<4){recordClientDiagnostic("navigation-blocked","Attempted to leave a workflow after build submission.");n=lastJobPurpose==="build"&&jobDone?5:4;}
+   closeAllCustomSelects(false);
+   setAppView("workflow");
+   activeStep=n;
+   if(persistNavigation)persistTabNavigation({view:"workflow",step:n});
+   recordClientDiagnostic("navigation","workflow-step-"+n);
+   if(n===4&&executionMode!=="github")loadJdkSettings().catch(error=>{const feedback=$("jdkFeedback");if(feedback)feedback.textContent=error.message;});
+   const studioVisible=n===1;
+   $("studioUpdates").classList.toggle("hidden",!studioVisible);
+   $("studioUpdates").setAttribute("aria-hidden",studioVisible?"false":"true");
+   closeSourceBranchMenu(false);
+   $("workspace-content").classList.remove("hidden");
+   $("workspace-content").setAttribute("aria-hidden","false");
+   $("utilities-content").classList.add("hidden");
+   $("utilities-content").setAttribute("aria-hidden","true");
+   $("stepper").classList.remove("hidden");
+   $("stepper").setAttribute("aria-hidden","false");
+   document.querySelectorAll(".utility-view").forEach(view=>{
+    view.classList.add("hidden");view.setAttribute("aria-hidden","true");
+   });
+   for(let i=1;i<=5;i++){
+    const visible=i===n,step=$("step"+i);
+    step.classList.toggle("hidden",!visible);step.setAttribute("aria-hidden",visible?"false":"true");
+   }
+   playEntrance($("workspace-content"),"surface-enter");
+   playEntrance($("step"+n),"step-enter");
+   const workflowPosition=n;
+   $("stepper").style.setProperty("--step-progress",((n-1)/4*100)+"%");
+   $("stepper").setAttribute("aria-label","Build workflow, step "+n+" of 5: "+(["","Project","Branch","Prepare","Build","Result"][n]||"Current step"));
+   document.querySelectorAll(".stepmark").forEach(node=>{
+    const k=Number(node.dataset.step);node.classList.toggle("active",k===workflowPosition);node.classList.toggle("done",k<workflowPosition);
+    if(k===workflowPosition)node.setAttribute("aria-current","step");else node.removeAttribute("aria-current");
+   });
+   scrollWorkspaceToTop();
+   if(n===1)renderProject();if(n===2)loadBranches(false);if(n===4){renderMode();renderExecution();}if(n===5)renderResult();
+   const heading=document.querySelector("#step"+n+" .heading");
+   if(heading&&focusHeading){heading.setAttribute("tabindex","-1");heading.focus({preventScroll:true});}
+  }
+  function showToolsView(viewId="utilityHome",persistNavigation=true){
+   if(hasStartedBuild()){notify("Workspace tools are locked after a build starts. Continue from the build result.", "warning");showStep(lastJobPurpose==="build"&&jobDone?5:4,false);return;}
+   closeAllCustomSelects(false);
+   setAppView("tools");
+   recordClientDiagnostic("navigation","workspace-tools-"+viewId);
+   const allowedViews=new Set(["utilityHome","guideView","deviceChecksView","historyView","advancedView","backupView"]);
+   const target=allowedViews.has(viewId)?viewId:"utilityHome";
+   if(persistNavigation)persistTabNavigation({view:"tools",utilityView:target,step:activeStep});
+   $("studioUpdates").classList.add("hidden");$("studioUpdates").setAttribute("aria-hidden","true");
+   closeSourceBranchMenu(false);
+   $("workspace-content").classList.add("hidden");$("workspace-content").setAttribute("aria-hidden","true");
+   $("utilities-content").classList.remove("hidden");$("utilities-content").setAttribute("aria-hidden","false");
+   $("stepper").classList.add("hidden");$("stepper").setAttribute("aria-hidden","true");
+   document.querySelectorAll(".step-panel").forEach(step=>step.setAttribute("aria-hidden","true"));
+   document.querySelectorAll(".utility-view").forEach(view=>{
+    const visible=view.id===target;view.classList.toggle("hidden",!visible);view.setAttribute("aria-hidden",visible?"false":"true");
+   });
+   playEntrance($("utilities-content"),"surface-enter");
+   playEntrance($(target),"step-enter");
+   scrollWorkspaceToTop();
+   const heading=document.querySelector("#"+target+" .heading");
+   if(heading){heading.setAttribute("tabindex","-1");heading.focus({preventScroll:true});}
+   if(target==="deviceChecksView")refreshDeviceReadiness().catch(error=>{$("deviceSetupFeedback").textContent=error.message;});
+   if(target==="historyView")loadHistory();
+   if(target==="advancedView")loadConcurrencySettings();
+  }
+  function openWorkspaceTools(){showToolsView("utilityHome");}
+  function friendlyStatus(value){const key=String(value||"").toLowerCase();return ({queued:"Queued",running:"Running",completed:"Completed",failed:"Failed",cancelled:"Cancelled",interrupted:"Interrupted",unknown:"Unknown",prepared:"Ready"})[key]||"Status unavailable";}
+  function shortRevision(value){const raw=String(value||"").trim();return raw?raw.slice(0,8):"—";}
+  function technicalField(label,value){const row=document.createElement("div");row.className="technical-field";const title=document.createElement("span");title.className="technical-field-label";title.textContent=label;const content=document.createElement("code");content.className="technical-value";content.textContent=value||"Not configured";row.append(title,content);return row;}
+  async function copyText(value){const content=String(value||"");if(!content)throw new Error("There is no path to copy.");if(navigator.clipboard&&navigator.clipboard.writeText){try{await navigator.clipboard.writeText(content);return;}catch(_){}}const field=document.createElement("textarea");field.value=content;field.setAttribute("readonly","");field.style.position="fixed";field.style.opacity="0";field.style.pointerEvents="none";document.body.append(field);field.select();const copied=document.execCommand&&document.execCommand("copy");field.remove();if(!copied)throw new Error("Clipboard access is unavailable. Select the path in Technical details to copy it.");}
+  function formatTime(seconds){
+  const s=Math.max(0,Number(seconds)||0),m=Math.floor(s/60),r=s%60,h=Math.floor(m/60);
+  return h?String(h).padStart(2,"0")+":"+String(m%60).padStart(2,"0")+":"+String(r).padStart(2,"0"):String(m).padStart(2,"0")+":"+String(r).padStart(2,"0");
+ }
+function formatBytes(bytes){
+   const value=Math.max(0,Number(bytes)||0);if(value<1024)return value+" B";
+   const units=["KB","MB","GB"];let size=value/1024,index=0;
+   while(size>=1024&&index<units.length-1){size/=1024;index++;}
+   return size.toFixed(size>=10?1:2)+" "+units[index];
+  }
+  async function downloadHistoryArtifact(jobId,index,filename,button){
+   const original=button.textContent;button.disabled=true;button.textContent="Preparing…";
+   try{
+    const response=await fetch("/api/history/"+encodeURIComponent(jobId)+"/artifacts/"+index,{
+     headers:{"X-DevConsole-Token":token},cache:"no-store"
+    });
+    if(!response.ok){const payload=await response.json().catch(()=>({error:"Artifact download failed."}));throw new Error(payload.error||"Artifact download failed.");}
+    const blob=await response.blob(),url=URL.createObjectURL(blob),anchor=document.createElement("a");
+    anchor.href=url;anchor.download=String(filename||"devconsole-artifact.apk").replace(/[^A-Za-z0-9._-]/g,"_");
+    document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    notify("Download requested for "+anchor.download+". Check Android Downloads.","success");
+   }catch(error){notify(error.message,"error");}
+   finally{button.disabled=false;button.textContent=original;}
+  }
+  function safeGitHubRunUrl(value){
+   try{
+    const url=new URL(String(value));
+    return url.protocol==="https:"&&url.hostname==="github.com"&&!url.username&&!url.password&&!url.search&&!url.hash&&/^\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/actions\/runs\/[0-9]+$/.test(url.pathname)?url.href:"";
+   }catch(_){return "";}
+  }
+  async function loadHistory(){
+   const list=$("historyList");if(!list)return;
+   list.replaceChildren();
+   const loading=document.createElement("div");loading.className="history-empty";loading.textContent="Loading build history…";list.append(loading);
+   try{
+    const data=await api("/api/history"),jobs=data.jobs||[];list.replaceChildren();
+    if(!jobs.length){const empty=document.createElement("div");empty.className="history-empty";empty.textContent="No saved builds yet. Completed, failed and interrupted builds will appear here.";list.append(empty);return;}
+    jobs.forEach(job=>{
+     const item=document.createElement("article");item.className="history-item";
+     const top=document.createElement("div");top.className="history-top";
+     const name=document.createElement("div");name.className="history-name";name.textContent=job.label||job.task||"Build";
+     const status=document.createElement("span");status.className="history-status "+(job.status||"");status.textContent=friendlyStatus(job.status);top.append(name,status);
+     const meta=document.createElement("div");meta.className="history-meta";
+     const date=job.started_at?new Date(job.started_at).toLocaleString():"Date unavailable";
+     const mode={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"}[job.mode]||"Execution mode unavailable";
+     meta.textContent=[job.profile_name||"Project",job.branch||"",mode,date,formatTime(job.elapsed_seconds||0)].filter(Boolean).join(" · ");
+     item.append(top,meta);
+     const runUrl=safeGitHubRunUrl(job.remote_run_url);
+     if(runUrl){
+      const runActions=document.createElement("div");runActions.className="history-controls";
+      const openRun=document.createElement("a");openRun.className="btn secondary small";openRun.href=runUrl;openRun.target="_blank";openRun.rel="noopener noreferrer";openRun.textContent="Open GitHub Actions run";
+      openRun.setAttribute("aria-label","Open the matching GitHub Actions run in a new tab");runActions.append(openRun);item.append(runActions);
+     }
+          if(job.commit||job.action){
+      const technical=document.createElement("div");technical.className="history-meta history-technical-meta";
+      const values=[];if(job.commit)values.push("Commit "+shortRevision(job.commit));if(job.action)values.push(job.action.replace(/-/g," "));
+      technical.textContent=values.join(" · ");item.append(technical);
+     }
+     const artifacts=Array.isArray(job.artifacts)?job.artifacts:[];
+     if(artifacts.length){
+      const artifactList=document.createElement("ul");artifactList.className="history-artifacts";
+      artifacts.forEach((artifact,index)=>{
+       const row=document.createElement("li");
+       const icon=document.createElementNS("http://www.w3.org/2000/svg","svg");icon.setAttribute("viewBox","0 0 24 24");icon.setAttribute("class","icon small");icon.setAttribute("aria-hidden","true");
+       const use=document.createElementNS("http://www.w3.org/2000/svg","use");use.setAttribute("href","#i-package");icon.append(use);
+       const label=document.createElement("span");label.textContent=(artifact.label||"Artifact")+" · "+(artifact.filename||"file")+" · "+formatBytes(artifact.size_bytes);
+       const download=document.createElement("button");download.type="button";download.className="btn secondary small";download.textContent="Download";
+        const validationState=String(artifact.validation_state||"not_verified");
+        const releaseArtifact=["Release APK","Release AAB"].includes(artifact.label);
+        const valid=releaseArtifact?["signature_valid","fully_validated"].includes(validationState):["structurally_valid","signature_valid","fully_validated"].includes(validationState);
+        download.disabled=!valid;
+        download.title=valid?"Download validated artifact":"Download blocked: validation is "+validationState;
+        download.addEventListener("click",()=>downloadHistoryArtifact(job.id,index,artifact.filename,download));
+       row.append(icon,label,download);artifactList.append(row);
+      });item.append(artifactList);
+     }else{
+      const note=document.createElement("div");note.className="history-meta";
+      note.textContent=job.mode==="github"&&job.status==="completed"?"Build completed on GitHub Actions. Open the workflow run to check uploaded artifacts.":"No APK or AAB was generated for this build.";
+      item.append(note);
+     }
+     const historyLog=document.createElement("div");historyLog.className="history-log";
+      const controls=document.createElement("div");controls.className="history-log-actions";
+      const toggle=document.createElement("button");toggle.type="button";toggle.className="btn ghost small";toggle.textContent="View saved log";toggle.setAttribute("aria-expanded","false");
+      const copy=document.createElement("button");copy.type="button";copy.className="btn secondary small";copy.textContent="Copy log";
+      const pre=document.createElement("pre");pre.className="log hidden";pre.textContent="Loading saved log…";
+      async function loadHistoryLog(){if(historyLog.dataset.loaded==="true")return pre.textContent;const content=await api("/api/jobs/"+job.id+"/log",{raw:true});pre.textContent=content;historyLog.dataset.loaded="true";return content;}
+      toggle.addEventListener("click",async()=>{const opening=pre.classList.contains("hidden");pre.classList.toggle("hidden",!opening);toggle.textContent=opening?"Hide saved log":"View saved log";toggle.setAttribute("aria-expanded",opening?"true":"false");if(opening)try{await loadHistoryLog();}catch(error){pre.textContent="Could not load this log: "+error.message;}});
+      copy.addEventListener("click",async()=>{try{await copyText(await loadHistoryLog());notify("Build log copied.","success");}catch(error){notify("Could not copy this build log: "+error.message,"error");}});
+      controls.append(toggle,copy);historyLog.append(controls,pre);item.append(historyLog);list.append(item);
+    });
+   }catch(error){list.replaceChildren();const failed=document.createElement("div");failed.className="history-empty";failed.textContent="Build history is unavailable. Refresh and try again.";list.append(failed);}
+  }
+ async function clearHistory(){
+   if(!(await confirmAction("Remove saved build records and their matching DevConsole logs? APK/AAB outputs in worktrees and Downloads will not be deleted. Logs for other DevConsole operations will be preserved.","Clear build history","Clear history")))return;
+   const result=await api("/api/history/clear",{method:"POST"});
+   notify(result.message||"Build history cleared.","success");await loadHistory();
+  }
+  async function loadConcurrencySettings(){
+   const input=$("maxConcurrentJobs"),button=$("saveConcurrencySettings"),feedback=$("concurrencyFeedback");
+   if(!input||!button||!feedback)return;
+   input.disabled=true;button.disabled=true;feedback.textContent="Loading saved concurrency settings…";
+   try{
+    const settings=await api("/api/settings");
+    input.value=String(settings.max_concurrent_project_jobs);
+    input.min=String(settings.minimum_max_concurrent_project_jobs||1);
+    input.max=String(settings.maximum_max_concurrent_project_jobs||10);
+    const active=Number(settings.active_project_jobs)||0;
+    feedback.textContent=active+" project job"+(active===1?" is":"s are")+" active. Current limit: "+settings.max_concurrent_project_jobs+".";
+   }catch(error){feedback.textContent="Could not load concurrency settings: "+error.message;}
+   finally{input.disabled=false;button.disabled=false;}
+  }
+  async function saveConcurrencySettings(){
+   const input=$("maxConcurrentJobs"),button=$("saveConcurrencySettings"),feedback=$("concurrencyFeedback");
+   const value=Number(input.value);
+   if(!Number.isInteger(value)||value<1||value>10){
+    feedback.textContent="Enter a whole number from 1 to 10.";input.focus();return;
+   }
+   button.disabled=true;feedback.textContent="Saving concurrency limit…";
+   try{
+    const settings=await api("/api/settings/concurrency",{method:"POST",body:JSON.stringify({max_concurrent_project_jobs:value})});
+    input.value=String(settings.max_concurrent_project_jobs);
+    const active=Number(settings.active_project_jobs)||0;
+    feedback.textContent="Saved. "+active+" project job"+(active===1?" is":"s are")+" currently active. New jobs will use the updated limit.";
+    notify("Concurrency limit saved: "+settings.max_concurrent_project_jobs+" project jobs.","success");
+   }catch(error){feedback.textContent="Could not save concurrency settings: "+error.message;notify(error.message,"error");}
+   finally{button.disabled=false;}
+  }
