@@ -418,3 +418,12 @@ These are source and test-harness changes. The test suites were not executed dur
 - Added both modules to installer staging, updater required-file validation/compilation/staging, updater rollback/installation fixtures and clean-install smoke assertions. The documentation index now records the modules.
 - This is a behavior-preserving first cut, not the entire modularization backlog. The request handler/job lifecycle, profile state, CLI command groups, and dashboard state/rendering are still coupled to shared runtime state and require separate extraction slices. The CSS and dashboard JavaScript are still single runtime assets.
 - No local test suite was run in this repository-editing pass. Source checks are included in `tools/devconsole-local-checks.sh`, but the changes are not marked test-passing until that script is run in a development environment.
+
+
+## 2026-11-14 dashboard stylesheet decomposition
+
+- Split the existing Studio stylesheet into three ordered, same-origin layers without rewriting selectors or changing cascade order: `studio.css` (base layout and original components), `studio-motion.css` (motion, depth, and subsequent interaction layers), and `studio-components.css` (authoritative product tokens and final component overrides).
+- The dashboard links the layers in cascade order. The loopback server serves each through an exact static-path allowlist with CSS MIME type and no-cache headers.
+- The installer stages both new files with the other runtime assets. The self-updater includes both in its required archive manifest, verifies that both layers are present and non-empty, and installs them with rollback. Updater and clean-install tests cover both new files and their routes.
+- This reduces the CSS source into independently maintainable layers while retaining the single dashboard JavaScript runtime. The shared UI state machine, CLI action orchestration, and HTTP handler lifecycle still need additional behavior-preserving extraction before the broader modularization item can be closed.
+- Source and regression fixtures were updated; tests have not been executed in this session.
