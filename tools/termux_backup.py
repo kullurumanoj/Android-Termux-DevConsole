@@ -40,6 +40,10 @@ MAX_RESTORE_MEMBERS = 100_000
 MAX_RESTORE_MEMBER_BYTES = 8 * 1024 * 1024 * 1024
 MAX_RESTORE_TOTAL_BYTES = 16 * 1024 * 1024 * 1024
 MAX_RESTORE_METADATA_BYTES = 8 * 1024 * 1024
+MAX_RESTORE_ARCHIVE_BYTES = MAX_GITHUB_ASSET_BYTES
+MAX_RESTORE_PATH_BYTES = 1024
+MAX_RESTORE_PATH_DEPTH = 32
+MAX_RESTORE_COMPRESSION_RATIO = 500
 RESTORE_SPACE_RESERVE_BYTES = 32 * 1024 * 1024
 REPO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
 PACKAGE_RE = re.compile(r"^[A-Za-z0-9+_.:-]+$")
@@ -1003,6 +1007,8 @@ def decrypt_archive(encrypted: Path, plain: Path, password: str) -> None:
 def safe_member_path(name: str) -> PurePosixPath:
     if not name or "\x00" in name or "\\" in name:
         raise BackupError("The snapshot contains an invalid archive path.")
+    if len(name.encode("utf-8", errors="surrogatepass")) > MAX_RESTORE_PATH_BYTES:
+        raise BackupError("The snapshot contains an archive path above the configured length limit.")
     # tarfile writes directory names with one trailing slash. Normalize only
     # that canonical directory form; internal or repeated empty segments remain invalid.
     if name.endswith("/"):
@@ -1010,6 +1016,8 @@ def safe_member_path(name: str) -> PurePosixPath:
         if not name or name.endswith("/"):
             raise BackupError("The snapshot contains a path that could escape its restore directory.")
     raw_parts = name.split("/")
+    if len(raw_parts) > MAX_RESTORE_PATH_DEPTH:
+        raise BackupError("The snapshot contains an archive path above the configured depth limit.")
     if any(part in ("", ".", "..") for part in raw_parts):
         raise BackupError("The snapshot contains a path that could escape its restore directory.")
     path = PurePosixPath(name)
@@ -1025,6 +1033,13 @@ def _inspect_snapshot_archive(
 ) -> tuple[dict, list[tuple[tarfile.TarInfo, PurePosixPath]]]:
     """Validate archive shape, paths, member counts and declared/actual payload bounds."""
     try:
+        if archive_path.is_symlink() or not archive_path.is_file():
+            raise BackupError("The restore snapshot must be a regular, non-symlink archive file.")
+        compressed_size = archive_path.stat().st_size
+        if compressed_size <= 0 or compressed_size > MAX_RESTORE_ARCHIVE_BYTES:
+            raise BackupError(
+                f"Compressed snapshot size {compressed_size} is outside the allowed 1..{MAX_RESTORE_ARCHIVE_BYTES} byte range."
+            )
         with tarfile.open(archive_path, "r:gz") as tar:
             members = tar.getmembers()
             if len(members) > MAX_RESTORE_MEMBERS:
@@ -1075,6 +1090,10 @@ def _inspect_snapshot_archive(
 
             if not {"metadata/manifest.json", "metadata/packages-manual.txt"}.issubset(metadata_names):
                 raise BackupError("The snapshot is missing required manifest or package inventory metadata.")
+            if total_declared and total_declared / max(1, compressed_size) > MAX_RESTORE_COMPRESSION_RATIO:
+                raise BackupError(
+                    "Snapshot compression ratio exceeds the configured safety threshold; possible decompression bomb."
+                )
 
             for _member, path in validated:
                 for depth in range(1, len(path.parts)):

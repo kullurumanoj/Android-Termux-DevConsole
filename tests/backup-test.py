@@ -41,6 +41,13 @@ class BackupPathTests(unittest.TestCase):
                 with self.assertRaises(backup.BackupError):
                     backup.safe_member_path(value)
 
+    def test_archive_path_enforces_length_and_depth_quotas(self):
+        with self.assertRaisesRegex(backup.BackupError, "length limit"):
+            backup.safe_member_path("home/" + ("x" * backup.MAX_RESTORE_PATH_BYTES))
+        deep_path = "home/" + "/".join("d" for _ in range(backup.MAX_RESTORE_PATH_DEPTH))
+        with self.assertRaisesRegex(backup.BackupError, "depth limit"):
+            backup.safe_member_path(deep_path)
+
     def test_tarfile_directory_entries_with_trailing_slash_restore_successfully(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -402,6 +409,18 @@ class RestoreTransactionTests(unittest.TestCase):
                 info.mode = 0o600
                 tar.addfile(info, io.BytesIO(data))
         return archive
+
+    def test_compression_ratio_and_compressed_size_limits_fail_preflight(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            compressed = self._archive(root, {"home/repeated.bin": b"Z" * (8 * 1024 * 1024)})
+            with self.assertRaisesRegex(backup.BackupError, "compression ratio"):
+                backup._inspect_snapshot_archive(compressed)
+            small = self._archive(root, {"home/file.txt": b"small"})
+            from unittest.mock import patch
+            with patch.object(backup, "MAX_RESTORE_ARCHIVE_BYTES", small.stat().st_size - 1):
+                with self.assertRaisesRegex(backup.BackupError, "Compressed snapshot size"):
+                    backup._inspect_snapshot_archive(small)
 
     def test_archive_quota_and_duplicate_paths_fail_before_live_write(self):
         with tempfile.TemporaryDirectory() as temp:
