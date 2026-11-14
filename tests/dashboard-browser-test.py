@@ -1001,15 +1001,27 @@ def main():
             tools_panel_style = mobile.locator("#utilities-content").evaluate(
                 """node => ({
                     borderTopWidth: getComputedStyle(node).borderTopWidth,
-                    backgroundColor: getComputedStyle(node).backgroundColor,
-                    backdropFilter: getComputedStyle(node).backdropFilter,
-                    beforeDisplay: getComputedStyle(node, "::before").display
+                    borderRadius: parseFloat(getComputedStyle(node).borderTopLeftRadius),
+                    backgroundImage: getComputedStyle(node).backgroundImage,
+                    backdropFilter: getComputedStyle(node).backdropFilter
                 })"""
             )
-            assert tools_panel_style["borderTopWidth"] == "0px", f"workspace tools must not add a second framed container: {tools_panel_style}"
-            assert tools_panel_style["backgroundColor"] == "rgba(0, 0, 0, 0)", f"workspace tools wrapper should stay transparent: {tools_panel_style}"
-            assert tools_panel_style["backdropFilter"] == "none", f"workspace wrapper must not introduce a nested glass layer: {tools_panel_style}"
-            assert tools_panel_style["beforeDisplay"] == "none", f"workspace wrapper highlight must be disabled on mobile: {tools_panel_style}"
+            assert tools_panel_style["borderTopWidth"] == "5px", f"Workspace Tools must retain its single outer frame: {tools_panel_style}"
+            assert tools_panel_style["borderRadius"] >= 20, f"Workspace Tools outer frame must remain rounded: {tools_panel_style}"
+            assert "linear-gradient" in tools_panel_style["backgroundImage"], f"Workspace Tools outer frame must retain its surface: {tools_panel_style}"
+            assert tools_panel_style["backdropFilter"] == "none", f"outer frame must not introduce a nested backdrop filter: {tools_panel_style}"
+            mode_bar_style = mobile.locator("#utilityModeBar").evaluate(
+                """node => ({
+                    backgroundColor: getComputedStyle(node).backgroundColor,
+                    borderTopWidth: getComputedStyle(node).borderTopWidth,
+                    borderRadius: parseFloat(getComputedStyle(node).borderTopLeftRadius),
+                    boxShadow: getComputedStyle(node).boxShadow
+                })"""
+            )
+            assert mode_bar_style["backgroundColor"] == "rgba(0, 0, 0, 0)", f"the inner mode bar must not create another background panel: {mode_bar_style}"
+            assert mode_bar_style["borderTopWidth"] == "0px", f"the inner mode bar must not draw a card border: {mode_bar_style}"
+            assert mode_bar_style["borderRadius"] == 0, f"the inner mode bar must not have a separate card shape: {mode_bar_style}"
+            assert mode_bar_style["boxShadow"] == "none", f"the inner mode bar must not add a separate card shadow: {mode_bar_style}"
             utility_surface_filter = mobile.locator("#utilityHome .utility-option").first.evaluate(
                 "node => getComputedStyle(node).backdropFilter"
             )

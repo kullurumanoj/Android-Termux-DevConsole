@@ -1404,24 +1404,56 @@ button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
  .release-signing-panel{padding:12px}
 }
 
-/* Keep Workspace Tools on a single transparent page surface; avoid stacked glass layers. */
+/* Workspace Tools uses the same single outer panel as the build workflow.
+   The mode bar is content inside that panel, not a second background card. */
 #utilities-content.panel{
+ position:relative;
  max-width:960px;
- padding:0;
+ padding:clamp(18px,3vw,30px);
  min-height:0;
  overflow:visible;
- background:transparent!important;
- border:0!important;
- border-radius:0;
- box-shadow:none!important;
- -webkit-backdrop-filter:none!important;
- backdrop-filter:none!important;
+ border:1px solid var(--dc-line);
+ border-top:5px solid var(--dc-accent);
+ border-radius:var(--dc-radius-xl,26px);
+ background:linear-gradient(155deg,var(--dc-surface-soft) 0%,var(--dc-surface) 48%);
+ box-shadow:var(--dc-shadow);
+ -webkit-backdrop-filter:none;
+ backdrop-filter:none;
 }
-#utilities-content.panel::before{display:none!important}
-:root[data-theme="dark"] #utilities-content.panel{
+#utilities-content .utility-mode-bar{
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:12px;
+ margin:0 0 20px;
+ padding:0 0 15px;
+ border:0;
+ border-bottom:1px solid var(--dc-line);
+ border-radius:0;
  background:transparent!important;
- border:0!important;
  box-shadow:none!important;
+}
+#utilities-content .utility-mode-tag{
+ min-height:27px;
+ padding:4px 9px;
+ border:1px solid var(--dc-accent);
+ border-radius:999px;
+ background:transparent;
+ color:var(--dc-accent-strong);
+ font-size:10px;
+ font-weight:900;
+ letter-spacing:1px;
+}
+@media(max-width:560px){
+ #utilities-content.panel{padding:18px 15px}
+ #utilities-content .utility-mode-bar{
+  align-items:stretch;
+  flex-direction:column;
+  gap:10px;
+  margin-bottom:17px;
+  padding:0 0 14px;
+ }
+ #utilities-content .utility-mode-bar>.btn{width:100%;min-height:42px}
 }
 
 /* Android Chromium can mispaint adjacent nested translucent surfaces on phones.
