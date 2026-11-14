@@ -6,8 +6,15 @@ trap 'rm -rf "$TMP"' EXIT
 
 bash -n "$ROOT/bin/android-devconsole"
 bash -n "$ROOT/install.sh"
-python3 -m py_compile "$ROOT/web/server.py" "$ROOT/web/project_import.py" "$ROOT/web/update_support.py" \
-  "$ROOT/tools/gradle_distribution.py" "$ROOT/tools/termux_backup.py" "$ROOT/tools/keystore-manager.sh" "$ROOT/tests/backup-test.py" "$ROOT/tests/gradle-distribution-test.py"
+python3 - "$ROOT" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+for folder in ("web", "tools", "tests"):
+    for path in sorted((root / folder).rglob("*.py")):
+        compile(path.read_text(encoding="utf-8"), str(path.relative_to(root)), "exec")
+PY
 
 # A stale source checkout must refuse to overwrite an installed Studio runtime.
 STUDIO_HOME="$TMP/studio-home"
@@ -40,11 +47,15 @@ PROFILE="$TMP/termux-home/.config/android-devconsole/profiles/localvault.conf"
 [[ -x "$TMP/prefix/bin/android-devconsole" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/server.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/project_import.py" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/project_security.py" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/signer_policy.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/index.html" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/studio.css" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/studio.js" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/manifest.webmanifest" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/tools/gradle_distribution.py" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/tools/artifact_validation.py" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/tools/bounded_log.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/tools/termux_backup.py" ]]
 [[ -x "$TMP/prefix/share/android-devconsole/web/tools/keystore-manager.sh" ]]
 [[ "$(stat -c '%a' "$TMP/prefix/share/android-devconsole/web/tools/keystore-manager.sh")" == 700 ]]
