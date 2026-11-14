@@ -1577,7 +1577,9 @@ function formatBytes(bytes){
     status.classList.add(ready?"status-result-success":"status-result-warning");
    }
    if(meta)meta.textContent=record
-    ?record.filename+" · "+formatBytes(Number(record.size_bytes)||0)+" · Validation: "+validationState
+    ?record.filename+" · "+formatBytes(Number(record.size_bytes)||0)+" · Validation: "+validationState+
+     ((record.validation&&record.validation.version_name)||(record.validation&&record.validation.version_code)
+      ?" · "+[record.validation.version_name,record.validation.version_code].filter(Boolean).join(" / "):"")
     :(item.kind==="aab"?"Build a Release AAB to enable download":"Build this variant to generate an APK");
    if(!ready){
     hint.textContent=record

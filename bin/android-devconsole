@@ -128,6 +128,10 @@ RELEASE_APK_MIN_BYTES=""
 RELEASE_APK_REQUIRE_SIGNATURE=""
 RELEASE_APK_REQUIRE_METADATA=""
 RELEASE_EXPECTED_SIGNER_SHA256=""
+ANDROID_VERSION_NAME=""
+ANDROID_VERSION_CODE=""
+ANDROID_FLAVOR=""
+ANDROID_BUILD_TYPE=""
 BUNDLETOOL_PATH=""
 BUNDLETOOL_SHA256=""
 SIGNING_MODE="unsigned"
@@ -193,6 +197,10 @@ load_profile() {
   RELEASE_APK_REQUIRE_SIGNATURE=""
   RELEASE_APK_REQUIRE_METADATA=""
   RELEASE_EXPECTED_SIGNER_SHA256=""
+  ANDROID_VERSION_NAME=""
+  ANDROID_VERSION_CODE=""
+  ANDROID_FLAVOR=""
+  ANDROID_BUILD_TYPE=""
   BUNDLETOOL_PATH=""
   BUNDLETOOL_SHA256=""
   SIGNING_MODE="unsigned"
@@ -229,6 +237,10 @@ load_profile() {
   GRADLE_ARGS="${GRADLE_ARGS:---no-daemon}"
   APK_RELATIVE_PATH="${APK_RELATIVE_PATH:-app/build/outputs/apk/debug/app-debug.apk}"
   ANDROID_PACKAGE="${ANDROID_PACKAGE:-}"
+  ANDROID_VERSION_NAME="${ANDROID_VERSION_NAME:-}"
+  ANDROID_VERSION_CODE="${ANDROID_VERSION_CODE:-}"
+  ANDROID_FLAVOR="${ANDROID_FLAVOR:-}"
+  ANDROID_BUILD_TYPE="${ANDROID_BUILD_TYPE:-}"
   GRADLE_RELEASE_TASKS="${GRADLE_RELEASE_TASKS:-assembleRelease}"
   RELEASE_APK_RELATIVE_PATH="${RELEASE_APK_RELATIVE_PATH:-app/build/outputs/apk/release/app-release.apk}"
   RELEASE_AAB_RELATIVE_PATH="${RELEASE_AAB_RELATIVE_PATH:-app/build/outputs/bundle/release/app-release.aab}"
@@ -1006,6 +1018,8 @@ PY
   fi
   if [[ -n "$ANDROID_PACKAGE" ]]; then
     validation_command+=(--expected-package "$ANDROID_PACKAGE")
+    if [[ -n "$ANDROID_VERSION_NAME" ]]; then validation_command+=(--expected-version-name "$ANDROID_VERSION_NAME"); fi
+    if [[ -n "$ANDROID_VERSION_CODE" ]]; then validation_command+=(--expected-version-code "$ANDROID_VERSION_CODE"); fi
   fi
   if [[ -n "$BUNDLETOOL_PATH" ]]; then validation_command+=(--bundletool-path "$BUNDLETOOL_PATH"); fi
   if [[ -n "$BUNDLETOOL_SHA256" ]]; then validation_command+=(--bundletool-sha256 "$BUNDLETOOL_SHA256"); fi
@@ -1035,6 +1049,8 @@ validate_release_aab_artifact() {
     --require-signature --require-metadata --require-release-tools)
   [[ -n "$RELEASE_EXPECTED_SIGNER_SHA256" ]] && validation_command+=(--expected-signer "$RELEASE_EXPECTED_SIGNER_SHA256")
   [[ -n "$ANDROID_PACKAGE" ]] && validation_command+=(--expected-package "$ANDROID_PACKAGE")
+  [[ -n "$ANDROID_VERSION_NAME" ]] && validation_command+=(--expected-version-name "$ANDROID_VERSION_NAME")
+  [[ -n "$ANDROID_VERSION_CODE" ]] && validation_command+=(--expected-version-code "$ANDROID_VERSION_CODE")
   [[ -n "$BUNDLETOOL_PATH" ]] && validation_command+=(--bundletool-path "$BUNDLETOOL_PATH")
   [[ -n "$BUNDLETOOL_SHA256" ]] && validation_command+=(--bundletool-sha256 "$BUNDLETOOL_SHA256")
   local output
