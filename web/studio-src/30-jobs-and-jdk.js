@@ -311,7 +311,10 @@
   if(currentHome&&[...homeSelect.options].some(option=>option.value===currentHome))homeSelect.value=currentHome;
   else homeSelect.value="";
   syncCustomSelect(homeSelect);syncCustomSelect($("jdkSelection"));
+  const jdkOptions=panel.querySelector(".jdk-settings-disclosure");
+  if(jdkOptions&&mode==="custom")jdkOptions.open=true;
   if(!inspection){
+   if(jdkOptions&&jdkManagerMissing)jdkOptions.open=true;
    $("jdkStatus").textContent=jdkLoading?"Checking…":"Not checked";
    $("jdkDetails").textContent=jdkManagerMissing
     ?"The JDK manager is missing. Use Repair DevConsole JDK tools to restore it from your source checkout."
@@ -344,6 +347,7 @@
   }
   const missingToolchain=(inspection.warnings||[]).some(item=>String(item).startsWith("Project toolchain JDK(s) not currently installed:"));
   const needsJdkInstall=!inspection.ok||missingToolchain;
+  if(jdkOptions&&(needsJdkInstall||jdkManagerMissing))jdkOptions.open=true;
   if(inspection.ok&&!missingToolchain){
    $("jdkStatus").textContent=mode==="custom"?"Manual override":"Auto · Java "+selected.version;
    $("jdkStatus").className="pill jdk-status";
@@ -369,7 +373,7 @@
   if(jdkLoading){renderBuildAvailability();return null;}
   if(!force&&jdkInspection&&jdkLastLoadedSlug===selectedProfileSlug){renderJdkSettings();return jdkInspection;}
   const expected=selectedProfileSlug;
-  jdkLoading=true;$("jdkFeedback").textContent="Checking installed JDKs and this project Gradle requirements…";
+  jdkLoading=true;$("jdkFeedback").textContent="Checking Java compatibility…";
   $("jdkStatus").textContent="Checking…";$("saveJdkPreference").disabled=true;renderBuildAvailability();
   try{
    const data=await api("/api/jdk");
@@ -377,7 +381,7 @@
    jdkInspection=data;jdkLastLoadedSlug=expected;jdkManagerMissing=false;
    $("jdkSelection").value=(profile&&profile.jdk_selection)||"auto";
    renderJdkSettings();
-   $("jdkFeedback").textContent=data.ok?"Project-compatible JDK detected.":"Review the JDK details before starting a local build.";
+   $("jdkFeedback").textContent=data.ok?"Compatible Java is ready.":"Java setup needs attention. Open Java settings for details.";
    return data;
   }catch(error){
    if(expected===selectedProfileSlug){
