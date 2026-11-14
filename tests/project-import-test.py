@@ -70,7 +70,11 @@ class ProjectImportTests(unittest.TestCase):
                     (app / "build.gradle.kts").write_text(
                         'plugins { id("com.android.application") }\\n'
                         'android { namespace = "com.betawatch.app"\\n'
-                        'defaultConfig { applicationId = "com.betawatch.app" } }\\n'
+                        'defaultConfig { applicationId = "com.betawatch.app"\n'
+                        'versionName = "1.4.2"\n'
+                        'versionCode = 10402 }\n'
+                        'productFlavors {\n free { dimension = "tier" }\n paid { dimension = "tier" }\n }\n'
+                        'buildTypes {\n debug {}\n release {}\n } }\n'
                     )
                 elif repo.endswith("/PodLink"):
                     (dest / "build.sh").write_text(
@@ -130,6 +134,16 @@ class ProjectImportTests(unittest.TestCase):
         self.assertIn("APK_RELATIVE_PATH=app/build/outputs/apk/debug/app-debug.apk", content)
         self.assertIn("RELEASE_APK_RELATIVE_PATH=app/build/outputs/apk/release/app-release.apk", content)
         self.assertIn("ANDROID_PACKAGE=com.betawatch.app", content)
+        self.assertIn("ANDROID_VERSION_NAME=1.4.2", content)
+        self.assertIn("ANDROID_VERSION_CODE=10402", content)
+        self.assertEqual(importer._profile_assignment(profile, "ANDROID_VERSION_NAME_SOURCE"), "build.gradle.kts literal defaultConfig.versionName")
+        self.assertEqual(importer._profile_assignment(profile, "ANDROID_VERSION_CODE_SOURCE"), "build.gradle.kts literal defaultConfig.versionCode")
+        self.assertEqual(importer._profile_assignment(profile, "ANDROID_FLAVOR_CANDIDATES"), "free,paid")
+        self.assertEqual(importer._profile_assignment(profile, "ANDROID_BUILD_TYPE_CANDIDATES"), "debug,release")
+        self.assertEqual(result["version_name_confidence"], "high")
+        self.assertEqual(result["version_code_confidence"], "high")
+        self.assertEqual(result["flavor_candidates"], ["free", "paid"])
+        self.assertEqual(result["build_type_candidates"], ["debug", "release"])
         self.assertIn("GITHUB_REPO=kullurumanoj/BetaWatch", content)
         self.assertIn("GITHUB_SIGNING_ENVIRONMENT=production-release", content)
         self.assertEqual((self.config / "active-profile").read_text().strip(), str(profile))
@@ -144,7 +158,7 @@ class ProjectImportTests(unittest.TestCase):
         self.assertEqual(result["application_id_source"], "README.md declaration")
         self.assertEqual(result["application_id_confidence"], "low")
         self.assertEqual(result["module_detection_confidence"], "low")
-        self.assertIn("Version, flavor and build type", result["prebuild_metadata_note"])
+        self.assertIn("literal defaultConfig version values", result["prebuild_metadata_note"])
         self.assertIn("GRADLE_PROJECT_DIR=.build-source/PodLink", content)
         self.assertIn("GRADLE_PREPARE_SCRIPT=build.sh", content)
         self.assertIn("GRADLE_PREPARE_ARGS=--extract-only", content)
