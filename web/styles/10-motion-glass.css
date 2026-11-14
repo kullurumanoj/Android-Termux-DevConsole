@@ -344,7 +344,7 @@ body{
 .github-repo-details{min-width:0;flex:1}
 
 /* Clear visual separation between the five-step build workflow and workspace tools. */
-#utilities-content{position:relative;border-color:var(--line-strong);border-top:5px solid var(--accent);background:linear-gradient(155deg,var(--surface-soft) 0%,var(--surface) 48%);box-shadow:var(--shadow)}
+#utilities-content{position:relative;border-color:var(--line-strong);background:linear-gradient(155deg,var(--surface-soft) 0%,var(--surface) 48%);box-shadow:var(--shadow)}
 .utility-mode-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 22px;padding:13px 15px;border:1px solid var(--line);border-radius:15px;background:var(--accent-soft)}
 .utility-mode-copy{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
 .utility-mode-tag{display:inline-flex;align-items:center;min-height:27px;padding:4px 9px;border:1px solid var(--accent);border-radius:999px;color:var(--accent-strong);font-size:10px;font-weight:900;letter-spacing:1px;white-space:nowrap}
