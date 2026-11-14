@@ -90,6 +90,12 @@ class SignerPolicyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 policy.write_rotation_history(root, "sample-project", [record])
 
+    def test_missing_profile_history_is_empty_even_when_directory_exists(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp) / "signer-rotations"
+            folder.mkdir(mode=0o700)
+            self.assertEqual(policy.read_rotation_history(Path(temp), "other-project"), [])
+
     def test_history_entry_count_is_bounded(self):
         with tempfile.TemporaryDirectory() as temp:
             records = [policy.make_rotation_record("", f"{i:064x}") for i in range(101)]
