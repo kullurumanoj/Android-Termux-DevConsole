@@ -1,0 +1,333 @@
+  function branchCommitDate(value){
+   if(value===null||value===undefined||value==="")return null;
+   const numeric=typeof value==="number"?value:
+    (typeof value==="string"&&/^\d+(?:\.\d+)?$/.test(value.trim())?Number(value):NaN);
+   if(Number.isFinite(numeric)&&numeric<=0)return null;
+   const date=new Date(Number.isFinite(numeric)?(numeric<1e12?numeric*1000:numeric):value);
+   return Number.isNaN(date.getTime())?null:date;
+  }
+  function branchUpdatedLabel(value){
+   const date=branchCommitDate(value);if(!date)return "Last updated timestamp unavailable";
+   const exact=new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"medium"}).format(date);
+   const elapsed=Math.max(0,Date.now()-date.getTime());let relative="";
+   if(elapsed<3600000)relative=Math.max(1,Math.round(elapsed/60000))+"m ago";
+   else if(elapsed<86400000)relative=Math.round(elapsed/3600000)+"h ago";
+   else if(elapsed<604800000)relative=Math.round(elapsed/86400000)+"d ago";
+   return "Last updated "+exact+(relative?" · "+relative:"");
+  }
+  function closeSourceBranchMenu(restoreFocus){
+   const menu=$("updateBranchMenu"),trigger=$("updateBranch");
+   if(!menu||menu.classList.contains("hidden"))return;
+   menu.classList.add("hidden");trigger.setAttribute("aria-expanded","false");
+   $("studioUpdates").classList.remove("branch-menu-open");
+   if(restoreFocus)trigger.focus();
+  }
+  function openSourceBranchMenu(){
+   const menu=$("updateBranchMenu"),trigger=$("updateBranch");
+   if(trigger.disabled)return;
+   $("studioUpdates").classList.add("branch-menu-open");
+   menu.classList.remove("hidden");trigger.setAttribute("aria-expanded","true");
+   const selected=menu.querySelector('[aria-checked="true"]')||menu.querySelector("[data-branch]");
+   if(selected)selected.focus();
+  }
+  function updateSourceBranchTrigger(){
+   const selected=sourceBranches.find(item=>item.name===selectedSourceBranch);
+   $("updateBranchLabel").textContent=selectedSourceBranch||"Choose a branch";
+   $("updateBranchLabel").title=selectedSourceBranch||"Choose a branch";
+   $("updateBranch").setAttribute("aria-label","DevConsole source branch: "+(selectedSourceBranch||"Choose a branch"));
+   $("updateBranchSubtext").textContent=selected&&selected.installed?"Installed DevConsole source":"Switch DevConsole source";
+   $("updateBranchMeta").textContent=selected?branchUpdatedLabel(selected.last_commit_at):"Last updated —";
+   $("updateBranchCount").textContent=sourceBranches.length+" "+(sourceBranches.length===1?"branch":"branches");
+   $("updateBranchOptions").querySelectorAll("[data-branch]").forEach(button=>{
+    const active=button.dataset.branch===selectedSourceBranch;
+    button.setAttribute("aria-checked",active?"true":"false");button.classList.toggle("selected",active);
+   });
+  }
+  function renderSourceBranchOptions(){
+   const list=$("updateBranchOptions");list.replaceChildren();
+   sourceBranches.forEach(item=>{
+    const option=document.createElement("button");option.type="button";option.className="branch-option";
+    option.dataset.branch=item.name;option.setAttribute("role","menuitemradio");
+    option.setAttribute("aria-checked",item.name===selectedSourceBranch?"true":"false");
+    const top=document.createElement("span");top.className="branch-option-top";
+    const name=document.createElement("strong");name.className="branch-option-name";name.textContent=item.name;top.appendChild(name);
+    if(item.installed){const badge=document.createElement("span");badge.className="branch-installed-badge";badge.textContent="Installed";top.appendChild(badge);}
+    const date=document.createElement("time");date.className="branch-option-date";
+    const committedAt=branchCommitDate(item.last_commit_at);
+    if(committedAt){date.dateTime=committedAt.toISOString();date.title="Commit timestamp (UTC): "+committedAt.toISOString();}
+    date.textContent=branchUpdatedLabel(item.last_commit_at);
+    const message=document.createElement("span");message.className="branch-option-message";message.textContent=item.message||"No commit summary";
+    option.append(top,date,message);
+    option.addEventListener("click",()=>{
+     selectedSourceBranch=item.name;updateSourceBranchTrigger();closeSourceBranchMenu(true);
+     updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");checkUpdates(true);
+    });
+    option.addEventListener("keydown",event=>{
+     if(event.key!=="ArrowDown"&&event.key!=="ArrowUp")return;
+     event.preventDefault();const choices=[...list.querySelectorAll("[data-branch]")];
+     const index=choices.indexOf(option),next=(index+(event.key==="ArrowDown"?1:-1)+choices.length)%choices.length;
+     choices[next].focus();
+    });
+    list.appendChild(option);
+   });
+  }
+  async function refreshUpdateBranchList(preserveSelection=true){
+   const trigger=$("updateBranch"),previous=selectedSourceBranch;
+   trigger.disabled=true;
+   try{
+    const data=await api("/api/update-branches");
+    if(!data.ok)throw new Error(data.error||"Could not list DevConsole source branches.");
+    installedUpdateBranch=data.installed_branch||"main";
+    sourceBranches=Array.isArray(data.branches)?data.branches.slice():[];
+    if(!sourceBranches.some(item=>item.name===installedUpdateBranch)){
+     sourceBranches.unshift({name:installedUpdateBranch,installed:true,last_commit_at:"",message:""});
+    }
+    selectedSourceBranch=preserveSelection&&previous&&sourceBranches.some(item=>item.name===previous)
+     ?previous:installedUpdateBranch;
+    renderSourceBranchOptions();updateSourceBranchTrigger();
+    return {selectedBranch:selectedSourceBranch,selectionChanged:!!(previous&&previous!==selectedSourceBranch)};
+   }finally{
+    trigger.disabled=sourceBranches.length===0;
+   }
+  }
+  async function checkUpdates(manual){
+   let refreshFailed=false,selectionChanged=false;
+    $("updateTechnicalDetails").classList.add("hidden");
+   $("checkUpdates").disabled=true;
+   try{
+    if(manual){
+     $("updateText").textContent="Refreshing source branches from GitHub…";
+     try{const refreshed=await refreshUpdateBranchList(true);selectionChanged=refreshed.selectionChanged;}
+     catch(error){refreshFailed=true;throw error;}
+    }
+    const selectedBranch=selectedSourceBranch;
+    if(!selectedBranch){
+     updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
+     $("updateText").textContent="Source branch list unavailable. Tap Check to retry loading branches.";return;
+    }
+    $("updateText").textContent="Checking "+selectedBranch+" on GitHub…";
+    const data=await api("/api/update-check?branch="+encodeURIComponent(selectedBranch));
+    if(!data.ok)throw new Error(data.error||"The update service returned an unavailable response.");
+    installedUpdateBranch=data.installed_branch||installedUpdateBranch||"main";
+    checkedUpdateBranch=data.branch;updateCommit=data.latest_sha;
+    const switching=!!data.branch_switch,technical=$("updateTechnicalDetails");
+    $("updateTechnicalText").textContent=switching?"Installed: "+installedUpdateBranch+" · "+(data.installed_short||"unavailable")+" → "+data.branch+" · "+(data.latest_short||"unavailable"):"Installed and latest: "+data.branch+" · revision "+(data.latest_short||"unavailable");
+    if(data.update_available){
+     $("updateText").textContent=switching?"A DevConsole source switch is available for "+data.branch+".":"A DevConsole update is available for "+data.branch+".";
+     if(selectionChanged)$("updateText").textContent="The previous branch is no longer available. "+$("updateText").textContent;
+     $("applyUpdate").textContent=switching?"Switch & update":"Update";$("applyUpdate").classList.remove("hidden");
+    }else{
+     $("updateText").textContent="DevConsole is up to date on "+data.branch+".";
+     if(selectionChanged)$("updateText").textContent="The previous branch is no longer available. "+$("updateText").textContent;
+     $("applyUpdate").classList.add("hidden");
+    }
+   }catch(error){
+    updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
+    $("updateTechnicalDetails").classList.remove("hidden");$("updateTechnicalText").textContent=error.message;
+    $("updateText").textContent=refreshFailed?"Could not refresh source branches. Check GitHub access and retry.":"Could not check for updates. Check GitHub access and retry.";
+   }finally{$("checkUpdates").disabled=false;$("updateBranch").disabled=sourceBranches.length===0;}
+  }
+ async function loadUpdateBranches(){
+   const trigger=$("updateBranch");trigger.disabled=true;$("updateBranchLabel").textContent="Loading branches…";
+   $("updateBranchSubtext").textContent="Reading private repository";$("updateBranchMeta").textContent="Loading last-updated dates…";
+   try{
+    await refreshUpdateBranchList(false);
+    await checkUpdates(false);
+   }catch(e){
+    sourceBranches=[];selectedSourceBranch="";$("updateBranchLabel").textContent="Branches unavailable";
+    $("updateBranchSubtext").textContent="Tap Check to retry";$("updateBranchMeta").textContent="Last updated unavailable";
+    $("updateBranchCount").textContent="Unavailable";$("updateBranchOptions").replaceChildren();trigger.disabled=true;
+    updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
+    $("updateTechnicalDetails").classList.remove("hidden");$("updateTechnicalText").textContent=e.message;$("updateText").textContent="DevConsole source branches are unavailable. Tap Check to retry.";
+   }
+  }
+  async function applyUpdate(){
+   const target=checkedUpdateBranch||selectedSourceBranch,source=installedUpdateBranch||"current";
+   if(!updateCommit||!target)return;
+   const switching=target!==source;
+   const message=switching
+    ?"Switch the DevConsole source from "+source+" to "+target+"? Only the DevConsole CLI and dashboard runtime will be replaced. Your project checkout, project branches, build worktrees, profiles, signing files and build outputs will not be changed."
+    :"Update the DevConsole source from "+target+"? Only the DevConsole CLI and dashboard runtime will be replaced. Your project checkout, profiles, signing files and build outputs will not be changed.";
+   if(!(await confirmAction(message,switching?"Switch DevConsole source":"Install Studio update",switching?"Switch & update":"Update")))return;
+   let restartPending=false;
+   $("applyUpdate").disabled=true;$("checkUpdates").disabled=true;$("updateBranch").disabled=true;closeSourceBranchMenu(false);
+   try{
+    beginOperation("studio-update",switching?"Switching DevConsole to "+target:"Updating DevConsole from "+target,"Submitting update to Termux…");
+    let started;try{started=await postWithQueue("/api/update",{branch:target,commit_sha:updateCommit},"DevConsole update");}
+    catch(error){operationFailure(error.message,false,"studio-update");throw error;}
+    const job=await pollJob(started.job_id,"studio-update");
+    if(job.status==="completed"){
+     restartPending=true;
+     $("updateText").textContent="DevConsole source switched to "+target+". Restarting Studio…";
+     setTimeout(()=>location.reload(),2500);
+    }else notify((job.output||"Update failed.").slice(-1200));
+   }catch(e){notify(e.message);}
+   finally{
+    if(!restartPending){$("applyUpdate").disabled=false;$("checkUpdates").disabled=false;$("updateBranch").disabled=false;}
+   }
+  }
+ async function configureKeystore(){
+  const file=$("releaseKeystoreFile").files[0],alias=$("releaseKeyAlias").value.trim(),password=$("releaseKeystorePassword").value;
+  if(!file||!alias||!password)throw new Error("Choose your existing production keystore and enter its alias and password.");
+  $("configureReleaseKey").disabled=true;
+  $("releaseSigningFeedback").textContent="Uploading privately and validating the existing signing key…";
+  try{
+   const uploaded=await api("/api/keystore-upload",{method:"POST",headers:{"Content-Type":"application/octet-stream","X-File-Name":encodeURIComponent(file.name)},body:file});
+   await startAction("localkey",[uploaded.path,alias,password],"Validating release keystore");
+   await startAction("signmode",["local"],"Enabling Local Termux release signing");
+   editingReleaseKey=false;
+   await refreshState();renderExecution();
+   $("releaseSigningFeedback").textContent="Production keystore validated and saved. Passwords are not retained.";
+  }finally{
+   $("releaseKeystorePassword").value="";$("releaseKeystoreFile").value="";
+   $("configureReleaseKey").disabled=false;
+  }
+ }
+
+ async function createNewReleaseKeystore(){
+  const path=$("newReleaseKeyPath").value.trim(),alias=$("newReleaseKeyAlias").value.trim();
+  const validityYears=Number($("newReleaseKeyValidity").value);
+  const validityDays=String(Math.round(validityYears*365));
+  const first=$("newReleaseFirstName").value.trim(),last=$("newReleaseLastName").value.trim();
+  const unit=$("newReleaseUnit").value.trim(),organization=$("newReleaseOrganization").value.trim();
+  const city=$("newReleaseCity").value.trim(),state=$("newReleaseState").value.trim(),country=$("newReleaseCountry").value.trim().toUpperCase();
+  const store=$("newReleaseStorePassword").value;
+  const storeConfirm=$("newReleaseStorePasswordConfirm").value;
+  const key=store,keyConfirm=storeConfirm;
+  const certificateFields=[first,last,unit,organization,city,state];
+  if(!path||!alias||!first||!last||!store||!storeConfirm)
+   throw new Error("Complete the keystore path, alias, first and last name, and password confirmation.");
+  if(!/^[A-Za-z0-9_.-]{1,128}$/.test(alias))throw new Error("Use letters, numbers, dots, underscores or hyphens for the key alias.");
+  if(!/^(~\/|\/|[A-Za-z0-9_.-])/.test(path)||!/[.]((jks)|(keystore))$/i.test(path))throw new Error("Enter a valid .jks or .keystore file path.");
+  if(!Number.isInteger(validityYears)||validityYears<1||validityYears>100)throw new Error("Certificate validity must be between 1 and 100 years.");
+  if(country&&!/^[A-Z]{2}$/.test(country))throw new Error("Country code must contain two letters, such as IN or US.");
+  if(certificateFields.some(value=>value.length>128||/[,+=<>#;"\\]/.test(value)))throw new Error("Certificate fields must be at most 128 characters and cannot contain X.500 separator characters.");
+  if(store.length<6)throw new Error("Use a password with at least 6 characters.");
+  if(store!==storeConfirm)throw new Error("The password confirmation does not match.");
+  const replacementWarning=editingReleaseKey
+   ?"This changes the active signing key for "+(profile&&profile.name?profile.name:"this project profile")+" only. Other DevConsole project profiles and their keystores are not changed. The previous keystore file is retained. APKs signed with the new key normally cannot update installations signed with the previous key."
+   :"This creates a separate signing identity for "+(profile&&profile.name?profile.name:"this project profile")+". Other project profiles and their keystores are not changed. A different key normally cannot update an app installed with another key.";
+  if(!await confirmAction(replacementWarning+" The new keystore will be created at "+path+". Continue only if this is the correct app/profile and, for an existing app, your Play App Signing/key-rotation setup supports it.","Create new signing key",editingReleaseKey?"Use new key for this project":"Generate key"))return;
+  const button=$("createReleaseKey");button.disabled=true;
+  $("createReleaseKeyFeedback").textContent="Generating and validating the keystore at the selected private Termux path…";
+  try{
+   const inputs=[path,alias,validityDays,first,last,unit,organization,city,state,country,store,key,...(editingReleaseKey?["replace"]:[])];
+   await startAction("createkey",inputs,"Creating new release signing key");
+   $("releaseKeyAlias").value=alias;editingReleaseKey=false;
+   renderExecution();
+   $("createReleaseKeyFeedback").textContent="New keystore created and validated at "+path+". Passwords were not retained.";
+  }finally{
+   $("newReleaseStorePassword").value="";$("newReleaseStorePasswordConfirm").value="";
+   button.disabled=false;
+  }
+ }
+ async function exportReleaseKeystore(){
+  if(!await confirmAction("Copy the signing key file to Android shared storage? This is a direct keystore copy, not an additionally encrypted backup archive. The private-key entry remains protected by the keystore password, but shared storage may be accessible to other apps. For safer long-term protection, use encrypted Backup & Restore.","Export signing key","Copy key"))return;
+  await settingsAction("exportkey",[]);
+  notify("Signing key copied to Android storage. Keep that copy private.","success");
+ }
+ async function enableLocalReleaseSigning(){
+  await settingsAction("signmode",["local"]);
+  await refreshState();renderExecution();
+ }
+ async function settingsAction(action,inputs){return await startAction(action,inputs||[],action);}
+
+ let backupFolderRelative="",backupFolderCurrentPath="",backupFolderTargetId="backupDestinationPath";
+ async function loadBackupFolder(relativePath=""){
+  const list=$("backupFolderList"),up=$("backupFolderUp"),choose=$("backupFolderChoose");
+  list.replaceChildren();up.disabled=true;choose.disabled=true;
+  $("backupFolderCurrentPath").textContent="Loading folder…";
+  const data=await api("/api/backup/locations?path="+encodeURIComponent(relativePath));
+  backupFolderRelative=data.relative_path||"";
+  backupFolderCurrentPath=data.path||"";
+  $("backupFolderCurrentPath").textContent=backupFolderCurrentPath;
+  up.disabled=!!data.is_root;
+  choose.disabled=false;
+  up.onclick=()=>loadBackupFolder(data.parent||"").catch(error=>notify(error.message,"error"));
+  const folders=Array.isArray(data.folders)?data.folders:[];
+  if(!folders.length){
+   const empty=document.createElement("p");empty.className="hint";empty.textContent="No subfolders here. You can use this folder or enter a new path on the Backup screen.";list.append(empty);
+  }else{
+   folders.forEach(folder=>{
+    const button=document.createElement("button");button.type="button";button.className="backup-folder-item";button.textContent=folder.name;
+    button.onclick=()=>loadBackupFolder(folder.relative_path).catch(error=>notify(error.message,"error"));
+    list.append(button);
+   });
+  }
+ }
+ async function openBackupFolderPicker(targetInput="backupDestinationPath"){
+  backupFolderTargetId=targetInput==="backupLocalPath"?"backupLocalPath":"backupDestinationPath";
+  const dialog=$("backupFolderDialog");
+  if(!dialog.open)dialog.showModal();
+  try{await loadBackupFolder("");}
+  catch(error){
+   $("backupFolderCurrentPath").textContent="Shared storage unavailable";
+   $("backupFolderList").textContent=error.message;
+   $("backupFolderChoose").disabled=true;
+   notify(error.message,"error");
+  }
+ }
+ function chooseBackupFolder(){
+  if(!backupFolderCurrentPath)return;
+  $(backupFolderTargetId).value=backupFolderCurrentPath;
+  if(backupFolderTargetId==="backupLocalPath"){
+   $("backupRestoreFeedback").textContent="Local restore folder selected: "+backupFolderCurrentPath;
+  }else{
+   $("backupCreateFeedback").textContent="Local backup folder selected: "+backupFolderCurrentPath;
+  }
+  $("backupFolderDialog").close();
+ }
+ function useDefaultBackupFolder(){
+  $("backupDestinationPath").value="";
+  $("backupCreateFeedback").textContent="Default backup folder selected: ~/storage/shared/TermuxPortable";
+ }
+
+ async function submitBackupAction(action,buttonId){
+  const button=$(buttonId),isBackup=action.startsWith("backup-");
+  const passphrase=isBackup?$("backupPassphrase").value:$("backupRestorePassphrase").value;
+  const confirmation=$("backupPassphraseConfirm").value;
+  const repoName=$("backupRepo").value.trim();
+  const localPath=$("backupLocalPath").value.trim();
+  const backupDestination=$("backupDestinationPath").value.trim();
+  const effectiveDestination=backupDestination||"~/storage/shared/TermuxPortable";
+  const releaseTag=$("backupGithubTag").value.trim();
+  const feedback=$(isBackup?"backupCreateFeedback":"backupRestoreFeedback");
+  if(passphrase.length<12){feedback.textContent="Use an encryption passphrase with at least 12 characters.";notify("Encryption passphrase must be at least 12 characters.","error");return;}
+  if(isBackup&&passphrase!==confirmation){feedback.textContent="The confirmation does not match the encryption passphrase.";notify("The passphrases do not match.","error");return;}
+  let inputs=[],label="",confirmationText="";
+  if(action==="backup-local"){
+   label="Create encrypted local Termux snapshot";
+   inputs=[passphrase,backupDestination];
+   confirmationText="Create an encrypted snapshot in "+effectiveDestination+"? The folder must be inside Android shared storage so it survives a Termux reinstall. The backup includes your projects, shell settings, GitHub CLI credentials, SSH keys, local signing keys and package inventory. Generated build output and caches are excluded. Nothing will be uploaded to GitHub.";
+  }else if(action==="backup-github"){
+   label="Create and upload encrypted Termux snapshot";
+   inputs=[repoName,passphrase,backupDestination];
+   confirmationText="Create a local encrypted snapshot in "+effectiveDestination+" and upload that same encrypted file to a GitHub Release? The local folder must be inside Android shared storage. DevConsole will create the requested repository if missing, verify that it is private, and refuse to upload to a public repository. Your plaintext data and passphrase are never committed to Git.";
+  }else if(action==="restore-local"){
+   label="Restore encrypted local Termux snapshot";
+   inputs=[localPath,passphrase];
+   confirmationText="Restore the selected local snapshot file, or the newest snapshot in the selected folder? Leave the path blank to use TermuxPortable. Matching files in Termux HOME and PREFIX/etc will be replaced. Other files will remain. Saved packages will be reinstalled from current repositories.";
+  }else{
+   label="Restore encrypted Termux snapshot from GitHub";
+   inputs=[repoName,releaseTag,passphrase];
+   confirmationText="Download and restore the newest published backup (or the specified Release tag) from the private GitHub repository? Matching files will be replaced; files absent from the snapshot will remain. The archive will be checksum-verified and GPG-authenticated before extraction.";
+  }
+  if(action==="restore-local"||action==="restore-github"){
+   if(!(await confirmAction(confirmationText,"Confirm Termux restore","Verify and restore")))return;
+  }else if(!(await confirmAction(confirmationText,"Confirm encrypted backup","Create backup")))return;
+  button.disabled=true;feedback.textContent=label+"…";
+  try{
+   const result=await startAction(action,inputs,label,false,"backup");
+   const output=String(result&&result.job&&result.job.output||"").trim();
+   feedback.textContent=(label+" completed.")+(output?"\n"+output.slice(-1800):"");
+   notify(label+" completed.","success");
+  }catch(error){
+   feedback.textContent=label+" failed: "+error.message;
+   notify(error.message,"error");
+  }finally{
+   $("backupPassphrase").value="";$("backupPassphraseConfirm").value="";$("backupRestorePassphrase").value="";
+   button.disabled=false;
+  }
+ }
+
+ let studioSelectGlobalEventsBound=false;
