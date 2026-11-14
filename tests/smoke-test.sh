@@ -60,6 +60,16 @@ PROFILE="$TMP/termux-home/.config/android-devconsole/profiles/localvault.conf"
 [[ -s "$TMP/prefix/share/android-devconsole/web/tools/gradle_distribution.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/tools/artifact_validation.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/tools/bounded_log.py" ]]
+# Source the installed CLI without opening the interactive menu and exercise the real helper.
+HOME="$TMP/termux-home" PREFIX="$TMP/prefix" ANDROID_DEVCONSOLE_SOURCE_ONLY=1 \
+  bash -c '
+    source "$PREFIX/bin/android-devconsole"
+    expected="$PREFIX/share/android-devconsole/web/tools/bounded_log.py"
+    actual="$(resolve_bounded_log_helper)"
+    [[ "$actual" == "$expected" ]]
+    printf "bounded logger smoke test\n" | bounded_log_stream "$HOME/bounded-log-smoke.log" >/dev/null
+    grep -q "bounded logger smoke test" "$HOME/bounded-log-smoke.log"
+  '
 [[ -s "$TMP/prefix/share/android-devconsole/web/tools/termux_backup.py" ]]
 [[ -x "$TMP/prefix/share/android-devconsole/web/tools/keystore-manager.sh" ]]
 [[ "$(stat -c '%a' "$TMP/prefix/share/android-devconsole/web/tools/keystore-manager.sh")" == 700 ]]

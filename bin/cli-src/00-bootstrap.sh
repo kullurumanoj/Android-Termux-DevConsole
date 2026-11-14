@@ -61,18 +61,25 @@ prompt_value() {
 
 resolve_bounded_log_helper() {
   local candidate script_dir
-  candidate="$WEB_SHARE_DIR/tools/bounded_log.py"
-  [[ -f "$candidate" && ! -L "$candidate" ]] && { printf '%s\\n' "$candidate"; return 0; }
+  local -a candidates=()
+  [[ -n "${WEB_SHARE_DIR:-}" ]] && candidates+=("$WEB_SHARE_DIR/tools/bounded_log.py")
+  [[ -n "${PREFIX:-}" ]] && candidates+=("$PREFIX/share/android-devconsole/web/tools/bounded_log.py")
+  [[ -n "${HOME:-}" ]] && candidates+=("$HOME/.local/share/android-devconsole/web/tools/bounded_log.py")
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-  candidate="$script_dir/../tools/bounded_log.py"
-  [[ -f "$candidate" && ! -L "$candidate" ]] && { printf '%s\\n' "$candidate"; return 0; }
+  candidates+=("$script_dir/../share/android-devconsole/web/tools/bounded_log.py")
+  candidates+=("$script_dir/../tools/bounded_log.py")
+  for candidate in "${candidates[@]}"; do
+    [[ -f "$candidate" && ! -L "$candidate" ]] || continue
+    printf '%s\n' "$candidate"
+    return 0
+  done
   return 1
 }
 
 bounded_log_stream() {
   local destination="$1" helper
   helper="$(resolve_bounded_log_helper)" || {
-    printf 'DevConsole bounded log writer is missing; refusing an unbounded log fallback. Run install.sh again.\\n' >&2
+    printf 'DevConsole bounded log writer is missing; refusing an unbounded log fallback. Run install.sh again.\n' >&2
     return 1
   }
   python3 "$helper" "$destination"
@@ -82,12 +89,12 @@ run_command() {
   local title="$1"; shift
   local log_file="$LOG_DIR/$(date +%Y%m%d-%H%M%S)-$-$RANDOM-$(printf '%s' "$title" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-').log"
   say "$title"
-  printf 'Log: %s\\n\\n' "$log_file"
+  printf 'Log: %s\n\n' "$log_file"
   set +e
   "$@" 2>&1 | bounded_log_stream "$log_file"
   local status=${PIPESTATUS[0]}
   set -e
-  printf '\\nExit code: %s\\n' "$status"
+  printf '\nExit code: %s\n' "$status"
   return "$status"
 }
 

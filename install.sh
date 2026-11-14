@@ -184,6 +184,10 @@ for ((i=0; i<${#INSTALL_TARGETS[@]}; i++)); do
   mv -f -- "${INSTALL_STAGES[$i]}" "${INSTALL_TARGETS[$i]}"
   INSTALL_STAGES[$i]=""
 done
+if [[ ! -s "$SHARE_DIR/tools/bounded_log.py" || -L "$SHARE_DIR/tools/bounded_log.py" ]]; then
+  printf 'Installed bounded log writer is missing or unsafe: %s\n' "$SHARE_DIR/tools/bounded_log.py" >&2
+  exit 1
+fi
 INSTALL_TRANSACTION_ACTIVE=0
 
 if [[ ! -f "$PROFILE_DIR/localvault.conf" ]]; then

@@ -68,6 +68,7 @@ run_check "Diagnostics export secret and path redaction tests" python3 tests/dia
 run_check "AAPT2 compatibility wrapper" bash tests/aapt2-compat-test.sh
 run_check "Installer, dashboard startup/shutdown and signing-profile smoke tests" bash tests/smoke-test.sh
 run_check "Local signing safety integration" bash tests/signing-integration-test.sh
+run_check "Release wrapper and bounded-log source regressions" python3 tests/release-wrapper-source-test.py
 run_check "Keystore creation, replacement and device export safety" bash tests/keystore-manager-test.sh
 run_check "Gradle network-mode and nested-project tests" bash tests/gradle-network-mode-test.sh
 run_check "Legacy Gradle profile auto-repair" bash tests/gradle-profile-repair-test.sh

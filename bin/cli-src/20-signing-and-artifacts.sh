@@ -420,14 +420,14 @@ run_release_gradle() {
     return 1
   }
   command -v python3 >/dev/null 2>&1 || { message "Python 3 missing" "The verified Gradle distribution manager requires Python 3."; return 1; }
-  gradle_user_home="\${GRADLE_USER_HOME:-$HOME/.gradle}"
+  gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
   [[ "$gradle_user_home" == /* ]] || gradle_user_home="$gradle_dir/$gradle_user_home"
   local -a distribution_command=(python3 "$distribution_helper" run
     --gradle-dir "$gradle_dir" --wrapper "$gradle_dir/gradlew"
     --cache-root "$STATE_ROOT/gradle-distributions"
     --gradle-user-home "$gradle_user_home" --require-official)
   local arg
-  for arg in "\${args[@]}"; do
+  for arg in "${args[@]}"; do
     if [[ "$arg" == "--offline" ]]; then distribution_command+=(--offline); break; fi
   done
   set +e
@@ -442,7 +442,7 @@ run_release_gradle() {
     [[ -n "$store_password" && -n "$key_password" ]] || { unset store_password key_password; set -e; message "Password required" "Both passwords must be non-empty."; return 1; }
     (
       cd "$gradle_dir"
-      unset "\${LOCAL_SIGNING_KEYSTORE_PATH_ENV}" "\${LOCAL_SIGNING_STORE_PASSWORD_ENV}" "\${LOCAL_SIGNING_KEY_ALIAS_ENV}" "\${LOCAL_SIGNING_KEY_PASSWORD_ENV}"
+      unset "${LOCAL_SIGNING_KEYSTORE_PATH_ENV}" "${LOCAL_SIGNING_STORE_PASSWORD_ENV}" "${LOCAL_SIGNING_KEY_ALIAS_ENV}" "${LOCAL_SIGNING_KEY_PASSWORD_ENV}"
       export "$LOCAL_SIGNING_KEYSTORE_PATH_ENV=$LOCAL_KEYSTORE_PATH"
       export "$LOCAL_SIGNING_STORE_PASSWORD_ENV=$store_password"
       export "$LOCAL_SIGNING_KEY_ALIAS_ENV=$LOCAL_KEY_ALIAS"
@@ -451,19 +451,19 @@ run_release_gradle() {
         --signing-env-name "$LOCAL_SIGNING_STORE_PASSWORD_ENV"
         --signing-env-name "$LOCAL_SIGNING_KEY_ALIAS_ENV"
         --signing-env-name "$LOCAL_SIGNING_KEY_PASSWORD_ENV"
-        -- "\${tasks[@]}" "\${args[@]}")
-      run_gradle_with_project_jdk "$gradle_dir" "\${distribution_command[@]}"
+        -- "${tasks[@]}" "${args[@]}")
+      run_gradle_with_project_jdk "$gradle_dir" "${distribution_command[@]}"
     ) 2>&1 | redact_stream "$store_password" "$key_password" | bounded_log_stream "$log_file"
-    status=\${PIPESTATUS[0]}
+    status=${PIPESTATUS[0]}
     unset store_password key_password
   else
     (
       cd "$gradle_dir"
-      unset "\${LOCAL_SIGNING_KEYSTORE_PATH_ENV}" "\${LOCAL_SIGNING_STORE_PASSWORD_ENV}" "\${LOCAL_SIGNING_KEY_ALIAS_ENV}" "\${LOCAL_SIGNING_KEY_PASSWORD_ENV}"
-      distribution_command+=(-- "\${tasks[@]}" "\${args[@]}")
-      run_gradle_with_project_jdk "$gradle_dir" "\${distribution_command[@]}"
+      unset "${LOCAL_SIGNING_KEYSTORE_PATH_ENV}" "${LOCAL_SIGNING_STORE_PASSWORD_ENV}" "${LOCAL_SIGNING_KEY_ALIAS_ENV}" "${LOCAL_SIGNING_KEY_PASSWORD_ENV}"
+      distribution_command+=(-- "${tasks[@]}" "${args[@]}")
+      run_gradle_with_project_jdk "$gradle_dir" "${distribution_command[@]}"
     ) 2>&1 | bounded_log_stream "$log_file"
-    status=\${PIPESTATUS[0]}
+    status=${PIPESTATUS[0]}
   fi
   set -e
   printf '\nGradle exit code: %s\n' "$status"
