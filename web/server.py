@@ -48,6 +48,8 @@ except ImportError:
 ROOT = Path(__file__).resolve().parent
 HTML_PATH = ROOT / "index.html"
 CSS_PATH = ROOT / "studio.css"
+MOTION_CSS_PATH = ROOT / "studio-motion.css"
+COMPONENTS_CSS_PATH = ROOT / "studio-components.css"
 SCRIPT_PATH = ROOT / "studio.js"
 OFFLINE_HTML_PATH = ROOT / "offline.html"
 SERVICE_WORKER_PATH = ROOT / "sw.js"
@@ -1952,6 +1954,14 @@ class Handler(BaseHTTPRequestHandler):
         if path=="/studio.css":
             try: payload=CSS_PATH.read_bytes()
             except OSError: self._json(404,{"error":"Studio stylesheet is missing. Run install.sh again."}); return
+            self._send(200,payload,"text/css; charset=utf-8",{"Cache-Control":"no-cache"}); return
+        if path=="/studio-motion.css":
+            try: payload=MOTION_CSS_PATH.read_bytes()
+            except OSError: self._json(404,{"error":"Studio motion stylesheet is missing. Run install.sh again."}); return
+            self._send(200,payload,"text/css; charset=utf-8",{"Cache-Control":"no-cache"}); return
+        if path=="/studio-components.css":
+            try: payload=COMPONENTS_CSS_PATH.read_bytes()
+            except OSError: self._json(404,{"error":"Studio component stylesheet is missing. Run install.sh again."}); return
             self._send(200,payload,"text/css; charset=utf-8",{"Cache-Control":"no-cache"}); return
         if path=="/studio.js":
             try: payload=SCRIPT_PATH.read_bytes()
