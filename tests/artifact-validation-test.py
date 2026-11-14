@@ -55,6 +55,23 @@ class ArtifactValidationTests(unittest.TestCase):
             self.assertEqual(mismatch["checks"]["expected_signer"], "mismatch")
             self.assertEqual(mismatch["state"], "invalid")
 
+    def test_apk_expected_package_and_version_metadata_mismatches_fail(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "sample.apk"
+            self.make_apk(path)
+            class Completed:
+                returncode = 0
+                stdout = "package: name='org.example.app' versionCode='17' versionName='1.7.0'\\n"
+                stderr = ""
+            with mock.patch.object(validator, "find_tool", side_effect=lambda name, explicit_path="": "/bin/aapt" if name == "aapt" else None), mock.patch.object(validator, "run", return_value=Completed()):
+                correct = validator.validate(path, "apk", expected_package="org.example.app",
+                                              expected_version_name="1.7.0", expected_version_code="17")
+                mismatch = validator.validate(path, "apk", expected_package="org.example.app",
+                                               expected_version_name="2.0.0", expected_version_code="17")
+            self.assertEqual(correct["checks"]["expected_version"], "matched")
+            self.assertEqual(mismatch["checks"]["expected_version"], "mismatch")
+            self.assertEqual(mismatch["state"], "invalid")
+
     def test_aab_bundletool_digest_pin_is_required_and_enforced(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "sample.aab"

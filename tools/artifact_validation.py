@@ -69,7 +69,8 @@ def fingerprint(text: str) -> str:
 def validate(path: Path, kind: str, expected_signer: str = "",
              expected_package: str = "", require_signature: bool = False,
              require_metadata: bool = False, require_release_tools: bool = False,
-             bundletool_path: str = "", bundletool_sha256: str = "") -> dict:
+             bundletool_path: str = "", bundletool_sha256: str = "",
+             expected_version_name: str = "", expected_version_code: str = "") -> dict:
     result = {
         "artifact": path.name, "kind": kind, "state": "incomplete_validation",
         "sha256": "", "size_bytes": 0, "package_id": "", "version_code": "",
@@ -77,6 +78,7 @@ def validate(path: Path, kind: str, expected_signer: str = "",
         "checks": {
             "zip_integrity": "not_checked", "zipalign": "not_applicable",
             "signature": "not_checked", "expected_signer": "not_configured",
+            "expected_version": "not_configured",
             "metadata": "not_checked", "bundletool": "not_applicable",
         },
         "missing_tools": [], "errors": [],
@@ -170,6 +172,17 @@ def validate(path: Path, kind: str, expected_signer: str = "",
                         result["checks"]["metadata"] = "mismatch"
                         result["errors"].append("APK package ID does not match the configured expected package.")
                         invalid = True
+                    version_mismatches = []
+                    if expected_version_name and result["version_name"] != expected_version_name:
+                        version_mismatches.append("version name")
+                    if expected_version_code and result["version_code"] != expected_version_code:
+                        version_mismatches.append("version code")
+                    if version_mismatches:
+                        result["checks"]["expected_version"] = "mismatch"
+                        result["errors"].append("APK " + " and ".join(version_mismatches) + " does not match the configured project profile.")
+                        invalid = True
+                    elif expected_version_name or expected_version_code:
+                        result["checks"]["expected_version"] = "matched"
                 else:
                     result["checks"]["metadata"] = "incomplete"
                     if require_metadata:
@@ -178,9 +191,11 @@ def validate(path: Path, kind: str, expected_signer: str = "",
                 result["checks"]["metadata"] = "incomplete"
                 if require_metadata:
                     required_missing.append("aapt APK metadata")
-        elif require_metadata or require_release_tools and expected_package:
+        elif require_metadata or require_release_tools and (expected_package or expected_version_name or expected_version_code):
             required_missing.append("aapt")
             result["checks"]["metadata"] = "not_verified"
+            if expected_version_name or expected_version_code:
+                result["checks"]["expected_version"] = "not_verified"
     else:
         expected_bundletool = re.sub(r"[^0-9a-f]", "", bundletool_sha256.lower())
         if bundletool_sha256 and not re.fullmatch(r"[0-9a-f]{64}", expected_bundletool):
@@ -256,16 +271,33 @@ def validate(path: Path, kind: str, expected_signer: str = "",
                         invalid = True
                     else:
                         result["checks"]["metadata"] = "passed"
+                    version_mismatches = []
+                    if expected_version_name and result["version_name"] != expected_version_name:
+                        version_mismatches.append("version name")
+                    if expected_version_code and result["version_code"] != expected_version_code:
+                        version_mismatches.append("version code")
+                    if version_mismatches:
+                        result["checks"]["expected_version"] = "mismatch"
+                        result["errors"].append("AAB " + " and ".join(version_mismatches) + " does not match the configured project profile.")
+                        invalid = True
+                    elif expected_version_name or expected_version_code:
+                        result["checks"]["expected_version"] = "matched"
                 else:
                     result["checks"]["metadata"] = "incomplete"
                     if require_metadata:
                         required_missing.append("parseable AAB manifest metadata")
+                        if expected_version_name or expected_version_code:
+                            result["checks"]["expected_version"] = "not_verified"
             elif require_metadata:
                 result["checks"]["metadata"] = "incomplete"
                 required_missing.append("bundletool manifest metadata")
+                if expected_version_name or expected_version_code:
+                    result["checks"]["expected_version"] = "not_verified"
         elif require_metadata:
             required_missing.append("bundletool manifest metadata")
             result["checks"]["metadata"] = "not_verified"
+            if expected_version_name or expected_version_code:
+                result["checks"]["expected_version"] = "not_verified"
 
     result["sha256"] = sha256(path)
     if invalid:
@@ -293,12 +325,15 @@ def main() -> int:
     parser.add_argument("--require-release-tools", action="store_true")
     parser.add_argument("--bundletool-path", default="")
     parser.add_argument("--bundletool-sha256", default="")
+    parser.add_argument("--expected-version-name", default="")
+    parser.add_argument("--expected-version-code", default="")
     args = parser.parse_args()
     try:
         result = validate(Path(args.path), args.kind, args.expected_signer,
                           args.expected_package, args.require_signature,
                           args.require_metadata, args.require_release_tools,
-                          args.bundletool_path, args.bundletool_sha256)
+                          args.bundletool_path, args.bundletool_sha256,
+                          args.expected_version_name, args.expected_version_code)
     except (OSError, subprocess.TimeoutExpired) as exc:
         print(json.dumps({"state": "incomplete_validation", "error": str(exc)}))
         return 2
