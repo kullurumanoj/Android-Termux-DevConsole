@@ -22,6 +22,18 @@ CLI_PARTS = (
     "bin/cli-src/40-terminal-and-operations.sh",
     "bin/cli-src/50-dashboard-and-entrypoint.sh",
 )
+SERVER_PARTS = (
+    "web/server-src/00-imports-and-runtime-policy.py",
+    "web/server-src/10-platform-profile-and-project-context.py",
+    "web/server-src/20-artifact-validation-and-provenance.py",
+    "web/server-src/30-job-history-persistence.py",
+    "web/server-src/40-profile-and-jdk-state.py",
+    "web/server-src/50-job-output-and-handler-core.py",
+    "web/server-src/60-project-sync-and-remote-workflows.py",
+    "web/server-src/70-http-read-routes-and-diagnostics.py",
+    "web/server-src/80-http-write-routes-and-job-workers.py",
+    "web/server-src/90-runtime-entrypoint.py",
+)
 JS_PARTS = (
     "web/studio-src/00-core.js",
     "web/studio-src/10-navigation-history.js",
@@ -35,6 +47,7 @@ JS_PARTS = (
 )
 BUNDLES = (
     ("bin/android-devconsole", CLI_PARTS, 0o755),
+    ("web/server.py", SERVER_PARTS, 0o644),
     ("web/studio.css", CSS_PARTS, 0o644),
     ("web/studio.js", JS_PARTS, 0o644),
 )
