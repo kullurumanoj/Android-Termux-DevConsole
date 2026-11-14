@@ -813,7 +813,7 @@ def resolve(project_dir: str, selection: str = "auto", jdk_home: str = "") -> di
             "reason": "Highest healthy JDK compatible with this project's Gradle and AGP requirements."
                       if selection == "auto" else
                       "Manual override; passed known Gradle/daemon checks, but AGP compatibility remains unverified."
-                      if project.get("agp_compatibility_unknown) else
+                      if project.get("agp_compatibility_unknown") else
                       "Manual project override; passed all known compatibility checks.",
         } if selected else None,
         "candidates": candidates,
