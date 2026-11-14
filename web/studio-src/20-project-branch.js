@@ -201,7 +201,7 @@
   const meta=document.createElement("div");meta.className="project-summary-meta";
   const branch=document.createElement("span");branch.className="pill";branch.textContent="Target · "+(profile.branch||"Not configured");
   const isolation=document.createElement("span");isolation.className="pill";isolation.textContent=profile.build_dir?"Separate build copy":"Build location not configured";
-  const trust=document.createElement("span");trust.className="pill "+(profile.project_trust&&profile.project_trust.trusted?"status-result-success":"status-result-warning");trust.textContent=profile.project_trust&&profile.project_trust.trusted?"Execution trusted":"Execution not trusted";
+  const trust=document.createElement("span");trust.className="pill "+(profile.project_trust&&profile.project_trust.trusted?"status-result-success":"status-result-warning");trust.textContent=profile.project_trust&&profile.project_trust.trusted?"Project trusted":"Trust review needed";
   meta.append(branch,isolation,trust);
   const estimate=document.createElement("p");estimate.className="card-copy";
   const appConfidence=String(profile.package_confidence||"unknown");
@@ -210,6 +210,10 @@
    const flavors=(profile.flavor_candidates||[]).length?" · flavors declared: "+profile.flavor_candidates.join(", "):"";
    const buildTypes=(profile.build_type_candidates||[]).length?" · build types declared: "+profile.build_type_candidates.join(", "):"";
    estimate.textContent="Static pre-build estimate · module "+(profile.gradle_module_name||"unknown")+" ("+moduleConfidence+"; "+(profile.gradle_module_source||"source not recorded")+") · application ID "+(profile.package||"unknown")+" ("+appConfidence+"; "+(profile.package_source||"source not recorded")+")"+detectedVersion+flavors+buildTypes+". Select the intended flavor/build type manually; dynamic Gradle expressions are not evaluated.";
+   const technicalDetails=document.createElement("details");technicalDetails.className="technical-details project-technical-details";
+   const technicalSummary=document.createElement("summary");technicalSummary.textContent="Detected project details";
+   const technicalContent=document.createElement("div");technicalContent.className="learn-content";technicalContent.appendChild(estimate);
+   technicalDetails.append(technicalSummary,technicalContent);
    const metadataEditor=document.createElement("details");metadataEditor.className="project-metadata-editor";
    const editorSummary=document.createElement("summary");editorSummary.textContent="Project metadata · manual overrides";metadataEditor.appendChild(editorSummary);
    const editorNote=document.createElement("p");editorNote.className="card-copy";editorNote.textContent="Use values verified from your project or its release artifact. DevConsole does not guess dynamic Gradle values.";metadataEditor.appendChild(editorNote);
@@ -247,7 +251,7 @@
     finally{save.disabled=false;save.textContent="Save verified metadata";}
    });
    saveRow.append(save);metadataEditor.append(saveRow,feedback);
-  summary.append(title,details,meta,estimate,metadataEditor);
+  summary.append(title,details,meta,technicalDetails,metadataEditor);
   $("profileSelect").value=profile.slug||$("profileSelect").value;syncCustomSelect($("profileSelect"));
  }async function selectProject(){
   const slug=$("profileSelect").value;if(!slug)throw new Error("Choose a configured project.");
