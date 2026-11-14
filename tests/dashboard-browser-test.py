@@ -1007,7 +1007,7 @@ def main():
                     beforeDisplay: getComputedStyle(node, "::before").display
                 })"""
             )
-            assert tools_panel_style["borderTopWidth"] == "5px", f"Workspace Tools must retain its single outer frame: {tools_panel_style}"
+            assert tools_panel_style["borderTopWidth"] == "1px", f"Workspace Tools outer frame must use the same uniform border as other workflow screens: {tools_panel_style}"
             assert tools_panel_style["borderRadius"] >= 20, f"Workspace Tools outer frame must remain rounded: {tools_panel_style}"
             assert "linear-gradient" in tools_panel_style["backgroundImage"], f"Workspace Tools outer frame must retain its surface: {tools_panel_style}"
             assert tools_panel_style["backdropFilter"] == "none", f"outer frame must not introduce a nested backdrop filter: {tools_panel_style}"
@@ -1800,9 +1800,10 @@ def main():
             expect(backup_page.locator("#backupView")).to_be_visible()
             expect(backup_page.locator(".backup-safety-note")).to_contain_text("Your backup is encrypted")
             expect(backup_page.locator(".backup-safety-note")).to_contain_text("passphrase")
-            expect(backup_page.locator("#backupCreateDetails")).to_have_attribute("open", "")
+            create_backup = backup_page.locator("#backupCreateDetails")
+            expect(create_backup).not_to_have_attribute("open", "")
             expect(backup_page.locator("#backupRestoreDetails")).not_to_have_attribute("open", "")
-            expect(backup_page.locator("#backupDestinationPath")).to_be_visible()
+            expect(backup_page.locator("#backupDestinationPath")).to_be_hidden()
             backup_layers = backup_page.evaluate(
                 """() => ({
                     shellFilter: getComputedStyle(document.querySelector("#utilities-content")).backdropFilter,
@@ -1821,14 +1822,22 @@ def main():
             assert backup_layers["safetyRadius"] >= 14, f"backup safety notice should remain rounded: {backup_layers}"
             assert backup_layers["createCardRadius"] >= 16, f"backup create card should remain rounded: {backup_layers}"
             assert "linear-gradient" in backup_layers["createCardBackground"], f"backup cards must retain layered surfaces: {backup_layers}"
-            expect(backup_page.locator("#backupPassphrase")).to_be_visible()
+            expect(backup_page.locator("#backupPassphrase")).to_be_hidden()
             expect(backup_page.locator("#backupLocalPath")).to_be_hidden()
             assert backup_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "backup screen overflows on mobile"
             backup_page.screenshot(path=str(artifacts / "studio-backup-mobile.png"), full_page=True)
+            create_backup.locator(":scope > summary.backup-flow-summary").click()
+            expect(create_backup).to_have_attribute("open", "")
+            expect(backup_page.locator("#backupDestinationPath")).to_be_visible()
+            expect(backup_page.locator("#backupPassphrase")).to_be_visible()
+            expect(backup_page.locator("#backupPassphraseConfirm")).to_be_visible()
             inventory = backup_page.locator(".backup-inventory")
             expect(inventory).not_to_have_attribute("open", "")
             inventory.locator("summary").click()
             expect(inventory.locator(".backup-inventory-content")).to_be_visible()
+            create_backup.locator(":scope > summary.backup-flow-summary").click()
+            expect(create_backup).not_to_have_attribute("open", "")
+            expect(backup_page.locator("#backupDestinationPath")).to_be_hidden()
             restore_details = backup_page.locator("#backupRestoreDetails")
             restore_details.locator(":scope > summary.backup-flow-summary").click()
             expect(backup_page.locator("#backupLocalPath")).to_be_visible()

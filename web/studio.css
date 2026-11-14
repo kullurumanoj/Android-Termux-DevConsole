@@ -1412,7 +1412,6 @@ button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
  min-height:0;
  overflow:visible;
  border:1px solid var(--dc-line);
- border-top:5px solid var(--dc-accent);
  border-radius:var(--dc-radius-xl,26px);
  background:linear-gradient(155deg,var(--dc-surface-soft) 0%,var(--dc-surface) 48%);
  box-shadow:var(--dc-shadow);
