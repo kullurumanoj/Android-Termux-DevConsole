@@ -92,12 +92,17 @@ class SignerPolicyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 policy.write_rotation_history(root, "sample-project", [record])
 
-    def test_history_access_uses_home_anchor_when_filesystem_root_is_not_openable(self):
+    def test_history_access_uses_termux_anchors_when_filesystem_root_is_not_openable(self):
         with tempfile.TemporaryDirectory() as temp:
-            home = Path(temp) / "termux-home"
+            base = Path(temp)
+            home = base / "termux-home"
             home.mkdir()
-            config_root = home / ".config" / "android-devconsole"
-            config_root.mkdir(parents=True)
+            temp_anchor = base / "termux-prefix" / "tmp"
+            temp_anchor.mkdir(parents=True)
+            home_config = home / ".config" / "android-devconsole"
+            home_config.mkdir(parents=True)
+            temp_config = temp_anchor / "test-config"
+            temp_config.mkdir()
             record = [policy.make_rotation_record("", "ab" * 32)]
             real_open = os.open
             root_open_attempts = []
@@ -109,19 +114,28 @@ class SignerPolicyTests(unittest.TestCase):
                 return real_open(path, *args, **kwargs)
 
             with patch.object(policy.Path, "home", return_value=home):
-                with patch.object(policy.os, "open", side_effect=deny_filesystem_root):
-                    policy.write_rotation_history(config_root, "sample-project", record)
-                    self.assertEqual(
-                        policy.read_rotation_history(config_root, "sample-project"),
-                        record,
-                    )
+                with patch.object(policy.tempfile, "gettempdir", return_value=str(temp_anchor)):
+                    with patch.object(policy.os, "open", side_effect=deny_filesystem_root):
+                        policy.write_rotation_history(home_config, "home-project", record)
+                        self.assertEqual(
+                            policy.read_rotation_history(home_config, "home-project"),
+                            record,
+                        )
 
-                    # The HOME-relative path walk must still reject symlinked
-                    # descendants instead of weakening the original boundary.
-                    alias = home / "config-alias"
-                    alias.symlink_to(config_root, target_is_directory=True)
-                    with self.assertRaises(OSError):
-                        policy.read_rotation_history(alias, "sample-project")
+                        # Temporary test/config roots also use an app-owned
+                        # anchor on Termux when they are outside HOME.
+                        policy.write_rotation_history(temp_config, "temp-project", record)
+                        self.assertEqual(
+                            policy.read_rotation_history(temp_config, "temp-project"),
+                            record,
+                        )
+
+                        # The HOME-relative path walk must still reject symlinked
+                        # descendants instead of weakening the original boundary.
+                        alias = home / "config-alias"
+                        alias.symlink_to(home_config, target_is_directory=True)
+                        with self.assertRaises(OSError):
+                            policy.read_rotation_history(alias, "home-project")
 
             self.assertEqual(root_open_attempts, [])
 
