@@ -27,8 +27,9 @@
   }
   const hasKey=!!(profile&&profile.local_keystore_configured);
   const localMode=!!(profile&&profile.signing_mode==="local");
+  if(!hasKey||editingReleaseKey)panel.open=true;
   const showForm=!hasKey||editingReleaseKey;
-  $("releaseSigningStatus").textContent=!hasKey?"Setup required":localMode?"Ready · Local key":"Key saved · Not enabled";
+  $("releaseSigningStatus").textContent=!hasKey?"Setup required":localMode?"Ready":"Key saved";
   $("releaseSigningForm").classList.toggle("hidden",!showForm);
   $("releaseSigningReady").classList.toggle("hidden",showForm);
   if(profile&&profile.local_keystore_alias&&!$("releaseKeyAlias").value)$("releaseKeyAlias").value=profile.local_keystore_alias;
@@ -39,8 +40,8 @@
    $("releaseSigningContext").textContent="The existing keystore is saved, but local Release signing is not enabled yet.";
    $("releaseSigningReadyNote").textContent="Validated keystore found (alias: "+(profile.local_keystore_alias||"configured")+"). Enable Local Termux signing below before building.";
   }else{
-   $("releaseSigningContext").textContent="Your existing production key is ready. DevConsole will ask for the passwords when you start the Release build.";
-   $("releaseSigningReadyNote").textContent="Local Termux signing is ready · alias: "+(profile.local_keystore_alias||"configured")+". The key itself stays in private Termux storage.";
+   $("releaseSigningContext").textContent="Your saved production key is ready. The password is requested only when you build.";
+   $("releaseSigningReadyNote").textContent="Release signing is ready. Your key stays in private Termux storage.";
   }
   $("useLocalReleaseSigning").classList.toggle("hidden",!hasKey||localMode);
   $("replaceReleaseKey").classList.toggle("hidden",!hasKey||editingReleaseKey);
@@ -55,6 +56,7 @@
     signerInput.value=String(profile.expected_signer_sha256||"");
    }
    const pinned=!!profile.expected_signer_configured&&/^[0-9a-f]{64}$/.test(String(profile.expected_signer_sha256||""));
+   if(profile.expected_signer_invalid&&$("signerPinPanel"))$("signerPinPanel").open=true;
    $("signerPinStatus").textContent=profile.expected_signer_invalid?"Invalid profile fingerprint":pinned?"Publisher pin active":"No publisher pin";
    $("signerPinStatus").className="pill "+(pinned?"status-result-success":"status-result-warning");
    const history=Array.isArray(profile.signer_rotation_history)?profile.signer_rotation_history:[];
@@ -110,8 +112,8 @@
   if(!validationTasks)validationInput.checked=false;
   validationInput.disabled=!validationTasks;
   $("projectValidationHelp").textContent=validationTasks
-   ?"Runs these configured Gradle tasks before the selected build: "+validationTasks
-   :"No validation tasks are configured for this project. Set GRADLE_VALIDATE_TASKS in its project profile to enable this option.";
+   ?"Runs the project's configured checks before the build. The build stops if a check fails."
+   :"No validation checks are configured for this project.";
   validationOption.classList.toggle("hidden",executionMode==="github"||$("buildKind").value==="validate");
   $("executionTitle").textContent=executionLabels[executionMode]+" · "+$("buildKind").selectedOptions[0].textContent;
   $("executionSub").textContent=executionMode==="github"?"Builds remotely on GitHub.":"Builds a separate working copy on this phone.";
