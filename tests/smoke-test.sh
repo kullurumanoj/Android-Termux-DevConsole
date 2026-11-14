@@ -57,6 +57,8 @@ PROFILE="$TMP/termux-home/.config/android-devconsole/profiles/localvault.conf"
 [[ -s "$TMP/prefix/share/android-devconsole/web/workflow_runs.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/index.html" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/studio.css" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/studio-motion.css" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/studio-components.css" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/studio.js" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/manifest.webmanifest" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/tools/gradle_distribution.py" ]]
@@ -166,6 +168,8 @@ assert '<script src="/studio.js" defer></script>' in html
 
 for path, expected_type, marker in (
     ("/studio.css", "text/css", ".hidden{display:none!important}"),
+    ("/studio-motion.css", "text/css", ".surface-enter"),
+    ("/studio-components.css", "text/css", "--dc-canvas"),
     ("/studio.js", "application/javascript", "function renderProject()"),
 ):
     with urllib.request.urlopen(base + path, timeout=3) as response:
