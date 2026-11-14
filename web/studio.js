@@ -149,7 +149,7 @@
    await flushClientDiagnostics();
    const headers={"X-DevConsole-Token":token};
    const previewResponse=await fetch("/api/diagnostics?preview=1",{headers,cache:"no-store"});
-   if(!previewResponse.ok){const message=await previewResponse.text().catch(()=>\"\");throw new Error(message||("HTTP "+previewResponse.status));}
+   if(!previewResponse.ok){const message=await previewResponse.text().catch(()=>""));throw new Error(message||("HTTP "+previewResponse.status));}
    const preview=await previewResponse.json();
    const names=Array.isArray(preview.logs)?preview.logs.map(item=>item.name+" (last "+Math.round(Number(item.included_tail_bytes_max||0)/1024)+" KiB max)"):[];
    const lines=[
@@ -166,7 +166,7 @@
    const includeRepository=await confirmAction("Include repository, branch, commit, profile and build-path metadata from history? Choose No to omit those identifiers from the exported history.","Include repository metadata?","Include metadata");
    const query="?logs="+(includeLogs?"1":"0")+"&history="+(includeHistory?"1":"0")+"&repo="+(includeRepository?"1":"0");
    const response=await fetch("/api/diagnostics"+query,{headers,cache:"no-store"});
-   if(!response.ok){const message=await response.text().catch(()=>\"\");throw new Error(message||("HTTP "+response.status));}
+   if(!response.ok){const message=await response.text().catch(()=>""));throw new Error(message||("HTTP "+response.status));}
    const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement("a");
    link.href=url;link.download="devconsole-diagnostics-redacted-"+new Date().toISOString().replace(/[:.]/g,"-")+".zip";
    document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
