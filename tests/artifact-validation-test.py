@@ -23,6 +23,19 @@ class ArtifactValidationTests(unittest.TestCase):
             archive.writestr("AndroidManifest.xml", b"binary-manifest")
             archive.writestr("classes.dex", b"dex")
 
+    def test_expected_metadata_without_aapt_is_incomplete_not_verified(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "sample.apk"
+            self.make_apk(path)
+            with mock.patch.object(validator, "find_tool", return_value=None):
+                result = validator.validate(
+                    path, "apk", expected_package="org.example.app",
+                    expected_version_name="1.0.0", expected_version_code="1",
+                )
+            self.assertEqual(result["state"], "incomplete_validation")
+            self.assertIn("aapt", result["missing_tools"])
+            self.assertEqual(result["checks"]["expected_version"], "not_verified")
+
     def test_zip_corruption_and_wrong_type_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "bad.apk"

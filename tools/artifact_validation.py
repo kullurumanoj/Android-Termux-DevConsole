@@ -185,13 +185,17 @@ def validate(path: Path, kind: str, expected_signer: str = "",
                         result["checks"]["expected_version"] = "matched"
                 else:
                     result["checks"]["metadata"] = "incomplete"
-                    if require_metadata:
+                    if require_metadata or expected_package or expected_version_name or expected_version_code:
                         required_missing.append("parseable APK package metadata")
+                        if expected_version_name or expected_version_code:
+                            result["checks"]["expected_version"] = "not_verified"
             else:
                 result["checks"]["metadata"] = "incomplete"
-                if require_metadata:
+                if require_metadata or expected_package or expected_version_name or expected_version_code:
                     required_missing.append("aapt APK metadata")
-        elif require_metadata or require_release_tools and (expected_package or expected_version_name or expected_version_code):
+                    if expected_version_name or expected_version_code:
+                        result["checks"]["expected_version"] = "not_verified"
+        elif require_metadata or expected_package or expected_version_name or expected_version_code:
             required_missing.append("aapt")
             result["checks"]["metadata"] = "not_verified"
             if expected_version_name or expected_version_code:
