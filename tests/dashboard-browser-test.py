@@ -999,9 +999,21 @@ def main():
             expect(mobile.locator("#workspaceTools")).to_have_attribute("aria-label", "Back to build workflow")
             expect(mobile.locator("body")).to_have_attribute("data-app-view", "tools")
             tools_panel_style = mobile.locator("#utilities-content").evaluate(
-                "(node) => ({borderTopWidth:getComputedStyle(node).borderTopWidth, background:getComputedStyle(node).backgroundImage})"
+                """node => ({
+                    borderTopWidth: getComputedStyle(node).borderTopWidth,
+                    backgroundColor: getComputedStyle(node).backgroundColor,
+                    backdropFilter: getComputedStyle(node).backdropFilter,
+                    beforeDisplay: getComputedStyle(node, "::before").display
+                })"""
             )
-            assert tools_panel_style["borderTopWidth"] == "5px", f"tools mode needs its distinct panel treatment: {tools_panel_style}"
+            assert tools_panel_style["borderTopWidth"] == "0px", f"workspace tools must not add a second framed container: {tools_panel_style}"
+            assert tools_panel_style["backgroundColor"] == "rgba(0, 0, 0, 0)", f"workspace tools wrapper should stay transparent: {tools_panel_style}"
+            assert tools_panel_style["backdropFilter"] == "none", f"workspace wrapper must not introduce a nested glass layer: {tools_panel_style}"
+            assert tools_panel_style["beforeDisplay"] == "none", f"workspace wrapper highlight must be disabled on mobile: {tools_panel_style}"
+            utility_surface_filter = mobile.locator("#utilityHome .utility-option").first.evaluate(
+                "node => getComputedStyle(node).backdropFilter"
+            )
+            assert utility_surface_filter == "none", f"mobile utility cards must not stack backdrop filters: {utility_surface_filter}"
             mobile.locator("#toolsHeaderBack").click()
             expect(mobile.locator("#step1")).to_be_visible()
             expect(mobile.locator("body")).to_have_attribute("data-app-view", "workflow")
@@ -1748,6 +1760,18 @@ def main():
             expect(backup_page.locator("#backupCreateDetails")).to_have_attribute("open", "")
             expect(backup_page.locator("#backupRestoreDetails")).not_to_have_attribute("open", "")
             expect(backup_page.locator("#backupDestinationPath")).to_be_visible()
+            backup_layers = backup_page.evaluate(
+                """() => ({
+                    shellFilter: getComputedStyle(document.querySelector("#utilities-content")).backdropFilter,
+                    safetyFilter: getComputedStyle(document.querySelector(".backup-safety-note")).backdropFilter,
+                    createCardFilter: getComputedStyle(document.querySelector("#backupCreateDetails")).backdropFilter,
+                    createCardShadow: getComputedStyle(document.querySelector("#backupCreateDetails")).boxShadow
+                })"""
+            )
+            assert backup_layers["shellFilter"] == "none", f"backup view wrapper must not stack a glass layer: {backup_layers}"
+            assert backup_layers["safetyFilter"] == "none", f"backup safety notice must use a stable mobile surface: {backup_layers}"
+            assert backup_layers["createCardFilter"] == "none", f"backup card must use a stable mobile surface: {backup_layers}"
+            assert backup_layers["createCardShadow"] == "none", f"backup card shadow must not bleed across adjacent content: {backup_layers}"
             expect(backup_page.locator("#backupPassphrase")).to_be_visible()
             expect(backup_page.locator("#backupLocalPath")).to_be_hidden()
             assert backup_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "backup screen overflows on mobile"

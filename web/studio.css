@@ -1403,3 +1403,52 @@ button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
  .jdk-panel{padding:12px}
  .release-signing-panel{padding:12px}
 }
+
+/* Keep Workspace Tools on a single transparent page surface; avoid stacked glass layers. */
+#utilities-content.panel{
+ max-width:960px;
+ padding:0;
+ min-height:0;
+ overflow:visible;
+ background:transparent!important;
+ border:0!important;
+ border-radius:0;
+ box-shadow:none!important;
+ -webkit-backdrop-filter:none!important;
+ backdrop-filter:none!important;
+}
+#utilities-content.panel::before{display:none!important}
+:root[data-theme="dark"] #utilities-content.panel{
+ background:transparent!important;
+ border:0!important;
+ box-shadow:none!important;
+}
+
+/* Android Chromium can mispaint adjacent nested translucent surfaces on phones.
+   Keep utility cards opaque and remove their backdrop layers at the mobile breakpoint. */
+@media(max-width:640px){
+ #utilities-content .utility-view .utility-option,
+ #utilities-content .utility-view .card,
+ #utilities-content .utility-view .notice,
+ #utilities-content .utility-view .history-panel,
+ #utilities-content .utility-view .settings,
+ #utilities-content .utility-view .backup-flow-card,
+ #utilities-content .utility-view .stat,
+ #utilities-content .utility-view .guide-step,
+ #utilities-content .utility-view .operation-card{
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+  box-shadow:none!important;
+ }
+ #utilities-content .utility-view .utility-option,
+ #utilities-content .utility-view .card:not(.setting-block),
+ #utilities-content .utility-view .history-panel,
+ #utilities-content .utility-view .settings,
+ #utilities-content .utility-view .backup-flow-card,
+ #utilities-content .utility-view .stat,
+ #utilities-content .utility-view .guide-step,
+ #utilities-content .utility-view .operation-card{
+  background:var(--dc-surface)!important;
+  border-color:var(--dc-line);
+ }
+}
