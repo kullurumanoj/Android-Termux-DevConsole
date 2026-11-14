@@ -427,3 +427,21 @@ These are source and test-harness changes. The test suites were not executed dur
 - Extracted diagnostics redaction and GitHub Actions run correlation into standalone server helper modules. The server uses them when installed, with an inline compatibility fallback for one-step upgrades from older updaters whose file manifests do not yet know these module names. The installer, current updater and rollback tests deploy the standalone modules.
 - The dashboard and CLI now have maintainable source sections while preserving their existing runtime entry points. The HTTP request handler/job lifecycle and profile-state composition remain one large stateful server module; this backend boundary is the remaining source modularization item.
 - The build parity checks and regression tests are committed, but this session did not execute them. No test-pass claim is made.
+
+
+## 2026-11-14 progress estimate — source completion vs acceptance
+
+The percentages below are engineering estimates based on the six-phase disposition above, not automated coverage measurements.
+
+| Phase | Estimated source implementation | Main remaining work |
+|---|---:|---|
+| 1 — Trust boundary and signing | 80% | Android threat-model acceptance; verify same-user execution and signing-consent boundaries on a disposable Termux project |
+| 2 — Gradle, artifacts and provenance | 90% | Real APK/AAB builds, installed SDK signing checks, certificate comparison, bundletool version/hash verification and release-platform acceptance |
+| 3 — Transactional restore | 85% | On-device interruption/low-storage tests; package-manager/JDK/installer effects remain post-commit and are not globally atomic |
+| 4 — Jobs and logs | 90% | Exercise the regression suite against a real local Termux runtime and sustained build output |
+| 5 — Metadata, diagnostics and governance | 85% | Validate diagnostic exports and manual metadata overrides; repository owner must confirm branch-protection/ruleset settings |
+| 6 — UI, resilience and modularization | 80% | Finish stateful HTTP-handler/job-lifecycle decomposition and complete TalkBack, device browser and visual acceptance |
+
+**Overall source implementation estimate: approximately 85%.** The CLI and dashboard now have ordered source sections with a deterministic bundle checker; the server has separately maintained diagnostics-export and workflow-run helpers with an upgrade compatibility path. The remaining server request/job lifecycle is still stateful and has not been fully decomposed.
+
+**End-to-end release acceptance estimate: approximately 60%.** This is lower because the local regression suite has not been executed in this editing environment, and real Android SDK signing/builds, Play Console behavior, restore interruption, physical-device accessibility and owner-controlled repository settings cannot be certified from source edits alone. These are release gates, not unfinished UI/source tasks.
