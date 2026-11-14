@@ -341,6 +341,34 @@ def _detect_agp(project: Path, files: list[Path]) -> str | None:
     return parsed[0] if parsed else None
 
 
+def _has_conflicting_agp_declarations(files: list[Path]) -> bool:
+    """Detect multiple different literal AGP versions without executing Gradle."""
+    versions: set[tuple[int, ...]] = set()
+    for path in files:
+        try:
+            content = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        declared = AGP_PLUGIN_RE.findall(content) + AGP_CLASSPATH_RE.findall(content)
+        if path.name == "libs.versions.toml":
+            agp_version = re.search(
+                r"""(?im)^\s*agp\s*=\s*["']([0-9]+(?:\.[0-9]+){1,2})["']""",
+                content,
+            )
+            if agp_version and re.search(
+                r"""(?is)id\s*=\s*["']com\.android\.(?:application|library)["'][^}]*version\.ref\s*=\s*["']agp["']""",
+                content,
+            ):
+                declared.append(agp_version.group(1))
+        versions.update(
+            parsed for value in declared
+            if (parsed := _version_tuple(value)) is not None
+        )
+        if len(versions) > 1:
+            return True
+    return False
+
+
 def _detect_toolchains(files: list[Path]) -> tuple[list[int], list[int]]:
     java_versions: set[int] = set()
     kotlin_targets: set[int] = set()
@@ -363,6 +391,7 @@ def inspect_project(project_dir: str) -> dict[str, Any]:
     gradle_version = _project_gradle_version(project)
     agp_files = _project_files(project)
     agp_version = _detect_agp(project, agp_files)
+    agp_version_ambiguous = _has_conflicting_agp_declarations(agp_files)
     toolchains, kotlin_targets = _detect_toolchains(agp_files)
     daemon_props = _read_properties(project / "gradle" / "gradle-daemon-jvm.properties")
     daemon_version_raw = daemon_props.get("toolchainVersion", "")
@@ -373,6 +402,9 @@ def inspect_project(project_dir: str) -> dict[str, Any]:
     agp_tuple = _version_tuple(agp_version)
     agp_key = tuple(agp_tuple[:2]) if agp_tuple else None
     agp_compatibility_known = bool(agp_key and agp_key in AGP_MIN_GRADLE)
+    agp_compatibility_unknown = bool(
+        agp_version_ambiguous or (agp_tuple and not agp_compatibility_known)
+    )
     if agp_tuple and agp_compatibility_known:
         for minimum, java_major in AGP_MIN_JAVA:
             if _version_at_least(agp_tuple, minimum):
@@ -422,6 +454,8 @@ def inspect_project(project_dir: str) -> dict[str, Any]:
         "agp_version": agp_version,
         "agp_version_source": "static plugin/buildscript/version-catalog declaration" if agp_version else "not detected or conflicting static declarations",
         "agp_version_confidence": "medium" if agp_compatibility_known else "unknown",
+        "agp_version_ambiguous": agp_version_ambiguous,
+        "agp_compatibility_unknown": agp_compatibility_unknown,
         "compatibility_table_max_agp": _version_text(max(AGP_MIN_GRADLE)),
         "minimum_java": min_java,
         "daemon_java": daemon_major,
@@ -542,6 +576,8 @@ def _select_termux_openjdk_packages(
     """Choose only packages still needed after accounting for healthy installed JDKs."""
     if project.get("gradle_agp_conflict"):
         raise ValueError("Fix the project's Android Gradle Plugin and Gradle wrapper mismatch before installing a JDK.")
+    if project.get("agp_compatibility_unknown"):
+        raise ValueError("Automatic JDK package selection is disabled because the AGP version is unknown or outside the compatibility table. Verify the official AGP/Gradle/JDK requirements first.")
 
     installed = set(installed_majors or ())
     unusable_runtime = set(unusable_runtime_majors or ())
@@ -609,6 +645,8 @@ def install_compatible_jdks(project_dir: str) -> int:
         raise ValueError("Sync this project and make sure its Gradle wrapper is present before installing a JDK.")
     if project.get("gradle_agp_conflict"):
         raise ValueError("The project's Gradle wrapper and Android Gradle Plugin versions conflict. Fix that mismatch first.")
+    if project.get("agp_compatibility_unknown"):
+        raise ValueError("Automatic JDK installation is disabled because the AGP version is unknown or outside the compatibility table. Verify the official AGP/Gradle/JDK requirements first.")
 
     current = resolve(project_dir, "auto", "")
     missing_toolchains = [
@@ -708,6 +746,12 @@ def resolve(project_dir: str, selection: str = "auto", jdk_home: str = "") -> di
     if project["gradle_agp_conflict"]:
         selected = None
         error = "The project's Android Gradle Plugin and Gradle wrapper versions are incompatible."
+    elif project.get("agp_compatibility_unknown") and selection == "auto":
+        selected = None
+        error = (
+            "Automatic JDK selection is paused because the AGP version is ambiguous or outside the compatibility table. "
+            "Verify official AGP/Gradle/JDK requirements, then choose a JDK manually."
+        )
     elif selection == "custom":
         custom = next((item for item in candidates if item["home"] == str(Path(jdk_home).expanduser().resolve())), None) if jdk_home else None
         if not custom:
@@ -749,18 +793,28 @@ def resolve(project_dir: str, selection: str = "auto", jdk_home: str = "") -> di
         )
     if project["kotlin_bytecode_targets"]:
         warnings.append(project["toolchain_note"])
-    if not project["agp_version"]:
+    if not project["agp_version"] and not project.get("agp_version_ambiguous"):
         warnings.append("AGP was not detected. The resolver used the Gradle wrapper's Java compatibility range only.")
+    if project.get("agp_compatibility_unknown"):
+        warnings.append(
+            "AGP compatibility is unknown (ambiguous or outside the compatibility table through "
+            + str(project["compatibility_table_max_agp"])
+            + "). Automatic JDK selection/install is disabled; verify official requirements before a manual choice."
+        )
     if not project["gradle_version"]:
         warnings.append("Gradle version was not detected. The highest healthy JDK is selected as a best-effort choice.")
     return {
-        "ok": bool(selected) and not project["gradle_agp_conflict"],
+        "ok": bool(selected) and not project["gradle_agp_conflict"]
+              and not (project.get("agp_compatibility_unknown") and selection == "auto"),
         "selection": selection,
         "project": project,
         "selected": {
             "home": selected["home"], "version": selected["version"], "major": selected["major"],
             "reason": "Highest healthy JDK compatible with this project's Gradle and AGP requirements."
-                      if selection == "auto" else "Manual project override; passed all compatibility checks.",
+                      if selection == "auto" else
+                      "Manual override; passed known Gradle/daemon checks, but AGP compatibility remains unverified."
+                      if project.get("agp_compatibility_unknown) else
+                      "Manual project override; passed all known compatibility checks.",
         } if selected else None,
         "candidates": candidates,
         "missing_toolchains": missing_toolchains,

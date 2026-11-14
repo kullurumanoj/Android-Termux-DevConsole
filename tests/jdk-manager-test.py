@@ -77,6 +77,15 @@ class ProjectJdkTests(unittest.TestCase):
             self.assertEqual(info["minimum_java"], 8)
             self.assertIsNone(info["agp_minimum_gradle"])
             self.assertTrue(any("minimum JDK is unknown" in reason for reason in info["requirements"]))
+            self.assertTrue(info["agp_compatibility_unknown"])
+            java21 = fake_jdk(Path(temporary), 21)
+            with mock.patch.object(manager, "_candidate_roots", return_value=[java21]):
+                automatic = manager.resolve(str(project), "auto", "")
+                manual = manager.resolve(str(project), "custom", str(java21))
+            self.assertFalse(automatic["ok"])
+            self.assertIsNone(automatic["selected"])
+            self.assertTrue(manual["ok"], manual["error"])
+            self.assertIn("AGP compatibility remains unverified", manual["selected"]["reason"])
 
     def test_conflicting_agp_static_declarations_are_not_resolved_by_highest_version(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -90,6 +99,8 @@ class ProjectJdkTests(unittest.TestCase):
             info = manager.inspect_project(str(project))
             self.assertIsNone(info["agp_version"])
             self.assertEqual(info["agp_version_confidence"], "unknown")
+            self.assertTrue(info["agp_version_ambiguous"])
+            self.assertTrue(info["agp_compatibility_unknown"])
 
     def test_agp_gradle_and_toolchain_detection(self):
         with tempfile.TemporaryDirectory() as temporary:
