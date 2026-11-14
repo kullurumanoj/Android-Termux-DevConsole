@@ -48,19 +48,44 @@ def _directory_flags() -> int:
 
 
 def _open_absolute_directory(path: Path) -> int:
-    """Open an absolute path component-by-component without following symlinks."""
+    """Open an absolute path without following symlinks in traversed components.
+
+    Android app sandboxes may permit access to the app's HOME directory while
+    denying an O_RDONLY open of the filesystem root. When the config root is
+    below HOME, use HOME as the trusted traversal anchor and keep every
+    user-controlled descendant protected by O_NOFOLLOW. Other absolute paths
+    retain the filesystem-root traversal used on conventional platforms.
+    """
     path = Path(path).expanduser()
     if not path.is_absolute() or any(part in ("", ".", "..") for part in path.parts[1:]):
         raise OSError("Signer history requires a safe absolute configuration directory.")
     flags = _directory_flags()
-    descriptor = os.open(os.sep, flags)
+
+    anchor = Path(os.sep)
+    remaining = path.parts[1:]
+    home = Path.home().expanduser()
+    if home.is_absolute() and not home.is_symlink():
+        try:
+            relative_to_home = path.relative_to(home)
+        except ValueError:
+            pass
+        else:
+            # HOME is the Termux app-owned starting point. Descendants are
+            # still opened one at a time with O_NOFOLLOW through dir_fd.
+            anchor = home
+            remaining = relative_to_home.parts
+
+    descriptor = os.open(str(anchor), flags)
     try:
-        for part in path.parts[1:]:
+        for part in remaining:
             child = os.open(part, flags, dir_fd=descriptor)
             os.close(descriptor)
             descriptor = child
-        if not stat.S_ISDIR(os.fstat(descriptor).st_mode):
+        info = os.fstat(descriptor)
+        if not stat.S_ISDIR(info.st_mode):
             raise OSError("Signer history configuration root is not a directory.")
+        if info.st_uid != os.getuid():
+            raise OSError("Signer history configuration root has an unexpected owner.")
         return descriptor
     except Exception:
         os.close(descriptor)
