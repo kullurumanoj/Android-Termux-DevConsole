@@ -51,24 +51,48 @@ def _directory_open_flags() -> int:
 
 
 def _open_absolute_directory(path: Path) -> int:
-    """Open an absolute directory one component at a time without following links."""
+    """Open a resolved directory without following links, even when Android hides /."""
     if not path.is_absolute():
         raise OSError("The project path must be absolute for safe trust fingerprinting.")
+    canonical = path.resolve(strict=True)
+    parts = canonical.parts
     flags = _directory_open_flags()
-    descriptor = os.open(os.sep, flags)
-    try:
-        for part in path.parts[1:]:
-            if part in ("", ".", ".."):
-                raise OSError("The project directory path is unsafe.")
-            child = os.open(part, flags, dir_fd=descriptor)
+    last_permission_error = None
+
+    # Some Android/Termux builds allow access to an app-owned project path but
+    # deny opening the filesystem root itself. Start at the highest ancestor
+    # this process can open, then walk every remaining component relative to
+    # that pinned descriptor with O_NOFOLLOW. If an ancestor cannot be opened
+    # or traversed, retry from the next deeper canonical ancestor.
+    for anchor_end in range(1, len(parts) + 1):
+        anchor = Path(*parts[:anchor_end])
+        try:
+            descriptor = os.open(anchor, flags)
+        except PermissionError as exc:
+            last_permission_error = exc
+            continue
+
+        try:
+            for part in parts[anchor_end:]:
+                if part in ("", ".", ".."):
+                    raise OSError("The project directory path is unsafe.")
+                child = os.open(part, flags, dir_fd=descriptor)
+                os.close(descriptor)
+                descriptor = child
+            if not stat.S_ISDIR(os.fstat(descriptor).st_mode):
+                raise OSError("The project root is not a directory.")
+            return descriptor
+        except PermissionError as exc:
             os.close(descriptor)
-            descriptor = child
-        if not stat.S_ISDIR(os.fstat(descriptor).st_mode):
-            raise OSError("The project root is not a directory.")
-        return descriptor
-    except Exception:
-        os.close(descriptor)
-        raise
+            last_permission_error = exc
+            continue
+        except Exception:
+            os.close(descriptor)
+            raise
+
+    if last_permission_error is not None:
+        raise last_permission_error
+    raise OSError("Could not safely open the project directory.")
 
 
 def _open_project_directory(root_fd: int, parts: tuple[str, ...] | list[str]) -> int:

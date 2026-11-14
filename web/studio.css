@@ -1452,3 +1452,17 @@ button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
   border-color:var(--dc-line);
  }
 }
+
+
+/* Preserve rounded card geometry on phones after removing nested glass effects. */
+@media(max-width:640px){
+ #workspace-content.panel{border-radius:22px}
+ #workspace-content .card{border-radius:var(--dc-radius-lg,18px)}
+ #utilities-content .utility-view .utility-option{border-radius:var(--dc-radius-md,14px)}
+ #utilities-content .utility-view .card:not(.setting-block),
+ #utilities-content .utility-view .history-panel,
+ #utilities-content .utility-view .settings{
+  border-radius:var(--dc-radius-lg,18px)
+ }
+ #utilities-content .utility-view .notice{border-radius:14px}
+}

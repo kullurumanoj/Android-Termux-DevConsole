@@ -1348,6 +1348,22 @@ def main():
             expect(mobile.locator("#releaseSigningContext")).to_contain_text("configured as production")
             expect(mobile.locator("#createReleaseKeyDetails")).to_be_visible()
             expect(mobile.locator("#createReleaseKeyDetails summary")).to_be_visible()
+            workflow_corner_radii = mobile.evaluate(
+                """() => {
+                    const radius = selector => {
+                        const node = document.querySelector(selector);
+                        return node ? parseFloat(getComputedStyle(node).borderTopLeftRadius) : -1;
+                    };
+                    return {
+                        workspace: radius("#workspace-content"),
+                        java: radius("#jdkPanel"),
+                        releaseSigning: radius("#releaseSigningPanel")
+                    };
+                }"""
+            )
+            assert workflow_corner_radii["workspace"] >= 20, f"build workspace should retain rounded outer corners: {workflow_corner_radii}"
+            assert workflow_corner_radii["java"] >= 16, f"Java card should retain rounded corners: {workflow_corner_radii}"
+            assert workflow_corner_radii["releaseSigning"] >= 16, f"Release signing card should retain rounded corners: {workflow_corner_radii}"
             expect(mobile.locator("#saveReleaseKeyToDevice")).to_be_hidden()
             mobile.locator("#createReleaseKeyDetails summary").click()
             expect(mobile.locator("#newReleaseKeyPath")).to_be_visible()
@@ -1765,13 +1781,17 @@ def main():
                     shellFilter: getComputedStyle(document.querySelector("#utilities-content")).backdropFilter,
                     safetyFilter: getComputedStyle(document.querySelector(".backup-safety-note")).backdropFilter,
                     createCardFilter: getComputedStyle(document.querySelector("#backupCreateDetails")).backdropFilter,
-                    createCardShadow: getComputedStyle(document.querySelector("#backupCreateDetails")).boxShadow
+                    createCardShadow: getComputedStyle(document.querySelector("#backupCreateDetails")).boxShadow,
+                    safetyRadius: parseFloat(getComputedStyle(document.querySelector(".backup-safety-note")).borderTopLeftRadius),
+                    createCardRadius: parseFloat(getComputedStyle(document.querySelector("#backupCreateDetails")).borderTopLeftRadius)
                 })"""
             )
             assert backup_layers["shellFilter"] == "none", f"backup view wrapper must not stack a glass layer: {backup_layers}"
             assert backup_layers["safetyFilter"] == "none", f"backup safety notice must use a stable mobile surface: {backup_layers}"
             assert backup_layers["createCardFilter"] == "none", f"backup card must use a stable mobile surface: {backup_layers}"
             assert backup_layers["createCardShadow"] == "none", f"backup card shadow must not bleed across adjacent content: {backup_layers}"
+            assert backup_layers["safetyRadius"] >= 14, f"backup safety notice should remain rounded: {backup_layers}"
+            assert backup_layers["createCardRadius"] >= 16, f"backup create card should remain rounded: {backup_layers}"
             expect(backup_page.locator("#backupPassphrase")).to_be_visible()
             expect(backup_page.locator("#backupLocalPath")).to_be_hidden()
             assert backup_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "backup screen overflows on mobile"

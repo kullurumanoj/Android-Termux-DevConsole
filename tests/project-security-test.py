@@ -47,6 +47,26 @@ class ProjectTrustTests(unittest.TestCase):
             self.project, identity,
         )
 
+    def test_android_root_permission_denied_uses_accessible_ancestor(self):
+        real_open = security.os.open
+
+        def deny_filesystem_root(path, flags, *args, **kwargs):
+            if kwargs.get("dir_fd") is None and os.fspath(path) == os.sep:
+                raise PermissionError(13, "Permission denied", os.sep)
+            return real_open(path, flags, *args, **kwargs)
+
+        supported_openers = set(security.os.supports_dir_fd)
+        supported_openers.add(deny_filesystem_root)
+        with mock.patch.object(security.os, "supports_dir_fd", supported_openers):
+            with mock.patch.object(security.os, "open", new=deny_filesystem_root):
+                state = self.status()
+
+        self.assertTrue(
+            state["identity"],
+            "project trust must fingerprint an app-owned project even when / cannot be opened",
+        )
+        self.assertFalse(state["trusted"])
+
     def test_untrusted_by_default_then_accepts_exact_state(self):
         initial = self.status()
         self.assertFalse(initial["trusted"])
