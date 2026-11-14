@@ -452,3 +452,11 @@ The percentages below are engineering estimates based on the six-phase dispositi
 - Restored the intended `raise` statement and separated `_restore_roots` into a top-level function.
 - Added an updater regression test that injects malformed Python in `tools/termux_backup.py` and asserts that validation rejects it before replacing installed files or writing a new install-state SHA.
 - The fix and regression are committed to `security-hardening/phase-1-to-6`. The local verification suite and browser tests have not been executed in this session; the regression is present but is not reported as passing.
+
+## 2026-11-14 dashboard JavaScript validation correction
+
+- A second on-device updater attempt on commit `bed9ab2` was correctly stopped because the dashboard bundle contained two malformed empty-string fallbacks in `web/studio-src/00-core.js`. The source had literal backslashes before the quote characters in `catch(()=>\\"\\")`, which made the downloaded JavaScript invalid.
+- Corrected both fallbacks to `catch(()=>"")` and regenerated `web/studio.js` from the ordered source fragments. The generated bundle was verified to be an exact concatenation of the maintained fragments.
+- Added an updater regression that feeds the same escaped-quote corruption to the JavaScript syntax validator and expects rejection.
+- The update validator had prevented the malformed JavaScript from being installed. The corrected files and regression are committed to `security-hardening/phase-1-to-6`.
+- No local test suite or device update was run in this editing pass. The device should retry the update against the new branch head; successful install is not yet claimed.
