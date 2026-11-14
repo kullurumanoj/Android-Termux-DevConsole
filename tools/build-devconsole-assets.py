@@ -54,6 +54,8 @@ def assemble(parts: tuple[str, ...]) -> bytes:
 
 
 def write_atomic(target: Path, payload: bytes) -> None:
+    if target.is_symlink():
+        raise OSError(f"Refusing to replace a symlinked DevConsole bundle: {target}")
     temporary = target.with_name(f".{target.name}.tmp-{os.getpid()}-{secrets.token_hex(6)}")
     try:
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
@@ -92,7 +94,7 @@ def main() -> int:
             else:
                 print(f"OK {output_name} ({len(expected)} bytes)")
     if stale:
-        print("Studio bundles are stale: " + ", ".join(stale), file=sys.stderr)
+        print("DevConsole bundles are stale: " + ", ".join(stale), file=sys.stderr)
         print("Run: python3 tools/build-devconsole-assets.py --write", file=sys.stderr)
         return 1
     return 0
