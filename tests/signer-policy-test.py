@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 from __future__ import annotations
-import importlib.util, tempfile, unittest
+
+import importlib.util
+import tempfile
+import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,9 +27,15 @@ class SignerPolicyTests(unittest.TestCase):
 
     def test_audit_records_initial_pin_rotation_and_clear(self):
         first, second = "ab" * 32, "cd" * 32
-        records = [policy.make_rotation_record("", first), policy.make_rotation_record(first, second),
-                   policy.make_rotation_record(second, "")]
-        self.assertEqual([item["action"] for item in records], ["initial_pin", "rotation", "cleared"])
+        records = [
+            policy.make_rotation_record("", first),
+            policy.make_rotation_record(first, second),
+            policy.make_rotation_record(second, ""),
+        ]
+        self.assertEqual(
+            [item["action"] for item in records],
+            ["initial_pin", "rotation", "cleared"],
+        )
         with tempfile.TemporaryDirectory() as temp:
             policy.write_rotation_history(Path(temp), "sample-project", records)
             self.assertEqual(policy.read_rotation_history(Path(temp), "sample-project"), records)
@@ -46,6 +55,40 @@ class SignerPolicyTests(unittest.TestCase):
             (folder / "sample-project.json").symlink_to(target)
             with self.assertRaises(OSError):
                 policy.read_rotation_history(root, "sample-project")
+            with self.assertRaises(OSError):
+                policy.write_rotation_history(
+                    root, "sample-project", [policy.make_rotation_record("", "ab" * 32)]
+                )
+
+    def test_rejects_symlinked_config_root_and_history_directory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            actual = base / "actual"
+            actual.mkdir()
+            alias = base / "config-alias"
+            alias.symlink_to(actual, target_is_directory=True)
+            record = [policy.make_rotation_record("", "ab" * 32)]
+            with self.assertRaises(OSError):
+                policy.read_rotation_history(alias, "sample-project")
+            with self.assertRaises(OSError):
+                policy.write_rotation_history(alias, "sample-project", record)
+
+            outside = base / "outside"
+            outside.mkdir()
+            (actual / "signer-rotations").symlink_to(outside, target_is_directory=True)
+            with self.assertRaises(OSError):
+                policy.read_rotation_history(actual, "sample-project")
+            with self.assertRaises(OSError):
+                policy.write_rotation_history(actual, "sample-project", record)
+            self.assertEqual(list(outside.iterdir()), [])
+
+    def test_rejects_malformed_history_and_timezone_free_timestamps(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            record = policy.make_rotation_record("", "ab" * 32)
+            record["at"] = "2026-11-14T12:00:00"
+            with self.assertRaises(ValueError):
+                policy.write_rotation_history(root, "sample-project", [record])
 
     def test_history_entry_count_is_bounded(self):
         with tempfile.TemporaryDirectory() as temp:
