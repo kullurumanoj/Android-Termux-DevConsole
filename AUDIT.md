@@ -468,3 +468,11 @@ The percentages below are engineering estimates based on the six-phase dispositi
 - Parsed the complete regenerated dashboard bundle with the V8 JavaScript parser. Also confirmed that a negative fixture containing the extra parenthesis is rejected by that parser.
 - Updated the updater regression fixture to cover the actual extra-parenthesis failure observed on the device.
 - The source fix is committed to `security-hardening/phase-1-to-6`. Full updater/device installation and the broader regression suite remain unverified in this session.
+
+## 2026-11-14 Android Termux signer-history path traversal fix
+
+- The Termux runtime log showed `PermissionError: [Errno 13] Permission denied: '/'` in `signer_policy._open_absolute_directory` while `GET /api/state` built the project profile payload. The helper attempted to open filesystem root with `O_RDONLY | O_DIRECTORY | O_NOFOLLOW`, which Android's app sandbox denied even though the app-owned HOME directory was accessible.
+- Updated secure directory traversal to use the app-owned HOME as its anchor when the configured signer-history root is below HOME. Every descendant is still opened component-by-component with `O_NOFOLLOW` using the existing directory descriptor; non-HOME absolute paths retain filesystem-root traversal.
+- The helper now also verifies the opened configuration root is owned by the current user.
+- Added a regression test simulating an inaccessible filesystem root while confirming signer-history read/write succeeds from HOME and symlinked HOME descendants remain rejected.
+- This fix addresses the reported `/api/state` connection drop without changing project profiles, trust records, signer pins, keystores or build files. The Termux device and full local suite have not yet been rerun after the fix.
