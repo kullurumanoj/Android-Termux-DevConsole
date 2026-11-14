@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ensure shipped Studio bundles are the exact concatenation of maintained source parts."""
+"""Ensure shipped DevConsole runtime bundles are the exact concatenation of maintained source sections."""
 from __future__ import annotations
 
 import subprocess
