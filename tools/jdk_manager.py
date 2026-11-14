@@ -333,10 +333,12 @@ def _detect_agp(project: Path, files: list[Path]) -> str | None:
                 if re.search(r"""(?is)id\s*=\s*["']com\.android\.(?:application|library)["'][^}]*version\.ref\s*=\s*["']agp["']""", content):
                     versions.append(agp_version.group(1))
     parsed = [version for version in versions if _version_tuple(version)]
-    if not parsed:
+    unique_versions = {_version_tuple(version) for version in parsed}
+    if len(unique_versions) != 1:
+        # Conflicting static declarations are ambiguous. Never choose the largest
+        # version and silently infer compatibility from that guess.
         return None
-    parsed.sort(key=lambda value: _version_tuple(value) or ())
-    return parsed[-1]
+    return parsed[0] if parsed else None
 
 
 def _detect_toolchains(files: list[Path]) -> tuple[list[int], list[int]]:
@@ -369,12 +371,19 @@ def inspect_project(project_dir: str) -> dict[str, Any]:
     min_java = 8
     reasons: list[str] = []
     agp_tuple = _version_tuple(agp_version)
-    if agp_tuple:
+    agp_key = tuple(agp_tuple[:2]) if agp_tuple else None
+    agp_compatibility_known = bool(agp_key and agp_key in AGP_MIN_GRADLE)
+    if agp_tuple and agp_compatibility_known:
         for minimum, java_major in AGP_MIN_JAVA:
             if _version_at_least(agp_tuple, minimum):
                 min_java = max(min_java, java_major)
                 break
         reasons.append(f"AGP {agp_version} requires JDK {min_java}+ for the Gradle runtime.")
+    elif agp_tuple:
+        reasons.append(
+            f"AGP {agp_version} is not covered by the compatibility table "
+            f"(through {_version_text(max(AGP_MIN_GRADLE))}); its minimum JDK is unknown."
+        )
     if gradle_version and _version_at_least(gradle_version, (9, 0)):
         min_java = max(min_java, 17)
         reasons.append("Gradle 9+ requires JDK 17 or newer to run Gradle.")
@@ -382,10 +391,7 @@ def inspect_project(project_dir: str) -> dict[str, Any]:
         min_java = max(min_java, daemon_major)
         reasons.append(f"Gradle daemon JVM criteria pin Java {daemon_major}.")
 
-    agp_min_gradle = None
-    if agp_tuple:
-        agp_key = tuple(agp_tuple[:2])
-        agp_min_gradle = AGP_MIN_GRADLE.get(agp_key)
+    agp_min_gradle = AGP_MIN_GRADLE.get(agp_key) if agp_compatibility_known else None
     gradle_conflict = bool(
         gradle_version and agp_min_gradle and not _version_at_least(gradle_version, agp_min_gradle)
     )
@@ -411,7 +417,12 @@ def inspect_project(project_dir: str) -> dict[str, Any]:
         "wrapper_present": wrapper.is_file() and not wrapper.is_symlink(),
         "wrapper_properties_present": properties_path.is_file() and not properties_path.is_symlink(),
         "gradle_version": _version_text(gradle_version) if gradle_version else None,
+        "gradle_version_source": "gradle-wrapper.properties distributionUrl" if gradle_version else "not detected",
+        "gradle_version_confidence": "high" if gradle_version else "unknown",
         "agp_version": agp_version,
+        "agp_version_source": "static plugin/buildscript/version-catalog declaration" if agp_version else "not detected or conflicting static declarations",
+        "agp_version_confidence": "medium" if agp_compatibility_known else "unknown",
+        "compatibility_table_max_agp": _version_text(max(AGP_MIN_GRADLE)),
         "minimum_java": min_java,
         "daemon_java": daemon_major,
         "agp_minimum_gradle": _version_text(agp_min_gradle) if agp_min_gradle else None,
