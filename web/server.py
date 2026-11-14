@@ -12,6 +12,15 @@ from urllib.parse import parse_qs, unquote, urlparse
 from update_support import UpdateError, apply_update, check_for_updates, list_source_branches, read_install_state
 from project_security import project_trust_status, accept_project_trust, reset_project_trust
 from signer_policy import normalize_fingerprint, read_rotation_history, write_rotation_history, make_rotation_record
+from diagnostics_export import (
+    redact_diagnostic_text as _redact_diagnostic_text,
+    redact_diagnostic_json as _redact_diagnostic_json,
+    without_diagnostic_repository_metadata as _without_diagnostic_repository_metadata,
+)
+from workflow_runs import (
+    safe_remote_run_url as _safe_remote_run_url,
+    match_dispatched_workflow_run as _match_dispatched_workflow_run,
+)
 try:
     from project_import import GitHubImportError, import_repository, list_repositories, validate_repository
 except ImportError:
@@ -89,78 +98,6 @@ MAX_HISTORY_INDEX_BYTES = 1024 * 1024
 MAX_CLIENT_DIAGNOSTIC_BYTES = 1024 * 1024
 MAX_DIAGNOSTIC_FILE_BYTES = 512 * 1024
 MAX_DIAGNOSTIC_FILES = 40
-
-_DIAGNOSTIC_SECRET_KEY_RE = re.compile(
-    r"(?:pass(?:word|phrase)?|passwd|secret|token|api[_-]?key|client[_-]?secret|"
-    r"authorization|private[_-]?key|keystore|storepass|keypass|credential)",
-    re.IGNORECASE,
-)
-_DIAGNOSTIC_AUTH_RE = re.compile(r"(?im)(\bauthorization\s*[:=]\s*)(?:Bearer|Basic)\s+\S+")
-_DIAGNOSTIC_ASSIGNMENT_RE = re.compile(
-    r"(?im)(\b(?:password|passwd|passphrase|token|access[_-]?token|refresh[_-]?token|"
-    r"api[_-]?key|client[_-]?secret|authorization|storepass|keypass)\b\s*[:=]\s*)"
-    r"(?:\"[^\"]*\"|'[^']*'|[^\s,;]+)"
-)
-_DIAGNOSTIC_TOKEN_RE = re.compile(
-    r"(?i)\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
-    r"AKIA[A-Z0-9]{16}|sk-[A-Za-z0-9_-]{20,})\b"
-)
-_DIAGNOSTIC_QUERY_SECRET_RE = re.compile(r"(?i)([?&](?:access_token|refresh_token|token|api_key|signature|password)=)[^&#\s]+")
-_DIAGNOSTIC_URL_USERINFO_RE = re.compile(r"(?i)(https?://)[^/@\s:]+(?::[^/@\s]*)?@")
-_DIAGNOSTIC_PRIVATE_KEY_RE = re.compile(
-    r"(?is)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----"
-)
-
-
-def _redact_diagnostic_text(value: object) -> str:
-    """Redact common secrets and private local/repository identifiers from exported text."""
-    text = str(value if value is not None else "")
-    text = _DIAGNOSTIC_PRIVATE_KEY_RE.sub("[REDACTED PRIVATE KEY]", text)
-    text = _DIAGNOSTIC_AUTH_RE.sub(r"\1[REDACTED]", text)
-    text = _DIAGNOSTIC_ASSIGNMENT_RE.sub(r"\1[REDACTED]", text)
-    text = _DIAGNOSTIC_TOKEN_RE.sub("[REDACTED TOKEN]", text)
-    text = _DIAGNOSTIC_QUERY_SECRET_RE.sub(r"\1[REDACTED]", text)
-    text = _DIAGNOSTIC_URL_USERINFO_RE.sub(r"\1[REDACTED]@", text)
-    text = re.sub(r"(?i)https?://github\.com/[^/\s?#]+/[^/\s?#]+", "https://github.com/[REDACTED_REPOSITORY]", text)
-    text = re.sub(r"(?i)git@github\.com:[^/\s:]+/[^\s]+", "git@github.com:[REDACTED_REPOSITORY]", text)
-    text = re.sub(r"(?i)(\b(?:repo|repository|remote|origin)\s*[:=]\s*)[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", r"\1[REDACTED_REPOSITORY]", text)
-    for root in {str(Path.home()), os.environ.get("HOME", ""), "/storage/emulated/0"}:
-        if root and root not in ("/", "~"):
-            text = text.replace(root, "~" if root == str(Path.home()) else "[REDACTED_LOCAL_PATH]")
-    return text
-
-
-def _redact_diagnostic_json(value: object, key: str = "") -> object:
-    """Recursively redact sensitive JSON properties and sanitize every string value."""
-    if _DIAGNOSTIC_SECRET_KEY_RE.search(key):
-        return "[REDACTED]"
-    if isinstance(value, dict):
-        return {str(name): _redact_diagnostic_json(item, str(name)) for name, item in value.items()}
-    if isinstance(value, list):
-        return [_redact_diagnostic_json(item) for item in value]
-    if isinstance(value, str):
-        return _redact_diagnostic_text(value)
-    return value
-
-
-_DIAGNOSTIC_REPOSITORY_KEYS = {
-    "repository", "github_repo", "repo", "remote", "branch", "commit",
-    "build_dir", "project_dir", "profile_name", "profile_slug",
-    "artifact_candidates", "artifact_snapshot", "relative_path",
-}
-
-
-def _without_diagnostic_repository_metadata(value: object) -> object:
-    """Remove project-identifying metadata when the user excludes it from an export."""
-    if isinstance(value, dict):
-        return {
-            str(key): _without_diagnostic_repository_metadata(item)
-            for key, item in value.items()
-            if str(key).lower() not in _DIAGNOSTIC_REPOSITORY_KEYS
-        }
-    if isinstance(value, list):
-        return [_without_diagnostic_repository_metadata(item) for item in value]
-    return value
 
 RUNTIME_FAULT_STREAM = None
 DEFAULT_MAX_CONCURRENT_PROJECT_JOBS = 5
@@ -295,65 +232,6 @@ WORKFLOW_RE = re.compile(r"^[A-Za-z0-9_./-]{1,180}$")
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
-
-def _safe_remote_run_url(value: object, run_id: object = None) -> str | None:
-    """Accept only canonical GitHub Actions run URLs whose numeric ID matches."""
-    if not isinstance(value, str) or len(value) > 500 or run_id is None:
-        return None
-    run_id_text = str(run_id)
-    if not run_id_text.isdigit():
-        return None
-    try:
-        parsed = urlparse(value)
-    except ValueError:
-        return None
-    if (parsed.scheme != "https" or parsed.netloc.lower() != "github.com"
-            or parsed.username or parsed.password or parsed.query or parsed.fragment):
-        return None
-    match = re.fullmatch(
-        r"/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/([0-9]+)",
-        parsed.path,
-    )
-    if not match or match.group(1) != run_id_text:
-        return None
-    return f"https://github.com{parsed.path}"
-
-
-def _match_dispatched_workflow_run(
-    runs: object, previous_run_ids: set[str], branch: str, dispatch_started_at: datetime
-) -> dict | None:
-    """Find only a new workflow_dispatch run for this branch and dispatch window."""
-    if not isinstance(runs, list):
-        return None
-    matches: list[tuple[datetime, dict]] = []
-    for item in runs:
-        if not isinstance(item, dict):
-            continue
-        run_id = str(item.get("databaseId", ""))
-        if not run_id.isdigit() or run_id in previous_run_ids:
-            continue
-        if item.get("event") != "workflow_dispatch" or item.get("headBranch") != branch:
-            continue
-        created_raw = item.get("createdAt")
-        if not isinstance(created_raw, str) or not created_raw:
-            continue
-        try:
-            created_at = datetime.fromisoformat(created_raw.replace("Z", "+00:00"))
-            if created_at.tzinfo is None:
-                created_at = created_at.replace(tzinfo=timezone.utc)
-        except ValueError:
-            continue
-        if created_at.timestamp() < dispatch_started_at.timestamp():
-            continue
-        safe_url = _safe_remote_run_url(item.get("url"), run_id)
-        if not safe_url:
-            continue
-        matched = dict(item)
-        matched["url"] = safe_url
-        matches.append((created_at, matched))
-    if not matches:
-        return None
-    return min(matches, key=lambda pair: pair[0])[1]
 
 def _termux_external_apps_enabled() -> bool:
     properties = Path.home() / ".termux" / "termux.properties"
