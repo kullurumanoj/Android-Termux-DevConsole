@@ -375,6 +375,7 @@ def main():
     server.update_branch_error = ""
     server.update_source_branches = [
         {"name": "main", "sha": "a" * 40, "installed": True, "last_commit_at": "2026-11-04T08:15:00Z", "message": "Update Studio source picker"},
+        {"name": "security-hardening/phase-1-to-6", "sha": "c" * 40, "installed": False, "last_commit_at": "2026-11-07T08:15:00Z", "message": "Latest DevConsole update track"},
         {"name": "audit/studio-full-review-and-progressive-disclosure", "sha": "d" * 40, "installed": False, "last_commit_at": "2026-11-03T12:30:00Z", "message": "Complete full project audit"},
     ]
     server.update_branch_list_calls = 0
@@ -1788,9 +1789,11 @@ def main():
             server.update_branch_error = ""
             branch_retry.locator("#checkUpdates").click()
             expect(retry_select).to_be_enabled(timeout=5000)
-            expect(retry_select).to_contain_text("main")
+            expect(retry_select).to_contain_text("security-hardening/phase-1-to-6")
             expect(branch_retry.locator("#updateBranchMeta")).to_contain_text("Last updated")
-            expect(branch_retry.locator("#updateText")).to_contain_text("up to date")
+            expect(branch_retry.locator("#updateText")).to_contain_text("update available")
+            expect(branch_retry.locator("#applyUpdate")).to_have_text("Update")
+            expect(branch_retry.locator("#applyUpdate")).to_be_visible()
             branch_retry.close()
 
             # The source branch picker changes DevConsole itself, not Step 2's project branch.
@@ -1798,23 +1801,31 @@ def main():
             source_switch.goto(base, wait_until="load")
             source_branch = source_switch.locator("#updateBranch")
             expect(source_switch.locator("#studioUpdates")).to_be_visible()
-            expect(source_branch).to_contain_text("main")
+            expect(source_branch).to_contain_text("security-hardening/phase-1-to-6")
             expect(source_switch.locator("#updateBranchMeta")).to_contain_text("Last updated")
+            expect(source_switch.locator("#updateText")).to_contain_text("update available")
+            expect(source_switch.locator("#applyUpdate")).to_have_text("Update")
+            assert server.last_checked_update_branch == "security-hardening/phase-1-to-6", (
+                "the first automatic update check must use the active DevConsole update track"
+            )
             source_manage = source_switch.locator("#studioUpdates .update-controls")
             expect(source_manage).not_to_have_attribute("open", "")
             expect(source_switch.locator("#checkUpdates")).to_be_visible()
             initial_branch_list_calls = server.update_branch_list_calls
             server.update_source_branches = [
                 {"name": "main", "sha": "a" * 40, "installed": True, "last_commit_at": "2026-11-06T08:15:00Z", "message": "Latest main commit"},
+                {"name": "security-hardening/phase-1-to-6", "sha": "c" * 40, "installed": False, "last_commit_at": "2026-11-07T08:15:00Z", "message": "Latest DevConsole update track"},
                 {"name": "audit/studio-full-review-and-progressive-disclosure", "sha": "d" * 40, "installed": False, "last_commit_at": "2026-11-05T12:30:00Z", "message": "Audit metadata refreshed after a new push"},
                 {"name": "feature/live-refresh", "sha": "e" * 40, "installed": False, "last_commit_at": "2026-11-07T09:45:00Z", "message": "New branch created after Studio loaded"},
             ]
             source_switch.locator("#checkUpdates").click()
-            expect(source_switch.locator("#updateBranch")).to_contain_text("main")
-            expect(source_switch.locator("#updateText")).to_contain_text("up to date")
-            expect(source_switch.locator("#updateBranchCount")).to_have_text("3 branches")
+            expect(source_switch.locator("#updateBranch")).to_contain_text("security-hardening/phase-1-to-6")
+            expect(source_switch.locator("#updateText")).to_contain_text("update available")
+            expect(source_switch.locator("#updateBranchCount")).to_have_text("4 branches")
             assert server.update_branch_list_calls > initial_branch_list_calls, "Check must request a fresh GitHub branch list"
-            assert server.last_checked_update_branch == "main", "Check must update-check the still-selected branch"
+            assert server.last_checked_update_branch == "security-hardening/phase-1-to-6", (
+                "Check must update-check the automatic track without a manual branch selection"
+            )
             source_manage.locator(":scope > summary").click()
             expect(source_manage).to_have_attribute("open", "")
             source_branch.click()
