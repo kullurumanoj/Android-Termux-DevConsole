@@ -226,6 +226,15 @@
    <p class="hint">Device export is a direct keystore file copy, not an additionally encrypted archive. The private-key entry remains protected by its keystore password; encrypted Backup &amp; Restore is safer for long-term protection.</p>
   </div>
  </div>
+ <section class="signer-pin-panel" aria-labelledby="signerPinHeading">
+  <div class="card-title" id="signerPinHeading">Expected production signer</div>
+  <p class="card-copy">Pin the SHA-256 certificate fingerprint allowed to sign production Release APKs/AABs. A mathematically valid signature alone does not prove publisher identity.</p>
+  <label class="section-label" for="expectedSignerFingerprint">Certificate SHA-256 fingerprint</label>
+  <input class="field" id="expectedSignerFingerprint" type="text" maxlength="95" autocomplete="off" spellcheck="false" placeholder="64 hexadecimal characters (colons optional)">
+  <div class="actions"><button class="btn secondary small" id="saveExpectedSigner" type="button">Save expected signer</button><span class="pill" id="signerPinStatus">No publisher pin</span></div>
+  <p class="hint" id="signerPinFeedback" role="status" aria-live="polite">Without a pin, DevConsole can check signature validity but cannot confirm the expected production publisher.</p>
+  <details class="signer-rotation-history"><summary>Signer pin and key-rotation history</summary><ol id="signerRotationHistory"><li>No signer pin changes recorded.</li></ol></details>
+ </section>
  <div class="card"><div class="row"><div><div class="card-title" id="executionTitle">On this phone · Online · Debug APK</div><p class="card-copy" id="executionSub">Builds a separate working copy on this phone.</p></div><span class="pill" id="executionBranch">Branch: —</span></div></div>
  <button class="btn block green" id="startBuild" type="button" disabled aria-disabled="true" title="Wait for project JDK compatibility detection."><svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>Start build</button>
  <div class="progress hidden" id="progressPanel" aria-live="off">

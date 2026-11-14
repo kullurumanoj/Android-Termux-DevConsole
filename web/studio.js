@@ -1395,6 +1395,28 @@ function formatBytes(bytes){
   }
   $("useLocalReleaseSigning").classList.toggle("hidden",!hasKey||localMode);
   $("replaceReleaseKey").classList.toggle("hidden",!hasKey||editingReleaseKey);
+  const signerInput=$("expectedSignerFingerprint");
+  if(signerInput&&profile){
+   const activeSlug=String(profile.slug||"");
+   if(signerInput.dataset.profileSlug!==activeSlug){
+    signerInput.value=String(profile.expected_signer_sha256||"");
+    signerInput.dataset.profileSlug=activeSlug;
+    signerInput.dataset.dirty="false";
+   }else if(signerInput.dataset.dirty!=="true"){
+    signerInput.value=String(profile.expected_signer_sha256||"");
+   }
+   const pinned=!!profile.expected_signer_configured&&/^[0-9a-f]{64}$/.test(String(profile.expected_signer_sha256||""));
+   $("signerPinStatus").textContent=profile.expected_signer_invalid?"Invalid profile fingerprint":pinned?"Publisher pin active":"No publisher pin";
+   $("signerPinStatus").className="pill "+(pinned?"status-result-success":"status-result-warning");
+   const history=Array.isArray(profile.signer_rotation_history)?profile.signer_rotation_history:[];
+   const historyList=$("signerRotationHistory");historyList.replaceChildren();
+   if(!history.length){const empty=document.createElement("li");empty.textContent="No signer pin changes recorded.";historyList.appendChild(empty);}
+   else history.slice(-10).reverse().forEach(entry=>{
+    const item=document.createElement("li");
+    item.textContent=(entry.at||"Unknown date")+" · "+String(entry.action||"change").replaceAll("_"," ")+" · "+(entry.old_sha256||"none")+" → "+(entry.new_sha256||"cleared");
+    historyList.appendChild(item);
+   });
+  }
   if(executionMode==="github"&&profile){
    const releaseRef=(profile.github_release_ref||"main").trim()||"main";
    if(profile.branch!==releaseRef){
@@ -2368,6 +2390,30 @@ function formatBytes(bytes){
   $("chooseExistingKeystore").onclick=()=>setKeystoreSetupMode("existing");
   $("chooseNewKeystore").onclick=()=>setKeystoreSetupMode("new");
   $("configureReleaseKey").onclick=()=>configureKeystore().catch(e=>{$("releaseSigningFeedback").textContent=e.message;notify(e.message);});
+  $("expectedSignerFingerprint").addEventListener("input",()=>{$("expectedSignerFingerprint").dataset.dirty="true";});
+  $("saveExpectedSigner").onclick=async()=>{
+   const input=$("expectedSignerFingerprint"),button=$("saveExpectedSigner"),feedback=$("signerPinFeedback");
+   const next=input.value.trim().replace(/:/g,"").toLowerCase();
+   if(next&&!/^[0-9a-f]{64}$/.test(next)){feedback.textContent="Enter exactly 64 hexadecimal characters, optionally separated by colons.";return;}
+   const previous=String(profile&&profile.expected_signer_sha256||"");
+   if(next===previous){feedback.textContent="The expected signer fingerprint is unchanged.";return;}
+   const action=!previous&&next?"Add publisher pin":previous&&!next?"Clear publisher pin":"Rotate publisher pin";
+   const explanation=!previous&&next
+    ?"This establishes the expected production publisher certificate. Future Release APK/AAB validation will reject a different signer."
+    :previous&&!next
+     ?"This removes publisher identity enforcement. Future Release artifacts may still have a mathematically valid signature but will no longer be checked against the previous publisher fingerprint."
+     :"This changes the expected production publisher identity. Verify your Play App Signing/key-rotation plan before proceeding.";
+   if(!await confirmAction(explanation+"\\n\\nCurrent: "+(previous||"not configured")+"\\nNew: "+(next||"cleared")+"\\n\\nThis change is recorded in the project audit history. Continue?","Confirm signer pin change",action))return;
+   button.disabled=true;feedback.textContent="Saving the signer pin and recording the change…";
+   try{
+    const result=await api("/api/profile/signer",{method:"POST",body:JSON.stringify({sha256:next,confirmed:true})});
+    if(!result.saved)throw new Error("The signer pin was not saved.");
+    await refreshState();$("expectedSignerFingerprint").dataset.dirty="false";renderExecution();
+    feedback.textContent=next?"Expected production signer saved. Release validation will enforce this fingerprint.":"Publisher pin cleared. Release identity will no longer be pinned.";
+    notify("Expected production signer updated.","success");
+   }catch(error){feedback.textContent=error.message;notify(error.message,"error");}
+   finally{button.disabled=false;}
+  };
   $("createReleaseKey").onclick=()=>createNewReleaseKeystore().catch(e=>{$("createReleaseKeyFeedback").textContent=e.message;notify(e.message,"error");});
   $("saveReleaseKeyToDevice").onclick=()=>exportReleaseKeystore().catch(e=>notify(e.message,"error"));
   $("useLocalReleaseSigning").onclick=()=>enableLocalReleaseSigning().catch(e=>notify(e.message));

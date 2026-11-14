@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 from update_support import UpdateError, apply_update, check_for_updates, list_source_branches, read_install_state
 from project_security import project_trust_status, accept_project_trust, reset_project_trust
+from signer_policy import normalize_fingerprint, read_rotation_history, write_rotation_history, make_rotation_record
 try:
     from project_import import GitHubImportError, import_repository, list_repositories, validate_repository
 except ImportError:
@@ -1044,6 +1045,13 @@ def _profile_state(config_root: Path, profile_slug: str | None = None) -> dict:
     if signing_mode not in ("local", "github", "unsigned"): signing_mode = "unsigned"
     local_keystore_path = _expand_path(values.get("LOCAL_KEYSTORE_PATH", ""))
     local_keystore_configured = bool(local_keystore_path and Path(local_keystore_path).is_file())
+    raw_expected_signer = values.get("RELEASE_EXPECTED_SIGNER_SHA256", "")
+    expected_signer_invalid = False
+    try:
+        expected_signer = normalize_fingerprint(raw_expected_signer)
+    except ValueError:
+        expected_signer = ""
+        expected_signer_invalid = True
     result = {
         "name": values.get("PROFILE_NAME", candidate.stem if candidate else "No project profile"),
         "slug": candidate.stem if candidate else "", "profiles": options,
@@ -1093,6 +1101,10 @@ def _profile_state(config_root: Path, profile_slug: str | None = None) -> dict:
         "jdk_selection": values.get("JDK_SELECTION", "auto"), "jdk_home": values.get("JDK_HOME", ""),
         "local_keystore_configured": local_keystore_configured,
         "local_keystore_alias": values.get("LOCAL_KEY_ALIAS", ""),
+        "expected_signer_sha256": expected_signer,
+        "expected_signer_configured": bool(expected_signer),
+        "expected_signer_invalid": expected_signer_invalid,
+        "signer_rotation_history": read_rotation_history(config_root, candidate.stem) if candidate else [],
         "github_release_workflow": values.get("GITHUB_RELEASE_WORKFLOW", "release-signed.yml"),
         "github_release_ref": values.get("GITHUB_RELEASE_REF", "main"),
     }
@@ -2491,7 +2503,48 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(409, {"error": str(exc)})
             return
 
-        if path=="/api/jdk/repair":
+        if path == "/api/profile/signer":
+            try:
+                payload = self._body_json(8192)
+                if not isinstance(payload, dict) or set(payload) - {"sha256", "confirmed"}:
+                    raise ValueError("Submit only the signer SHA-256 fingerprint and explicit confirmation.")
+                new_fingerprint = normalize_fingerprint(payload.get("sha256", ""))
+                confirmed = payload.get("confirmed") is True
+                with JOB_START_LOCK:
+                    with PROJECT_REGISTRY_LOCK:
+                        state, values, profile_path = self._profile_or_error(profile_slug)
+                        slug = state["slug"]
+                        try:
+                            old_fingerprint = normalize_fingerprint(values.get("RELEASE_EXPECTED_SIGNER_SHA256", ""))
+                        except ValueError as exc:
+                            raise ValueError("The existing signer fingerprint is malformed. Correct RELEASE_EXPECTED_SIGNER_SHA256 in the profile before changing the pin.") from exc
+                        with JOBS_LOCK:
+                            active = [
+                                job for job in JOBS.values()
+                                if job.get("status") in ("queued", "running")
+                                and _safe_job_context(job.get("context", {})).get("profile_slug") == slug
+                            ]
+                        if active:
+                            raise OperationBusyError("This project's operation is still running. Change the signer pin after it finishes.")
+                        if old_fingerprint != new_fingerprint:
+                            if not confirmed:
+                                raise ValueError("Explicit confirmation is required to add, rotate or clear the expected signer fingerprint.")
+                            previous_history = read_rotation_history(self.server.config_root, slug)
+                            updated_history = (previous_history + [make_rotation_record(old_fingerprint, new_fingerprint)])[-100:]
+                            write_rotation_history(self.server.config_root, slug, updated_history)
+                            try:
+                                _write_profile_values(profile_path, {"RELEASE_EXPECTED_SIGNER_SHA256": new_fingerprint})
+                            except Exception:
+                                write_rotation_history(self.server.config_root, slug, previous_history)
+                                raise
+                self._json(200, {"saved": True, "profile": _profile_state(self.server.config_root, slug)})
+            except OperationBusyError as exc:
+                self._json(409, {"error": str(exc)})
+            except (ValueError, OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
+
+
             try:
                 state, values, _ = self._profile_or_error(profile_slug)
                 if _jdk_manager_path(self.server.config_root) is None:

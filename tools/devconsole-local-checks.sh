@@ -53,6 +53,7 @@ files = [
     "tests/github-run-correlation-test.py", "tests/job-history-test.py",
     "tools/gradle_distribution.py", "tools/jdk_manager.py", "tools/termux_backup.py",
     "tools/bounded_log.py", "tests/bounded-log-test.py",
+    "web/signer_policy.py", "tests/signer-policy-test.py",
     "tests/backup-test.py", "tests/gradle-distribution-test.py", "tests/jdk-manager-test.py",
 ]
 for name in files:
@@ -65,6 +66,7 @@ if command -v node >/dev/null 2>&1; then
 else
   skip_check "JavaScript syntax check (install Node.js locally with pkg install nodejs-lts)"
 fi
+run_check "Expected production signer pin and rotation audit tests" python3 tests/signer-policy-test.py
 run_check "Encrypted Termux backup/restore safety tests" python3 tests/backup-test.py
 run_check "Diagnostics export secret and path redaction tests" python3 tests/diagnostics-redaction-test.py
 run_check "AAPT2 compatibility wrapper" bash tests/aapt2-compat-test.sh
