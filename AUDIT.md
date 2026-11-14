@@ -445,3 +445,10 @@ The percentages below are engineering estimates based on the six-phase dispositi
 **Overall source implementation estimate: approximately 85%.** The CLI and dashboard now have ordered source sections with a deterministic bundle checker; the server has separately maintained diagnostics-export and workflow-run helpers with an upgrade compatibility path. The remaining server request/job lifecycle is still stateful and has not been fully decomposed.
 
 **End-to-end release acceptance estimate: approximately 60%.** This is lower because the local regression suite has not been executed in this editing environment, and real Android SDK signing/builds, Play Console behavior, restore interruption, physical-device accessibility and owner-controlled repository settings cannot be certified from source edits alone. These are release gates, not unfinished UI/source tasks.
+
+## 2026-11-14 updater validation correction
+
+- A device update attempt on commit `9f69f8e` was correctly stopped during archive validation because `tools/termux_backup.py` contained a malformed exception/function boundary: `except BackupError:` was followed by the joined token `radef _restore_roots`. No staged source replacement occurred; the updater's validation gate prevented installation of the malformed archive.
+- Restored the intended `raise` statement and separated `_restore_roots` into a top-level function.
+- Added an updater regression test that injects malformed Python in `tools/termux_backup.py` and asserts that validation rejects it before replacing installed files or writing a new install-state SHA.
+- The fix and regression are committed to `security-hardening/phase-1-to-6`. The local verification suite and browser tests have not been executed in this session; the regression is present but is not reported as passing.
