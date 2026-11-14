@@ -1203,7 +1203,10 @@ function formatBytes(bytes){
   if(currentHome&&[...homeSelect.options].some(option=>option.value===currentHome))homeSelect.value=currentHome;
   else homeSelect.value="";
   syncCustomSelect(homeSelect);syncCustomSelect($("jdkSelection"));
+  const jdkOptions=panel.querySelector(".jdk-settings-disclosure");
+  if(jdkOptions&&mode==="custom")jdkOptions.open=true;
   if(!inspection){
+   if(jdkOptions&&jdkManagerMissing)jdkOptions.open=true;
    $("jdkStatus").textContent=jdkLoading?"Checking…":"Not checked";
    $("jdkDetails").textContent=jdkManagerMissing
     ?"The JDK manager is missing. Use Repair DevConsole JDK tools to restore it from your source checkout."
@@ -1236,6 +1239,7 @@ function formatBytes(bytes){
   }
   const missingToolchain=(inspection.warnings||[]).some(item=>String(item).startsWith("Project toolchain JDK(s) not currently installed:"));
   const needsJdkInstall=!inspection.ok||missingToolchain;
+  if(jdkOptions&&(needsJdkInstall||jdkManagerMissing))jdkOptions.open=true;
   if(inspection.ok&&!missingToolchain){
    $("jdkStatus").textContent=mode==="custom"?"Manual override":"Auto · Java "+selected.version;
    $("jdkStatus").className="pill jdk-status";
@@ -1261,7 +1265,7 @@ function formatBytes(bytes){
   if(jdkLoading){renderBuildAvailability();return null;}
   if(!force&&jdkInspection&&jdkLastLoadedSlug===selectedProfileSlug){renderJdkSettings();return jdkInspection;}
   const expected=selectedProfileSlug;
-  jdkLoading=true;$("jdkFeedback").textContent="Checking installed JDKs and this project Gradle requirements…";
+  jdkLoading=true;$("jdkFeedback").textContent="Checking Java compatibility…";
   $("jdkStatus").textContent="Checking…";$("saveJdkPreference").disabled=true;renderBuildAvailability();
   try{
    const data=await api("/api/jdk");
@@ -1269,7 +1273,7 @@ function formatBytes(bytes){
    jdkInspection=data;jdkLastLoadedSlug=expected;jdkManagerMissing=false;
    $("jdkSelection").value=(profile&&profile.jdk_selection)||"auto";
    renderJdkSettings();
-   $("jdkFeedback").textContent=data.ok?"Project-compatible JDK detected.":"Review the JDK details before starting a local build.";
+   $("jdkFeedback").textContent=data.ok?"Compatible Java is ready.":"Java setup needs attention. Open Java settings for details.";
    return data;
   }catch(error){
    if(expected===selectedProfileSlug){
@@ -1378,8 +1382,9 @@ function formatBytes(bytes){
   }
   const hasKey=!!(profile&&profile.local_keystore_configured);
   const localMode=!!(profile&&profile.signing_mode==="local");
+  if(!hasKey||editingReleaseKey)panel.open=true;
   const showForm=!hasKey||editingReleaseKey;
-  $("releaseSigningStatus").textContent=!hasKey?"Setup required":localMode?"Ready · Local key":"Key saved · Not enabled";
+  $("releaseSigningStatus").textContent=!hasKey?"Setup required":localMode?"Ready":"Key saved";
   $("releaseSigningForm").classList.toggle("hidden",!showForm);
   $("releaseSigningReady").classList.toggle("hidden",showForm);
   if(profile&&profile.local_keystore_alias&&!$("releaseKeyAlias").value)$("releaseKeyAlias").value=profile.local_keystore_alias;
@@ -1390,8 +1395,8 @@ function formatBytes(bytes){
    $("releaseSigningContext").textContent="The existing keystore is saved, but local Release signing is not enabled yet.";
    $("releaseSigningReadyNote").textContent="Validated keystore found (alias: "+(profile.local_keystore_alias||"configured")+"). Enable Local Termux signing below before building.";
   }else{
-   $("releaseSigningContext").textContent="Your existing production key is ready. DevConsole will ask for the passwords when you start the Release build.";
-   $("releaseSigningReadyNote").textContent="Local Termux signing is ready · alias: "+(profile.local_keystore_alias||"configured")+". The key itself stays in private Termux storage.";
+   $("releaseSigningContext").textContent="Your saved production key is ready. The password is requested only when you build.";
+   $("releaseSigningReadyNote").textContent="Release signing is ready. Your key stays in private Termux storage.";
   }
   $("useLocalReleaseSigning").classList.toggle("hidden",!hasKey||localMode);
   $("replaceReleaseKey").classList.toggle("hidden",!hasKey||editingReleaseKey);
@@ -1406,6 +1411,7 @@ function formatBytes(bytes){
     signerInput.value=String(profile.expected_signer_sha256||"");
    }
    const pinned=!!profile.expected_signer_configured&&/^[0-9a-f]{64}$/.test(String(profile.expected_signer_sha256||""));
+   if(profile.expected_signer_invalid&&$("signerPinPanel"))$("signerPinPanel").open=true;
    $("signerPinStatus").textContent=profile.expected_signer_invalid?"Invalid profile fingerprint":pinned?"Publisher pin active":"No publisher pin";
    $("signerPinStatus").className="pill "+(pinned?"status-result-success":"status-result-warning");
    const history=Array.isArray(profile.signer_rotation_history)?profile.signer_rotation_history:[];
@@ -1461,8 +1467,8 @@ function formatBytes(bytes){
   if(!validationTasks)validationInput.checked=false;
   validationInput.disabled=!validationTasks;
   $("projectValidationHelp").textContent=validationTasks
-   ?"Runs these configured Gradle tasks before the selected build: "+validationTasks
-   :"No validation tasks are configured for this project. Set GRADLE_VALIDATE_TASKS in its project profile to enable this option.";
+   ?"Runs the project's configured checks before the build. The build stops if a check fails."
+   :"No validation checks are configured for this project.";
   validationOption.classList.toggle("hidden",executionMode==="github"||$("buildKind").value==="validate");
   $("executionTitle").textContent=executionLabels[executionMode]+" · "+$("buildKind").selectedOptions[0].textContent;
   $("executionSub").textContent=executionMode==="github"?"Builds remotely on GitHub.":"Builds a separate working copy on this phone.";
