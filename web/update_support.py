@@ -20,7 +20,7 @@ REPOSITORY = "kullurumanoj/Android-Termux-DevConsole"
 API_ROOT = f"https://api.github.com/repos/{REPOSITORY}"
 MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
 MAX_FILE_BYTES = 2 * 1024 * 1024
-REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/project_import.py", "web/project_security.py", "web/signer_policy.py", "web/diagnostics_export.py", "web/workflow_runs.py", "web/index.html", "web/studio.css", "web/studio-motion.css", "web/studio-components.css", "web/studio.js", "web/offline.html", "web/sw.js", "web/update_support.py", "web/manifest.webmanifest", "web/app-icon.svg", "tools/gradle_distribution.py", "tools/jdk_manager.py", "tools/termux_backup.py", "tools/keystore-manager.sh")
+REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/project_import.py", "web/project_security.py", "web/signer_policy.py", "web/diagnostics_export.py", "web/workflow_runs.py", "web/index.html", "web/studio.css", "web/studio.js", "web/offline.html", "web/sw.js", "web/update_support.py", "web/manifest.webmanifest", "web/app-icon.svg", "tools/gradle_distribution.py", "tools/jdk_manager.py", "tools/termux_backup.py", "tools/keystore-manager.sh")
 
 
 class UpdateError(RuntimeError):
@@ -330,8 +330,6 @@ def apply_update(
         update_text = files["web/update_support.py"].decode("utf-8")
         html_text = files["web/index.html"].decode("utf-8")
         studio_css_text = files["web/studio.css"].decode("utf-8")
-        studio_motion_css_text = files["web/studio-motion.css"].decode("utf-8")
-        studio_components_css_text = files["web/studio-components.css"].decode("utf-8")
         studio_js_text = files["web/studio.js"].decode("utf-8")
         offline_text = files["web/offline.html"].decode("utf-8")
         service_worker_text = files["web/sw.js"].decode("utf-8")
@@ -360,15 +358,10 @@ def apply_update(
         compile(termux_backup_text, "termux_backup.py", "exec")
         if "<!doctype html>" not in html_text.lower():
             raise UpdateError("The downloaded dashboard HTML did not pass validation.")
-        required_stylesheets = (
-            '<link rel="stylesheet" href="/studio.css">',
-            '<link rel="stylesheet" href="/studio-motion.css">',
-            '<link rel="stylesheet" href="/studio-components.css">',
-        )
-        if any(link not in html_text for link in required_stylesheets) or '<script src="/studio.js" defer></script>' not in html_text:
-            raise UpdateError("The dashboard must load all versioned CSS layers and its JavaScript runtime.")
-        if not all(text.strip() for text in (studio_css_text, studio_motion_css_text, studio_components_css_text)):
-            raise UpdateError("One or more downloaded Studio stylesheet layers are empty.")
+        if '<link rel="stylesheet" href="/studio.css">' not in html_text or '<script src="/studio.js" defer></script>' not in html_text:
+            raise UpdateError("The dashboard must load its versioned CSS and JavaScript assets.")
+        if not studio_css_text.strip():
+            raise UpdateError("The downloaded Studio stylesheet is empty.")
         if "<!doctype html>" not in offline_text.lower() or "DevConsole is not running" not in offline_text:
             raise UpdateError("The downloaded offline recovery page did not pass validation.")
         if "addEventListener" not in service_worker_text or "offline.html" not in service_worker_text:
@@ -405,8 +398,6 @@ def apply_update(
         server_path.parent / "tools" / "keystore-manager.sh": files["tools/keystore-manager.sh"],
         html_path: files["web/index.html"],
         server_path.with_name("studio.css"): files["web/studio.css"],
-        server_path.with_name("studio-motion.css"): files["web/studio-motion.css"],
-        server_path.with_name("studio-components.css"): files["web/studio-components.css"],
         server_path.with_name("studio.js"): files["web/studio.js"],
         server_path.with_name("offline.html"): files["web/offline.html"],
         server_path.with_name("sw.js"): files["web/sw.js"],
