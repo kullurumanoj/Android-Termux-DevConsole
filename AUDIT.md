@@ -425,7 +425,7 @@ These are source and test-harness changes. The test suites were not executed dur
 - Split the CLI implementation into ordered shell fragments under `bin/cli-src/`, the Python server into ten ordered source sections under `web/server-src/`, dashboard CSS into ordered fragments under `web/styles/`, and dashboard JavaScript into ordered feature sections under `web/studio-src/`.
 - Added `tools/build-devconsole-assets.py` to concatenate the source sections deterministically into the existing `bin/android-devconsole`, `web/server.py`, `web/studio.css` and `web/studio.js` files. The build tool supports atomic `--write` and stale-bundle `--check` modes. The local verification script now runs the bundle parity test; the existing installer/updater still deploy their previous single-file runtime assets.
 - Extracted diagnostics redaction and GitHub Actions run correlation into standalone server helper modules. The server uses them when installed, with an inline compatibility fallback for one-step upgrades from older updaters whose file manifests do not yet know these module names. The installer, current updater and rollback tests deploy the standalone modules.
-- The CLI, server, and dashboard now have ordered maintainable source sections while preserving their existing runtime entry points. The handler/job lifecycle remains a single runtime class with shared process state, but its project/profile, artifact/provenance, history, scheduling, read-route, write-route, worker and startup sections can now be maintained separately and are parity-checked against the shipped server bundle.
+- The CLI, server, and dashboard now have ordered maintainable source sections while preserving their existing runtime entry points. The HTTP handler and job lifecycle remain in one Python module/class to preserve shared process state, but its project/profile, artifact/provenance, history, scheduling, read-route, write-route, worker and startup sections can be maintained separately and are parity-checked against the shipped server bundle.
 - The build parity checks and regression tests are committed, but this session did not execute them. No test-pass claim is made.
 
 
@@ -440,7 +440,7 @@ The percentages below are engineering estimates based on the six-phase dispositi
 | 3 — Transactional restore | 85% | On-device interruption/low-storage tests; package-manager/JDK/installer effects remain post-commit and are not globally atomic |
 | 4 — Jobs and logs | 90% | Exercise the regression suite against a real local Termux runtime and sustained build output |
 | 5 — Metadata, diagnostics and governance | 85% | Validate diagnostic exports and manual metadata overrides; repository owner must confirm branch-protection/ruleset settings |
-| 6 — UI, resilience and modularization | 80% | Finish stateful HTTP-handler/job-lifecycle decomposition and complete TalkBack, device browser and visual acceptance |
+| 6 — UI, resilience and modularization | 85% | Complete TalkBack, Android browser/GPU, responsive and visual acceptance; the source is now split into ordered CLI, server, CSS and JavaScript sections, while the server preserves one runtime module for shared state |
 
 **Overall source implementation estimate: approximately 85%.** The CLI and dashboard now have ordered source sections with a deterministic bundle checker; the server has separately maintained diagnostics-export and workflow-run helpers with an upgrade compatibility path. The remaining server request/job lifecycle is still stateful and has not been fully decomposed.
 
