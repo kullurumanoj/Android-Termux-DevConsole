@@ -156,8 +156,6 @@ stage_install_copy "$ROOT/bin/android-devconsole" "$BIN_DIR/android-devconsole" 
 stage_install_copy "$ROOT/web/server.py" "$SHARE_DIR/server.py" 644
 stage_install_copy "$ROOT/web/index.html" "$SHARE_DIR/index.html" 644
 stage_install_copy "$ROOT/web/studio.css" "$SHARE_DIR/studio.css" 644
-stage_install_copy "$ROOT/web/studio-motion.css" "$SHARE_DIR/studio-motion.css" 644
-stage_install_copy "$ROOT/web/studio-components.css" "$SHARE_DIR/studio-components.css" 644
 stage_install_copy "$ROOT/web/studio.js" "$SHARE_DIR/studio.js" 644
 stage_install_copy "$ROOT/web/offline.html" "$SHARE_DIR/offline.html" 644
 stage_install_copy "$ROOT/web/sw.js" "$SHARE_DIR/sw.js" 644
