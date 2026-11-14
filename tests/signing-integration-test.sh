@@ -19,6 +19,19 @@ rm -rf "$TMP"
 exit "$status"' EXIT
 mkdir -p "$TMP/bin" "$TMP/repo" "$TMP/worktree"
 
+cat > "$TMP/bin/bundletool" <<'BUNDLETOOL'
+#!/usr/bin/env python3
+import sys
+if len(sys.argv) > 1 and sys.argv[1] == "validate":
+    raise SystemExit(0)
+if len(sys.argv) > 1 and sys.argv[1] == "dump":
+    print('<manifest package="com.example.signingtest" android:versionCode="1" android:versionName="1.0"/>')
+    raise SystemExit(0)
+raise SystemExit(2)
+BUNDLETOOL
+chmod 755 "$TMP/bin/bundletool"
+BUNDLETOOL_SHA256="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$TMP/bin/bundletool")"
+
 # Generate a throwaway test-only JKS; these credentials are disposable fixtures.
 keytool -genkeypair -noprompt -alias devconsole-test -keyalg RSA -keysize 2048 \
   -keystore "$TMP/downloaded-test.jks" -storepass test-store-pass -keypass test-key-pass \
@@ -52,7 +65,24 @@ apk = Path("app/build/outputs/apk/release/app-release.apk")
 with ZipFile(apk, "w", ZIP_STORED) as package:
     package.writestr("AndroidManifest.xml", b"test manifest")
     package.writestr("classes.dex", b"dex test fixture")
-Path("app/build/outputs/bundle/release/app-release.aab").write_bytes(b"test AAB")
+import os
+from zipfile import ZipFile
+unsigned = Path("app/build/outputs/bundle/release/app-release-unsigned.aab")
+with ZipFile(unsigned, "w") as package:
+    package.writestr("BundleConfig.pb", b"test bundle config")
+    package.writestr("base/manifest/AndroidManifest.xml", b'<manifest package="com.example.signingtest"/>')
+if os.environ.get("LOCALVAULT_KEYSTORE_PATH"):
+    import subprocess
+    subprocess.run([
+        "jarsigner", "-keystore", os.environ["LOCALVAULT_KEYSTORE_PATH"],
+        "-storepass", os.environ["LOCALVAULT_KEYSTORE_PASSWORD"],
+        "-keypass", os.environ["LOCALVAULT_KEY_PASSWORD"],
+        "-signedjar", "app/build/outputs/bundle/release/app-release.aab",
+        str(unsigned), os.environ["LOCALVAULT_KEY_ALIAS"],
+    ], check=True, capture_output=True)
+else:
+    unsigned.rename("app/build/outputs/bundle/release/app-release.aab")
+unsigned.unlink(missing_ok=True)
 PY
 GRADLE
 chmod +x "$TMP/worktree/gradlew"
@@ -128,6 +158,8 @@ GRADLE_ARGS="--no-daemon"
 APK_RELATIVE_PATH="app/build/outputs/apk/debug/app-debug.apk"
 RELEASE_APK_RELATIVE_PATH="app/build/outputs/apk/release/app-release.apk"
 RELEASE_AAB_RELATIVE_PATH="app/build/outputs/bundle/release/app-release.aab"
+BUNDLETOOL_PATH="$TMP/bin/bundletool"
+BUNDLETOOL_SHA256="$BUNDLETOOL_SHA256"
 ANDROID_PACKAGE="com.example.signingtest"
 GITHUB_SIGNING_ENVIRONMENT="production-release"
 GITHUB_RELEASE_WORKFLOW="release-signed.yml"

@@ -128,6 +128,8 @@ RELEASE_APK_MIN_BYTES=""
 RELEASE_APK_REQUIRE_SIGNATURE=""
 RELEASE_APK_REQUIRE_METADATA=""
 RELEASE_EXPECTED_SIGNER_SHA256=""
+BUNDLETOOL_PATH=""
+BUNDLETOOL_SHA256=""
 SIGNING_MODE="unsigned"
 LOCAL_SIGNING_KEYSTORE_PATH_ENV="LOCALVAULT_KEYSTORE_PATH"
 LOCAL_SIGNING_STORE_PASSWORD_ENV="LOCALVAULT_KEYSTORE_PASSWORD"
@@ -191,6 +193,8 @@ load_profile() {
   RELEASE_APK_REQUIRE_SIGNATURE=""
   RELEASE_APK_REQUIRE_METADATA=""
   RELEASE_EXPECTED_SIGNER_SHA256=""
+  BUNDLETOOL_PATH=""
+  BUNDLETOOL_SHA256=""
   SIGNING_MODE="unsigned"
   LOCAL_SIGNING_KEYSTORE_PATH_ENV="LOCALVAULT_KEYSTORE_PATH"
   LOCAL_SIGNING_STORE_PASSWORD_ENV="LOCALVAULT_KEYSTORE_PASSWORD"
@@ -234,6 +238,16 @@ load_profile() {
   RELEASE_EXPECTED_SIGNER_SHA256="${RELEASE_EXPECTED_SIGNER_SHA256,,}"
   if [[ -n "$RELEASE_EXPECTED_SIGNER_SHA256" && ! "$RELEASE_EXPECTED_SIGNER_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
     message "Invalid Release signer fingerprint" "RELEASE_EXPECTED_SIGNER_SHA256 must be exactly 64 hexadecimal SHA-256 characters (colons are optional). The profile was not accepted."
+    return 1
+  fi
+  BUNDLETOOL_SHA256="${BUNDLETOOL_SHA256//:/}"
+  BUNDLETOOL_SHA256="${BUNDLETOOL_SHA256,,}"
+  if [[ -n "$BUNDLETOOL_SHA256" && ! "$BUNDLETOOL_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+    message "Invalid Bundletool fingerprint" "BUNDLETOOL_SHA256 must be exactly 64 hexadecimal SHA-256 characters (colons are optional)."
+    return 1
+  fi
+  if [[ -n "$BUNDLETOOL_PATH" && ( "$BUNDLETOOL_PATH" != /* || ! -f "$BUNDLETOOL_PATH" || ! -x "$BUNDLETOOL_PATH" || -L "$BUNDLETOOL_PATH" ) ]]; then
+    message "Invalid Bundletool path" "BUNDLETOOL_PATH must be an executable, non-symlink file using an absolute path."
     return 1
   fi
   LOCAL_SIGNING_KEYSTORE_PATH_ENV="${LOCAL_SIGNING_KEYSTORE_PATH_ENV:-LOCALVAULT_KEYSTORE_PATH}"
@@ -993,12 +1007,42 @@ PY
   if [[ -n "$ANDROID_PACKAGE" ]]; then
     validation_command+=(--expected-package "$ANDROID_PACKAGE")
   fi
+  if [[ -n "$BUNDLETOOL_PATH" ]]; then validation_command+=(--bundletool-path "$BUNDLETOOL_PATH"); fi
+  if [[ -n "$BUNDLETOOL_SHA256" ]]; then validation_command+=(--bundletool-sha256 "$BUNDLETOOL_SHA256"); fi
   local validation_output
   if ! validation_output="$("${validation_command[@]}" 2>&1)"; then
     printf 'APK validation failed: %s\n' "$validation_output" >&2
     return 1
   fi
   printf 'APK validation passed: %s (%s bytes); %s\n' "$apk" "$bytes" "$validation_output"
+}
+
+validate_release_aab_artifact() {
+  local aab="$1" relative="${1#"$BUILD_WORKTREE_DIR"/}" helper
+  artifact_is_within_build_worktree "$relative" || {
+    printf 'Release AAB rejected: configured artifact is missing, a symlink, or resolves outside the build worktree: %s\\n' "$aab" >&2
+    return 1
+  }
+  [[ -f "$aab" && -s "$aab" ]] || {
+    printf 'Release AAB rejected: file is missing or empty: %s\\n' "$aab" >&2
+    return 1
+  }
+  helper="$(resolve_artifact_validation_helper)" || {
+    printf 'Release AAB rejected: shared artifact validator is missing. Update DevConsole and run install.sh.\\n' >&2
+    return 1
+  }
+  local -a validation_command=(python3 "$helper" --kind aab --path "$aab"
+    --require-signature --require-metadata --require-release-tools)
+  [[ -n "$RELEASE_EXPECTED_SIGNER_SHA256" ]] && validation_command+=(--expected-signer "$RELEASE_EXPECTED_SIGNER_SHA256")
+  [[ -n "$ANDROID_PACKAGE" ]] && validation_command+=(--expected-package "$ANDROID_PACKAGE")
+  [[ -n "$BUNDLETOOL_PATH" ]] && validation_command+=(--bundletool-path "$BUNDLETOOL_PATH")
+  [[ -n "$BUNDLETOOL_SHA256" ]] && validation_command+=(--bundletool-sha256 "$BUNDLETOOL_SHA256")
+  local output
+  if ! output="$("${validation_command[@]}" 2>&1)"; then
+    printf 'Release AAB validation failed: %s\\n' "$output" >&2
+    return 1
+  fi
+  printf 'Release AAB validation passed: %s\\n' "$output"
 }
 
 run_release_gradle() {
@@ -1127,6 +1171,15 @@ run_release_gradle() {
     # A locally signed Release must never pass validation without a verified signature.
     [[ "$mode" == local || "$RELEASE_APK_REQUIRE_SIGNATURE" == true ]] && verify_signing=true
     if ! validate_apk_artifact "$BUILD_WORKTREE_DIR/$RELEASE_APK_RELATIVE_PATH" release "$verify_signing"; then status=1; fi
+  fi
+  if ((status == 0)); then
+    local aab_path="$BUILD_WORKTREE_DIR/$RELEASE_AAB_RELATIVE_PATH" bundle_requested=false gradle_task
+    for gradle_task in "${tasks[@]}"; do
+      [[ "${gradle_task##*:}" == bundleRelease ]] && bundle_requested=true
+    done
+    if [[ -e "$aab_path" || -L "$aab_path" || "$bundle_requested" == true ]]; then
+      if ! validate_release_aab_artifact "$aab_path"; then status=1; fi
+    fi
   fi
   if ((status == 0)) && [[ "$clean_after_aapt2_setup" == true ]]; then
     rm -f -- "$aapt2_clean_marker"

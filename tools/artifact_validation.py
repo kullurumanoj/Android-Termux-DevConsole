@@ -14,7 +14,12 @@ import zipfile
 from pathlib import Path
 
 
-def find_tool(name: str) -> str | None:
+def find_tool(name: str, explicit_path: str = "") -> str | None:
+    if explicit_path:
+        candidate = Path(explicit_path).expanduser()
+        if candidate.is_file() and not candidate.is_symlink() and os.access(candidate, os.X_OK):
+            return str(candidate.resolve())
+        return None
     found = shutil.which(name)
     if found:
         return found
@@ -63,7 +68,8 @@ def fingerprint(text: str) -> str:
 
 def validate(path: Path, kind: str, expected_signer: str = "",
              expected_package: str = "", require_signature: bool = False,
-             require_metadata: bool = False, require_release_tools: bool = False) -> dict:
+             require_metadata: bool = False, require_release_tools: bool = False,
+             bundletool_path: str = "", bundletool_sha256: str = "") -> dict:
     result = {
         "artifact": path.name, "kind": kind, "state": "incomplete_validation",
         "sha256": "", "size_bytes": 0, "package_id": "", "version_code": "",
@@ -176,7 +182,22 @@ def validate(path: Path, kind: str, expected_signer: str = "",
             required_missing.append("aapt")
             result["checks"]["metadata"] = "not_verified"
     else:
-        bundletool = shutil.which("bundletool")
+        expected_bundletool = re.sub(r"[^0-9a-f]", "", bundletool_sha256.lower())
+        if bundletool_sha256 and not re.fullmatch(r"[0-9a-f]{64}", expected_bundletool):
+            result["state"] = "invalid"
+            result["errors"].append("Bundletool SHA-256 pin must contain exactly 64 hexadecimal characters.")
+            return result
+        if require_release_tools and not expected_bundletool:
+            required_missing.append("pinned bundletool SHA-256")
+        bundletool = find_tool("bundletool", bundletool_path)
+        if bundletool and expected_bundletool:
+            actual_bundletool = sha256(Path(bundletool))
+            if actual_bundletool != expected_bundletool:
+                result["state"] = "invalid"
+                result["checks"]["bundletool"] = "digest_mismatch"
+                result["errors"].append("Bundletool executable SHA-256 does not match the configured profile pin.")
+                invalid = True
+                bundletool = None
         if bundletool:
             validation = run([bundletool, "validate", "--bundle=" + str(path)])
             if validation.returncode == 0:
@@ -219,7 +240,6 @@ def validate(path: Path, kind: str, expected_signer: str = "",
                 result["checks"]["expected_signer"] = "not_verified"
                 required_missing.append("keytool signer fingerprint")
 
-        bundletool = shutil.which("bundletool")
         if bundletool and (expected_package or require_metadata):
             manifest = run([bundletool, "dump", "manifest", "--bundle=" + str(path), "--module=base"])
             if manifest.returncode == 0:
@@ -271,11 +291,14 @@ def main() -> int:
     parser.add_argument("--require-signature", action="store_true")
     parser.add_argument("--require-metadata", action="store_true")
     parser.add_argument("--require-release-tools", action="store_true")
+    parser.add_argument("--bundletool-path", default="")
+    parser.add_argument("--bundletool-sha256", default="")
     args = parser.parse_args()
     try:
         result = validate(Path(args.path), args.kind, args.expected_signer,
                           args.expected_package, args.require_signature,
-                          args.require_metadata, args.require_release_tools)
+                          args.require_metadata, args.require_release_tools,
+                          args.bundletool_path, args.bundletool_sha256)
     except (OSError, subprocess.TimeoutExpired) as exc:
         print(json.dumps({"state": "incomplete_validation", "error": str(exc)}))
         return 2

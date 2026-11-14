@@ -458,7 +458,8 @@ def _safe_job_context(value: object) -> dict:
     safe = {}
     limits = {"profile_slug": 64, "profile_name": 120, "branch": 240,
               "commit": 40, "mode": 20, "task": 20, "build_dir": 4096,
-              "github_repo": 200, "expected_signer_sha256": 64, "expected_package": 160
+              "github_repo": 200, "expected_signer_sha256": 64, "expected_package": 160,
+              "bundletool_path": 4096, "bundletool_sha256": 64}
     for key, limit in limits.items():
         item = value.get(key, "")
         if isinstance(item, str) and len(item) <= limit:
@@ -579,6 +580,10 @@ def _validate_job_artifact(path: Path, label: str, context: dict) -> dict:
         command.extend(["--expected-package", context["expected_package"]])
     if release_artifact:
         command.extend(["--require-signature", "--require-metadata", "--require-release-tools"])
+        if context.get("bundletool_path"):
+            command.extend(["--bundletool-path", context["bundletool_path"]])
+        if context.get("bundletool_sha256"):
+            command.extend(["--bundletool-sha256", context["bundletool_sha256"]])
     try:
         completed = subprocess.run(
             command, capture_output=True, text=True, encoding="utf-8",
@@ -2766,6 +2771,8 @@ class Handler(BaseHTTPRequestHandler):
                         "github_repo": values.get("GITHUB_REPO", ""),
                         "expected_package": values.get("ANDROID_PACKAGE", ""),
                         "expected_signer_sha256": expected_signer,
+                        "bundletool_path": values.get("BUNDLETOOL_PATH", ""),
+                        "bundletool_sha256": values.get("BUNDLETOOL_SHA256", "").replace(":", "").lower(),
                         "artifact_candidates": [
                             {"label": "Debug APK", "relative_path": values.get("APK_RELATIVE_PATH", "app/build/outputs/apk/debug/app-debug.apk")},
                             {"label": "Release APK", "relative_path": values.get("RELEASE_APK_RELATIVE_PATH", "app/build/outputs/apk/release/app-release.apk")},
@@ -2789,6 +2796,8 @@ class Handler(BaseHTTPRequestHandler):
                         "github_repo": values.get("GITHUB_REPO", ""),
                         "expected_package": values.get("ANDROID_PACKAGE", ""),
                         "expected_signer_sha256": expected_signer,
+                        "bundletool_path": values.get("BUNDLETOOL_PATH", ""),
+                        "bundletool_sha256": values.get("BUNDLETOOL_SHA256", "").replace(":", "").lower(),
                         "artifact_candidates": [
                             {"label": "Debug APK", "relative_path": values.get("APK_RELATIVE_PATH", "app/build/outputs/apk/debug/app-debug.apk")},
                             {"label": "Release APK", "relative_path": values.get("RELEASE_APK_RELATIVE_PATH", "app/build/outputs/apk/release/app-release.apk")},
