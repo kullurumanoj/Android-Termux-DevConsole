@@ -1789,6 +1789,7 @@ function formatBytes(bytes){
    else {const blob=new Blob([content],{type:"text/plain"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="devconsole-build.log";a.click();URL.revokeObjectURL(url);}
   }catch(e){if(e.name!=="AbortError")notify(e.message);}
  }
+const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   function branchCommitDate(value){
    if(value===null||value===undefined||value==="")return null;
    const numeric=typeof value==="number"?value:
@@ -1826,7 +1827,7 @@ function formatBytes(bytes){
    $("updateBranchLabel").textContent=selectedSourceBranch||"Choose a branch";
    $("updateBranchLabel").title=selectedSourceBranch||"Choose a branch";
    $("updateBranch").setAttribute("aria-label","DevConsole source branch: "+(selectedSourceBranch||"Choose a branch"));
-   $("updateBranchSubtext").textContent=selected&&selected.installed?"Installed DevConsole source":"Switch DevConsole source";
+   $("updateBranchSubtext").textContent=selectedSourceBranch===DEVCONSOLE_UPDATE_TRACK?"Automatic update track":selected&&selected.installed?"Installed DevConsole source":"Switch DevConsole source";
    $("updateBranchMeta").textContent=selected?branchUpdatedLabel(selected.last_commit_at):"Last updated —";
    $("updateBranchCount").textContent=sourceBranches.length+" "+(sourceBranches.length===1?"branch":"branches");
    $("updateBranchOptions").querySelectorAll("[data-branch]").forEach(button=>{
@@ -1873,8 +1874,9 @@ function formatBytes(bytes){
     if(!sourceBranches.some(item=>item.name===installedUpdateBranch)){
      sourceBranches.unshift({name:installedUpdateBranch,installed:true,last_commit_at:"",message:""});
     }
-    selectedSourceBranch=preserveSelection&&previous&&sourceBranches.some(item=>item.name===previous)
-     ?previous:installedUpdateBranch;
+    const previousStillAvailable=preserveSelection&&previous&&sourceBranches.some(item=>item.name===previous);
+    const defaultTrackAvailable=sourceBranches.some(item=>item.name===DEVCONSOLE_UPDATE_TRACK);
+    selectedSourceBranch=previousStillAvailable?previous:defaultTrackAvailable?DEVCONSOLE_UPDATE_TRACK:installedUpdateBranch;
     renderSourceBranchOptions();updateSourceBranchTrigger();
     return {selectedBranch:selectedSourceBranch,selectionChanged:!!(previous&&previous!==selectedSourceBranch)};
    }finally{
@@ -1901,14 +1903,16 @@ function formatBytes(bytes){
     if(!data.ok)throw new Error(data.error||"The update service returned an unavailable response.");
     installedUpdateBranch=data.installed_branch||installedUpdateBranch||"main";
     checkedUpdateBranch=data.branch;updateCommit=data.latest_sha;
-    const switching=!!data.branch_switch,technical=$("updateTechnicalDetails");
-    $("updateTechnicalText").textContent=switching?"Installed: "+installedUpdateBranch+" · "+(data.installed_short||"unavailable")+" → "+data.branch+" · "+(data.latest_short||"unavailable"):"Installed and latest: "+data.branch+" · revision "+(data.latest_short||"unavailable");
+    const automaticTrack=data.branch===DEVCONSOLE_UPDATE_TRACK;
+    const branchSwitch=!!data.branch_switch,switching=branchSwitch&&!automaticTrack,technical=$("updateTechnicalDetails");
+    $("updateTechnicalText").textContent=branchSwitch?"Installed: "+installedUpdateBranch+" · "+(data.installed_short||"unavailable")+" → "+data.branch+" · "+(data.latest_short||"unavailable"):"Installed and latest: "+data.branch+" · revision "+(data.latest_short||"unavailable");
     if(data.update_available){
-     $("updateText").textContent=switching?"A DevConsole source switch is available for "+data.branch+".":"A DevConsole update is available for "+data.branch+".";
+     const summary=data.latest_message?" · "+data.latest_message:"";
+     $("updateText").textContent=automaticTrack?"DevConsole update available · "+(data.latest_short||"latest")+summary:switching?"A DevConsole source switch is available for "+data.branch+".":"A DevConsole update is available for "+data.branch+".";
      if(selectionChanged)$("updateText").textContent="The previous branch is no longer available. "+$("updateText").textContent;
      $("applyUpdate").textContent=switching?"Switch & update":"Update";$("applyUpdate").classList.remove("hidden");
     }else{
-     $("updateText").textContent="DevConsole is up to date on "+data.branch+".";
+     $("updateText").textContent=automaticTrack?"DevConsole is up to date on the automatic update track.":"DevConsole is up to date on "+data.branch+".";
      if(selectionChanged)$("updateText").textContent="The previous branch is no longer available. "+$("updateText").textContent;
      $("applyUpdate").classList.add("hidden");
     }
@@ -1935,10 +1939,13 @@ function formatBytes(bytes){
   async function applyUpdate(){
    const target=checkedUpdateBranch||selectedSourceBranch,source=installedUpdateBranch||"current";
    if(!updateCommit||!target)return;
-   const switching=target!==source;
+   const automaticTrack=target===DEVCONSOLE_UPDATE_TRACK;
+   const switching=target!==source&&!automaticTrack;
    const message=switching
     ?"Switch the DevConsole source from "+source+" to "+target+"? Only the DevConsole CLI and dashboard runtime will be replaced. Your project checkout, project branches, build worktrees, profiles, signing files and build outputs will not be changed."
-    :"Update the DevConsole source from "+target+"? Only the DevConsole CLI and dashboard runtime will be replaced. Your project checkout, profiles, signing files and build outputs will not be changed.";
+    :automaticTrack&&target!==source
+     ?"Move DevConsole to its automatic update track ("+target+") and install the latest version? Only the DevConsole CLI and dashboard runtime will be replaced. Your project checkout, profiles, signing files and build outputs will not be changed."
+     :"Update the DevConsole source from "+target+"? Only the DevConsole CLI and dashboard runtime will be replaced. Your project checkout, profiles, signing files and build outputs will not be changed.";
    if(!(await confirmAction(message,switching?"Switch DevConsole source":"Install Studio update",switching?"Switch & update":"Update")))return;
    let restartPending=false;
    $("applyUpdate").disabled=true;$("checkUpdates").disabled=true;$("updateBranch").disabled=true;closeSourceBranchMenu(false);
@@ -1949,7 +1956,7 @@ function formatBytes(bytes){
     const job=await pollJob(started.job_id,"studio-update");
     if(job.status==="completed"){
      restartPending=true;
-     $("updateText").textContent="DevConsole source switched to "+target+". Restarting Studio…";
+     $("updateText").textContent=switching?"DevConsole source switched to "+target+". Restarting Studio…":"DevConsole updated from "+target+". Restarting Studio…";
      setTimeout(()=>location.reload(),2500);
     }else notify((job.output||"Update failed.").slice(-1200));
    }catch(e){notify(e.message);}
