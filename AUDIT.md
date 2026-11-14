@@ -407,3 +407,14 @@ No real APK/AAB build, real certificate inspection, Play Console upload, Android
 ### Verification boundary
 
 These are source and test-harness changes. The test suites were not executed during this repository-editing pass, so no new test pass is claimed. The remaining non-source acceptance boundaries are unchanged: physical Android/TalkBack and APK hand-off tests, real APK/AAB/certificate validation, restore interruption and post-commit package-manager behavior, and the repository owner's branch-protection settings. The larger behavior-preserving CLI/server/dashboard modularization remains a separate refactor rather than a mixed-in security patch.
+
+
+---
+
+## 2026-11-14 staged server modularization — first extraction
+
+- Extracted diagnostic-export sanitization into `web/diagnostics_export.py`. The module owns secret-key detection, token/URL/path redaction, recursive JSON sanitization and optional repository-metadata removal. The regression suite now imports and tests that module directly instead of loading the full HTTP server.
+- Extracted GitHub Actions run-URL validation and post-dispatch run correlation into `web/workflow_runs.py`. These pure functions remain imported under the server's existing private names, preserving call sites and the server API. The integration test now exercises the extracted functions while retaining its handler-level delayed-cancellation scenario.
+- Added both modules to installer staging, updater required-file validation/compilation/staging, updater rollback/installation fixtures and clean-install smoke assertions. The documentation index now records the modules.
+- This is a behavior-preserving first cut, not the entire modularization backlog. The request handler/job lifecycle, profile state, CLI command groups, and dashboard state/rendering are still coupled to shared runtime state and require separate extraction slices. The CSS and dashboard JavaScript are still single runtime assets.
+- No local test suite was run in this repository-editing pass. Source checks are included in `tools/devconsole-local-checks.sh`, but the changes are not marked test-passing until that script is run in a development environment.
