@@ -1177,8 +1177,9 @@ function formatBytes(bytes){
   const selected=inspection.selected;
   const parts=[];
   if(project.gradle_version)parts.push("Gradle "+project.gradle_version);else parts.push("Gradle version not detected");
-  if(project.agp_version)parts.push("AGP "+project.agp_version);
+  if(project.agp_version)parts.push("AGP "+project.agp_version+" · "+(project.agp_version_confidence||"unknown")+" confidence · "+(project.agp_version_source||"source not recorded"));
   if(project.minimum_java)parts.push("minimum JDK "+project.minimum_java);
+  if(project.agp_compatibility_unknown)parts.push("Automatic JDK selection/install paused: AGP compatibility is unknown.");
   if(selected)parts.push("selected Java "+selected.version+" · "+selected.home);
   $("jdkDetails").textContent=parts.join(" · ")+(inspection.project_directory?"\n"+inspection.project_directory:"");
   $("jdkDetails").style.whiteSpace="pre-line";
@@ -1203,7 +1204,7 @@ function formatBytes(bytes){
    $("jdkStatus").className="pill jdk-status status-result-warning";
    if(!inspection.ok)$("jdkDetails").textContent+="\n"+(inspection.error||"No compatible JDK is available.");
   }
-  const cannotAutoInstall=!!(project.gradle_agp_conflict);
+  const cannotAutoInstall=!!(project.gradle_agp_conflict||project.agp_compatibility_unknown);
   const savedMode=(profile&&profile.jdk_selection)||"auto";
   const showInstaller=needsJdkInstall&&mode==="auto"&&savedMode==="auto"&&!cannotAutoInstall&&!jdkManagerMissing;
   $("installCompatibleJdk").classList.toggle("hidden",!showInstaller);
