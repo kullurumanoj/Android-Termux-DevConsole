@@ -159,23 +159,44 @@ def _android_module(gradle_root: Path) -> tuple[str, Path]:
     raise GitHubImportError("A Gradle wrapper was found, but no Android application module could be detected.")
 
 
-def _application_id(module_dir: Path, repository_dir: Path) -> str:
-    build_file = module_dir / ("build.gradle.kts" if (module_dir / "build.gradle.kts").is_file() else "build.gradle")
-    source = _read_text(build_file)
-    for pattern in (
-        r"""applicationId\s*(?:=\s*)?["']([A-Za-z][A-Za-z0-9_.]+)["']""",
-        r"""namespace\s*(?:=\s*)?["']([A-Za-z][A-Za-z0-9_.]+)["']""",
-    ):
-        match = re.search(pattern, source)
-        if match:
-            return match.group(1)
+def _application_id_details(module_dir: Path, repository_dir: Path) -> dict:
+    """Return a static package estimate with explicit source and confidence."""
+    build_name = "build.gradle.kts" if (module_dir / "build.gradle.kts").is_file() else "build.gradle"
+    source = _read_text(module_dir / build_name)
+    application_id = re.search(
+        r"""applicationId\s*(?:=\s*)?["']([A-Za-z][A-Za-z0-9_.]+)["']""", source
+    )
+    if application_id:
+        return {"value": application_id.group(1), "source": build_name + " literal applicationId", "confidence": "high"}
+    namespace = re.search(
+        r"""namespace\s*(?:=\s*)?["']([A-Za-z][A-Za-z0-9_.]+)["']""", source
+    )
+    if namespace:
+        return {"value": namespace.group(1), "source": build_name + " literal namespace", "confidence": "medium"}
     manifest = module_dir / "src" / "main" / "AndroidManifest.xml"
     match = re.search(r"""<manifest[^>]*\bpackage=["']([^"']+)["']""", _read_text(manifest))
     if match:
-        return match.group(1)
+        return {"value": match.group(1), "source": "src/main/AndroidManifest.xml package", "confidence": "medium"}
     readme = _read_text(repository_dir / "README.md")
     match = re.search(r"""Android application ID:\s*\x60?([A-Za-z][A-Za-z0-9_.]+)""", readme, re.IGNORECASE)
-    return match.group(1) if match else ""
+    if match:
+        return {"value": match.group(1), "source": "README.md declaration", "confidence": "low"}
+    return {"value": "", "source": "not detected by static inspection", "confidence": "unknown"}
+
+
+def _application_id(module_dir: Path, repository_dir: Path) -> str:
+    """Compatibility wrapper for callers that need only the estimated package string."""
+    return str(_application_id_details(module_dir, repository_dir)["value"])
+
+
+def _module_detection_details(gradle_root: Path, module_dir: Path) -> dict:
+    build_file = module_dir / ("build.gradle.kts" if (module_dir / "build.gradle.kts").is_file() else "build.gradle")
+    source = _read_text(build_file)
+    if re.search(r"""com\.android\.application""", source):
+        return {"source": str(build_file.relative_to(gradle_root)), "confidence": "high"}
+    if module_dir == gradle_root / "app":
+        return {"source": "conventional app/ module directory", "confidence": "low"}
+    return {"source": "static Gradle module directory heuristic", "confidence": "medium"}
 
 
 def _detect_project(repository_dir: Path) -> dict:
@@ -192,12 +213,17 @@ def _detect_project(repository_dir: Path) -> dict:
             gradle_relative = str(Path(".build-source") / nested_name)
             module_name = "app"
             module_dir = repository_dir / gradle_relative / module_name
+            package = _application_id_details(module_dir, repository_dir)
             return {
                 "gradle_project_dir": gradle_relative,
                 "prepare_script": "build.sh",
                 "prepare_args": "--extract-only",
                 "module_name": module_name,
-                "application_id": _application_id(module_dir, repository_dir),
+                "module_detection_source": "build.sh archive source layout",
+                "module_detection_confidence": "low",
+                "application_id": package["value"],
+                "application_id_source": package["source"],
+                "application_id_confidence": package["confidence"],
             }
         raise GitHubImportError(
             "This repository does not contain a detectable Android Gradle project or supported build.sh source archive."
@@ -207,12 +233,18 @@ def _detect_project(repository_dir: Path) -> dict:
     gradle_relative = str(gradle_root.relative_to(repository_dir))
     if gradle_relative == ".":
         gradle_relative = ""
+    module = _module_detection_details(gradle_root, module_dir)
+    package = _application_id_details(module_dir, repository_dir)
     return {
         "gradle_project_dir": gradle_relative,
         "prepare_script": "",
         "prepare_args": "",
         "module_name": module_name,
-        "application_id": _application_id(module_dir, repository_dir),
+        "module_detection_source": module["source"],
+        "module_detection_confidence": module["confidence"],
+        "application_id": package["value"],
+        "application_id_source": package["source"],
+        "application_id_confidence": package["confidence"],
     }
 
 
@@ -574,7 +606,15 @@ def import_repository(
             raise GitHubImportError("The selected local project folder is not a safe directory.")
         log("Detecting Android Gradle project and build outputs…")
         detected = _detect_project(destination)
-        log("Android project detected. Application ID: " + (detected.get("application_id") or "not detected") + ".")
+        log(
+            "Static project estimate: module " + (detected.get("module_name") or "unknown")
+            + " (" + detected.get("module_detection_confidence", "unknown") + "; "
+            + detected.get("module_detection_source", "source unknown") + "); application ID "
+            + (detected.get("application_id") or "unknown") + " ("
+            + detected.get("application_id_confidence", "unknown") + "; "
+            + detected.get("application_id_source", "source unknown") + ")."
+        )
+        log("Version, product flavor and build type remain unknown until trusted Gradle model or produced-artifact inspection.")
         log("Preparing the DevConsole project profile…")
 
         with (profile_lock if profile_lock is not None else nullcontext()):
@@ -598,6 +638,19 @@ def import_repository(
                 profile_migrated = _migrate_legacy_profile_layout(
                     profile_path, destination, detected
                 )
+                existing_package = _profile_assignment(profile_path, "ANDROID_PACKAGE").strip()
+                package_source = detected.get("application_id_source", "not detected")
+                package_confidence = detected.get("application_id_confidence", "unknown")
+                if existing_package and existing_package != detected.get("application_id", ""):
+                    package_source = "existing local profile value (manually managed; not artifact verified)"
+                    package_confidence = "user-specified-unverified"
+                _write_profile_assignments(profile_path, {
+                    "GRADLE_MODULE_NAME": detected.get("module_name", ""),
+                    "GRADLE_MODULE_SOURCE": detected.get("module_detection_source", "unknown"),
+                    "GRADLE_MODULE_CONFIDENCE": detected.get("module_detection_confidence", "unknown"),
+                    "ANDROID_PACKAGE_SOURCE": package_source,
+                    "ANDROID_PACKAGE_CONFIDENCE": package_confidence,
+                })
                 if profile_migrated:
                     log("Migrated the obsolete archive-based Gradle settings to the currently detected project root.")
             else:
@@ -621,6 +674,11 @@ def import_repository(
                     ("GRADLE_RELEASE_TASKS", task_prefix + "assembleRelease"),
                     ("GRADLE_ARGS", "--no-daemon"),
                     ("GRADLE_PROJECT_DIR", gradle_project_dir),
+                    ("GRADLE_MODULE_NAME", detected.get("module_name", "")),
+                    ("GRADLE_MODULE_SOURCE", detected.get("module_detection_source", "unknown")),
+                    ("GRADLE_MODULE_CONFIDENCE", detected.get("module_detection_confidence", "unknown")),
+                    ("ANDROID_PACKAGE_SOURCE", detected.get("application_id_source", "unknown")),
+                    ("ANDROID_PACKAGE_CONFIDENCE", detected.get("application_id_confidence", "unknown")),
                     ("GRADLE_PREPARE_SCRIPT", detected["prepare_script"]),
                     ("GRADLE_PREPARE_ARGS", detected["prepare_args"]),
                     ("APK_RELATIVE_PATH", prefix_path + module + "/build/outputs/apk/debug/app-debug.apk" if module else prefix_path + "build/outputs/apk/debug/app-debug.apk"),
@@ -667,6 +725,12 @@ def import_repository(
         "build_worktree_dir": build_worktree_dir,
         "gradle_project_dir": gradle_project_dir,
         "application_id": detected["application_id"],
+        "application_id_source": detected.get("application_id_source", "unknown"),
+        "application_id_confidence": detected.get("application_id_confidence", "unknown"),
+        "module_name": detected.get("module_name", ""),
+        "module_detection_source": detected.get("module_detection_source", "unknown"),
+        "module_detection_confidence": detected.get("module_detection_confidence", "unknown"),
+        "prebuild_metadata_note": "Version, flavor and build type are not statically authoritative; inspect trusted Gradle model or built artifact.",
         "reused_checkout": reused_checkout,
         "reused_profile": reused_profile,
         "profile_migrated": profile_migrated,
