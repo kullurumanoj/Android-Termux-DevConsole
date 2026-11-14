@@ -229,7 +229,7 @@ class UpdateSupportTests(unittest.TestCase):
 
     @unittest.skipUnless(__import__("shutil").which("node"), "Node.js is unavailable")
     def test_javascript_validation_rejects_escaped_empty_string_corruption(self):
-        malformed = r'async function check(){const message=await response.text().catch(()=>\\"\\");}'
+        malformed = r'async function check(){const message=await response.text().catch(()=>\"\");}'
         with self.assertRaisesRegex(updater.UpdateError, "JavaScript failed syntax validation"):
             updater._validate_javascript_sources(
                 malformed,
