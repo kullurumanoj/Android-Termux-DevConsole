@@ -201,6 +201,20 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn("if(serverReportsActive)pollJob(jobId,\"build\")", self.js)
         self.assertIn('}else pollJob(jobId,"build")', self.js)
 
+    def test_password_fields_have_accessible_in_field_visibility_controls(self):
+        init = (ROOT / "web/studio-src/80-init.js").read_text(encoding="utf-8")
+        password_inputs = re.findall(r'<input\b[^>]*\btype="password"[^>]*>', self.html)
+        self.assertGreaterEqual(len(password_inputs), 10)
+        self.assertIn("function enhancePasswordInput(input)", init)
+        self.assertIn("root.querySelectorAll('input[type=\"password\"]')", init)
+        self.assertIn("new MutationObserver", init)
+        self.assertIn('button.className="password-toggle"', init)
+        self.assertIn('button.setAttribute("aria-pressed","false")', init)
+        self.assertIn('button.setAttribute("aria-label",visible?"Hide password":"Show password")', init)
+        self.assertIn('wrapper.addEventListener("focusout"', init)
+        self.assertIn(".password-field>input", self.css)
+        self.assertIn(".password-toggle:focus-visible", self.css)
+
     def test_design_system_documents_glass_and_trust_boundary(self):
         self.assertIn("### Glass surfaces", self.design)
         self.assertIn("not an isolation boundary", self.design)
