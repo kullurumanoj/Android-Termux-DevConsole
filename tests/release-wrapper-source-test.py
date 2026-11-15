@@ -35,6 +35,7 @@ class ReleaseWrapperSourceTests(unittest.TestCase):
         end = source.index("\\nbounded_log_stream() {", start)
         resolver = source[start:end]
         self.assertIn('install_state="$CONFIG_ROOT/install-state"', resolver)
+        self.assertIn('source_root=""', resolver)
         self.assertIn('[[ -f "$install_state" && ! -L "$install_state" ]]', resolver)
         self.assertIn('while IFS= read -r line; do', resolver)
         self.assertIn('SOURCE_ROOT=*)', resolver)
