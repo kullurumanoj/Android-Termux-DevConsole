@@ -397,6 +397,45 @@ class BackupIntegrityTests(unittest.TestCase):
             " ".join(str(call.args[0]) for call in say.call_args_list),
         )
 
+    def test_backup_main_dispatches_without_restore_only_source_argument(self):
+        from unittest.mock import patch
+
+        password = "a-good-long-passphrase"
+        with (
+            patch.object(backup, "require_tools") as require_tools,
+            patch.object(backup, "read_passphrase", return_value=password) as read_passphrase,
+            patch.object(backup, "backup_command") as backup_command,
+            patch.object(backup, "say"),
+        ):
+            status = backup.main(["backup", "local", "--passphrase-stdin"])
+
+        self.assertEqual(status, 0)
+        require_tools.assert_any_call("python")
+        require_tools.assert_any_call("gpg")
+        read_passphrase.assert_called_once_with(True, confirm=False)
+        backup_command.assert_called_once_with("local", None, password, True, None)
+
+    def test_local_restore_main_uses_one_stdin_passphrase(self):
+        from unittest.mock import patch
+
+        password = "a-good-long-passphrase"
+        selected = Path("/tmp/selected-backup.tar.gz.gpg")
+        with (
+            patch.object(backup, "require_tools") as require_tools,
+            patch.object(backup, "allowed_local_snapshot", return_value=selected) as choose_snapshot,
+            patch.object(backup, "read_passphrase", return_value=password) as read_passphrase,
+            patch.object(backup, "restore_local_command") as restore_local,
+            patch.object(backup, "say"),
+        ):
+            status = backup.main(["restore", "local", "--passphrase-stdin"])
+
+        self.assertEqual(status, 0)
+        require_tools.assert_any_call("python")
+        require_tools.assert_any_call("gpg")
+        choose_snapshot.assert_called_once_with(None, interactive=False)
+        read_passphrase.assert_called_once_with(True, confirm=False)
+        restore_local.assert_called_once_with(str(selected), password)
+
     def test_passphrase_minimum_length(self):
         original = sys.stdin
         try:
