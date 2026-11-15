@@ -1231,10 +1231,11 @@ class DevConsoleRecoveryTests(unittest.TestCase):
             source.mkdir(parents=True)
             state = config / "android-devconsole" / "install-state"
             state.parent.mkdir(parents=True)
+            marker = root / "should-not-run"
             state.write_text(
                 "UPDATE_BRANCH=security-hardening/phase-1-to-6\n"
                 "SOURCE_ROOT=" + str(source) + "\n"
-                "IGNORED=$(touch /tmp/should-not-run)\n",
+                "IGNORED=$(touch " + str(marker) + ")\n",
                 encoding="utf-8",
             )
             with patch.object(backup, "HOME", home), \
@@ -1242,7 +1243,7 @@ class DevConsoleRecoveryTests(unittest.TestCase):
                 branch, saved_root = backup._read_saved_devconsole_install_state()
             self.assertEqual(branch, "security-hardening/phase-1-to-6")
             self.assertEqual(saved_root, source.resolve())
-            self.assertFalse(Path("/tmp/should-not-run").exists())
+            self.assertFalse(marker.exists())
 
     def test_invalid_saved_branch_and_source_outside_home_are_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -1271,6 +1272,55 @@ class DevConsoleRecoveryTests(unittest.TestCase):
             self.assertIn("Termux-native AAPT2, AIDL and zipalign", content)
             self.assertIn("recorded UPDATE_BRANCH", content)
             self.assertIn("android-devconsole --web", content)
+
+    def test_missing_checkout_clones_saved_private_branch_and_runs_installer(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            home = root / "home"
+            prefix = root / "prefix"
+            home.mkdir()
+            config = home / ".config"
+            state = config / "android-devconsole" / "install-state"
+            state.parent.mkdir(parents=True)
+            source = home / "Android-Termux-DevConsole"
+            branch = "security-hardening/phase-1-to-6"
+            state.write_text(
+                "UPDATE_BRANCH=" + branch + "\n"
+                "SOURCE_ROOT=" + str(source) + "\n",
+                encoding="utf-8",
+            )
+            captured = []
+            launched = []
+
+            def fake_run_live(command, timeout=3600):
+                captured.append(command)
+                if command[:2] == ["git", "clone"]:
+                    destination = Path(command[-1])
+                    destination.mkdir(parents=True)
+                    (destination / "install.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+                elif command[0] == "bash":
+                    launcher = prefix / "bin" / "android-devconsole"
+                    launcher.parent.mkdir(parents=True, exist_ok=True)
+                    launcher.write_text("#!/bin/sh\n", encoding="utf-8")
+                    launcher.chmod(0o755)
+                    launched.append(command[1])
+                return 0
+
+            with patch.object(backup, "HOME", home), \
+                 patch.object(backup, "PREFIX", prefix), \
+                 patch.dict(backup.os.environ, {"XDG_CONFIG_HOME": str(config)}), \
+                 patch.object(backup.shutil, "which", side_effect=lambda name: "/usr/bin/" + name if name in {"git", "gh", "bash"} else None), \
+                 patch.object(backup, "capture", return_value=subprocess.CompletedProcess([], 0, "", "")), \
+                 patch.object(backup, "run_live", side_effect=fake_run_live), \
+                 patch.object(backup, "_is_devconsole_repository", side_effect=[False, False, True]), \
+                 patch.object(backup, "say"):
+                self.assertTrue(backup.rerun_devconsole_installer())
+
+            clone = next(command for command in captured if command[:2] == ["git", "clone"])
+            self.assertEqual(clone[3], branch)
+            self.assertEqual(launched, [str(source / "install.sh")])
+            self.assertTrue((prefix / "bin" / "android-devconsole").is_file())
 
     @unittest.skipUnless(backup.shutil.which("git"), "Git is not installed in this test environment")
     def test_devconsole_checkout_requires_canonical_origin(self):
