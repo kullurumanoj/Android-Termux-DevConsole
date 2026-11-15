@@ -981,7 +981,7 @@ of the standalone restore utility. The utility contains no user credentials.
 Use the SAME encryption passphrase that was entered when the backup was made.
 The local data restore does not require a DevConsole clone or a GitHub request.
 After restoring files and packages, the helper:
-- installs missing Termux-native AAPT2, AIDL and zipalign tools where available;
+- installs missing Termux-native AAPT, AAPT2, AIDL and zipalign tools where available;
 - on ARM64, preserves incompatible Google x86-64 SDK tools and links the
   corresponding Termux-native executables into the restored Android SDK;
 - uses the saved GitHub CLI login and recorded UPDATE_BRANCH to clone the
