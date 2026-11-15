@@ -289,7 +289,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="studioUpdates"' in html and '<details class="update-controls">' in html
         assert 'id="removeProject"' in html and 'class="project-management-details"' in html
         assert 'id="backupCreateDetails"' in html and 'id="backupRestoreDetails"' in html
-        assert 'id="toolchainDoctorDetails"' in html and 'class="backup-inventory"' in html
+        assert 'id="backupSnapshotManager"' in html and 'id="backupSnapshotList"' in html
         assert 'id="backupDestinationPath"' in html and 'id="backupRestorePassphrase"' in html
         assert '--dc-accent:#087b65' in html and '.backup-flow-card' in html
         assert '$("jdkPanel").classList.toggle("hidden",executionMode==="github")' in html
@@ -297,12 +297,12 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'async function loadJdkSettings(force=false)' in html
         assert 'async function saveJdkPreference()' in html
         assert 'id="releaseSigningPanel"' in html and 'id="configureReleaseKey"' in html
-        assert 'id="createReleaseKeyDetails"' in html and 'id="newReleaseKeyPasswordConfirm"' in html
+        assert 'id="newReleaseKeyOptions"' in html and 'id="newReleaseStorePasswordConfirm"' in html
         assert 'id="saveReleaseKeyToDevice"' in html and 'id="runDevConsoleTests"' in html
         assert 'id="projectValidationOption"' in html and 'id="runProjectValidation"' in html
         assert 'async function createNewReleaseKeystore()' in html
         assert 'await startAction("selftest",[],"Complete DevConsole verification suite"' in html
-        assert '["studio-update","selftest"].includes(purpose)' in html
+        assert '!["studio-update","selftest","backup"].includes(purpose)' in html
         assert 'id="installFeedback"' in html and 'id="installLog"' in html
         assert 'id="debugCopyHint"' in html and 'id="releaseCopyHint"' in html
         assert 'function renderArtifactActions()' in html
@@ -310,7 +310,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert '.pill.status-success' in html and '.pill.status-danger' in html
         assert 'id="copyDebug"' in html and 'id="copyRelease"' in html
         assert 'async function copyApk(kind)' in html
-        assert '--accent:#147968' in html and 'id="i-terminal"' in html
+        assert '--accent:var(--dc-accent)' in html and 'id="i-terminal"' in html
         assert 'id="historyList"' in html and 'async function loadHistory()' in html
         assert 'function confirmAction' in html and 'function notify' in html
         assert 'pollJob(started.job_id,"install")' in html
@@ -339,7 +339,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'function hasInlineOperationDiagnostics(purpose)' in html
         assert '["branch-fetch","install","copy"].includes(String(purpose||""))' in html
         assert 'function shouldHideTerminalOperation(purpose,status)' in html
-        assert 'd.classList.toggle("hidden",shouldHideTerminalOperation(purpose,status))' in html
+        assert 'd.classList.toggle("hidden",shouldHideTerminalOperation(purpose,status)||dismissed)' in html
         assert 'const canInspectOutput=!!hasOutput&&!inlineDiagnostics' in html
         assert 'function closeProjectActionMenu(restoreFocus=false)' in html
         assert 'closeProjectActionMenu(true)' in html
@@ -347,7 +347,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'workspaceRefreshInProgress=true' in html
         assert 'button.setAttribute("aria-busy","true")' in html
         assert 'safeGitHubRunUrl(value)' in html
-        assert '$("operationDismiss").classList.toggle("hidden",!failed||inlineDiagnostics)' in html
+        assert '$("operationDismiss").classList.toggle("hidden",!canDismiss||inlineDiagnostics)' in html
         assert 'themeSelect.addEventListener("change",()=>applyTheme(themeSelect.value,true))' in html
         assert '.theme-control .studio-select-trigger' in html
         assert 'const themeLabel=select.closest(".theme-control")' in html
@@ -410,7 +410,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="backupFolderDialog"' in html and 'async function loadBackupFolder(relativePath="")' in html
         assert 'openBackupFolderPicker("backupLocalPath")' in html
         assert 'id="backupDestinationPath"' in html and 'id="backupDefaultFolder"' in html
-        assert 'inputs=[passphrase,backupDestination]' in html and 'inputs=[repoName,passphrase,backupDestination]' in html
+        assert 'inputs=[passphrase,backupDestination,createPortableStudioPreferences()]' in html and 'inputs=[repoName,passphrase,backupDestination,createPortableStudioPreferences()]' in html
         assert 'if path=="/api/backup/locations":' in server_source
         assert 'def _backup_shared_directory(relative_path: str = "")' in server_source
         assert 'def backup_root(destination: str | Path | None = None)' in (ROOT / "tools" / "termux_backup.py").read_text(encoding="utf-8")
@@ -420,7 +420,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'backup local --path "$destination"' in launcher_source
         assert 'backup github --repo "$repo" --path "$destination"' in launcher_source
         assert 'async function submitBackupAction' in html
-        assert 'android-devconsole restore github' in html
+        assert 'restore github [--repo owner/name] [--tag tag]' in launcher_source
         assert 'backup|restore|doctor)' in launcher_source
         assert 'dashboard_api_compatible() {' in launcher_source
         assert 'dashboard_api_compatible "$url"' in launcher_source
