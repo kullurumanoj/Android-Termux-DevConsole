@@ -2173,7 +2173,8 @@ class Handler(BaseHTTPRequestHandler):
                                  "encrypted_termux_backup_restore",
                                   "local_backup_management", "project_aware_jdk",
                                  "jdk_manager_self_repair", "termux_jdk_auto_install",
-                                 "shared_storage_backup_locations", "operation_scoped_locking",
+                                 "shared_storage_backup_locations", "portable_studio_preferences",
+                                 "measurable_backup_restore_progress", "operation_scoped_locking",
                                  "queued_job_admission", "client_diagnostics", "diagnostics_bundle"],
                 "active_project_jobs": active_jobs,
             }); return
