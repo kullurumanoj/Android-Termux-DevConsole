@@ -170,7 +170,9 @@ Use **Workspace tools → Backup & Restore** to manually create an encrypted sna
 
 - **Create local backup** writes a GPG AES-256 encrypted archive and SHA-256 checksum under `~/storage/shared/TermuxPortable/` by default. In the dashboard you can use **Browse** to choose another folder in Android shared storage, or enter a new path. GitHub backup saves its local encrypted copy in the same selected folder. Paths outside shared storage, including Termux private app data, are rejected. Run `termux-setup-storage` once and grant permission before the first backup.
 - **Back up to private GitHub** creates the same local encrypted snapshot, verifies or creates a private repository (default `<your-login>/termux-devconsole-backups`) and uploads the encrypted archive and checksum as a Release. It refuses to upload to a public repository.
-- Both buttons are manual only. There are no background, scheduled or automatic backups. The same archive remains on the phone after a GitHub upload.
+- Both buttons are manual only. There are no scheduled or automatic backups. The same archive remains on the phone after a GitHub upload.
+- During a queued/running backup or restore, the operation dock provides **Cancel** for that exact job. Confirm the request; the dock reports **Stopping…** until the process exits. If the dock is minimized, tap its progress bubble to expand it and reveal Cancel.
+- Backup cancellation removes incomplete local archive output; a GitHub Release already accepted remotely may remain. Restore cancellation lets the transactional file-restore journal roll back if live-file application is underway. After the file transaction commits, later package/installer/doctor side effects are post-commit and cannot be globally undone.
 - Snapshots include projects and Git history, Termux home/configuration, manual package inventory, GitHub CLI credentials, SSH keys and local signing keystores. Generated build outputs, Gradle caches, node_modules and other caches are excluded.
 - The passphrase must be at least 12 characters and is never stored. Losing it makes the backup unrecoverable.
 
