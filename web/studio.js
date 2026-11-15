@@ -101,7 +101,7 @@
   $("operationProgress").classList.toggle("hidden",activeOperationPurpose!=="backup");
   $("operationProgressPhase").textContent=activeOperationPurpose==="backup"?"Preparing backup or restore…":"";
   $("operationProgressPercent").textContent=activeOperationPurpose==="backup"?"0%":"";
-  $("operationProgressFill").style.width="0%";$("operationProgressTrack").setAttribute("aria-valuenow","0");
+  $("operationProgressFill").style.width="0%";$("operationProgressTrack").setAttribute("aria-valuenow","0");$("operationProgressTrack").dataset.indeterminate=activeOperationPurpose==="backup"?"true":"false";
   $("operationLastOutput").textContent="Waiting for the server to accept the operation…";$("operationLog").textContent="Starting operation…";
   $("operationDetails").classList.add("hidden");$("operationDetailsToggle").classList.add("hidden");$("operationDetailsToggle").textContent="View output";$("operationDetailsToggle").setAttribute("aria-expanded","false");$("operationCopyLog").classList.add("hidden");$("operationDismiss").classList.add("hidden");
  }
@@ -189,17 +189,20 @@
    $("operationProgress").classList.remove("hidden");
    if(progressRecord){
     const percent=progressRecord.percent;
+    const indeterminate=/encrypting|uploading|package inventory|toolchain verification/i.test(progressRecord.phase);
     $("operationProgressPhase").textContent=progressRecord.phase;
     $("operationProgressPercent").textContent=percent+"%";
     $("operationProgressFill").style.width=percent+"%";
     $("operationProgressTrack").setAttribute("aria-valuenow",String(percent));
+    $("operationProgressTrack").dataset.indeterminate=indeterminate?"true":"false";
     const elapsed=Math.max(0,Number(job.elapsed_seconds)||0);
     $("operationEta").textContent=status==="completed"||percent>=100?"Complete":
      status==="failed"||status==="cancelled"||status==="interrupted"||status==="missing"?"—":
-     /encrypting|uploading|package inventory|toolchain verification/i.test(progressRecord.phase)?"Estimating…":
+     indeterminate?"Estimating…":
      percent>=3&&elapsed>=4?formatOperationEta(elapsed*(100-percent)/percent):"Estimating…";
    }else{
     $("operationProgressPhase").textContent=phase||"Waiting for progress updates…";
+    $("operationProgressTrack").dataset.indeterminate=terminal?"false":"true";
     $("operationEta").textContent=terminal?(status==="completed"?"Complete":"—"):"Estimating…";
    }
    setBackupButtonsBusy(!terminal);
