@@ -317,89 +317,64 @@
   <div class="navrow"><button class="btn secondary" id="returnToWorkflow">Back to workflow</button></div>
  </section>
  <section class="utility-view hidden" id="backupView">
-  <div class="kicker">Workspace tools · Data protection</div><h1 class="heading" tabindex="-1">Backup &amp; Restore</h1>
-  <p class="lead">Create a portable encrypted snapshot manually before uninstalling Termux. Backups are never scheduled or uploaded automatically.</p>
-  <div class="notice warn backup-safety-note">
-   <div class="backup-safety-heading"><strong>Your backup is encrypted</strong><span class="backup-safety-tag">Private by default</span></div>
-   <p>It contains project files and sensitive access material, including signing keys and credentials. Keep your passphrase safe: it cannot be recovered.</p>
-   <details class="backup-inventory">
-    <summary>See what is included and excluded</summary>
-    <div class="backup-inventory-content">
-     <p><strong>Included:</strong> projects and Git history, Termux configuration and package inventory, Android SDK platforms and Build Tools, custom ARM64 AAPT2 and zipalign alternatives, original Google binaries, verified Gradle distributions, Java/Javac selection, GitHub CLI credentials, SSH keys, signing keystores and Studio theme, project, branch, build, workspace-screen and backup-folder preferences.</p>
-     <p><strong>Excluded:</strong> dependency caches, daemon state, temporary data and generated build outputs.</p>
-     <p><strong>Protection:</strong> local GPG AES-256 encryption, SHA-256 integrity verification and authenticated restore.</p>
-    </div>
-   </details>
-  </div>
-  <p class="hint">Once started, backup and restore run in the Termux background worker. Switch screens and a floating percentage chip stays visible; tap it to reopen full progress details. Minimizing DevConsole does not cancel the operation.</p>
+  <div class="kicker">Workspace tools</div><h1 class="heading" tabindex="-1">Backup &amp; Restore</h1>
+  <p class="lead">Create, restore or delete encrypted Termux backups.</p>
+  <div class="notice warn backup-safety-note"><strong>Keep your backup passphrase safe.</strong> It cannot be recovered. Backups contain private project and signing data.</div>
   <details class="card backup-flow-card" id="backupCreateDetails" aria-labelledby="backupCreateHeading">
    <summary class="backup-flow-summary">
     <span class="backup-flow-icon"><svg class="icon large" aria-hidden="true"><use href="#i-backup"></use></svg></span>
-    <span class="backup-flow-title"><strong id="backupCreateHeading">Create a backup</strong><small>Save an encrypted copy on your phone or in your private GitHub repository</small></span>
+    <span class="backup-flow-title"><strong id="backupCreateHeading">Create a backup</strong><small>Save locally or to private GitHub</small></span>
     <span class="backup-flow-chevron" aria-hidden="true">›</span>
    </summary>
    <div class="backup-flow-body">
-    <p class="card-copy">Choose a folder that remains available if Termux is reinstalled. GitHub backup also saves a local copy in this folder.</p>
-    <label class="section-label" for="backupDestinationPath">Save backup to</label>
+    <label class="section-label" for="backupDestinationPath">Save to</label>
     <div class="backup-location-row">
-     <input class="field" id="backupDestinationPath" type="text" placeholder="Default: TermuxPortable in shared storage" autocomplete="off" spellcheck="false">
+     <input class="field" id="backupDestinationPath" type="text" placeholder="Default: TermuxPortable" autocomplete="off" spellcheck="false">
      <button class="btn secondary" id="chooseBackupFolder" type="button">Browse</button>
      <button class="btn ghost" id="backupDefaultFolder" type="button">Default</button>
     </div>
-    <p class="hint">Choose an existing folder or enter a new folder path inside Android shared storage.</p>
-    <label class="section-label" for="backupRepo">Private GitHub repository <span class="optional-label">Optional for local backup</span></label>
-    <input class="field" id="backupRepo" type="text" placeholder="Default: your-account/termux-devconsole-backups" autocomplete="off" spellcheck="false">
-    <label class="section-label" for="backupPassphrase">Create an encryption passphrase</label>
+    <label class="section-label" for="backupRepo">Private GitHub repository <span class="optional-label">For GitHub backup</span></label>
+    <input class="field" id="backupRepo" type="text" placeholder="your-account/termux-devconsole-backups" autocomplete="off" spellcheck="false">
+    <label class="section-label" for="backupPassphrase">Passphrase</label>
     <input class="field" id="backupPassphrase" type="password" autocomplete="new-password" placeholder="At least 12 characters">
     <label class="section-label" for="backupPassphraseConfirm">Confirm passphrase</label>
-    <input class="field" id="backupPassphraseConfirm" type="password" autocomplete="new-password" placeholder="Enter it again">
+    <input class="field" id="backupPassphraseConfirm" type="password" autocomplete="new-password" placeholder="Re-enter passphrase">
     <div class="actions backup-primary-actions">
      <button class="btn secondary" id="backupLocalButton" type="button">Create local backup</button>
-     <button class="btn green" id="backupGithubButton" type="button">Back up to private GitHub</button>
+     <button class="btn green" id="backupGithubButton" type="button">Back up to GitHub</button>
     </div>
-    <p class="hint" id="backupCreateFeedback" role="status" aria-live="polite">Both actions are manual. GitHub backup creates a private repository when needed and refuses to upload if it is public.</p>
+    <p class="hint" id="backupCreateFeedback" role="status" aria-live="polite"></p>
    </div>
   </details>
+  <section class="card backup-saved-panel" id="backupSnapshotManager" aria-labelledby="backupSnapshotHeading">
+   <div class="backup-saved-heading">
+    <div><strong id="backupSnapshotHeading">Saved backups</strong><small id="backupSnapshotSummary" role="status" aria-live="polite">Loading…</small></div>
+    <button class="btn ghost small" id="refreshBackupSnapshots" type="button">Refresh</button>
+   </div>
+   <small class="backup-snapshot-location" id="backupSnapshotLocation">TermuxPortable · shared storage</small>
+   <div class="backup-snapshot-list" id="backupSnapshotList" aria-live="polite"><p class="hint">Loading saved backups…</p></div>
+  </section>
   <details class="card backup-flow-card" id="backupRestoreDetails" aria-labelledby="backupRestoreHeading">
    <summary class="backup-flow-summary">
     <span class="backup-flow-icon backup-restore-icon"><svg class="icon large" aria-hidden="true"><use href="#i-refresh"></use></svg></span>
-    <span class="backup-flow-title"><strong id="backupRestoreHeading">Restore a backup</strong><small>Recover your Termux environment from an encrypted snapshot</small></span>
+    <span class="backup-flow-title"><strong id="backupRestoreHeading">Restore a backup</strong><small>Restore from local storage or GitHub</small></span>
     <span class="backup-flow-chevron" aria-hidden="true">›</span>
    </summary>
    <div class="backup-flow-body">
-    <p class="card-copy">Choose a saved snapshot and enter the passphrase used when it was created. DevConsole verifies the archive before restoring files.</p>
     <label class="section-label" for="backupLocalPath">Local backup file or folder</label>
     <div class="backup-location-row">
-     <input class="field" id="backupLocalPath" type="text" placeholder="Default: newest snapshot in TermuxPortable" autocomplete="off" spellcheck="false">
+     <input class="field" id="backupLocalPath" type="text" placeholder="Blank uses the newest saved backup" autocomplete="off" spellcheck="false">
      <button class="btn secondary" id="chooseRestoreFolder" type="button">Browse</button>
     </div>
-    <p class="hint">Choose a snapshot file or a folder. When a folder is selected, DevConsole uses its newest snapshot.</p>
-    <label class="section-label" for="backupGithubTag">GitHub backup release tag <span class="optional-label">Optional</span></label>
-    <input class="field" id="backupGithubTag" type="text" placeholder="Blank uses the newest published backup" autocomplete="off" spellcheck="false">
-    <label class="section-label" for="backupRestorePassphrase">Backup passphrase</label>
-    <input class="field" id="backupRestorePassphrase" type="password" autocomplete="current-password" placeholder="Enter the original passphrase">
+    <label class="section-label" for="backupGithubTag">GitHub release tag <span class="optional-label">Optional</span></label>
+    <input class="field" id="backupGithubTag" type="text" placeholder="Blank uses the latest backup" autocomplete="off" spellcheck="false">
+    <label class="section-label" for="backupRestorePassphrase">Passphrase</label>
+    <input class="field" id="backupRestorePassphrase" type="password" autocomplete="current-password" placeholder="Original backup passphrase">
     <div class="actions backup-primary-actions">
      <button class="btn secondary" id="restoreLocalButton" type="button">Restore local backup</button>
      <button class="btn amber" id="restoreGithubButton" type="button">Restore from GitHub</button>
     </div>
-    <p class="hint" id="backupRestoreFeedback" role="status" aria-live="polite">For GitHub restore, sign in with <code>gh auth login</code> first. You can also use <code>android-devconsole restore github</code> from a fresh Termux install.</p>
-    <details class="technical-disclosure backup-restore-technical">
-     <summary>How restore is verified</summary>
-     <p>DevConsole checks the SHA-256 checksum and GPG authentication before writing files. The Android SDK is restored into a staging directory and checked against its manifest and native-tool hashes before a rollback-aware swap. Saved packages are reinstalled from current repositories; package versions are not pinned to historical builds.</p>
-    </details>
-    <details class="technical-disclosure backup-doctor-details" id="toolchainDoctorDetails">
-     <summary>Run a post-restore toolchain check</summary>
-     <div class="backup-doctor-content">
-      <div class="card-title" id="toolchainDoctorHeading">Development tools check</div>
-      <p class="card-copy">Checks Java, Android SDK components, Build Tools, AAPT2, zipalign, apksigner, D8 and cached Gradle distributions. It does not download a Gradle distribution automatically.</p>
-      <div class="actions"><button class="btn secondary" id="doctorToolchainButton" type="button">Check development tools</button></div>
-      <p class="hint" id="doctorToolchainFeedback" role="status" aria-live="polite">For a project-specific build test, use <code>android-devconsole doctor --toolchain --project PATH --build-test</code> in Termux.</p>
-     </div>
-    </details>
-    <details class="technical-disclosure backup-recovery-details">
-     <summary>Recovery after reinstalling Termux</summary>
-     <p>Before uninstalling Termux, confirm that the encrypted archive and the copied <code>termux_backup.py</code> restore utility are both present in Android shared storage. Reinstall Termux, run <code>termux-setup-storage</code>, install <code>python</code> and <code>gnupg</code>, then run <code>python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local</code>. The restore utility works without the cached dashboard, a DevConsole clone or GitHub login. Also verify the GitHub Release when using GitHub backup.</p>
-    </details>
+    <p class="hint" id="backupRestoreFeedback" role="status" aria-live="polite"></p>
    </div>
   </details>
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
