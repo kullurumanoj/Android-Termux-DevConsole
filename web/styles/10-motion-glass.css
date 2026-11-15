@@ -599,3 +599,46 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
  display:block;font-size:8px;line-height:1;letter-spacing:.45px;text-transform:uppercase;
 }
 #operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble-copy small{display:none}
+
+
+/* Final backup orb: centered percentage over a visible watermark icon. */
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble{
+ position:relative;display:grid!important;place-items:center;
+ width:76px;height:76px;min-height:76px;padding:0;overflow:hidden;
+ border:0;border-radius:50%;
+ background:conic-gradient(var(--backup-status-color,var(--accent)) var(--backup-progress,0%),rgba(160,190,180,.20) 0);
+ color:var(--text);box-shadow:0 8px 26px rgba(0,0,0,.32),var(--glass-shadow-soft);
+ isolation:isolate;
+}
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble::before{
+ content:"";position:absolute;inset:4px;z-index:0;border-radius:50%;
+ background:radial-gradient(circle at 35% 25%,rgba(45,85,70,.96),rgba(13,31,27,.98) 72%);
+}
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble-icon{
+ position:absolute;inset:0;z-index:1;display:grid;place-items:center;
+ width:100%;height:100%;margin:0;border:0;border-radius:50%;
+ background:transparent;color:var(--backup-status-color,var(--accent));
+ opacity:.30;pointer-events:none;
+}
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble-icon .icon{
+ width:49px;height:49px;max-width:49px;max-height:49px;
+}
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble-percent{
+ position:relative;z-index:2;display:block;min-width:0;height:auto;padding:0;
+ border:0;border-radius:0;background:transparent;color:#fff;
+ font-size:21px;font-weight:950;line-height:1;font-variant-numeric:tabular-nums;
+ letter-spacing:-.7px;text-align:center;
+ text-shadow:0 2px 8px rgba(0,0,0,.75);
+}
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble-copy,
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble-track{display:none!important}
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble:hover{transform:scale(1.045)}
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble:focus-visible{outline:3px solid var(--backup-status-color,var(--accent));outline-offset:4px}
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="running"],
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="queued"]{--backup-status-color:#35dc78}
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="completed"]{--backup-status-color:#55d99a}
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="failed"],
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="cancelled"],
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="interrupted"]{--backup-status-color:#ff5364}
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="missing"],
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="unknown"]{--backup-status-color:#f2b84b}
