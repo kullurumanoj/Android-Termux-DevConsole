@@ -180,9 +180,15 @@ hash -r
     command -v android-devconsole && android-devconsole doctor --toolchain
     android-devconsole --web
 
-For a later toolchain recheck:
+For a later read-only toolchain recheck:
 
     android-devconsole doctor --toolchain
+
+For an SDK restored by an older DevConsole version, repair missing ARM64 Build Tools links in place and then run the same verification without replaying the full backup:
+
+    android-devconsole doctor --toolchain --repair-native-tools
+
+This explicit repair option first ensures the Termux-native AAPT, AAPT2, AIDL and zipalign packages are available, recreates missing SDK-local links for each installed Build Tools version, preserves existing Google x86-64 originals, and then runs the toolchain doctor. Plain doctor --toolchain remains read-only.
 
 For a custom backup location, use the helper path written in that folder's recovery note for the restore and doctor commands.
 

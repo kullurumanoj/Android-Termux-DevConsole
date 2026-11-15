@@ -3427,6 +3427,10 @@ def build_parser() -> argparse.ArgumentParser:
     doctor.add_argument("--project", help="Android Gradle project directory containing gradlew.")
     doctor.add_argument("--build-test", action="store_true",
                         help="Run an offline assembleDebug test in the selected project.")
+    doctor.add_argument(
+        "--repair-native-tools", action="store_true",
+        help="Recreate missing ARM64 SDK Build Tools links from verified Termux-native tools before verification.",
+    )
     return parser
 
 
@@ -3438,6 +3442,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.operation == "doctor":
             if args.build_test and not args.project:
                 raise BackupError("Use --project PATH with --build-test.")
+            if args.repair_native_tools:
+                ensure_termux_native_build_tools()
+                repair_problems = repair_sdk_native_tools()
+                for problem in repair_problems:
+                    say("[WARN] " + problem)
+                doctor_status = doctor_toolchain(args.project, args.build_test)
+                return 1 if repair_problems else doctor_status
             return doctor_toolchain(args.project, args.build_test)
 
         # Validate encryption and optional upload tools before prompting or

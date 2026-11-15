@@ -773,6 +773,18 @@ class RestoreTransactionTests(unittest.TestCase):
 
 
 class AndroidDevelopmentBackupTests(unittest.TestCase):
+    def test_doctor_repair_flag_repairs_native_tools_before_verification(self):
+        with patch.object(backup, "require_tools") as required:
+            with patch.object(backup, "ensure_termux_native_build_tools") as ensure_tools:
+                with patch.object(backup, "repair_sdk_native_tools", return_value=[]) as repair_tools:
+                    with patch.object(backup, "doctor_toolchain", return_value=0) as doctor:
+                        status = backup.main(["doctor", "--toolchain", "--repair-native-tools"])
+        self.assertEqual(status, 0)
+        required.assert_called_once_with("python")
+        ensure_tools.assert_called_once_with()
+        repair_tools.assert_called_once_with()
+        doctor.assert_called_once_with(None, False)
+
     def make_sdk(self, root: Path) -> Path:
         sdk = root / "opt" / "android-sdk"
         platform_dir = sdk / "platforms" / "android-36"
