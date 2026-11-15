@@ -21,6 +21,42 @@ sys.modules[SPEC.name] = backup
 SPEC.loader.exec_module(backup)
 
 
+class BackupTreeTests(unittest.TestCase):
+    def test_add_tree_skips_missing_tar_metadata_and_continues(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "source"
+            source.mkdir()
+            unsupported = source / "unsupported.socket"
+            unsupported.write_text("mock unsupported filesystem entry", encoding="utf-8")
+            included = source / "z-kept.txt"
+            included.write_text("archive this file", encoding="utf-8")
+            archive = root / "snapshot.tar.gz"
+
+            with tarfile.open(archive, "w:gz") as tar:
+                real_gettarinfo = tar.gettarinfo
+
+                def gettarinfo(name=None, arcname=None, fileobj=None):
+                    if Path(name) == unsupported:
+                        return None
+                    return real_gettarinfo(name, arcname=arcname, fileobj=fileobj)
+
+                with patch.object(tar, "gettarinfo", side_effect=gettarinfo), \\
+                     patch.object(backup, "say") as say:
+                    backup.add_tree(tar, source, "home", (), lambda _relative: False)
+
+            with tarfile.open(archive, "r:gz") as tar:
+                archived_names = {member.name for member in tar.getmembers()}
+
+            self.assertIn("home/z-kept.txt", archived_names)
+            self.assertNotIn("home/unsupported.socket", archived_names)
+            say.assert_called_once_with(
+                "Skipping unsupported filesystem entry: home/unsupported.socket"
+            )
+
+
 class BackupPathTests(unittest.TestCase):
     def test_archive_path_accepts_expected_roots(self):
         self.assertEqual(backup.safe_member_path("home/.ssh/id_ed25519").parts,
