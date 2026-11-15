@@ -78,6 +78,55 @@ def say(message: str) -> None:
     print(message, flush=True)
 
 
+def emit_progress(percent: int, phase: str) -> None:
+    """Emit a compact machine-readable progress record for the dashboard."""
+    value = max(0, min(100, int(percent)))
+    label = str(phase).replace("|", " ").replace("\\r", " ").replace("\\n", " ").strip()[:100]
+    print(f"DEVCONSOLE_PROGRESS|{value}|{label}", flush=True)
+
+
+class ProgressReporter:
+    """Map byte/item counts to a monotonic percentage within one operation stage."""
+    def __init__(self, start: int, end: int, total: int, phase: str, report=None):
+        self.start = max(0, min(100, int(start)))
+        self.end = max(self.start, min(100, int(end)))
+        self.total = max(0, int(total))
+        self.phase = phase
+        self.report = report or emit_progress
+        self.current = 0
+        self.last_percent = None
+        self.report(self.start, self.phase)
+
+    def advance(self, amount: int) -> None:
+        self.current += max(0, int(amount))
+        if self.total <= 0:
+            percent = self.end
+        else:
+            fraction = min(1.0, self.current / self.total)
+            percent = self.start + int((self.end - self.start) * fraction)
+        if percent != self.last_percent:
+            self.last_percent = percent
+            self.report(percent, self.phase)
+
+    def finish(self) -> None:
+        if self.last_percent != self.end:
+            self.last_percent = self.end
+            self.report(self.end, self.phase)
+
+
+class ProgressReader:
+    """Count bytes as tarfile consumes a source file."""
+    def __init__(self, stream, progress):
+        self.stream = stream
+        self.progress = progress
+
+    def read(self, size=-1):
+        chunk = self.stream.read(size)
+        if chunk and self.progress is not None:
+            self.progress.advance(len(chunk))
+        return chunk
+
+
 def capture(command: list[str], timeout: int = 60) -> subprocess.CompletedProcess[str]:
     try:
         return subprocess.run(
@@ -481,12 +530,14 @@ def format_bytes(value: int) -> str:
 
 def estimate_backup_size(include_dev_environment: bool = True) -> dict[str, int]:
     home_bytes = _tree_size(HOME, lambda relative: excluded_home_path(relative, include_dev_environment))
+    prefix_etc_bytes = _tree_size(PREFIX / "etc", excluded_prefix_etc_path)
     sdk = PREFIX / "opt" / "android-sdk"
     sdk_bytes = _tree_size(sdk, excluded_sdk_path) if include_dev_environment else 0
-    source_bytes = home_bytes + sdk_bytes
+    source_bytes = home_bytes + prefix_etc_bytes + sdk_bytes
     reserve = max(16 * 1024 * 1024, int(source_bytes * 0.05))
     return {
-        "home_bytes": home_bytes, "sdk_bytes": sdk_bytes, "source_bytes": source_bytes,
+        "home_bytes": home_bytes, "prefix_etc_bytes": prefix_etc_bytes,
+        "sdk_bytes": sdk_bytes, "source_bytes": source_bytes,
         "private_required": source_bytes + reserve, "shared_required": source_bytes + reserve,
     }
 
@@ -582,7 +633,7 @@ def excluded_prefix_etc_path(relative: tuple[str, ...]) -> bool:
 
 
 def add_tree(tar: tarfile.TarFile, source: Path, archive_name: str,
-             relative: tuple[str, ...], exclude) -> None:
+             relative: tuple[str, ...], exclude, progress=None) -> None:
     """Add files one at a time; never follow symlinks while walking."""
     if relative and exclude(relative):
         return
@@ -602,13 +653,13 @@ def add_tree(tar: tarfile.TarFile, source: Path, archive_name: str,
         for child in children:
             child_path = source / child.name
             child_relative = relative + (child.name,)
-            add_tree(tar, child_path, archive_name + "/" + child.name, child_relative, exclude)
+            add_tree(tar, child_path, archive_name + "/" + child.name, child_relative, exclude, progress)
         return
 
     if info.isfile():
         try:
             with source.open("rb") as stream:
-                tar.addfile(info, stream)
+                tar.addfile(info, ProgressReader(stream, progress))
         except OSError as exc:
             say(f"Skipping unreadable file: {archive_name} ({exc})")
         return
@@ -632,7 +683,7 @@ def add_metadata(tar: tarfile.TarFile, name: str, payload: bytes) -> None:
     tar.addfile(info, __import__("io").BytesIO(payload))
 
 
-def create_plain_archive(path: Path, include_dev_environment: bool = True) -> dict:
+def create_plain_archive(path: Path, include_dev_environment: bool = True, progress=None) -> dict:
     packages = read_manual_packages()
     manifest = collect_manifest(packages, include_dev_environment)
     say("Creating inventory of installed Termux packages…")
@@ -642,16 +693,17 @@ def create_plain_archive(path: Path, include_dev_environment: bool = True) -> di
         add_tree(
             tar, HOME, "home", (),
             lambda relative: excluded_home_path(relative, include_dev_environment),
+            progress,
         )
         etc = PREFIX / "etc"
         if etc.is_dir():
             say("Archiving Termux configuration under PREFIX/etc…")
-            add_tree(tar, etc, "prefix-etc", (), excluded_prefix_etc_path)
+            add_tree(tar, etc, "prefix-etc", (), excluded_prefix_etc_path, progress)
 
         sdk = PREFIX / "opt" / "android-sdk"
         if include_dev_environment and sdk.is_dir():
             say("Archiving the complete installed Android SDK and custom native tools…")
-            add_tree(tar, sdk, "prefix-opt/android-sdk", (), excluded_sdk_path)
+            add_tree(tar, sdk, "prefix-opt/android-sdk", (), excluded_sdk_path, progress)
         elif include_dev_environment:
             say("Android SDK directory is absent; the manifest records that no SDK was available.")
 
@@ -711,17 +763,21 @@ def encrypt_archive(plain: Path, encrypted: Path, password: str) -> None:
     os.chmod(encrypted, 0o600)
 
 
-def sha256_file(path: Path) -> str:
+def sha256_file(path: Path, progress=None) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
+            if progress is not None:
+                progress.advance(len(chunk))
+    if progress is not None:
+        progress.finish()
     return digest.hexdigest()
 
 
-def write_checksum(archive: Path) -> Path:
+def write_checksum(archive: Path, progress=None) -> Path:
     checksum = archive.with_name(archive.name + ".sha256")
-    data = f"{sha256_file(archive)}  {archive.name}\n"
+    data = f"{sha256_file(archive, progress)}  {archive.name}\n"
     temporary = checksum.with_name(checksum.name + ".tmp")
     temporary.write_text(data, encoding="ascii")
     os.chmod(temporary, 0o600)
@@ -787,6 +843,7 @@ def create_snapshot(
     include_dev_environment: bool = True,
     destination_path: str | Path | None = None,
 ) -> tuple[Path, Path]:
+    emit_progress(1, "Checking storage and preparing the backup")
     destination = backup_root(destination_path)
     estimate = estimate_backup_size(include_dev_environment)
     ensure_backup_space(destination, estimate)
@@ -803,14 +860,23 @@ def create_snapshot(
     try:
         with tempfile.TemporaryDirectory(prefix="devconsole-backup-") as temporary:
             plain = Path(temporary) / "snapshot.tar.gz"
-            create_plain_archive(plain, include_dev_environment)
+            archive_progress = ProgressReporter(
+                4, 68, estimate["source_bytes"], "Archiving Termux files and development tools"
+            )
+            create_plain_archive(plain, include_dev_environment, archive_progress)
+            archive_progress.finish()
             # Keep plaintext only in Termux-private temporary storage. GPG writes
             # the encrypted partial directly to shared storage, avoiding another
             # large encrypted copy in private storage.
+            emit_progress(70, "Encrypting the snapshot with GPG AES-256")
             encrypt_archive(plain, encrypted_tmp, password)
         os.chmod(encrypted_tmp, 0o600)
         os.replace(encrypted_tmp, target)
-        checksum = write_checksum(target)
+        checksum_progress = ProgressReporter(
+            86, 98, target.stat().st_size, "Calculating the encrypted archive SHA-256 checksum"
+        )
+        checksum = write_checksum(target, checksum_progress)
+        emit_progress(99, "Verifying the completed encrypted snapshot")
     except Exception:
         encrypted_tmp.unlink(missing_ok=True)
         target.unlink(missing_ok=True)
@@ -820,6 +886,7 @@ def create_snapshot(
     say(f"Encrypted local snapshot: {target}")
     say(f"Encrypted archive size: {format_bytes(target.stat().st_size)}")
     say(f"SHA-256 checksum: {target.name}.sha256")
+    emit_progress(99, "Encrypted snapshot saved and verified")
     return target, checksum
 
 
@@ -889,7 +956,7 @@ def upload_snapshot(archive: Path, checksum: Path, repo_value: str | None) -> st
     return tag
 
 
-def verify_checksum(archive: Path, checksum: Path) -> None:
+def verify_checksum(archive: Path, checksum: Path, progress=None) -> None:
     if not checksum.is_file():
         raise BackupError(f"Checksum file is missing: {checksum}")
     try:
@@ -898,7 +965,7 @@ def verify_checksum(archive: Path, checksum: Path) -> None:
         raise BackupError("Could not read the SHA-256 checksum file.") from exc
     if len(fields) < 1 or not re.fullmatch(r"[0-9a-fA-F]{64}", fields[0]):
         raise BackupError("The SHA-256 checksum file is malformed.")
-    actual = sha256_file(archive)
+    actual = sha256_file(archive, progress)
     if actual.lower() != fields[0].lower():
         raise BackupError("SHA-256 verification failed. The encrypted snapshot may be incomplete or modified.")
 
@@ -988,6 +1055,7 @@ def download_github_snapshot(repo_value: str | None, requested_tag: str | None,
 
 def decrypt_archive(encrypted: Path, plain: Path, password: str) -> None:
     require_tools("gpg")
+    emit_progress(8, "Decrypting and authenticating the encrypted snapshot")
     command = [
         "gpg", "--batch", "--yes", "--no-tty", "--pinentry-mode", "loopback",
         "--passphrase-fd", "0", "--decrypt", "--output", str(plain), str(encrypted),
@@ -1002,6 +1070,7 @@ def decrypt_archive(encrypted: Path, plain: Path, password: str) -> None:
             "GPG could not decrypt this snapshot. Check the passphrase and confirm that the archive "
             "is the matching DevConsole backup. " + result.stderr.decode("utf-8", errors="replace").strip()[-500:]
         )
+    emit_progress(13, "Encrypted snapshot decrypted successfully")
 
 
 def safe_member_path(name: str) -> PurePosixPath:
@@ -1327,6 +1396,7 @@ def extract_snapshot(
     sdk_manifest: dict | None = None,
     post_apply=None,
     rollback_paths: dict[str, list[str]] | None = None,
+    progress_callback=None,
 ) -> tuple[int, int]:
     """Preflight, stage and transactionally apply selected archive trees.
 
@@ -1339,7 +1409,10 @@ def extract_snapshot(
         raise BackupError("The requested restore contains an unsupported top-level directory.")
     recover_incomplete_restore_transactions(root_overrides)
 
+    report = progress_callback or emit_progress
+    report(16, "Checking archive paths, contents and integrity")
     summary, validated = _inspect_snapshot_archive(archive_path, verify_payload=True)
+    report(21, "Archive preflight passed; preparing a safe restore")
     selected = [
         (member, path) for member, path in validated
         if path.parts[0] in roots_to_restore and path.parts[0] != "metadata" and len(path.parts) > 1
@@ -1491,6 +1564,10 @@ def extract_snapshot(
         # Stage regular files and directory metadata without touching live paths.
         staged_directory_modes: list[tuple[Path, int, float]] = []
         actual_staged_bytes = 0
+        stage_total_bytes = sum(member.size for member, _path in selected if member.isfile())
+        stage_progress = ProgressReporter(
+            22, 62, stage_total_bytes, "Staging and validating restored files", report
+        )
         with tarfile.open(archive_path, "r:gz") as tar:
             for member, path in selected:
                 if member.issym():
@@ -1517,6 +1594,7 @@ def extract_snapshot(
                             break
                         actual_size += len(chunk)
                         actual_staged_bytes += len(chunk)
+                        stage_progress.advance(len(chunk))
                         if actual_size > member.size or actual_staged_bytes > MAX_RESTORE_TOTAL_BYTES:
                             raise BackupError("Staged restore data exceeded the declared size or restore quota.")
                         output.write(chunk)
@@ -1524,6 +1602,7 @@ def extract_snapshot(
                     raise BackupError("A staged snapshot file is shorter than its declared archive size.")
                 os.chmod(destination, member.mode & 0o777)
                 os.utime(destination, (member.mtime, member.mtime), follow_symlinks=False)
+        stage_progress.finish()
         for directory, mode, mtime in reversed(staged_directory_modes):
             os.chmod(directory, mode | 0o700)
             os.utime(directory, (mtime, mtime), follow_symlinks=False)
@@ -1539,14 +1618,25 @@ def extract_snapshot(
         # Copy every pre-existing file that may be changed by archive extraction
         # or the post-apply configuration callback before any live write occurs.
         journal_entries = [entry for _member, _path, entry in plan] + rollback_entries
+        backup_progress = ProgressReporter(
+            64, 81, backup_bytes, "Saving rollback copies of existing files", report
+        )
         for entry in journal_entries:
             if entry["old_kind"] == "file":
                 source = roots[entry["root"]] / Path(entry["relative"])
                 if source.is_symlink() or not source.is_file():
                     raise BackupError("A pre-restore file changed type while its rollback copy was being made.")
                 destination = backup_root / entry["backup"]
-                shutil.copy2(source, destination, follow_symlinks=False)
+                with source.open("rb") as input_stream, destination.open("xb") as output_stream:
+                    while True:
+                        chunk = input_stream.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        output_stream.write(chunk)
+                        backup_progress.advance(len(chunk))
+                shutil.copystat(source, destination, follow_symlinks=False)
                 os.chmod(destination, 0o600)
+        backup_progress.finish()
         journal["entries"] = journal_entries
         journal["created_dirs"] = [
             {"root": name, "relative": "/".join(parts)}
@@ -1558,6 +1648,9 @@ def extract_snapshot(
         extracted_files = 0
         skipped_files = 0
         directory_modes: list[tuple[Path, int, float]] = []
+        apply_progress = ProgressReporter(
+            82, 94, len(plan), "Applying verified files to Termux", report
+        )
         for member, path, _entry in plan:
             root_name = path.parts[0]
             relative_parts = tuple(path.parts[1:])
@@ -1571,6 +1664,7 @@ def extract_snapshot(
                     destination.unlink()
                 destination.mkdir(exist_ok=True)
                 directory_modes.append((destination, member.mode & 0o777, member.mtime))
+                apply_progress.advance(1)
                 continue
             if member.issym():
                 if destination.exists() or destination.is_symlink():
@@ -1578,6 +1672,7 @@ def extract_snapshot(
                         raise BackupError("Refusing to replace a directory with a symbolic link.")
                     destination.unlink()
                 os.symlink(member.linkname, destination)
+                apply_progress.advance(1)
                 continue
             staged_file = stage_root / root_name
             for part in relative_parts:
@@ -1590,7 +1685,9 @@ def extract_snapshot(
             os.chmod(destination, member.mode & 0o777)
             os.utime(destination, (member.mtime, member.mtime), follow_symlinks=False)
             extracted_files += 1
+            apply_progress.advance(1)
 
+        apply_progress.finish()
         for directory, mode, mtime in reversed(directory_modes):
             if directory.exists() and not directory.is_symlink():
                 os.chmod(directory, mode)
@@ -1604,6 +1701,7 @@ def extract_snapshot(
         journal["status"] = "committed"
         _write_restore_journal(transaction, journal)
         shutil.rmtree(transaction)
+        report(95, "Restore file transaction committed")
         return extracted_files, skipped_files
     except Exception as exc:
         try:
@@ -2293,8 +2391,13 @@ def rerun_devconsole_installer() -> None:
 
 
 def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) -> None:
-    verify_checksum(encrypted, checksum)
+    emit_progress(1, "Verifying the encrypted backup checksum")
+    checksum_progress = ProgressReporter(
+        1, 7, encrypted.stat().st_size, "Verifying the backup SHA-256 checksum"
+    )
+    verify_checksum(encrypted, checksum, checksum_progress)
     say("SHA-256 check passed.")
+    emit_progress(8, "Decrypting the backup")
     with tempfile.TemporaryDirectory(prefix="devconsole-restore-") as temporary:
         plain = Path(temporary) / "snapshot.tar.gz"
         decrypt_archive(encrypted, plain, password)
@@ -2304,7 +2407,9 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
         say(f"Saved manual package count: {len(packages)}")
         say("Termux package-manager state is never copied. Saved OpenJDK versions are attempted first when still published; other packages use current repository versions.")
         say("Preflight and restore preview…")
+        emit_progress(14, "Reading the backup manifest and previewing restore contents")
         summary, validated = _inspect_snapshot_archive(plain, verify_payload=False)
+        emit_progress(18, "Restore preview complete; preparing the file transaction")
         say(
             "Snapshot contents: " + str(summary["member_count"]) + " entries, "
             + str(summary["regular_file_count"]) + " files, about "
@@ -2347,14 +2452,17 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
                     ".gradle/gradle.properties",
                 ],
             },
+            progress_callback=emit_progress,
         )
         sdk_restored = bool(
             isinstance(sdk_inventory, dict) and sdk_inventory.get("present")
             and not verify_sdk_tree(PREFIX / "opt" / "android-sdk", sdk_inventory)
         )
         say("Restoring saved Termux packages…")
+        emit_progress(96, "Restoring the saved Termux package inventory")
         saved_versions = development_inventory.get("installed_package_versions", []) if isinstance(development_inventory, dict) else []
         skipped = install_saved_packages(packages, saved_versions)
+        emit_progress(97, "Termux package restore stage finished")
 
         say("Verifying restored Gradle distributions…")
         development = manifest.get("android_development", {})
@@ -2365,6 +2473,7 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
         rerun_devconsole_installer()
 
         say("Running automatic Android toolchain verification…")
+        emit_progress(98, "Verifying the restored Android development toolchain")
         doctor_status = doctor_toolchain()
 
     say(f"Restored HOME files: {files}")
@@ -2384,6 +2493,7 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
     say("Restart Termux, then run: android-devconsole doctor --toolchain")
     say("The Termux Android app, Termux add-ons, Android Studio and other Android APK apps are not part of this archive.")
     say("Disposable Gradle dependency caches, daemon state, build outputs and temporary files were intentionally excluded.")
+    emit_progress(100, "Restore operation finished")
 
 
 def backup_command(
@@ -2396,12 +2506,16 @@ def backup_command(
     archive, checksum = create_snapshot(password, include_dev_environment, destination_path)
     if kind == "local":
         say("Local-only backup complete. No GitHub request was made.")
+        emit_progress(100, "Local backup completed successfully")
         return
+    emit_progress(98, "Uploading the encrypted snapshot to the private GitHub repository")
     upload_snapshot(archive, checksum, repo)
     say("GitHub backup complete. The same encrypted snapshot is retained in Android shared storage.")
+    emit_progress(100, "Backup and GitHub upload completed successfully")
 
 
 def restore_local_command(value: str | None, password: str) -> None:
+    emit_progress(1, "Opening the selected local backup")
     archive = allowed_local_snapshot(value)
     checksum = archive.with_name(archive.name + ".sha256")
     say("Selected local snapshot: " + str(archive))
@@ -2410,8 +2524,10 @@ def restore_local_command(value: str | None, password: str) -> None:
 
 def restore_github_command(repo_value: str | None, tag: str | None, password: str) -> None:
     require_tools("gh")
+    emit_progress(1, "Checking the private GitHub backup repository")
     with tempfile.TemporaryDirectory(prefix="devconsole-github-restore-") as temporary:
         archive, checksum, repo = download_github_snapshot(repo_value, tag, Path(temporary))
+        emit_progress(6, "Encrypted GitHub backup downloaded")
         say(f"Selected private GitHub backup: {repo} · {archive.name}")
         restore_decrypted_archive(archive, checksum, password)
 
