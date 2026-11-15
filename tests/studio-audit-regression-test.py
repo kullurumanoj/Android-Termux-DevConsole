@@ -250,6 +250,28 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn(".password-field>input", self.css)
         self.assertIn(".password-toggle:focus-visible", self.css)
 
+    def test_backup_screen_is_compact_and_backup_management_is_reachable(self):
+        backup = self.html.split('id="backupView"', 1)[1].split('id="guideView"', 1)[0]
+        for element_id in (
+            "backupSnapshotManager", "backupSnapshotSummary", "backupSnapshotLocation",
+            "backupSnapshotList", "refreshBackupSnapshots",
+        ):
+            self.assertIn(f'id="{element_id}"', backup)
+        self.assertNotIn("backup-inventory", backup)
+        self.assertNotIn("backup-restore-technical", backup)
+        self.assertNotIn("toolchainDoctorDetails", backup)
+        self.assertNotIn("backup-recovery-details", backup)
+        self.assertIn("Keep your backup passphrase safe", backup)
+        self.assertIn('select.textContent="Restore"', self.backup)
+        self.assertIn('remove.textContent="Delete"', self.backup)
+        self.assertIn('api("/api/backup/delete"', self.backup)
+        self.assertIn('remove.disabled=backupManagementBusy', self.backup)
+        self.assertIn('loadBackupSnapshots(true)', self.bindings)
+        self.assertIn('$("refreshBackupSnapshots").onclick=()=>loadBackupSnapshots()', self.bindings)
+        self.assertIn('if path == "/api/backup/delete":', self.server)
+        self.assertIn("def _delete_backup_snapshot(", self.server)
+        self.assertIn("checksum.unlink()", self.server)
+
     def test_design_system_documents_glass_and_trust_boundary(self):
         self.assertIn("### Glass surfaces", self.design)
         self.assertIn("not an isolation boundary", self.design)
