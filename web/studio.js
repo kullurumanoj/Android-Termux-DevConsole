@@ -1078,6 +1078,9 @@ function formatBytes(bytes){
     updateJobUi(job,purpose);
     if(isTerminalJob(job.status)){
      if(purpose!=="install"&&purpose!=="device"&&purpose!=="copy")lastLog=job.output||lastLog;
+     if(purpose==="backup"&&job.status==="completed"&&["restore-local","restore-github"].includes(job.action)){
+      try{await restoreStudioPreferences(true);await refreshState().catch(()=>{});}catch(error){console.warn("Could not reapply restored Studio preferences",error);}
+     }
      if(purpose==="build"){
       jobDone=true;activeJob=null;lastBuildStatus=job.status;rememberBuildJob(jobId);recordClientDiagnostic("build-terminal",job.status+" · job="+jobId+" · exit="+(job.exit_code===null?"unknown":job.exit_code));await loadHistory().catch(()=>{});
       await refreshState().catch(()=>{});
@@ -2116,6 +2119,94 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
  const BACKUP_DISMISSED_STORAGE_KEY="devconsole.backupRestoreDismissedJobId.v1";
  const BACKUP_ACTIONS=new Set(["backup-local","backup-github","restore-local","restore-github"]);
  let backupResumeCheck=false;
+
+ function createPortableStudioPreferences(){
+  const branches={},buildTasks={};
+  try{
+   for(let i=0;i<sessionStorage.length;i++){
+    const key=sessionStorage.key(i)||"";
+    const prefix=BRANCH_WORKFLOW_STORAGE_KEY+".";
+    if(!key.startsWith(prefix))continue;
+    const slug=key.slice(prefix.length);
+    if(!/^[a-z0-9][a-z0-9-]{0,47}$/.test(slug))continue;
+    try{
+     const saved=JSON.parse(sessionStorage.getItem(key)||"null");
+     if(saved&&typeof saved.branch==="string"&&saved.branch.length<=255)branches[slug]=saved.branch;
+    }catch(_){}
+   }
+  }catch(_){}
+  try{
+   for(let i=0;i<localStorage.length;i++){
+    const key=localStorage.key(i)||"";
+    const prefix="devconsole.buildTask.";
+    if(!key.startsWith(prefix))continue;
+    const slug=key.slice(prefix.length),value=localStorage.getItem(key);
+    if(/^[a-z0-9][a-z0-9-]{0,47}$/.test(slug)&&["build","release"].includes(value))buildTasks[slug]=value;
+   }
+  }catch(_){}
+  let navigation={view:"workflow",step:1};
+  try{navigation=rememberedTabNavigation();}catch(_){}
+  const value={
+   version:1,
+   theme:readThemePreference(),
+   selected_project:selectedProfileSlug||"",
+   branches,
+   build_tasks:buildTasks,
+   navigation
+  };
+  const serialized=JSON.stringify(value);
+  if(new TextEncoder().encode(serialized).length>16_384)
+   throw new Error("There are too many saved project preferences to include in one backup. Remove unused project profiles and retry.");
+  return serialized;
+ }
+
+ async function restoreStudioPreferences(force=false){
+  const response=await api("/api/studio-preferences");
+  const value=response&&response.preferences;
+  if(!value||value.version!==1)return false;
+  const validSlug=slug=>typeof slug==="string"&&/^[a-z0-9][a-z0-9-]{0,47}$/.test(slug);
+  const theme=["light","dark","system"].includes(value.theme)?value.theme:"system";
+  const selected=validSlug(value.selected_project)?value.selected_project:"";
+  if(force||!localStorage.getItem(THEME_STORAGE_KEY))applyTheme(theme,true);
+  if(force){
+   for(let i=localStorage.length-1;i>=0;i--){
+    const key=localStorage.key(i)||"";
+    if(key.startsWith("devconsole.buildTask."))localStorage.removeItem(key);
+   }
+   for(let i=sessionStorage.length-1;i>=0;i--){
+    const key=sessionStorage.key(i)||"";
+    if(key.startsWith(BRANCH_WORKFLOW_STORAGE_KEY+"."))sessionStorage.removeItem(key);
+   }
+  }
+  if(value.branches&&typeof value.branches==="object"){
+   Object.entries(value.branches).slice(0,40).forEach(([slug,branch])=>{
+    if(!validSlug(slug)||typeof branch!=="string"||branch.length>255)return;
+    const key=branchWorkflowStorageKey(slug);
+    if(force||!sessionStorage.getItem(key))sessionStorage.setItem(key,JSON.stringify({branch,fetchedAt:0}));
+   });
+  }
+  if(value.build_tasks&&typeof value.build_tasks==="object"){
+   Object.entries(value.build_tasks).slice(0,40).forEach(([slug,task])=>{
+    if(!validSlug(slug)||!["build","release"].includes(task))return;
+    const key="devconsole.buildTask."+slug;
+    if(force||!localStorage.getItem(key))localStorage.setItem(key,task);
+   });
+  }
+  if(selected&&(force||!sessionStorage.getItem(PROJECT_STORAGE_KEY))){
+   sessionStorage.setItem(PROJECT_STORAGE_KEY,selected);
+   selectedProfileSlug=selected;
+   branchWorkflowStateLoadedForSlug="";
+  }
+  const navigation=value.navigation&&typeof value.navigation==="object"?value.navigation:{};
+  const step=[1,2,3,4,5].includes(Number(navigation.step))?Number(navigation.step):1;
+  const restoredNavigation=navigation.view==="tools"&&["utilityHome","guideView","deviceChecksView","historyView","advancedView","backupView"].includes(navigation.utilityView)
+   ?{version:1,view:"tools",utilityView:navigation.utilityView,step}
+   :{version:1,view:"workflow",step};
+  if(force||!sessionStorage.getItem(NAVIGATION_STORAGE_KEY))
+   sessionStorage.setItem(NAVIGATION_STORAGE_KEY,JSON.stringify(restoredNavigation));
+  if(force)buildPreferenceProfileSlug="";
+  return true;
+ }
  function rememberBackupJob(jobId){
   try{
    if(jobId){localStorage.setItem(BACKUP_JOB_STORAGE_KEY,String(jobId));localStorage.removeItem(BACKUP_DISMISSED_STORAGE_KEY);}
@@ -2130,10 +2221,13 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
  function rememberBackupOperationDismissal(jobId){
   try{if(jobId)localStorage.setItem(BACKUP_DISMISSED_STORAGE_KEY,String(jobId));}catch(_){}
  }
+ let backupSnapshotRequest=0,backupManagementBusy=false;
  function setBackupButtonsBusy(busy){
+  backupManagementBusy=!!busy;
   ["backupLocalButton","backupGithubButton","restoreLocalButton","restoreGithubButton"].forEach(id=>{
    const button=$(id);if(button)button.disabled=!!busy;
   });
+  document.querySelectorAll("[data-backup-delete]").forEach(button=>{button.disabled=backupManagementBusy;});
  }
  async function restoreBackupProgress(){
   if(backupResumeCheck)return false;
@@ -2156,6 +2250,9 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    if(!job||!jobId||!BACKUP_ACTIONS.has(job.action)){
     setBackupButtonsBusy(false);
     return false;
+   }
+   if(isTerminalJob(job.status)&&job.status==="completed"&&["restore-local","restore-github"].includes(job.action)){
+    try{await restoreStudioPreferences(true);await refreshState().catch(()=>{});}catch(error){console.warn("Could not reapply the restored Studio preferences",error);}
    }
    if(isTerminalJob(job.status)&&job.finished_at){
     const finished=Date.parse(job.finished_at);
@@ -2227,10 +2324,110 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    $("backupCreateFeedback").textContent="Local backup folder selected: "+backupFolderCurrentPath;
   }
   $("backupFolderDialog").close();
+  if(backupFolderTargetId==="backupDestinationPath")loadBackupSnapshots(true);
  }
  function useDefaultBackupFolder(){
   $("backupDestinationPath").value="";
   $("backupCreateFeedback").textContent="Default backup folder selected: ~/storage/shared/TermuxPortable";
+  loadBackupSnapshots(true);
+ }
+
+ function formatBackupSize(value){
+  let size=Math.max(0,Number(value)||0);
+  for(const unit of ["B","KiB","MiB","GiB","TiB"]){
+   if(size<1024||unit==="TiB")return size.toFixed(1)+" "+unit;
+   size/=1024;
+  }
+  return size.toFixed(1)+" TiB";
+ }
+ function formatBackupDate(value){
+  const date=new Date(value);
+  if(!Number.isFinite(date.getTime()))return "Date unavailable";
+  return new Intl.DateTimeFormat("en-IN",{
+   day:"2-digit",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"
+  }).format(date);
+ }
+ async function loadBackupSnapshots(silent=false){
+  const list=$("backupSnapshotList"),summary=$("backupSnapshotSummary"),refresh=$("refreshBackupSnapshots");
+  if(!list||!summary)return false;
+  const request=++backupSnapshotRequest;
+  if(refresh)refresh.disabled=true;
+  list.replaceChildren();
+  const loading=document.createElement("p");loading.className="hint";loading.textContent="Loading saved backups…";list.append(loading);
+  try{
+   const folder=$("backupDestinationPath").value.trim();
+   const data=await api("/api/backups?path="+encodeURIComponent(folder));
+   if(request!==backupSnapshotRequest)return false;
+   const items=Array.isArray(data.items)?data.items:[];
+   summary.textContent=items.length
+    ?items.length+" backup"+(items.length===1?"":"s")+" · "+formatBackupSize(data.total_bytes)+" total"
+    :"No saved backups in this folder";
+   const location=$("backupSnapshotLocation");
+   if(location)location.textContent=data.relative_folder?"Folder: "+data.relative_folder:"Folder: Termux shared storage";
+   list.replaceChildren();
+   if(!items.length){
+    const empty=document.createElement("p");empty.className="hint backup-snapshots-empty";
+    empty.textContent="No encrypted backups found here yet. Create one above to get started.";
+    list.append(empty);
+    return true;
+   }
+   items.forEach(item=>{
+    const row=document.createElement("article");row.className="backup-snapshot-item";
+    const copy=document.createElement("div");copy.className="backup-snapshot-copy";
+    const date=document.createElement("strong");date.textContent="Created "+formatBackupDate(item.created_at);
+    const filename=document.createElement("small");filename.textContent=item.name;
+    const meta=document.createElement("span");meta.className="backup-snapshot-meta";
+    meta.textContent=formatBackupSize(item.size_bytes)+(item.checksum_present?" · Checksum present":" · Checksum missing");
+    copy.append(date,filename,meta);
+    const actions=document.createElement("div");actions.className="backup-snapshot-actions";
+    const select=document.createElement("button");select.type="button";select.className="btn secondary small";
+    select.textContent="Use for restore";select.disabled=!item.checksum_present;
+    if(!item.checksum_present)select.title="This backup has no matching checksum file.";
+    select.addEventListener("click",()=>{
+     $("backupLocalPath").value=item.relative_path;
+     $("backupRestoreDetails").open=true;
+     $("backupRestoreFeedback").textContent="Selected saved backup: "+item.name+". Enter its passphrase to restore.";
+     $("backupRestorePassphrase").focus({preventScroll:true});
+    });
+    const remove=document.createElement("button");remove.type="button";remove.className="btn ghost small backup-snapshot-delete";
+    remove.textContent="Delete";remove.dataset.backupDelete="true";remove.disabled=backupManagementBusy;
+    remove.addEventListener("click",()=>deleteBackupSnapshot(item,remove));
+    actions.append(select,remove);row.append(copy,actions);list.append(row);
+   });
+   return true;
+  }catch(error){
+   if(request!==backupSnapshotRequest)return false;
+   summary.textContent="Could not load saved backups";
+   list.replaceChildren();
+   const message=document.createElement("p");message.className="hint";
+   message.textContent=error.message||"Shared storage is unavailable. Run termux-setup-storage and grant permission.";
+   list.append(message);
+   if(!silent)notify("Could not load saved backups: "+error.message,"error");
+   return false;
+  }finally{
+   if(request===backupSnapshotRequest&&refresh)refresh.disabled=false;
+  }
+ }
+ async function deleteBackupSnapshot(item,button){
+  const folder=$("backupDestinationPath").value.trim();
+  const accepted=await confirmAction(
+   "Permanently delete this encrypted backup?\n\n"+item.name+"\n"+formatBackupSize(item.size_bytes)+"\n\nThe matching SHA-256 checksum file will also be removed. This cannot be undone.",
+   "Delete saved backup","Delete backup"
+  );
+  if(!accepted)return;
+  if(button)button.disabled=true;
+  try{
+   await api("/api/backup/delete",{
+    method:"POST",body:JSON.stringify({folder,name:item.name})
+   });
+   notify("Backup deleted.","success");
+   await loadBackupSnapshots(true);
+  }catch(error){
+   notify(error.message||"Could not delete this backup.","error");
+   await loadBackupSnapshots(true);
+  }finally{
+   if(button&&button.isConnected)button.disabled=backupManagementBusy;
+  }
  }
 
  async function submitBackupAction(action,buttonId){
@@ -2248,11 +2445,11 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   let inputs=[],label="",confirmationText="";
   if(action==="backup-local"){
    label="Create encrypted local Termux snapshot";
-   inputs=[passphrase,backupDestination];
+   inputs=[passphrase,backupDestination,createPortableStudioPreferences()];
    confirmationText="Create an encrypted snapshot in "+effectiveDestination+"? The folder must be inside Android shared storage so it survives a Termux reinstall. The backup includes your projects, shell settings, GitHub CLI credentials, SSH keys, local signing keys and package inventory. Generated build output and caches are excluded. Nothing will be uploaded to GitHub.";
   }else if(action==="backup-github"){
    label="Create and upload encrypted Termux snapshot";
-   inputs=[repoName,passphrase,backupDestination];
+   inputs=[repoName,passphrase,backupDestination,createPortableStudioPreferences()];
    confirmationText="Create a local encrypted snapshot in "+effectiveDestination+" and upload that same encrypted file to a GitHub Release? The local folder must be inside Android shared storage. DevConsole will create the requested repository if missing, verify that it is private, and refuse to upload to a public repository. Your plaintext data and passphrase are never committed to Git.";
   }else if(action==="restore-local"){
    label="Restore encrypted local Termux snapshot";
@@ -2278,6 +2475,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   }finally{
    $("backupPassphrase").value="";$("backupPassphraseConfirm").value="";$("backupRestorePassphrase").value="";
    setBackupButtonsBusy(false);button.disabled=false;
+   if(isBackup)await loadBackupSnapshots(true);
   }
  }
 
@@ -2690,7 +2888,9 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    $("backupCreateFeedback").textContent=value
     ?"Custom local backup folder: "+value
     :"Default local backup folder: ~/storage/shared/TermuxPortable";
+   loadBackupSnapshots(true);
   });
+  $("refreshBackupSnapshots").onclick=()=>loadBackupSnapshots();
   $("backupLocalButton").onclick=()=>submitBackupAction("backup-local","backupLocalButton");
   $("backupGithubButton").onclick=()=>submitBackupAction("backup-github","backupGithubButton");
   $("restoreLocalButton").onclick=()=>submitBackupAction("restore-local","restoreLocalButton");
@@ -2716,6 +2916,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
  }
  async function init(){
   await ensureUniqueBrowserTabContext();
+  try{await restoreStudioPreferences(false);}catch(error){console.warn("Could not load portable Studio preferences",error);}
   const startupHadConnectionLoss=pendingBuildScreenRestore;
   recordClientDiagnostic("page-start","DevConsole Studio initialized.");
   window.addEventListener("error",event=>recordClientDiagnostic("window-error",String(event.message||"Browser script error")));
