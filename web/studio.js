@@ -120,7 +120,7 @@
   d.setAttribute("aria-busy","true");$("operationActivity").dataset.state="queued";
   $("operationTitle").textContent=activeOperationTitle;$("operationStatus").textContent="Starting";$("operationTask").classList.remove("hidden");$("operationTask").textContent=detail||"Sending the request to Termux…";$("operationElapsed").textContent="00:00";
   $("operationEta").textContent=activeOperationPurpose==="backup"?"Estimating…":"—";
-  $("operationBubblePercent").textContent="0%";$("operationBubbleFill").style.width="0%";syncBackupBubbleStatus("queued");
+  $("operationBubblePercent").textContent="0%";$("operationBubbleFill").style.width="0%";$("operationBubble").style.setProperty("--backup-progress","0%");syncBackupBubbleStatus("queued");
   $("operationBubble").classList.toggle("hidden",activeOperationPurpose!=="backup"||d.dataset.compact!=="true");
   $("operationMinimize").classList.toggle("hidden",activeOperationPurpose!=="backup"||d.dataset.compact==="true");
   $("operationProgress").classList.toggle("hidden",activeOperationPurpose!=="backup");
@@ -239,6 +239,7 @@
     $("operationProgressPercent").textContent=percent+"%";
     $("operationProgressFill").style.width=percent+"%";
     $("operationBubblePercent").textContent=percent+"%";
+    $("operationBubble").style.setProperty("--backup-progress",percent+"%");
     $("operationBubbleFill").style.width=percent+"%";
     $("operationProgressTrack").setAttribute("aria-valuenow",String(percent));
     $("operationProgressTrack").dataset.indeterminate=indeterminate?"true":"false";
