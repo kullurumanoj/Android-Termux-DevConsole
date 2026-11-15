@@ -641,6 +641,8 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         # The project JDK endpoint resolves against the isolated worktree and persists only this profile.
         jdk_state = request(base, token, "/api/jdk", timeout=90)
         assert jdk_state["project"]["gradle_version"] == "8.5.0"
+        repaired_jdk_state = request(base, token, "/api/jdk/repair", {}, "POST", timeout=90)
+        assert repaired_jdk_state["project"]["gradle_version"] == "8.5.0"
         metadata_saved = request(base, token, "/api/profile/metadata", {
             "package": "org.example.manualapp", "version_name": "2.4.1",
             "version_code": "20401", "flavor": "free", "build_type": "release",
