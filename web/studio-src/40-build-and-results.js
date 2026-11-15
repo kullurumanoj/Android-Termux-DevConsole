@@ -283,8 +283,7 @@
   $("artifactOverviewStatus").textContent=remoteCompleted?"GitHub Actions":readyCount?readyCount+" available":"None available";
   $("artifactOverview").textContent=remoteCompleted
    ?"This build completed on GitHub Actions. Open the matching workflow run below to review its artifacts."
-   :readyCount===1?"1 artifact from the latest successful build is available."
-   :readyCount>1?readyCount+" artifacts from the latest successful build are available."
+   :readyCount>0?"From the latest successful build."
    :lastBuildStatus==="failed"||lastBuildStatus==="cancelled"||lastBuildStatus==="interrupted"
     ?"The latest build did not complete. Outputs from earlier builds are not shown as current results; use Recent builds to revisit older build records."
     :lastBuildStatus==="completed"?"The latest build completed, but no APK or AAB output was found. Check build diagnostics."
@@ -309,7 +308,7 @@
   $("resultHeading").textContent=success?"Build completed":status==="cancelled"?"Build cancelled":status==="failed"?"Build failed":"Build result";
   $("resultHeading").classList.remove("result-heading-success","result-heading-danger","result-heading-warning");
   $("resultHeading").classList.add(success?"result-heading-success":status==="failed"?"result-heading-danger":"result-heading-warning");
-  $("resultSummary").textContent=success?"Build completed. Checking available APKs…":status==="cancelled"?"The build was cancelled. Open diagnostics to inspect the last completed task.":status==="failed"?"The build failed. Open diagnostics for the detailed output.":"Start a build to see its result and available APKs.";
+  $("resultSummary").textContent=success?"Checking available APKs…":status==="cancelled"?"See diagnostics below for the last completed task.":status==="failed"?"See diagnostics below for failure details.":"Start a build to see its result and available APKs.";
   $("resultStatus").textContent=status?friendlyStatus(status):"No build run";
   const resultTone=success?"status-result-success":status==="failed"?"status-result-danger":"status-result-warning";
   $("resultStatus").classList.remove("status-result-success","status-result-danger","status-result-warning");$("resultStatus").classList.add(resultTone);
@@ -333,10 +332,10 @@
   $("artifactPrimaryLabel").textContent=releaseWasBuilt?"Release artifacts":"Debug artifacts";
 
   if(success)$("resultSummary").textContent=remoteRunUrl
-   ?"Build completed on GitHub Actions. Open the matching workflow run to view its artifacts."
-   :availableCount===0?"Build completed, but no APK or AAB was produced. Check build diagnostics."
-   :availableCount===1?"Build completed. One artifact is available."
-   :"Build completed. "+availableCount+" artifacts are available.";
+   ?"See the matching workflow run below."
+   :availableCount===0?"See build diagnostics below for details."
+   :availableCount===1?"Available artifacts are listed below."
+   :"Available artifacts are listed below.";
   $("resultLog").textContent=lastLog||"No logs for this operation.";
   const lines=String(lastLog||"").split(/\r?\n/).filter(Boolean).length;
   $("resultLogMeta").textContent=lines?lines+" lines · saved locally":"No log output";
