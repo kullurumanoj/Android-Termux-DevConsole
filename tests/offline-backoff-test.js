@@ -18,7 +18,7 @@ assert.ok(html.includes('id="update-command">pkg install -y git gh'),"offline pa
 assert.ok(html.includes('data-copy-feedback="recovery-restore-feedback"'),"restore command has its own copy feedback target");
 assert.ok(html.includes('doctor --toolchain'),"recovery guide includes the post-restore toolchain check");
 assert.ok(html.includes("RESTORE-AFTER-TERMUX-REINSTALL.txt"),"custom backup locations point to their portable recovery note");
-assert.ok(serviceWorker.includes('devconsole-studio-offline-v6'),"offline cache version is bumped to pre-cache the updated recovery guide");
+assert.ok(serviceWorker.includes('devconsole-studio-offline-v7'),"offline cache version is bumped to pre-cache the updated recovery guide");
 
 const match=html.match(/<script>([\s\S]*?)<\/script>/);
 assert.ok(match,"offline recovery script exists");
