@@ -79,10 +79,17 @@
                 step = navigation.get("step", 1) if isinstance(navigation, dict) else 1
                 if not isinstance(step, int) or isinstance(step, bool) or step not in (1, 2, 3, 4, 5):
                     step = 1
+                utility_view = navigation.get("utilityView", "") if isinstance(navigation, dict) else ""
+                if isinstance(navigation, dict) and navigation.get("view") == "tools" and utility_view in (
+                    "utilityHome", "guideView", "deviceChecksView", "historyView", "advancedView", "backupView"
+                ):
+                    safe_navigation = {"view": "tools", "utilityView": utility_view, "step": step}
+                else:
+                    safe_navigation = {"view": "workflow", "step": step}
                 self._json(200, {"preferences": {
                     "version": 1, "theme": theme, "selected_project": selected,
                     "branches": safe_branches, "build_tasks": safe_builds,
-                    "navigation": {"view": "workflow", "step": step},
+                    "navigation": safe_navigation,
                 }})
             except (OSError, UnicodeError, json.JSONDecodeError):
                 self._json(200, {"preferences": None})
