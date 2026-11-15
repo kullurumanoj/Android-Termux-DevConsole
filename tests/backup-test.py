@@ -1268,7 +1268,8 @@ class DevConsoleRecoveryTests(unittest.TestCase):
             script, note = backup.write_portable_restore_helper(Path(temp))
             content = note.read_text(encoding="utf-8")
             self.assertTrue(script.is_file())
-            self.assertIn("pkg install -y python gnupg git gh", content)
+            self.assertIn("pkg install -y python gnupg", content)
+            self.assertIn("pkg install -y python gnupg gh", content)
             self.assertIn("Termux-native AAPT2, AIDL and zipalign", content)
             self.assertIn("recorded UPDATE_BRANCH", content)
             self.assertIn("android-devconsole --web", content)
@@ -1292,10 +1293,18 @@ class DevConsoleRecoveryTests(unittest.TestCase):
             )
             captured = []
             launched = []
+            installed_packages = set()
+
+            def fake_which(name):
+                if name in {"pkg", "bash"} or name in installed_packages:
+                    return "/usr/bin/" + name
+                return None
 
             def fake_run_live(command, timeout=3600):
                 captured.append(command)
-                if command[:2] == ["git", "clone"]:
+                if command[:3] == ["pkg", "install", "-y"]:
+                    installed_packages.update(command[3:])
+                elif command[:2] == ["git", "clone"]:
                     destination = Path(command[-1])
                     destination.mkdir(parents=True)
                     (destination / "install.sh").write_text("#!/bin/sh\n", encoding="utf-8")
@@ -1310,13 +1319,15 @@ class DevConsoleRecoveryTests(unittest.TestCase):
             with patch.object(backup, "HOME", home), \
                  patch.object(backup, "PREFIX", prefix), \
                  patch.dict(backup.os.environ, {"XDG_CONFIG_HOME": str(config)}), \
-                 patch.object(backup.shutil, "which", side_effect=lambda name: "/usr/bin/" + name if name in {"git", "gh", "bash"} else None), \
+                 patch.object(backup.shutil, "which", side_effect=fake_which), \
                  patch.object(backup, "capture", return_value=subprocess.CompletedProcess([], 0, "", "")), \
                  patch.object(backup, "run_live", side_effect=fake_run_live), \
                  patch.object(backup, "_is_devconsole_repository", side_effect=[False, False, True]), \
                  patch.object(backup, "say"):
                 self.assertTrue(backup.rerun_devconsole_installer())
 
+            package_setup = next(command for command in captured if command[:2] == ["pkg", "install"])
+            self.assertEqual(package_setup, ["pkg", "install", "-y", "git", "gh"])
             clone = next(command for command in captured if command[:2] == ["git", "clone"])
             self.assertEqual(clone[3], branch)
             self.assertEqual(launched, [str(source / "install.sh")])
