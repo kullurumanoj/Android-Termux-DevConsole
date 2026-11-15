@@ -43,6 +43,36 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
 .retry-button{margin-left:8px;border:1px solid var(--line);background:transparent;color:var(--accent-dark);box-shadow:none;cursor:pointer}.retry-button:hover{background:var(--warning-bg)}
 .note{border:1px solid var(--warning-line);border-left:4px solid #d45b1e;padding:11px 13px;background:var(--warning-bg);border-radius:5px 12px 12px 5px;color:#70401f}
 .note strong{color:#8f3214}
+.recovery-panel{margin:18px 0 21px;border:1px solid #dfaa83;border-radius:17px;background:linear-gradient(145deg,rgba(255,244,232,.96),rgba(255,250,245,.98));overflow:hidden;box-shadow:0 8px 22px rgba(116,48,18,.07)}
+.recovery-panel>summary{display:flex;align-items:center;gap:12px;padding:15px;cursor:pointer;list-style:none}
+.recovery-panel>summary::-webkit-details-marker{display:none}
+.recovery-panel>summary:after{content:"Open";margin-left:auto;color:var(--accent);font-size:11px;font-weight:900}
+.recovery-panel[open]>summary:after{content:"Close"}
+.recovery-icon{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;border:1px solid #efc5a7;border-radius:13px;background:#fff1e6;color:#a83d16;font-size:20px}
+.recovery-heading{display:grid;gap:3px;min-width:0}
+.recovery-heading strong{font-size:14px;color:var(--text);font-weight:950}
+.recovery-heading small{font-size:11px;line-height:1.4;color:var(--muted)}
+.recovery-body{padding:0 14px 15px;border-top:1px solid rgba(190,105,57,.16)}
+.recovery-body>p{font-size:12px;line-height:1.55;margin:11px 0}
+.recovery-warning{padding:10px 11px;border:1px solid #e4b27e;border-radius:11px;background:#fff1df;color:#74421f;font-size:12px;line-height:1.55;margin:12px 0}
+.recovery-warning strong{color:#913d18}
+.recovery-steps{padding-left:21px;margin:12px 0}
+.recovery-steps li{font-size:12px;line-height:1.55;margin:8px 0 12px;padding-left:2px;color:var(--text)}
+.recovery-steps li>strong{font-size:12px;color:var(--text)}
+.recovery-command{margin:8px 0 13px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#fffaf5}
+.recovery-command pre{font-size:11px;line-height:1.55;padding:11px;word-break:break-word}
+.recovery-command .command-heading{align-items:center}
+.recovery-command .copy-btn{min-height:40px}
+.recovery-inline-note{font-size:11px!important;color:var(--muted)!important}
+@media(prefers-color-scheme:dark){
+ .recovery-panel{background:linear-gradient(145deg,#2f211a,#291d18);border-color:#805239;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+ .recovery-icon{background:#42291e;border-color:#805239;color:#ffb18d}
+ .recovery-body{border-top-color:rgba(220,153,108,.2)}
+ .recovery-warning{background:#422b1e;border-color:#98613d;color:#f2c59f}
+ .recovery-warning strong{color:#ffb18d}
+ .recovery-command{background:#33231c;border-color:#745039}
+}
+
 .small{font-size:12px}
 .clipboard-fallback{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:.01}
 @media(max-width:420px){body{padding:12px 10px}main{padding:17px;border-radius:19px}.offline-banner{padding:12px;gap:10px}.status-copy strong{font-size:11px}.command-card{padding:10px}.copy-btn{padding:8px 9px}}
@@ -63,6 +93,54 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
  <div class="logo-row"><div class="logo" aria-hidden="true">DC</div><span class="eyebrow">DEVCONSOLE RECOVERY</span></div>
  <h1>DevConsole is not running</h1>
  <p class="intro">The dashboard server in Termux is stopped or cannot be reached. Your project files, build worktree and signing key are not affected. Start the server from Termux; this same tab will detect it, reopen the dashboard and restore its saved Build session.</p>
+ <details class="recovery-panel" id="termux-recovery-guide">
+  <summary>
+   <span class="recovery-icon" aria-hidden="true">↻</span>
+   <span class="recovery-heading"><strong>Termux reinstall recovery</strong><small>Restore your encrypted development environment after reinstalling Termux</small></span>
+  </summary>
+  <div class="recovery-body">
+   <div class="recovery-warning"><strong>Important:</strong> This is a guided recovery page, not a Termux command runner. Android does not allow this browser page to install packages, execute the restore utility or inspect your shared-storage backup. Copy the commands below into Termux when asked.</div>
+   <ol class="recovery-steps">
+    <li><strong>Before uninstalling the old Termux app</strong> (when it is still available), verify the archive, checksum and recovery utility. Do not uninstall until the checksum reports <code>OK</code> and you have kept the passphrase separately.
+     <div class="recovery-command">
+      <div class="command-heading"><strong>Verify the default backup folder</strong><button class="copy-btn" type="button" data-copy-target="recovery-verify-command" data-copy-feedback="recovery-verify-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
+      <pre id="recovery-verify-command">cd "$HOME/storage/shared/TermuxPortable" &amp;&amp; ls -lh termux-devconsole-*.tar.gz.gpg termux-devconsole-*.tar.gz.gpg.sha256 termux_backup.py RESTORE-AFTER-TERMUX-REINSTALL.txt &amp;&amp; sha256sum -c termux-devconsole-*.tar.gz.gpg.sha256</pre>
+      <div class="copy-feedback" id="recovery-verify-feedback" role="status" aria-live="polite"></div>
+     </div>
+    </li>
+    <li><strong>After reinstalling Termux from the same distribution source</strong>, open it once and grant Android shared-storage access:
+     <div class="recovery-command">
+      <div class="command-heading"><strong>Enable shared storage</strong><button class="copy-btn" type="button" data-copy-target="recovery-storage-command" data-copy-feedback="recovery-storage-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
+      <pre id="recovery-storage-command">termux-setup-storage</pre>
+      <div class="copy-feedback" id="recovery-storage-feedback" role="status" aria-live="polite"></div>
+     </div>
+    </li>
+    <li><strong>Install the restore prerequisites and restore the newest local snapshot.</strong> This installs Python and GnuPG, then starts the standalone restore utility. Enter the original backup passphrase when prompted.
+     <div class="recovery-command">
+      <div class="command-heading"><strong>Install and restore</strong><button class="copy-btn" type="button" data-copy-target="recovery-restore-command" data-copy-feedback="recovery-restore-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
+      <pre id="recovery-restore-command">pkg update &amp;&amp; pkg install -y python gnupg &amp;&amp; python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local</pre>
+      <div class="copy-feedback" id="recovery-restore-feedback" role="status" aria-live="polite"></div>
+     </div>
+     <p class="recovery-inline-note">Using a custom backup folder? Open its <code>RESTORE-AFTER-TERMUX-REINSTALL.txt</code> file in shared storage and use the exact helper path and restore command written there.</p>
+    </li>
+    <li><strong>After the restore command finishes</strong>, close and reopen Termux. Run the portable toolchain check:
+     <div class="recovery-command">
+      <div class="command-heading"><strong>Verify restored toolchain</strong><button class="copy-btn" type="button" data-copy-target="recovery-doctor-command" data-copy-feedback="recovery-doctor-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
+      <pre id="recovery-doctor-command">python "$HOME/storage/shared/TermuxPortable/termux_backup.py" doctor --toolchain</pre>
+      <div class="copy-feedback" id="recovery-doctor-feedback" role="status" aria-live="polite"></div>
+     </div>
+    </li>
+    <li><strong>Start DevConsole again:</strong>
+     <div class="recovery-command">
+      <div class="command-heading"><strong>Launch Studio</strong><button class="copy-btn" type="button" data-copy-target="recovery-launch-command" data-copy-feedback="recovery-launch-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
+      <pre id="recovery-launch-command">android-devconsole --web</pre>
+      <div class="copy-feedback" id="recovery-launch-feedback" role="status" aria-live="polite"></div>
+     </div>
+    </li>
+   </ol>
+   <p class="recovery-inline-note">Recovery restores the backed-up Termux files, projects, configuration, selected Android SDK and Gradle distributions. Termux itself and Android add-ons must be reinstalled separately. Build outputs and disposable dependency caches are not included; some dependencies may need to download again. Package versions depend on current Termux repositories.</p>
+  </div>
+ </details>
  <ol><li>Open the <strong>Termux</strong> app.</li><li>At the shell prompt, run this command:</li></ol>
  <section class="command-card" aria-label="Start DevConsole command">
   <div class="command-heading">
@@ -170,7 +248,7 @@ async function copyText(text){
 document.querySelectorAll("[data-copy-target]").forEach(button=>{
  button.addEventListener("click",async()=>{
   const target=document.getElementById(button.dataset.copyTarget);
-  const feedback=document.getElementById(button.dataset.copyTarget==="launch-command"?"launch-feedback":"update-feedback");
+  const feedback=document.getElementById(button.dataset.copyFeedback||(button.dataset.copyTarget==="launch-command"?"launch-feedback":"update-feedback"));
   const label=button.querySelector(".copy-label");
   if(!target||!label)return;
   button.disabled=true;
