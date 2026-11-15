@@ -1316,6 +1316,8 @@ class DevConsoleRecoveryTests(unittest.TestCase):
                 "from pathlib import Path\n"
                 "import sys\n"
                 "output = next(arg.split('=', 1)[1] for arg in sys.argv if arg.startswith('--out='))\n"
+                "include = next(arg.split('=', 1)[1] for arg in sys.argv if arg.startswith('--include='))\n"
+                "assert (Path(include) / 'com' / 'example' / 'IDevConsoleProbe.aidl').is_file()\n"
                 "target = Path(output) / 'com' / 'example' / 'IDevConsoleProbe.java'\n"
                 "target.parent.mkdir(parents=True, exist_ok=True)\n"
                 "target.write_text('class IDevConsoleProbe {}', encoding='utf-8')\n",
