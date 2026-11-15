@@ -2565,7 +2565,7 @@ def _atomic_sdk_symlink(source: Path, destination: Path) -> None:
 
 
 def repair_sdk_native_tools() -> list[str]:
-    """Replace restored x86-64 SDK AAPT2/AIDL/zipalign with installed Termux ARM64 tools."""
+    """Replace restored x86-64 SDK AAPT/AAPT2/AIDL/zipalign with Termux ARM64 tools."""
     problems: list[str] = []
     if platform.machine().lower() not in ("aarch64", "arm64"):
         return problems
@@ -2574,7 +2574,7 @@ def repair_sdk_native_tools() -> list[str]:
         return problems
 
     native_sources: dict[str, Path] = {}
-    for tool in ("aapt2", "aidl", "zipalign"):
+    for tool in ("aapt", "aapt2", "aidl", "zipalign"):
         source = PREFIX / "bin" / tool
         if not source.is_file() or not os.access(source, os.X_OK):
             problems.append("Termux native tool is unavailable: " + str(source))
@@ -2585,7 +2585,7 @@ def repair_sdk_native_tools() -> list[str]:
         native_sources[tool] = source.resolve()
 
     if not native_sources:
-        say("[WARN] No verified Termux ARM64 AAPT2/AIDL/zipalign binaries are available; SDK binaries were left unchanged.")
+        say("[WARN] No verified Termux ARM64 AAPT/AAPT2/AIDL/zipalign binaries are available; SDK binaries were left unchanged.")
         return problems
 
     native_dir = sdk / "native-tools"
@@ -2664,7 +2664,7 @@ def ensure_termux_native_build_tools() -> None:
     if not (PREFIX / "opt" / "android-sdk").is_dir():
         return
     missing = [
-        name for name in ("aapt2", "aidl", "zipalign")
+        name for name in ("aapt", "aapt2", "aidl", "zipalign")
         if not (PREFIX / "bin" / name).is_file() or not os.access(PREFIX / "bin" / name, os.X_OK)
     ]
     if not missing:
@@ -2712,6 +2712,11 @@ def doctor_toolchain(project: str | None = None, build_test: bool = False) -> in
         if not _tool_result("Build Tools 36.0.0", build.is_dir(), str(build)):
             failures += 1
 
+        sdk_aapt = build / "aapt"
+        if not sdk_aapt.is_file() or not os.access(sdk_aapt, os.X_OK) or not _run_tool("Build Tools AAPT execution", [str(sdk_aapt), "version"]):
+            _tool_result("Build Tools AAPT execution", False, "missing or failed")
+            failures += 1
+
         sdk_aapt2 = build / "aapt2"
         aapt2_exec_ok = sdk_aapt2.is_file() and _run_tool("Build Tools AAPT2 execution", [str(sdk_aapt2), "version"])
         if not aapt2_exec_ok:
@@ -2728,7 +2733,7 @@ def doctor_toolchain(project: str | None = None, build_test: bool = False) -> in
         else:
             _tool_result("Native-tools AAPT2", False, "not present; Build Tools AAPT2 remains the active check", severity="warn")
 
-        for original_name in ("aapt2.google-x86_64", "aidl.google-x86_64", "zipalign.google-x86_64"):
+        for original_name in ("aapt.google-x86_64", "aapt2.google-x86_64", "aidl.google-x86_64", "zipalign.google-x86_64"):
             original_binary = build / original_name
             _tool_result("Preserved original " + original_name, original_binary.is_file(), str(original_binary), severity="warn")
         for tool, args in (("apksigner", ["version"]), ("d8", ["--version"])):
