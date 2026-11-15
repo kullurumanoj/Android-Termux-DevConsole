@@ -115,7 +115,7 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
       <div class="copy-feedback" id="recovery-storage-feedback" role="status" aria-live="polite"></div>
      </div>
     </li>
-    <li><strong>Install the restore/bootstrap prerequisites and restore the newest local snapshot.</strong> This installs Python, GnuPG, Git and GitHub CLI, then starts the standalone restore utility. Enter the original backup passphrase when prompted. The restore helper will use the saved GitHub CLI login to recover the DevConsole source branch when the checkout is missing.
+    <li><strong>Install the restore/bootstrap prerequisites and restore the newest local snapshot.</strong> This installs only Python and GnuPG, then starts the standalone local restore utility. Enter the original backup passphrase when prompted. After the local data is restored, the helper installs Git and GitHub CLI only if it needs to recover the missing DevConsole source checkout; it then reuses the saved GitHub login and branch.
      <div class="recovery-command">
       <div class="command-heading"><strong>Install and restore</strong><button class="copy-btn" type="button" data-copy-target="recovery-restore-command" data-copy-feedback="recovery-restore-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
       <pre id="recovery-restore-command">pkg update &amp;&amp; pkg upgrade -y &amp;&amp; pkg install -y python gnupg &amp;&amp; python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local</pre>
