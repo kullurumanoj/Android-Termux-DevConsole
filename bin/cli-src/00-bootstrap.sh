@@ -60,7 +60,7 @@ prompt_value() {
 }
 
 resolve_bounded_log_helper() {
-  local candidate script_dir install_state source_root line
+  local candidate script_dir install_state line source_root=""
   local -a candidates=()
   [[ -n "${WEB_SHARE_DIR:-}" ]] && candidates+=("$WEB_SHARE_DIR/tools/bounded_log.py")
   [[ -n "${PREFIX:-}" ]] && candidates+=("$PREFIX/share/android-devconsole/web/tools/bounded_log.py")
