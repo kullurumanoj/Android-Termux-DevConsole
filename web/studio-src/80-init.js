@@ -40,7 +40,7 @@
        showStep(4,false);
       }else{
        const savedNavigation=rememberedTabNavigation();
-       if(savedNavigation.view==="workflow"&&savedNavigation.step===5)showStep(5,false);
+       if(shouldRestoreResultsScreen()||(savedNavigation.view==="workflow"&&savedNavigation.step===5))showStep(5,false);
       }
      }
     })
@@ -67,6 +67,8 @@
     ?"Restored this tab to its running build after reconnecting."
     :"Reopened this tab's running build.");
    showStep(4,false);
+  }else if(jobDone&&shouldRestoreResultsScreen()){
+   showStep(5,false,false);
   }else if(navigation.view==="tools"){
    activeStep=navigation.step;
    showToolsView(navigation.utilityView,false);
