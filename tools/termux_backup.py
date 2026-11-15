@@ -2494,10 +2494,10 @@ def _aidl_compile_probe(executable: Path, label: str) -> bool:
             source.parent.mkdir(parents=True)
             output.mkdir()
             source.write_text(
-                "package com.example;\\n"
-                "interface IDevConsoleProbe {\\n"
-                "    void ping();\\n"
-                "}\\n",
+                "package com.example;\n"
+                "interface IDevConsoleProbe {\n"
+                "    void ping();\n"
+                "}\n",
                 encoding="utf-8",
             )
             result = subprocess.run(
@@ -2521,7 +2521,7 @@ def _elf_machine(path: Path) -> int | None:
     try:
         with path.open("rb") as stream:
             header = stream.read(20)
-        if len(header) < 20 or header[:4] != b"\\x7fELF":
+        if len(header) < 20 or header[:4] != b"\x7fELF":
             return None
         byte_order = {1: "little", 2: "big"}.get(header[5])
         if byte_order is None:
