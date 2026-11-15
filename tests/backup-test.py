@@ -43,9 +43,9 @@ class BackupTreeTests(unittest.TestCase):
                         return None
                     return real_gettarinfo(name, arcname=arcname, fileobj=fileobj)
 
-                with patch.object(tar, "gettarinfo", side_effect=gettarinfo), \\
-                     patch.object(backup, "say") as say:
-                    backup.add_tree(tar, source, "home", (), lambda _relative: False)
+                with patch.object(tar, "gettarinfo", side_effect=gettarinfo):
+                    with patch.object(backup, "say") as say:
+                        backup.add_tree(tar, source, "home", (), lambda _relative: False)
 
             with tarfile.open(archive, "r:gz") as tar:
                 archived_names = {member.name for member in tar.getmembers()}
