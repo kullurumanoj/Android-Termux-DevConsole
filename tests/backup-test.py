@@ -746,6 +746,45 @@ class RestoreTransactionTests(unittest.TestCase):
             finally:
                 backup.HOME, backup.PREFIX = old_home, old_prefix
 
+    def test_keyboard_interrupt_during_live_apply_rolls_back_restore_transaction(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = self._archive(root, {
+                "home/first.txt": b"new-first",
+                "home/second.txt": b"new-second",
+            })
+            old_home, old_prefix = backup.HOME, backup.PREFIX
+            home, prefix = root / "home", root / "prefix"
+            home.mkdir()
+            prefix.mkdir()
+            first = home / "first.txt"
+            second = home / "second.txt"
+            first.write_bytes(b"old-first")
+            second.write_bytes(b"old-second")
+            backup.HOME, backup.PREFIX = home, prefix
+            original_ensure_parent = backup.ensure_parent_inside
+            calls = 0
+
+            def interrupt_after_first_apply(*args, **kwargs):
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    raise KeyboardInterrupt()
+                return original_ensure_parent(*args, **kwargs)
+
+            try:
+                with patch.object(backup, "ensure_parent_inside", side_effect=interrupt_after_first_apply):
+                    with self.assertRaises(KeyboardInterrupt):
+                        backup.extract_snapshot(archive, {"home"})
+                self.assertEqual(first.read_bytes(), b"old-first")
+                self.assertEqual(second.read_bytes(), b"old-second")
+                transaction_root = home / ".local" / "state" / "android-devconsole" / "restore-transactions"
+                self.assertFalse(list(transaction_root.glob("restore-*")))
+            finally:
+                backup.HOME, backup.PREFIX = old_home, old_prefix
+
     def test_post_apply_configuration_failure_rolls_back_archive_and_guarded_files(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as temp:
