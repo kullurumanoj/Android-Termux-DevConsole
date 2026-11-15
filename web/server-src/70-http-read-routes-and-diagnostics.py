@@ -49,6 +49,44 @@
                        {"Cache-Control":"no-cache","Service-Worker-Allowed":"/"}); return
         if path.startswith("/api/") and not self._authorized():
             self._json(403,{"error":"Local dashboard authorization failed. Reopen it from Termux."}); return
+        if path == "/api/studio-preferences":
+            preference_path = self.server.config_root / "studio-preferences.json"
+            try:
+                if preference_path.is_symlink() or not preference_path.is_file():
+                    self._json(200, {"preferences": None}); return
+                raw_preferences = json.loads(preference_path.read_text(encoding="utf-8"))
+                if not isinstance(raw_preferences, dict) or raw_preferences.get("version") != 1:
+                    self._json(200, {"preferences": None}); return
+                theme = raw_preferences.get("theme", "system")
+                selected = raw_preferences.get("selected_project", "")
+                if theme not in ("light", "dark", "system") or (selected and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", str(selected))):
+                    self._json(200, {"preferences": None}); return
+                branches = raw_preferences.get("branches", {})
+                builds = raw_preferences.get("build_tasks", {})
+                if not isinstance(branches, dict) or not isinstance(builds, dict):
+                    self._json(200, {"preferences": None}); return
+                safe_branches = {
+                    slug: branch for slug, branch in list(branches.items())[:40]
+                    if isinstance(slug, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", slug)
+                    and isinstance(branch, str) and len(branch) <= 255
+                }
+                safe_builds = {
+                    slug: task for slug, task in list(builds.items())[:40]
+                    if isinstance(slug, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", slug)
+                    and task in ("build", "release")
+                }
+                navigation = raw_preferences.get("navigation", {})
+                step = navigation.get("step", 1) if isinstance(navigation, dict) else 1
+                if not isinstance(step, int) or isinstance(step, bool) or step not in (1, 2, 3, 4, 5):
+                    step = 1
+                self._json(200, {"preferences": {
+                    "version": 1, "theme": theme, "selected_project": selected,
+                    "branches": safe_branches, "build_tasks": safe_builds,
+                    "navigation": {"view": "workflow", "step": step},
+                }})
+            except (OSError, UnicodeError, json.JSONDecodeError):
+                self._json(200, {"preferences": None})
+            return
         if path == "/api/trust":
             try:
                 profile_slug = self._requested_profile_slug()
