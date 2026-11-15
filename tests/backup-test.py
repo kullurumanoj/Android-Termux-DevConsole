@@ -1345,6 +1345,11 @@ class DevConsoleRecoveryTests(unittest.TestCase):
                 "git", "-C", str(root), "remote", "add", "origin",
                 "https://github.com/kullurumanoj/Android-Termux-DevConsole.git",
             ], check=True)
+            self.assertFalse(backup._is_devconsole_repository(root), "an incomplete checkout must not be reused")
+            for relative in backup.DEVCONSOLE_INSTALL_REQUIRED_FILES:
+                candidate = root / relative
+                candidate.parent.mkdir(parents=True, exist_ok=True)
+                candidate.write_text("# test fixture\n", encoding="utf-8")
             self.assertTrue(backup._is_devconsole_repository(root))
             subprocess.run([
                 "git", "-C", str(root), "remote", "set-url", "origin",
