@@ -2188,7 +2188,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   const backupLocation=backupLocationField
    ?backupLocationField.value.trim()
    :(localStorage.getItem("devconsole.backupLocation.v1")||"");
-  if(backupLocation.length>2048||/[\\u0000-\\u001f]/.test(backupLocation))
+  if(backupLocation.length>2048||/[\u0000-\u001f]/.test(backupLocation))
    throw new Error("The selected backup folder path is invalid or too long.");
   try{localStorage.setItem("devconsole.backupLocation.v1",backupLocation);}catch(_){}
   const value={
@@ -2213,7 +2213,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   const validSlug=slug=>typeof slug==="string"&&/^[a-z0-9][a-z0-9-]{0,47}$/.test(slug);
   const theme=["light","dark","system"].includes(value.theme)?value.theme:"system";
   const selected=validSlug(value.selected_project)?value.selected_project:"";
-  const backupLocation=typeof value.backup_location==="string"&&value.backup_location.length<=2048&&!/[\\u0000-\\u001f]/.test(value.backup_location)?value.backup_location:"";
+  const backupLocation=typeof value.backup_location==="string"&&value.backup_location.length<=2048&&!/[\u0000-\u001f]/.test(value.backup_location)?value.backup_location:"";
   if(force||!localStorage.getItem(THEME_STORAGE_KEY))applyTheme(theme,true);
   if(force||!localStorage.getItem("devconsole.backupLocation.v1")){
    try{localStorage.setItem("devconsole.backupLocation.v1",backupLocation);}catch(_){}
