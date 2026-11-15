@@ -12,7 +12,7 @@ The default full snapshot includes:
 - Manual Termux package inventory and a recorded package/version inventory. Fresh Termux package-manager databases are never copied.
 - Termux configuration under $PREFIX/etc, including repository configuration, while apt package lists, archives and dpkg state remain excluded.
 - The complete installed Android SDK at $PREFIX/opt/android-sdk: all installed platforms and their android.jar files, every installed Build Tools version, Command-line Tools/SDK Manager, licenses, package metadata, native compatibility utilities, custom ARM64 tools and wrappers.
-- Custom/selected ARM64 AAPT2, AIDL and zipalign executables, plus preserved original Google x86-64 binaries when those files exist. Original binaries are retained as files; their executability is not assumed on ARM64.
+- Custom/selected ARM64 AAPT, AAPT2, AIDL and zipalign executables, plus preserved original Google x86-64 binaries when those files exist. Original binaries are retained as files; their executability is not assumed on ARM64.
 - Gradle Wrapper distribution caches and DevConsole Gradle distribution ZIPs/extracted installations. ZIPs are checked for ZIP integrity and recorded with SHA-256, size and version metadata; extracted Gradle launchers are also checksummed.
 - Java/JDK package inventory and the selected Java/Javac/JAVA_HOME paths in portable PREFIX-relative form.
 
