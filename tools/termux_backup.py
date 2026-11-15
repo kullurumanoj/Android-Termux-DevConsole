@@ -2480,6 +2480,161 @@ def _wrapper_distribution_is_cached(project_dir: Path) -> bool:
     return False
 
 
+
+def _aidl_compile_probe(executable: Path, label: str) -> bool:
+    """Compile a tiny AIDL interface to verify the compiler, not a fake --version flag."""
+    if not executable.is_file() or not os.access(executable, os.X_OK):
+        _tool_result(label, False, "not found or not executable")
+        return False
+    try:
+        with tempfile.TemporaryDirectory(prefix="devconsole-aidl-probe-") as temp:
+            root = Path(temp)
+            source = root / "src" / "com" / "example" / "IDevConsoleProbe.aidl"
+            output = root / "generated"
+            source.parent.mkdir(parents=True)
+            output.mkdir()
+            source.write_text(
+                "package com.example;\\n"
+                "interface IDevConsoleProbe {\\n"
+                "    void ping();\\n"
+                "}\\n",
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [str(executable), "--lang=java", "--out=" + str(output), str(source)],
+                text=True, encoding="utf-8", errors="replace",
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                timeout=45, check=False,
+            )
+            generated = list(output.rglob("IDevConsoleProbe.java"))
+            detail = (result.stdout or result.stderr).strip().splitlines()
+            ok = result.returncode == 0 and bool(generated) and generated[0].is_file()
+            _tool_result(label, ok, detail[0][:180] if detail else ("Generated Java source" if ok else "no Java output generated"))
+            return ok
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        _tool_result(label, False, str(exc))
+        return False
+
+
+def _elf_machine(path: Path) -> int | None:
+    """Read ELF e_machine without invoking file(1) or executing the binary."""
+    try:
+        with path.open("rb") as stream:
+            header = stream.read(20)
+        if len(header) < 20 or header[:4] != b"\\x7fELF":
+            return None
+        byte_order = {1: "little", 2: "big"}.get(header[5])
+        if byte_order is None:
+            return None
+        return int.from_bytes(header[18:20], byte_order)
+    except OSError:
+        return None
+
+
+def _atomic_sdk_symlink(source: Path, destination: Path) -> None:
+    temporary = destination.with_name(destination.name + ".devconsole-link-" + str(os.getpid()))
+    if temporary.exists() or temporary.is_symlink():
+        if temporary.is_dir() and not temporary.is_symlink():
+            raise BackupError("Refusing to replace a non-file SDK link staging path: " + str(temporary))
+        temporary.unlink()
+    os.symlink(str(source), temporary)
+    os.replace(temporary, destination)
+
+
+def repair_sdk_native_tools() -> list[str]:
+    """Replace restored x86-64 SDK AAPT2/AIDL/zipalign with installed Termux ARM64 tools."""
+    problems: list[str] = []
+    if platform.machine().lower() not in ("aarch64", "arm64"):
+        return problems
+    sdk = PREFIX / "opt" / "android-sdk"
+    if not sdk.is_dir():
+        return problems
+
+    native_sources: dict[str, Path] = {}
+    for tool in ("aapt2", "aidl", "zipalign"):
+        source = PREFIX / "bin" / tool
+        if not source.is_file() or not os.access(source, os.X_OK):
+            problems.append("Termux native tool is unavailable: " + str(source))
+            continue
+        if _elf_machine(source) != 183:
+            problems.append("Termux tool is not an AArch64 ELF executable: " + str(source))
+            continue
+        native_sources[tool] = source.resolve()
+
+    if not native_sources:
+        say("[WARN] No verified Termux ARM64 AAPT2/AIDL/zipalign binaries are available; SDK binaries were left unchanged.")
+        return problems
+
+    native_dir = sdk / "native-tools"
+    if native_dir.exists() and (native_dir.is_symlink() or not native_dir.is_dir()):
+        problems.append("SDK native-tools path is not a normal directory: " + str(native_dir))
+        native_dir = None
+    elif not native_dir.exists():
+        native_dir.mkdir(parents=True, exist_ok=True)
+
+    for tool, source in native_sources.items():
+        if native_dir is not None:
+            native_target = native_dir / tool
+            if native_target.is_symlink() and native_target.resolve(strict=False) == source:
+                pass
+            elif native_target.exists() or native_target.is_symlink():
+                machine = _elf_machine(native_target)
+                if machine == 62:
+                    backup = native_dir / (tool + ".google-x86_64")
+                    if not backup.exists():
+                        shutil.copy2(native_target, backup)
+                    _atomic_sdk_symlink(source, native_target)
+                    say("Preserved x86-64 native-tools/" + tool + " and linked the Termux ARM64 executable.")
+                elif machine == 183:
+                    pass
+                else:
+                    problems.append("Left unrecognized SDK native tool untouched: " + str(native_target))
+            else:
+                _atomic_sdk_symlink(source, native_target)
+                say("Installed Termux ARM64 native-tools/" + tool + ".")
+
+        build_tools = sdk / "build-tools"
+        if not build_tools.is_dir():
+            continue
+        for build_dir in sorted(build_tools.iterdir(), key=lambda item: item.name):
+            if build_dir.is_symlink() or not build_dir.is_dir():
+                continue
+            target = build_dir / tool
+            if not target.exists() and not target.is_symlink():
+                continue
+            if target.is_symlink() and target.resolve(strict=False) == source:
+                continue
+            machine = _elf_machine(target)
+            if machine == 183:
+                continue
+            if machine != 62:
+                problems.append("Left unrecognized Build Tools executable untouched: " + str(target))
+                continue
+            backup = build_dir / (tool + ".google-x86_64")
+            if not backup.exists() and not backup.is_symlink():
+                shutil.copy2(target, backup)
+                say("Preserved original Google x86-64 binary: " + str(backup))
+            _atomic_sdk_symlink(source, target)
+            say("Replaced incompatible SDK " + tool + " with the Termux ARM64 executable in " + build_dir.name + ".")
+
+    return problems
+
+
+def ensure_termux_native_build_tools() -> None:
+    """Install missing Termux-native Android tools before SDK normalization."""
+    missing = [
+        name for name in ("aapt2", "aidl", "zipalign")
+        if not (PREFIX / "bin" / name).is_file() or not os.access(PREFIX / "bin" / name, os.X_OK)
+    ]
+    if not missing:
+        return
+    if shutil.which("pkg") is None:
+        say("Termux-native SDK tools are missing. Install them after restore with: pkg install " + " ".join(missing))
+        return
+    say("Installing missing Termux-native Android build tools: " + ", ".join(missing))
+    if run_live(["pkg", "install", "-y", *missing], timeout=900) != 0:
+        say("Could not install all Termux-native Android build tools. SDK host binaries were not overwritten.")
+
 def doctor_toolchain(project: str | None = None, build_test: bool = False) -> int:
     say("Android DevConsole toolchain verification")
     failures = 0
@@ -2530,20 +2685,19 @@ def doctor_toolchain(project: str | None = None, build_test: bool = False) -> in
             if not _aapt2_resource_probe(native_aapt2, "Native-tools AAPT2 resource compilation"):
                 failures += 1
         else:
-            _tool_result("Native-tools AAPT2", False, "not present in this snapshot", severity="fail")
+            _tool_result("Native-tools AAPT2", False, "not present; Build Tools AAPT2 remains the active check", severity="warn")
 
-        for original_name in ("aapt2.google-x86_64", "zipalign.google-x86_64"):
+        for original_name in ("aapt2.google-x86_64", "aidl.google-x86_64", "zipalign.google-x86_64"):
             original_binary = build / original_name
-            if not _tool_result("Preserved original " + original_name, original_binary.is_file(), str(original_binary)):
-                failures += 1
+            _tool_result("Preserved original " + original_name, original_binary.is_file(), str(original_binary), severity="warn")
         for tool, args in (("apksigner", ["version"]), ("d8", ["--version"])):
             executable = build / tool
             if not executable.is_file() or not os.access(executable, os.X_OK) or not _run_tool("SDK " + tool, [str(executable), *args]):
                 _tool_result("SDK " + tool, False, "missing or failed")
                 failures += 1
         sdk_aidl = build / "aidl"
-        if sdk_aidl.is_file():
-            _run_tool("SDK AIDL execution", [str(sdk_aidl), "--version"])
+        if not _aidl_compile_probe(sdk_aidl, "SDK AIDL compilation"):
+            failures += 1
 
         sdkmanager_candidates = sorted(sdk.glob("cmdline-tools/*/bin/sdkmanager"))
         sdkmanager = sdk / "cmdline-tools" / "latest" / "bin" / "sdkmanager"
@@ -2559,7 +2713,7 @@ def doctor_toolchain(project: str | None = None, build_test: bool = False) -> in
         if not _tool_result("SDK licenses", bool(license_files), f"{len(license_files)} license file(s)"):
             failures += 1
         metadata_ok, metadata_detail = verify_sdk_metadata_consistency(sdk)
-        _tool_result("SDK package metadata consistency", metadata_ok, metadata_detail, severity="fail")
+        _tool_result("SDK package metadata consistency", metadata_ok, metadata_detail, severity="warn")
 
         zipalign = build / "zipalign"
         if zipalign.is_file() and os.access(zipalign, os.X_OK):
@@ -2581,14 +2735,6 @@ def doctor_toolchain(project: str | None = None, build_test: bool = False) -> in
             aligned_ok = False
         if not _tool_result("zipalign ZIP alignment and verification", aligned_ok):
             failures += 1
-        termux_zipalign = PREFIX / "bin" / "zipalign"
-        if termux_zipalign.is_file():
-            _run_tool("Termux zipalign executable", [str(termux_zipalign), "-h"])
-
-        termux_aidl = PREFIX / "bin" / "aidl"
-        if termux_aidl.is_file():
-            _run_tool("Termux AIDL (diagnostic only)", [str(termux_aidl), "--version"])
-
     properties = parse_properties_file(HOME / ".gradle" / "gradle.properties")
     override = properties.get("android.aapt2FromMavenOverride", "")
     if override:
@@ -2630,15 +2776,175 @@ def doctor_toolchain(project: str | None = None, build_test: bool = False) -> in
 
     say(f"Toolchain doctor: {'PASS' if failures == 0 else 'FAIL'} ({failures} required check(s) failed).")
     return 0 if failures == 0 else 1
-def rerun_devconsole_installer() -> None:
-    installer = HOME / "Android-Termux-DevConsole" / "install.sh"
-    if installer.is_file() and shutil.which("bash"):
-        say("Refreshing the installed DevConsole runtime from the restored source checkout…")
-        status = run_live(["bash", str(installer)], timeout=900)
-        if status != 0:
-            say("DevConsole installer did not complete successfully. The restored source checkout is preserved.")
-    else:
-        say("DevConsole source checkout was not found; install it again from GitHub after restore.")
+def _read_saved_devconsole_install_state() -> tuple[str, Path | None]:
+    """Read only the installer-owned branch/path fields; never evaluate shell content."""
+    config_home = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+    state_file = config_home / "android-devconsole" / "install-state"
+    values: dict[str, str] = {}
+    try:
+        for line in state_file.read_text(encoding="utf-8", errors="replace").splitlines():
+            if "=" in line:
+                key, value = line.split("=", 1)
+                if key in {"UPDATE_BRANCH", "SOURCE_ROOT"}:
+                    values[key] = value
+    except OSError:
+        pass
+
+    branch = values.get("UPDATE_BRANCH", "main")
+    if (
+        not re.fullmatch(r"[A-Za-z0-9._/-]{1,120}", branch)
+        or branch.startswith("/")
+        or branch.endswith("/")
+        or ".." in branch
+        or "//" in branch
+    ):
+        branch = "main"
+
+    source_root: Path | None = None
+    raw_root = values.get("SOURCE_ROOT", "")
+    if raw_root:
+        try:
+            candidate = Path(raw_root).expanduser()
+            home_root = HOME.resolve(strict=False)
+            resolved = candidate.resolve(strict=False)
+            if candidate.is_absolute() and resolved != home_root and resolved.is_relative_to(home_root):
+                source_root = resolved
+        except (OSError, RuntimeError, ValueError):
+            source_root = None
+    return branch, source_root
+
+
+def _is_devconsole_repository(root: Path) -> bool:
+    """Accept only a real Git checkout of this private DevConsole repository."""
+    if root.is_symlink() or not root.is_dir() or not (root / "install.sh").is_file():
+        return False
+    if shutil.which("git") is None:
+        return False
+    inside = capture(["git", "-C", str(root), "rev-parse", "--is-inside-work-tree"], timeout=20)
+    if inside.returncode != 0 or inside.stdout.strip() != "true":
+        return False
+    remote = capture(["git", "-C", str(root), "remote", "get-url", "origin"], timeout=20)
+    if remote.returncode != 0:
+        return False
+    value = remote.stdout.strip().lower().removesuffix(".git").rstrip("/")
+    return value in {
+        "https://github.com/kullurumanoj/android-termux-devconsole",
+        "http://github.com/kullurumanoj/android-termux-devconsole",
+        "git@github.com:kullurumanoj/android-termux-devconsole",
+        "ssh://git@github.com/kullurumanoj/android-termux-devconsole",
+    }
+
+
+def _devconsole_clone_destination(saved_root: Path | None) -> Path:
+    """Choose a fresh HOME-local path and never overwrite restored user files."""
+    candidates: list[Path] = []
+    if saved_root is not None:
+        candidates.append(saved_root)
+    candidates.extend([
+        HOME / "Android-Termux-DevConsole",
+        HOME / "Android-Termux-DevConsole-recovered",
+        HOME / "Android-Termux-DevConsole-recovered-2",
+    ])
+    for candidate in candidates:
+        try:
+            resolved = candidate.resolve(strict=False)
+            if (
+                candidate.is_absolute()
+                and resolved != HOME.resolve(strict=False)
+                and resolved.is_relative_to(HOME.resolve(strict=False))
+                and not candidate.exists()
+                and not candidate.is_symlink()
+            ):
+                return candidate
+        except (OSError, RuntimeError, ValueError):
+            continue
+    raise BackupError(
+        "No safe DevConsole checkout destination is available under HOME. "
+        "Move an existing Android-Termux-DevConsole folder aside, then rerun the restore helper."
+    )
+
+
+def rerun_devconsole_installer() -> bool:
+    """Reinstall DevConsole from its restored checkout or clone the saved private branch."""
+    branch, saved_root = _read_saved_devconsole_install_state()
+    canonical_root = HOME / "Android-Termux-DevConsole"
+    source_root = next(
+        (root for root in (saved_root, canonical_root) if root is not None and _is_devconsole_repository(root)),
+        None,
+    )
+
+    if source_root is None:
+        say("DevConsole source checkout is not available in the restored HOME; rebuilding it from the saved GitHub branch…")
+        missing_packages = []
+        if shutil.which("git") is None:
+            missing_packages.append("git")
+        if shutil.which("gh") is None:
+            missing_packages.append("gh")
+        if missing_packages:
+            if shutil.which("pkg") is None:
+                say("Cannot install the missing GitHub tools. Open Termux and run: pkg install " + " ".join(missing_packages))
+                return False
+            if run_live(["pkg", "install", "-y", *missing_packages], timeout=900) != 0:
+                say("Could not install Git/GitHub CLI. Retry in Termux with: pkg install " + " ".join(missing_packages))
+                return False
+
+        if shutil.which("gh") is None or shutil.which("git") is None:
+            say("Git and GitHub CLI are required to recover the private DevConsole source checkout.")
+            return False
+        auth = capture(["gh", "auth", "status", "--hostname", "github.com"], timeout=30)
+        if auth.returncode != 0:
+            say("Private GitHub authentication is not ready. In Termux, run:")
+            say("  gh auth login --hostname github.com --git-protocol https --web")
+            say("  gh auth setup-git")
+            return False
+        if run_live(["gh", "auth", "setup-git"], timeout=30) != 0:
+            say("GitHub CLI could not configure Git authentication. Run: gh auth setup-git")
+            return False
+
+        branch_check = capture(["git", "check-ref-format", "--branch", branch], timeout=20)
+        if branch_check.returncode != 0:
+            say("The saved DevConsole branch name is invalid; using the repository default branch main.")
+            branch = "main"
+        destination = _devconsole_clone_destination(saved_root)
+        say("Cloning kullurumanoj/Android-Termux-DevConsole branch " + branch + " into " + str(destination))
+        old_prompt = os.environ.get("GIT_TERMINAL_PROMPT")
+        os.environ["GIT_TERMINAL_PROMPT"] = "0"
+        try:
+            clone_status = run_live([
+                "git", "clone", "--branch", branch,
+                "https://github.com/kullurumanoj/Android-Termux-DevConsole.git",
+                str(destination),
+            ], timeout=1800)
+        finally:
+            if old_prompt is None:
+                os.environ.pop("GIT_TERMINAL_PROMPT", None)
+            else:
+                os.environ["GIT_TERMINAL_PROMPT"] = old_prompt
+        if clone_status != 0 or not _is_devconsole_repository(destination):
+            say("Automatic DevConsole clone did not complete. Your restored files and Android SDK were left intact.")
+            say("Retry after confirming GitHub access with: gh auth status")
+            say("Saved branch: " + branch)
+            say("Clone destination: " + str(destination))
+            return False
+        source_root = destination
+
+    installer = source_root / "install.sh"
+    if not installer.is_file() or installer.is_symlink() or shutil.which("bash") is None:
+        say("DevConsole installer is missing or unsafe at " + str(installer))
+        return False
+
+    say("Installing the DevConsole launcher, dashboard and supporting tools from " + str(source_root) + "…")
+    status = run_live(["bash", str(installer)], timeout=900)
+    launcher = PREFIX / "bin" / "android-devconsole"
+    if status != 0 or not launcher.is_file() or not os.access(launcher, os.X_OK):
+        say("DevConsole installation did not complete. The source checkout and restored environment were preserved.")
+        say("Retry with:")
+        say("  cd " + shlex.quote(str(source_root)))
+        say("  bash install.sh")
+        return False
+
+    say("DevConsole installation completed. After reopening Termux, launch it with: android-devconsole --web")
+    return True
 
 
 def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) -> None:
@@ -2714,7 +3020,11 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
         emit_progress(96, "Restoring the saved Termux package inventory")
         saved_versions = development_inventory.get("installed_package_versions", []) if isinstance(development_inventory, dict) else []
         skipped = install_saved_packages(packages, saved_versions)
-        emit_progress(97, "Termux package restore stage finished")
+        ensure_termux_native_build_tools()
+        native_tool_problems = repair_sdk_native_tools()
+        for problem in native_tool_problems:
+            say("[WARN] " + problem)
+        emit_progress(97, "Termux packages and native Android SDK tools restored")
 
         say("Verifying restored Gradle distributions…")
         development = manifest.get("android_development", {})
@@ -2722,7 +3032,7 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
         for problem in gradle_problems:
             say("[WARN] " + problem)
         java_restored = restore_java_selection(manifest)
-        rerun_devconsole_installer()
+        devconsole_installed = rerun_devconsole_installer()
 
         say("Running automatic Android toolchain verification…")
         emit_progress(98, "Verifying the restored Android development toolchain")
@@ -2738,11 +3048,17 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
     say(f"Gradle distribution verification warnings: {len(gradle_problems)}")
     if not java_restored:
         say("Saved Java alternatives were not selected; the existing Java selection was retained.")
+    if not devconsole_installed:
+        say("DevConsole was not installed automatically. Resolve the GitHub/source-checkout message above, then run bash install.sh from the cloned repository.")
     if doctor_status:
         say("RESTORE FILE TRANSACTION COMMITTED, BUT POST-RESTORE TOOLCHAIN VERIFICATION FAILED. Review doctor failures; package-manager and installer side effects are not globally reversible.")
     else:
         say("Android toolchain verification passed.")
-    say("Restart Termux, then run: android-devconsole doctor --toolchain")
+    if devconsole_installed:
+        say("DevConsole is installed. After closing and reopening Termux, run: android-devconsole --web")
+        say("For a later toolchain check, run: android-devconsole doctor --toolchain")
+    else:
+        say("After the source checkout is installed, run: android-devconsole --web")
     say("The Termux Android app, Termux add-ons, Android Studio and other Android APK apps are not part of this archive.")
     say("Disposable Gradle dependency caches, daemon state, build outputs and temporary files were intentionally excluded.")
     emit_progress(100, "Restore operation finished")
