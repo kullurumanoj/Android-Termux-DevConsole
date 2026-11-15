@@ -414,7 +414,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    const active=["queued","running"].includes(String(job.status||"").toLowerCase());
    setBackupButtonsBusy(active);
    if(active){
-    pollJob(jobId,"backup").catch(error=>operationFailure(error.message,true,"backup"));
+    pollJob(jobId,"backup").catch(error=>operationFailure(error.message,true,"backup",jobId));
    }
    return true;
   }finally{backupResumeCheck=false;}
