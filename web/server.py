@@ -2222,7 +2222,14 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(200, {"preferences": None}); return
                 theme = raw_preferences.get("theme", "system")
                 selected = raw_preferences.get("selected_project", "")
-                if theme not in ("light", "dark", "system") or (selected and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", str(selected))):
+                backup_location = raw_preferences.get("backup_location", "")
+                if (
+                    theme not in ("light", "dark", "system")
+                    or (selected and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", str(selected)))
+                    or not isinstance(backup_location, str)
+                    or len(backup_location) > 2048
+                    or any(ord(char) < 32 for char in backup_location)
+                ):
                     self._json(200, {"preferences": None}); return
                 branches = raw_preferences.get("branches", {})
                 builds = raw_preferences.get("build_tasks", {})
@@ -2251,6 +2258,7 @@ class Handler(BaseHTTPRequestHandler):
                     safe_navigation = {"view": "workflow", "step": step}
                 self._json(200, {"preferences": {
                     "version": 1, "theme": theme, "selected_project": selected,
+                    "backup_location": backup_location,
                     "branches": safe_branches, "build_tasks": safe_builds,
                     "navigation": safe_navigation,
                 }})
