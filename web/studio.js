@@ -2531,7 +2531,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
  async function deleteBackupSnapshot(item,button){
   const folder=$("backupDestinationPath").value.trim();
   const accepted=await confirmAction(
-   "Delete this backup and its checksum?\n\n"+item.name+"\n"+formatBackupSize(item.size_bytes)+"\n\nThis cannot be undone.",
+   "Delete this local backup and its checksum?\n\n"+item.name+"\n"+formatBackupSize(item.size_bytes)+"\n\nA GitHub Release copy is not affected. This cannot be undone.",
    "Delete saved backup","Delete backup"
   );
   if(!accepted)return;
@@ -2594,7 +2594,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   }else if(!(await confirmAction(confirmationText,"Confirm encrypted backup","Create backup")))return;
   setBackupButtonsBusy(true);feedback.textContent=label+"…";
   try{
-   const result=await startAction(action,inputs,label,false,"backup");
+   await startAction(action,inputs,label,false,"backup");
    feedback.textContent=label+" completed.";
    notify(label+" completed.","success");
   }catch(error){
