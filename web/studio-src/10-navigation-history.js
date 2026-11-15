@@ -33,6 +33,7 @@
    if(hasStartedBuild()&&n<4){recordClientDiagnostic("navigation-blocked","Attempted to leave a workflow after build submission.");n=lastJobPurpose==="build"&&jobDone?5:4;}
    closeAllCustomSelects(false);
    setAppView("workflow");
+   setBackupDockScreen(false);
    activeStep=n;
    if(persistNavigation)persistTabNavigation({view:"workflow",step:n});
    recordClientDiagnostic("navigation","workflow-step-"+n);
@@ -85,6 +86,7 @@
    document.querySelectorAll(".utility-view").forEach(view=>{
     const visible=view.id===target;view.classList.toggle("hidden",!visible);view.setAttribute("aria-hidden",visible?"false":"true");
    });
+   setBackupDockScreen(target==="backupView");
    playEntrance($("utilities-content"),"surface-enter");
    playEntrance($(target),"step-enter");
    scrollWorkspaceToTop();
