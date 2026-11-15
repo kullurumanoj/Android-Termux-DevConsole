@@ -285,7 +285,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert ".style.color" not in html and ".style.minWidth" not in html
         assert 'id="deviceSetupCard"' in html and 'id="enableTermuxFileSharing"' in html
         assert 'id="jdkPanel"' in html and 'id="jdkSelection"' in html
-        assert 'Java compatibility details' in html and 'class="technical-disclosure jdk-technical"' in html
+        assert '<summary>Compatibility details</summary>' in html and 'class="technical-disclosure jdk-technical"' in html
         assert 'id="studioUpdates"' in html and '<details class="update-controls">' in html
         assert 'id="removeProject"' in html and 'class="project-management-details"' in html
         assert 'id="backupCreateDetails"' in html and 'id="backupRestoreDetails"' in html
