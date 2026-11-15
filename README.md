@@ -88,7 +88,7 @@ For the complete archive contents, limitations, portable restore sequence and ve
 
 ```bash
 termux-setup-storage
-pkg update && pkg install -y python gnupg
+pkg update && pkg upgrade -y && pkg install -y python gnupg
 python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local
 ```
 
