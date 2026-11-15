@@ -189,7 +189,7 @@
    $("operationProgress").classList.remove("hidden");
    if(progressRecord){
     const percent=progressRecord.percent;
-    const indeterminate=/encrypting|uploading|package inventory|toolchain verification/i.test(progressRecord.phase);
+    const indeterminate=/encrypting|uploading|downloading|package inventory|toolchain verification|checking|decrypting|reading|preparing/i.test(progressRecord.phase);
     $("operationProgressPhase").textContent=progressRecord.phase;
     $("operationProgressPercent").textContent=percent+"%";
     $("operationProgressFill").style.width=percent+"%";
