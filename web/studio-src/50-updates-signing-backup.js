@@ -270,10 +270,18 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   }catch(_){}
   let navigation={view:"workflow",step:1};
   try{navigation=rememberedTabNavigation();}catch(_){}
+  const backupLocationField=$("backupDestinationPath");
+  const backupLocation=backupLocationField
+   ?backupLocationField.value.trim()
+   :(localStorage.getItem("devconsole.backupLocation.v1")||"");
+  if(backupLocation.length>2048||/[\\u0000-\\u001f]/.test(backupLocation))
+   throw new Error("The selected backup folder path is invalid or too long.");
+  try{localStorage.setItem("devconsole.backupLocation.v1",backupLocation);}catch(_){}
   const value={
    version:1,
    theme:readThemePreference(),
    selected_project:selectedProfileSlug||"",
+   backup_location:backupLocation,
    branches,
    build_tasks:buildTasks,
    navigation
@@ -291,7 +299,12 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   const validSlug=slug=>typeof slug==="string"&&/^[a-z0-9][a-z0-9-]{0,47}$/.test(slug);
   const theme=["light","dark","system"].includes(value.theme)?value.theme:"system";
   const selected=validSlug(value.selected_project)?value.selected_project:"";
+  const backupLocation=typeof value.backup_location==="string"&&value.backup_location.length<=2048&&!/[\\u0000-\\u001f]/.test(value.backup_location)?value.backup_location:"";
   if(force||!localStorage.getItem(THEME_STORAGE_KEY))applyTheme(theme,true);
+  if(force||!localStorage.getItem("devconsole.backupLocation.v1")){
+   try{localStorage.setItem("devconsole.backupLocation.v1",backupLocation);}catch(_){}
+   const field=$("backupDestinationPath");if(field)field.value=backupLocation;
+  }
   if(force){
    for(let i=localStorage.length-1;i>=0;i--){
     const key=localStorage.key(i)||"";
@@ -443,6 +456,10 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    notify(error.message,"error");
   }
  }
+ function saveBackupLocationPreference(value){
+  const path=String(value||"").trim();
+  try{localStorage.setItem("devconsole.backupLocation.v1",path);}catch(_){}
+ }
  function chooseBackupFolder(){
   if(!backupFolderCurrentPath)return;
   $(backupFolderTargetId).value=backupFolderCurrentPath;
@@ -450,12 +467,14 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    $("backupRestoreFeedback").textContent="Local restore folder selected: "+backupFolderCurrentPath;
   }else{
    $("backupCreateFeedback").textContent="Local backup folder selected: "+backupFolderCurrentPath;
+   saveBackupLocationPreference(backupFolderCurrentPath);
   }
   $("backupFolderDialog").close();
   if(backupFolderTargetId==="backupDestinationPath")loadBackupSnapshots(true);
  }
  function useDefaultBackupFolder(){
   $("backupDestinationPath").value="";
+  saveBackupLocationPreference("");
   $("backupCreateFeedback").textContent="Default backup folder selected: ~/storage/shared/TermuxPortable";
   loadBackupSnapshots(true);
  }
