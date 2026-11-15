@@ -324,10 +324,11 @@
  }
  connectionLost=hasUnresolvedClientDisconnect();
  pendingBuildScreenRestore=connectionLost&&!!rememberedBuildJob();
+ function lastResultScreenStorageKey(){return LAST_RESULT_SCREEN_STORAGE_KEY+"."+browserTabId;}
  function rememberResultsScreenPreference(){
   try{
    if(lastJobPurpose==="build"&&jobDone&&lastBuildJobId){
-    localStorage.setItem(LAST_RESULT_SCREEN_STORAGE_KEY,JSON.stringify({
+    localStorage.setItem(lastResultScreenStorageKey(),JSON.stringify({
      version:1,project:selectedProfileSlug||"",job:lastBuildJobId
     }));
    }
@@ -335,14 +336,14 @@
  }
  function shouldRestoreResultsScreen(){
   try{
-   const saved=JSON.parse(localStorage.getItem(LAST_RESULT_SCREEN_STORAGE_KEY)||"null");
+   const saved=JSON.parse(localStorage.getItem(lastResultScreenStorageKey())||"null");
    return !!saved&&saved.version===1&&saved.project===(selectedProfileSlug||"")&&
     typeof saved.job==="string"&&!!lastBuildJobId&&saved.job===lastBuildJobId&&
     lastJobPurpose==="build"&&jobDone&&isTerminalJob(lastBuildStatus);
   }catch(_){return false;}
  }
  function clearResultsScreenPreference(){
-  try{localStorage.removeItem(LAST_RESULT_SCREEN_STORAGE_KEY);}catch(_){}
+  try{localStorage.removeItem(lastResultScreenStorageKey());}catch(_){}
  }
  function persistTabNavigation(state){
   try{sessionStorage.setItem(NAVIGATION_STORAGE_KEY,JSON.stringify({version:1,...state}));}catch(_){}
