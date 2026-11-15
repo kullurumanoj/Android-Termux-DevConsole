@@ -1876,13 +1876,26 @@ def main():
 
             # A running backup exposes a Cancel control; the control requests
             # cancellation for the exact job and disappears after terminal state.
-            backup_job_id = "11111111-1111-4111-8111-111111111111"
-            backup_job_state = {"action": "", "cancel_requested": False, "cancel_posts": []}
+            backup_job_state = {
+                "action": "", "label": "", "job_id": "",
+                "cancel_requested": False, "cancel_posts": [],
+            }
 
             def start_backup_action(route):
                 payload = route.request.post_data_json
                 backup_job_state["action"] = payload.get("action", "")
-                route.fulfill(status=202, content_type="application/json", body=json.dumps({"job_id": backup_job_id}))
+                backup_job_state["job_id"] = (
+                    "11111111-1111-4111-8111-111111111111"
+                    if backup_job_state["action"] == "backup-local"
+                    else "22222222-2222-4222-8222-222222222222"
+                )
+                backup_job_state["label"] = (
+                    "Create encrypted local Termux snapshot"
+                    if backup_job_state["action"] == "backup-local"
+                    else "Restore encrypted local Termux snapshot"
+                )
+                backup_job_state["cancel_requested"] = False
+                route.fulfill(status=202, content_type="application/json", body=json.dumps({"job_id": backup_job_state["job_id"]}))
 
             def backup_job_api(route):
                 path = route.request.url.split("?", 1)[0]
@@ -1897,9 +1910,9 @@ def main():
                 status = "cancelled" if backup_job_state["cancel_requested"] else "running"
                 route.fulfill(status=200, content_type="application/json", body=json.dumps({
                     "job": {
-                        "id": backup_job_id,
+                        "id": backup_job_state["job_id"],
                         "action": backup_job_state["action"] or "backup-local",
-                        "label": "Create encrypted local Termux snapshot",
+                        "label": backup_job_state["label"],
                         "status": status,
                         "cancel_requested": backup_job_state["cancel_requested"],
                         "current_task": "Creating encrypted backup",
@@ -1926,7 +1939,28 @@ def main():
             backup_page.locator("#confirmAccept").click()
             expect(backup_page.locator("#operationStatus")).to_have_text("Cancelled", timeout=5000)
             expect(backup_page.locator("#operationCancel")).to_be_hidden()
-            assert backup_job_state["cancel_posts"] == ["/api/jobs/" + backup_job_id + "/cancel"], backup_job_state
+            assert backup_job_state["cancel_posts"] == ["/api/jobs/11111111-1111-4111-8111-111111111111/cancel"], backup_job_state
+
+            # Restore uses the same operation dock and cancellation endpoint,
+            # but presents restore-specific confirmation and rollback language.
+            backup_page.locator("#backupLocalPath").fill(saved_backup["relative_path"])
+            backup_page.locator("#backupRestorePassphrase").fill("browser-test-backup-passphrase")
+            backup_page.locator("#restoreLocalButton").click()
+            expect(backup_page.locator("#confirmDialog")).to_be_visible()
+            backup_page.locator("#confirmAccept").click()
+            expect(backup_page.locator("#operationCancel")).to_be_visible(timeout=5000)
+            expect(backup_page.locator("#operationCancel")).to_be_enabled()
+            backup_page.locator("#operationCancel").click()
+            expect(backup_page.locator("#confirmDialog")).to_be_visible()
+            expect(backup_page.locator("#confirmTitle")).to_have_text("Cancel restore?")
+            expect(backup_page.locator("#confirmMessage")).to_contain_text("roll back the file transaction")
+            backup_page.locator("#confirmAccept").click()
+            expect(backup_page.locator("#operationStatus")).to_have_text("Cancelled", timeout=5000)
+            expect(backup_page.locator("#operationCancel")).to_be_hidden()
+            assert backup_job_state["cancel_posts"] == [
+                "/api/jobs/11111111-1111-4111-8111-111111111111/cancel",
+                "/api/jobs/22222222-2222-4222-8222-222222222222/cancel",
+            ], backup_job_state
 
             backup_page.set_viewport_size({"width": 1365, "height": 900})
             assert backup_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "backup screen overflows on desktop"
