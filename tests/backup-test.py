@@ -287,6 +287,67 @@ class BackupDestinationTests(unittest.TestCase):
             self.assertIn("restore local " + str(destination), instructions)
 
 class BackupIntegrityTests(unittest.TestCase):
+    def test_terminal_progress_reports_phase_changes_without_protocol_noise(self):
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+
+        output = io.StringIO()
+        with (
+            patch.dict(os.environ, {"ANDROID_DEVCONSOLE_PROGRESS_PROTOCOL": ""}),
+            patch.object(backup, "_last_cli_progress_phase", ""),
+            redirect_stdout(output),
+        ):
+            backup.emit_progress(1, "Verifying the backup checksum")
+            backup.emit_progress(3, "Verifying the backup checksum")
+            backup.emit_progress(8, "Decrypting the backup")
+
+        self.assertEqual(
+            output.getvalue().splitlines(),
+            ["1% · Verifying the backup checksum", "8% · Decrypting the backup"],
+        )
+        self.assertNotIn("DEVCONSOLE_PROGRESS", output.getvalue())
+
+    def test_dashboard_progress_uses_machine_readable_protocol_when_requested(self):
+        from contextlib import redirect_stdout
+        from unittest.mock import patch
+
+        output = io.StringIO()
+        with (
+            patch.dict(os.environ, {"ANDROID_DEVCONSOLE_PROGRESS_PROTOCOL": "1"}),
+            redirect_stdout(output),
+        ):
+            backup.emit_progress(8, "Decrypting the backup")
+
+        self.assertEqual(output.getvalue(), "DEVCONSOLE_PROGRESS|8|Decrypting the backup\n")
+
+    def test_decrypt_classifies_old_libgcrypt_as_package_mismatch(self):
+        import subprocess
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temp:
+            encrypted = Path(temp) / "snapshot.tar.gz.gpg"
+            plain = Path(temp) / "snapshot.tar.gz"
+            encrypted.write_bytes(b"encrypted snapshot")
+            plain.write_bytes(b"partial plaintext")
+            result = subprocess.CompletedProcess(
+                ["gpg"], 2, stdout=b"",
+                stderr=b"gpg: Fatal: libgcrypt is too old (need 1.12.0, have 1.11.0-unknown)",
+            )
+            with (
+                patch.object(backup, "require_tools"),
+                patch.object(backup, "emit_progress"),
+                patch.object(backup.subprocess, "run", return_value=result),
+            ):
+                with self.assertRaises(backup.BackupError) as caught:
+                    backup.decrypt_archive(encrypted, plain, "a-good-long-passphrase")
+
+        message = str(caught.exception)
+        self.assertIn("pkg update && pkg upgrade -y", message)
+        self.assertIn("Termux package-version mismatch", message)
+        self.assertNotIn("Check the passphrase", message)
+        self.assertNotIn("not a passphrase problem", message)  # The message is positively diagnostic.
+        self.assertFalse(plain.exists())
+
     def test_missing_gpg_reports_correct_termux_package_name(self):
         from unittest.mock import patch
         with patch.object(backup.shutil, "which", return_value=None):
