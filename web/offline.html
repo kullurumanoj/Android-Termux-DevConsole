@@ -157,7 +157,7 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
  <a class="button" href="/">Try dashboard again</a>
  <button class="button retry-button" id="retry-check" type="button">Check now</button>
  <p class="small">If the restore summary says the DevConsole checkout could not be recovered, or <code>android-devconsole</code> is still not found, use this recovery command. It reads the previously saved branch instead of switching to <code>main</code>:</p>
- <section class="command-card" aria-label="Update and reinstall commands">
+ <section class="command-card" aria-label="Recover DevConsole checkout commands">
   <div class="command-heading">
    <strong>Recover DevConsole checkout</strong>
    <button class="copy-btn" type="button" data-copy-target="update-command" data-default-label="Copy all commands">
@@ -165,11 +165,13 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
     <span class="copy-label">Copy all commands</span>
    </button>
   </div>
-  <pre id="update-command">pkg install -y git gh
+  <pre id="update-command">set -e
+pkg install -y git gh
 gh auth status --hostname github.com || gh auth login --hostname github.com --git-protocol https --web
 gh auth setup-git
-BRANCH="$(sed -n 's/^UPDATE_BRANCH=//p' "$HOME/.config/android-devconsole/install-state" | head -n 1)"
-if [[ ! "$BRANCH" =~ ^[A-Za-z0-9._/-]{1,120}$ || "$BRANCH" == *..* || "$BRANCH" == */ ]]; then BRANCH=main; fi
+STATE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/android-devconsole/install-state"
+BRANCH="$(sed -n 's/^UPDATE_BRANCH=//p' "$STATE_FILE" | head -n 1)"
+if [[ ! "$BRANCH" =~ ^[A-Za-z0-9._/-]{1,120}$ || "$BRANCH" == *..* || "$BRANCH" == */ ]] || ! git check-ref-format --branch "$BRANCH" &gt;/dev/null 2&gt;&amp;1; then BRANCH=main; fi
 DEST="$HOME/Android-Termux-DevConsole"
 if [[ -e "$DEST" ]]; then DEST="$HOME/Android-Termux-DevConsole-recovered-$(date +%Y%m%d%H%M%S)"; fi
 git clone --branch "$BRANCH" https://github.com/kullurumanoj/Android-Termux-DevConsole.git "$DEST" &amp;&amp;
