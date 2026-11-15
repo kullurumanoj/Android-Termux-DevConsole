@@ -255,6 +255,7 @@
    $("sourceHead").textContent=shortRevision(profile.source_head||profile.source_commit);$("worktreeHead").textContent=shortRevision(profile.build_head||profile.build_commit);
     $("sourceHeadFull").textContent=profile.source_head||profile.source_commit||"Not available";$("worktreeHeadFull").textContent=profile.build_head||profile.build_commit||"Not available";
    if(!synced)throw new Error("Sync finished, but Studio could not confirm a ready build worktree for the selected branch.");
+   forceFreshSync=false;
    $("syncFeedback").textContent="";$("syncFeedback").classList.add("hidden");return job;
   }catch(error){
    synced=false;$("syncState").textContent="Not ready";$("syncFeedback").textContent="Could not prepare this branch. Review the operation output and retry.";$("syncFeedback").classList.remove("hidden");throw error;
