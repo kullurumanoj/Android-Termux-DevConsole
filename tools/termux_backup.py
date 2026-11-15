@@ -1412,7 +1412,7 @@ def extract_snapshot(
     recover_incomplete_restore_transactions(root_overrides)
 
     report = progress_callback or emit_progress
-    report(16, "Checking archive paths, contents and integrity")
+    report(19, "Checking archive paths, contents and integrity")
     summary, validated = _inspect_snapshot_archive(archive_path, verify_payload=True)
     report(21, "Archive preflight passed; preparing a safe restore")
     selected = [
