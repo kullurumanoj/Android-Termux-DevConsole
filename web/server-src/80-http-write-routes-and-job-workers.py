@@ -563,22 +563,39 @@
             if process is not None:
                 try: os.killpg(process.pid,signal.SIGINT)
                 except (ProcessLookupError,PermissionError,OSError): pass
-                def escalate_cancel(proc, job_ref):
-                    # Give Gradle and its workers time to stop cleanly before escalating.
-                    for _ in range(32):
-                        if proc.poll() is not None: return
-                        time.sleep(0.25)
-                    with JOBS_LOCK:
-                        still_cancelling = JOBS.get(job_ref, {}).get("cancel_requested", False)
-                    if not still_cancelling or proc.poll() is not None: return
-                    try: os.killpg(proc.pid,signal.SIGTERM)
-                    except (ProcessLookupError,PermissionError,OSError): return
-                    for _ in range(12):
-                        if proc.poll() is not None: return
-                        time.sleep(0.25)
-                    try: os.killpg(proc.pid,signal.SIGKILL)
-                    except (ProcessLookupError,PermissionError,OSError): pass
-                threading.Thread(target=escalate_cancel,args=(process,job_id),daemon=True).start()
+                if action in ("backup-local", "backup-github", "restore-local", "restore-github"):
+                    def wait_for_backup_restore_shutdown(proc, job_ref):
+                        # Backup/restore handles SIGINT itself. In particular, a
+                        # restore may need substantial time to roll back its
+                        # journaled file transaction. Never force-kill it mid-rollback.
+                        while proc.poll() is None:
+                            with JOBS_LOCK:
+                                still_cancelling = JOBS.get(job_ref, {}).get("cancel_requested", False)
+                            if not still_cancelling:
+                                return
+                            time.sleep(0.5)
+                    threading.Thread(
+                        target=wait_for_backup_restore_shutdown,
+                        args=(process, job_id),
+                        daemon=True,
+                    ).start()
+                else:
+                    def escalate_cancel(proc, job_ref):
+                        # Give ordinary jobs time to stop cleanly before escalating.
+                        for _ in range(32):
+                            if proc.poll() is not None: return
+                            time.sleep(0.25)
+                        with JOBS_LOCK:
+                            still_cancelling = JOBS.get(job_ref, {}).get("cancel_requested", False)
+                        if not still_cancelling or proc.poll() is not None: return
+                        try: os.killpg(proc.pid,signal.SIGTERM)
+                        except (ProcessLookupError,PermissionError,OSError): return
+                        for _ in range(12):
+                            if proc.poll() is not None: return
+                            time.sleep(0.25)
+                        try: os.killpg(proc.pid,signal.SIGKILL)
+                        except (ProcessLookupError,PermissionError,OSError): pass
+                    threading.Thread(target=escalate_cancel,args=(process,job_id),daemon=True).start()
             if remote_run_id and action=="github-build" and github_repo:
                 threading.Thread(target=lambda:_run_capture(["gh","run","cancel",str(remote_run_id),"--repo",github_repo],timeout=20),daemon=True).start()
             self._json(202,{"cancel_requested":True}); return
