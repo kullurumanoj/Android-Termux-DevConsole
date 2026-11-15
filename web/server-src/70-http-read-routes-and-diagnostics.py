@@ -7,7 +7,8 @@
             self._json(200, {
                 "ok": True, "app": "DevConsole Studio", "api_version": 3,
                 "capabilities": ["project_profile_removal", "configurable_project_concurrency",
-                                 "encrypted_termux_backup_restore", "project_aware_jdk",
+                                 "encrypted_termux_backup_restore",
+                                  "local_backup_management", "project_aware_jdk",
                                  "jdk_manager_self_repair", "termux_jdk_auto_install",
                                  "shared_storage_backup_locations", "operation_scoped_locking",
                                  "queued_job_admission", "client_diagnostics", "diagnostics_bundle"],
@@ -70,6 +71,20 @@
             profile_slug = self._requested_profile_slug()
         except ValueError as exc:
             self._json(400, {"error": str(exc)}); return
+        if path=="/api/backups":
+            try:
+                query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+                requested = query.get("path", [""])
+                if len(requested) != 1:
+                    raise ValueError("Choose exactly one backup folder.")
+                self._json(200, _list_backup_snapshots(requested[0]))
+            except FileNotFoundError as exc:
+                self._json(404, {"error": str(exc)})
+            except PermissionError as exc:
+                self._json(403, {"error": str(exc)})
+            except (ValueError, OSError, RuntimeError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
         if path=="/api/backup/locations":
             try:
                 query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
