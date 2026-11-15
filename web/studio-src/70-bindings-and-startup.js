@@ -5,7 +5,7 @@
   $("openDeviceTools").onclick=()=>showToolsView("deviceChecksView");
   $("openHistoryTools").onclick=()=>showToolsView("historyView");
   $("openAdvancedTools").onclick=()=>showToolsView("advancedView");
-  $("openBackupTools").onclick=()=>showToolsView("backupView");
+  $("openBackupTools").onclick=()=>{showToolsView("backupView");loadBackupSnapshots(true);};
   $("runDevConsoleTests").onclick=async()=>{
    const button=$("runDevConsoleTests");button.disabled=true;
    try{
@@ -190,17 +190,6 @@
   $("testSsh").onclick=()=>settingsAction("sshtest",[]).catch(e=>notify(e.message));
   $("switchSsh").onclick=()=>settingsAction("remotessh",[]).catch(e=>notify(e.message));
   $("checkGithubRuns").onclick=()=>settingsAction("ghstatus",[]).catch(e=>notify(e.message));
-  $("doctorToolchainButton").onclick=async()=>{
-   const button=$("doctorToolchainButton"),feedback=$("doctorToolchainFeedback");
-   button.disabled=true;feedback.textContent="Running Android toolchain verification…";
-   try{
-    const result=await startAction("doctor-toolchain",[],"Android toolchain verification",false,"action");
-    const output=String(result&&result.job&&result.job.output||"").trim();
-    feedback.textContent=output||"Toolchain verification finished. Review the operation output for individual checks.";
-    notify("Android toolchain verification finished.","success");
-   }catch(error){feedback.textContent="Toolchain verification failed: "+error.message;notify(error.message,"error");}
-   finally{button.disabled=false;}
-  };
   $("chooseBackupFolder").onclick=()=>openBackupFolderPicker("backupDestinationPath").catch(error=>notify(error.message,"error"));
   $("chooseRestoreFolder").onclick=()=>openBackupFolderPicker("backupLocalPath").catch(error=>notify(error.message,"error"));
   $("backupDefaultFolder").onclick=useDefaultBackupFolder;
@@ -212,9 +201,6 @@
   $("backupDestinationPath").addEventListener("change",()=>{
    const value=$("backupDestinationPath").value.trim();
    saveBackupLocationPreference(value);
-   $("backupCreateFeedback").textContent=value
-    ?"Custom local backup folder: "+value
-    :"Default local backup folder: ~/storage/shared/TermuxPortable";
    loadBackupSnapshots(true);
   });
   bindBackupAction("backup-local","backupLocalButton");
