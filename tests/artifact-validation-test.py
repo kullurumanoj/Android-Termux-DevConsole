@@ -37,14 +37,13 @@ class ArtifactValidationTests(unittest.TestCase):
             self.assertEqual(result["checks"]["expected_version"], "not_verified")
 
     def test_exec_format_error_from_sdk_aapt_falls_back_to_termux_aapt2(self):
-        import subprocess
-        with tempfile.TemporaryDirectory() as temp:
+                with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "sample.apk"
             self.make_apk(path)
 
             class Completed:
                 returncode = 0
-                stdout = "package: name='org.example.app' versionCode='17' versionName='1.7.0'\\n"
+                stdout = "package: name='org.example.app' versionCode='17' versionName='1.7.0'\n"
                 stderr = ""
 
             def locate(name, explicit_path=""):
@@ -59,7 +58,7 @@ class ArtifactValidationTests(unittest.TestCase):
                     return Completed()
                 raise AssertionError("Unexpected validation command: " + str(command))
 
-            with mock.patch.object(validator, "find_tool", side_effect=locate), \\
+            with mock.patch.object(validator, "find_tool", side_effect=locate), \
                  mock.patch.object(validator, "run", side_effect=invoke):
                 result = validator.validate(
                     path, "apk", expected_package="org.example.app",
@@ -80,13 +79,13 @@ class ArtifactValidationTests(unittest.TestCase):
 
             class Completed:
                 returncode = 0
-                stdout = "package: name='org.example.app' versionCode='3' versionName='3.0'\\n"
+                stdout = "package: name='org.example.app' versionCode='3' versionName='3.0'\n"
                 stderr = ""
 
             def locate(name, explicit_path=""):
                 return "/termux/bin/aapt2" if name == "aapt2" else None
 
-            with mock.patch.object(validator, "find_tool", side_effect=locate), \\
+            with mock.patch.object(validator, "find_tool", side_effect=locate), \
                  mock.patch.object(validator, "run", return_value=Completed()):
                 result = validator.validate(path, "apk", expected_package="org.example.app",
                                              require_metadata=True)
@@ -117,7 +116,7 @@ class ArtifactValidationTests(unittest.TestCase):
             digest = "ab" * 32
             class Completed:
                 returncode = 0
-                stdout = "Verifies\\nSigner #1 certificate SHA-256 digest: " + digest + "\\n"
+                stdout = "Verifies\nSigner #1 certificate SHA-256 digest: " + digest + "\n"
                 stderr = ""
             with mock.patch.object(validator, "find_tool", side_effect=lambda name: "/bin/" + name if name in ("zipalign", "apksigner", "aapt") else None), mock.patch.object(validator, "run", return_value=Completed()):
                 match = validator.validate(path, "apk", expected_signer=digest)
@@ -132,7 +131,7 @@ class ArtifactValidationTests(unittest.TestCase):
             self.make_apk(path)
             class Completed:
                 returncode = 0
-                stdout = "package: name='org.example.app' versionCode='17' versionName='1.7.0'\\n"
+                stdout = "package: name='org.example.app' versionCode='17' versionName='1.7.0'\n"
                 stderr = ""
             with mock.patch.object(validator, "find_tool", side_effect=lambda name, explicit_path="": "/bin/aapt" if name == "aapt" else None), mock.patch.object(validator, "run", return_value=Completed()):
                 correct = validator.validate(path, "apk", expected_package="org.example.app",
@@ -150,7 +149,7 @@ class ArtifactValidationTests(unittest.TestCase):
                 archive.writestr("BundleConfig.pb", b"cfg")
                 archive.writestr("base/manifest/AndroidManifest.xml", b"manifest")
             tool = Path(temp) / "bundletool"
-            tool.write_text("#!/bin/sh\\nexit 0\\n")
+            tool.write_text("#!/bin/sh\nexit 0\n")
             tool.chmod(0o755)
             with mock.patch.object(validator, "find_tool", side_effect=lambda name, explicit_path="": str(tool) if name == "bundletool" else None), mock.patch.object(validator.shutil, "which", return_value=None):
                 missing_pin = validator.validate(path, "aab", require_signature=True,
