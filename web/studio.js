@@ -1174,7 +1174,8 @@ function formatBytes(bytes){
    }else operationFailure(error.message,true,purpose);
    throw error;
  }
- async function restoreBuildProgress(){
+  }
+async function restoreBuildProgress(){
   // Always reconcile against the server by this tab's remembered run ID, even
   // when an existing poll loop is still alive after the app was backgrounded.
   // A different tab's active job is never discovered from the server-wide list.
