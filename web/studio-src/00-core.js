@@ -93,11 +93,36 @@
   if(!host){host=document.querySelector(".step-panel:not(.hidden)")||[...document.querySelectorAll(".utility-view")].find(view=>!view.classList.contains("hidden"))||$("workspace-content");before=host.querySelector(".navrow");}
   if(before&&before.parentNode)before.parentNode.insertBefore(dock,before);else host.append(dock);
  }
+ function setBackupDockScreen(visible){
+  const dock=$("operationDock");
+  if(!dock||dock.dataset.purpose!=="backup"||dock.classList.contains("hidden"))return;
+  const expanded=!!visible;
+  dock.dataset.expanded=expanded?"true":"false";
+  dock.dataset.compact=expanded?"false":"true";
+  syncOperationControls("backup",dock.dataset.state,!!$("operationLog").textContent.trim());
+ }
+ function expandBackupDock(){
+  const dock=$("operationDock");if(!dock||dock.dataset.purpose!=="backup")return;
+  dock.dataset.expanded="true";dock.dataset.compact="false";
+  syncOperationControls("backup",dock.dataset.state,!!$("operationLog").textContent.trim());
+ }
+ function minimizeBackupDock(){
+  const dock=$("operationDock");if(!dock||dock.dataset.purpose!=="backup")return;
+  dock.dataset.expanded="false";dock.dataset.compact="true";
+  syncOperationControls("backup",dock.dataset.state,!!$("operationLog").textContent.trim());
+ }
  function beginOperation(purpose,title,detail){
   activeOperationPurpose=purpose||"action";activeOperationTitle=title||"Working…";activeOperationJobId="";lastJobId="";lastJobPurpose=activeOperationPurpose;lastLog="";mountOperationDock(activeOperationPurpose);
-  const d=$("operationDock");d.classList.remove("hidden");d.dataset.state="queued";d.dataset.purpose=activeOperationPurpose;d.setAttribute("aria-busy","true");$("operationActivity").dataset.state="queued";
+  const d=$("operationDock");d.classList.remove("hidden");d.dataset.state="queued";d.dataset.purpose=activeOperationPurpose;
+  const backupView=document.body.dataset.appView==="tools"&&$("backupView")&&!$("backupView").classList.contains("hidden");
+  d.dataset.expanded=activeOperationPurpose==="backup"&&backupView?"true":"false";
+  d.dataset.compact=activeOperationPurpose==="backup"&&!backupView?"true":"false";
+  d.setAttribute("aria-busy","true");$("operationActivity").dataset.state="queued";
   $("operationTitle").textContent=activeOperationTitle;$("operationStatus").textContent="Starting";$("operationTask").classList.remove("hidden");$("operationTask").textContent=detail||"Sending the request to Termux…";$("operationElapsed").textContent="00:00";
   $("operationEta").textContent=activeOperationPurpose==="backup"?"Estimating…":"—";
+  $("operationBubblePercent").textContent="0%";$("operationBubbleFill").style.width="0%";
+  $("operationBubble").classList.toggle("hidden",activeOperationPurpose!=="backup"||d.dataset.compact!=="true");
+  $("operationMinimize").classList.toggle("hidden",activeOperationPurpose!=="backup"||d.dataset.compact==="true");
   $("operationProgress").classList.toggle("hidden",activeOperationPurpose!=="backup");
   $("operationProgressPhase").textContent=activeOperationPurpose==="backup"?"Preparing backup or restore…":"";
   $("operationProgressPercent").textContent=activeOperationPurpose==="backup"?"0%":"";
@@ -126,6 +151,9 @@
   $("operationCopyLog").classList.toggle("hidden",!canInspectOutput||!detailsOpen);
   const canDismiss=failed||(terminal&&(purpose==="selftest"||purpose==="backup"));
   $("operationDismiss").classList.toggle("hidden",!canDismiss||inlineDiagnostics);
+  const compact=purpose==="backup"&&$("operationDock").dataset.compact==="true";
+  $("operationBubble").classList.toggle("hidden",!compact);
+  $("operationMinimize").classList.toggle("hidden",purpose!=="backup"||compact);
  }
  function operationFailure(message,unknown=false,purpose=activeOperationPurpose){
   const d=$("operationDock"),status=unknown?"missing":"failed",detail=String(message||"Operation could not be confirmed.");
@@ -193,6 +221,8 @@
     $("operationProgressPhase").textContent=progressRecord.phase;
     $("operationProgressPercent").textContent=percent+"%";
     $("operationProgressFill").style.width=percent+"%";
+    $("operationBubblePercent").textContent=percent+"%";
+    $("operationBubbleFill").style.width=percent+"%";
     $("operationProgressTrack").setAttribute("aria-valuenow",String(percent));
     $("operationProgressTrack").dataset.indeterminate=indeterminate?"true":"false";
     const elapsed=Math.max(0,Number(job.elapsed_seconds)||0);
