@@ -2888,6 +2888,10 @@ def _is_devconsole_repository(root: Path) -> bool:
     if root.is_symlink() or not root.is_dir():
         return False
     for relative in DEVCONSOLE_INSTALL_REQUIRED_FILES:
+        parts = Path(relative).parts
+        for depth in range(1, len(parts)):
+            if root.joinpath(*parts[:depth]).is_symlink():
+                return False
         candidate = root / relative
         if candidate.is_symlink() or not candidate.is_file():
             return False
