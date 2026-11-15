@@ -84,7 +84,12 @@
    else if(activeStep===4&&!$("releaseSigningPanel").classList.contains("hidden")){host=$("releaseSigningForm");before=$("releaseSigningFeedback");}
    else{host=$("step"+activeStep);before=host.querySelector(".navrow");}
   }
-  else if(purpose==="backup"){return;}
+  else if(purpose==="backup"){
+   const toast=$("toastRegion");
+   if(toast&&toast.parentNode)toast.parentNode.insertBefore(dock,toast);
+   else document.body.append(dock);
+   return;
+  }
   if(!host){host=document.querySelector(".step-panel:not(.hidden)")||[...document.querySelectorAll(".utility-view")].find(view=>!view.classList.contains("hidden"))||$("workspace-content");before=host.querySelector(".navrow");}
   if(before&&before.parentNode)before.parentNode.insertBefore(dock,before);else host.append(dock);
  }
