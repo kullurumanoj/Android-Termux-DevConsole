@@ -12,6 +12,7 @@
  }
  async function init(){
   await ensureUniqueBrowserTabContext();
+  try{await restoreStudioPreferences(false);}catch(error){console.warn("Could not load portable Studio preferences",error);}
   const startupHadConnectionLoss=pendingBuildScreenRestore;
   recordClientDiagnostic("page-start","DevConsole Studio initialized.");
   window.addEventListener("error",event=>recordClientDiagnostic("window-error",String(event.message||"Browser script error")));
