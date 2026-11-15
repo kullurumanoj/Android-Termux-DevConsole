@@ -155,8 +155,8 @@
   $("operationBubble").classList.toggle("hidden",!compact);
   $("operationMinimize").classList.toggle("hidden",purpose!=="backup"||compact);
  }
- function operationFailure(message,unknown=false,purpose=activeOperationPurpose){
-  if(purpose!==activeOperationPurpose)return;
+ function operationFailure(message,unknown=false,purpose=activeOperationPurpose,jobId=""){
+  if(purpose!==activeOperationPurpose||(jobId&&activeOperationJobId&&jobId!==activeOperationJobId))return;
   const d=$("operationDock"),status=unknown?"missing":"failed",detail=String(message||"Operation could not be confirmed.");
   d.dataset.state=unknown?"unknown":"failed";d.setAttribute("aria-busy","false");$("operationActivity").dataset.state="failed";
   if(purpose==="backup"){$("operationEta").textContent="Stopped";if(!unknown)setBackupButtonsBusy(false);}
@@ -1125,7 +1125,7 @@ function formatBytes(bytes){
        :purpose==="build"
        ?"The build-job record is no longer available, usually because Studio restarted. Its final result cannot be confirmed; check Termux/Gradle output before starting another build."
        :"This operation's job record is no longer available. Refresh the workspace and retry if needed.";
-      if(purpose==="build")buildFailure(message,true);else operationFailure(message,true,purpose);
+      if(purpose==="build")buildFailure(message,true);else operationFailure(message,true,purpose,jobId);
       if(purpose==="build"){
        activeJob=null;lastJobId="";lastLog="";jobDone=false;lastBuildStatus="unknown";buildWorkflowLocked=true;applyBuildWorkflowLock();
        $("progressTitle").textContent="Build status unavailable";$("progressStatus").textContent="Unknown";
@@ -1177,7 +1177,7 @@ function formatBytes(bytes){
     // Keep the run ID for a later reattach, but release this tab's local UI guard.
     activeJob=null;lastBuildStatus="unknown";buildWorkflowLocked=true;applyBuildWorkflowLock();$("cancelBuild").disabled=true;
     renderBuildAvailability();
-   }else operationFailure(error.message,true,purpose);
+   }else operationFailure(error.message,true,purpose,jobId);
    throw error;
   }
  }
@@ -2371,7 +2371,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    const active=["queued","running"].includes(String(job.status||"").toLowerCase());
    setBackupButtonsBusy(active);
    if(active){
-    pollJob(jobId,"backup").catch(error=>operationFailure(error.message,true,"backup"));
+    pollJob(jobId,"backup").catch(error=>operationFailure(error.message,true,"backup",jobId));
    }
    return true;
   }finally{backupResumeCheck=false;}
