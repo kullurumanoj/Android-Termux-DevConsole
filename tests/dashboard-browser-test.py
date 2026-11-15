@@ -1873,6 +1873,61 @@ def main():
             restore_details.locator(":scope > summary.backup-flow-summary").click()
             expect(backup_page.locator("#backupLocalPath")).to_be_visible()
             expect(backup_page.locator("#backupRestorePassphrase")).to_be_visible()
+
+            # A running backup exposes a Cancel control; the control requests
+            # cancellation for the exact job and disappears after terminal state.
+            backup_job_id = "11111111-1111-4111-8111-111111111111"
+            backup_job_state = {"action": "", "cancel_requested": False, "cancel_posts": []}
+
+            def start_backup_action(route):
+                payload = route.request.post_data_json
+                backup_job_state["action"] = payload.get("action", "")
+                route.fulfill(status=202, content_type="application/json", body=json.dumps({"job_id": backup_job_id}))
+
+            def backup_job_api(route):
+                path = route.request.url.split("?", 1)[0]
+                if path.endswith("/cancel"):
+                    backup_job_state["cancel_posts"].append(path)
+                    backup_job_state["cancel_requested"] = True
+                    route.fulfill(status=202, content_type="application/json", body=json.dumps({"cancel_requested": True}))
+                    return
+                if path.rstrip("/").endswith("/api/jobs"):
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"jobs": []}))
+                    return
+                status = "cancelled" if backup_job_state["cancel_requested"] else "running"
+                route.fulfill(status=200, content_type="application/json", body=json.dumps({
+                    "job": {
+                        "id": backup_job_id,
+                        "action": backup_job_state["action"] or "backup-local",
+                        "label": "Create encrypted local Termux snapshot",
+                        "status": status,
+                        "cancel_requested": backup_job_state["cancel_requested"],
+                        "current_task": "Creating encrypted backup",
+                        "elapsed_seconds": 1,
+                        "output": "BACKUP_TEST_RUNNING\\n",
+                        "tail": "BACKUP_TEST_RUNNING\\n",
+                        "finished_at": "2026-11-16T00:00:01+00:00" if status == "cancelled" else None,
+                    }
+                }))
+
+            backup_page.route("**/api/action*", start_backup_action)
+            backup_page.route("**/api/jobs*", backup_job_api)
+            create_backup.locator(":scope > summary.backup-flow-summary").click()
+            backup_page.locator("#backupPassphrase").fill("browser-test-backup-passphrase")
+            backup_page.locator("#backupPassphraseConfirm").fill("browser-test-backup-passphrase")
+            backup_page.locator("#backupLocalButton").click()
+            expect(backup_page.locator("#confirmDialog")).to_be_visible()
+            backup_page.locator("#confirmAccept").click()
+            expect(backup_page.locator("#operationCancel")).to_be_visible(timeout=5000)
+            expect(backup_page.locator("#operationCancel")).to_be_enabled()
+            backup_page.locator("#operationCancel").click()
+            expect(backup_page.locator("#confirmDialog")).to_be_visible()
+            expect(backup_page.locator("#confirmTitle")).to_have_text("Cancel backup?")
+            backup_page.locator("#confirmAccept").click()
+            expect(backup_page.locator("#operationStatus")).to_have_text("Cancelled", timeout=5000)
+            expect(backup_page.locator("#operationCancel")).to_be_hidden()
+            assert backup_job_state["cancel_posts"] == ["/api/jobs/" + backup_job_id + "/cancel"], backup_job_state
+
             backup_page.set_viewport_size({"width": 1365, "height": 900})
             assert backup_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "backup screen overflows on desktop"
             backup_page.screenshot(path=str(artifacts / "studio-backup-desktop.png"), full_page=True)
