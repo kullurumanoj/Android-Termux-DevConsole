@@ -236,6 +236,29 @@ class BackupDestinationTests(unittest.TestCase):
             self.assertIn("restore local " + str(destination), instructions)
 
 class BackupIntegrityTests(unittest.TestCase):
+    def test_missing_gpg_reports_correct_termux_package_name(self):
+        from unittest.mock import patch
+        with patch.object(backup.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(backup.BackupError, r"pkg install gnupg"):
+                backup.require_tools("gpg")
+
+    def test_backup_preflights_gpg_before_passphrase_or_archive_work(self):
+        from unittest.mock import patch
+        def which(name):
+            return "/usr/bin/python" if name == "python" else None
+        with patch.object(backup.shutil, "which", side_effect=which), \
+             patch.object(backup, "read_passphrase") as read_passphrase, \
+             patch.object(backup, "create_snapshot") as create_snapshot, \
+             patch.object(backup, "say") as say:
+            status = backup.main(["backup", "local", "--passphrase-stdin"])
+        self.assertEqual(status, 1)
+        read_passphrase.assert_not_called()
+        create_snapshot.assert_not_called()
+        self.assertIn(
+            "pkg install gnupg",
+            " ".join(str(call.args[0]) for call in say.call_args_list),
+        )
+
     def test_passphrase_minimum_length(self):
         original = sys.stdin
         try:
@@ -273,6 +296,7 @@ class BackupIntegrityTests(unittest.TestCase):
                 encrypted.write_bytes(b"mock authenticated encrypted payload")
 
             with (
+                patch.object(backup, "require_tools"),
                 patch.object(backup, "backup_root", return_value=destination),
                 patch.object(backup, "estimate_backup_size", return_value={"source_bytes": 31}),
                 patch.object(backup, "ensure_backup_space"),
