@@ -33,10 +33,15 @@
     .then(restored=>{
      if(restored&&lastJobPurpose==="build"&&rememberedBuildJob()){
       pendingBuildScreenRestore=false;
-      recordClientDiagnostic("build-screen-restored",shouldReturnToBuild
-       ?"Returned to the interrupted build after the dashboard reconnected."
-       :"Reopened the last build for this browser tab.");
-      showStep(4,false);
+      if(activeJob&&!jobDone){
+       recordClientDiagnostic("build-screen-restored",shouldReturnToBuild
+        ?"Returned to the running build after the dashboard reconnected."
+        :"Reopened the running build for this browser tab.");
+       showStep(4,false);
+      }else{
+       const savedNavigation=rememberedTabNavigation();
+       if(savedNavigation.view==="workflow"&&savedNavigation.step===5)showStep(5,false);
+      }
      }
     })
     .catch(error=>console.warn("Could not resume this tab's build",error))
@@ -56,17 +61,20 @@
    const restored=await restoreBuildProgress();
    recoveredAfterDisconnect=restored&&lastJobPurpose==="build"&&!!rememberedBuildJob();
   }catch(e){$("quietNotice").textContent="Could not restore build progress: "+e.message;}
-  if(recoveredAfterDisconnect){
+  if(recoveredAfterDisconnect&&!jobDone){
    pendingBuildScreenRestore=false;
    recordClientDiagnostic("build-screen-restored",startupHadConnectionLoss
-    ?"Restored this tab to its previous build after reconnecting."
-    :"Reopened this tab's last build.");
+    ?"Restored this tab to its running build after reconnecting."
+    :"Reopened this tab's running build.");
    showStep(4,false);
   }else if(navigation.view==="tools"){
    activeStep=navigation.step;
    showToolsView(navigation.utilityView,false);
   }else showStep(navigation.step,false,false);
-  if(rememberedBuildJob()){buildWorkflowLocked=true;applyBuildWorkflowLock();showStep(lastJobPurpose==="build"&&jobDone?5:4,false);}
+  if(rememberedBuildJob()){
+   buildWorkflowLocked=true;applyBuildWorkflowLock();
+   if(!jobDone)showStep(4,false,false);
+  }
   studioReady=true;
   restoreBackupProgress().catch(error=>console.warn("Could not restore backup or restore progress",error));
   if(startupHadConnectionLoss)flushClientDiagnostics();
