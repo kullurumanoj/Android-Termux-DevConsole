@@ -209,6 +209,7 @@
   bindBackupAction("restore-local","restoreLocalButton");
   bindBackupAction("restore-github","restoreGithubButton");
   $("saveConcurrencySettings").onclick=()=>saveConcurrencySettings();
+  $("operationCancel").onclick=()=>cancelBackupRestore().catch(error=>notify(error.message,"error"));
   $("operationDetailsToggle").onclick=toggleOperationDetails;
   $("operationBubble").onclick=expandBackupDock;
   $("operationMinimize").onclick=minimizeBackupDock;
