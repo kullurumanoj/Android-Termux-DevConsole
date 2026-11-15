@@ -37,7 +37,7 @@ class ArtifactValidationTests(unittest.TestCase):
             self.assertEqual(result["checks"]["expected_version"], "not_verified")
 
     def test_exec_format_error_from_sdk_aapt_falls_back_to_termux_aapt2(self):
-                with tempfile.TemporaryDirectory() as temp:
+        with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "sample.apk"
             self.make_apk(path)
 
