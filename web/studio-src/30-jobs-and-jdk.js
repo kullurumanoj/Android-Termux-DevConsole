@@ -1,4 +1,5 @@
  function resetBuildProgressForNewRun(){
+  clearResultsScreenPreference();
   activeOperationJobId="";lastBuildJobId="";
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="build";
   lastBuildStatus="queued";lastBuildArtifacts=[];lastBuildRemoteUrl="";jobDone=false;buildWorkflowLocked=true;buildRetryRequested=false;applyBuildWorkflowLock();
@@ -19,12 +20,16 @@
  function clearBuildResumeStateForNewWorkflow(){
   // A new workflow clears this project's last-build pointer; prior results remain in Build history.
   forgetBuildJob();
+  clearResultsScreenPreference();
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";
   jobDone=false;lastBuildStatus="";lastBuildArtifacts=[];lastBuildRemoteUrl="";lastBuildJobId="";
   branches=[];selectedBranch="";branchSelectionManual=false;
   branchFetchInProgress=false;branchFetchRequired=true;branchFetchMessage="";branchFetchCompletedAt=0;
   sourceSyncInProgress=false;synced=false;forceFreshSync=true;
   saveBranchWorkflowState();
+  $("continue2").disabled=true;$("continue3").disabled=true;
+  $("syncState").textContent="Not prepared";
+  renderBranches();
   $("progressPanel").classList.add("hidden");
   $("progressActivity").dataset.state="idle";
   renderBuildAvailability();$("cancelBuild").disabled=true;
@@ -256,6 +261,7 @@
     $("sourceHeadFull").textContent=profile.source_head||profile.source_commit||"Not available";$("worktreeHeadFull").textContent=profile.build_head||profile.build_commit||"Not available";
    if(!synced)throw new Error("Sync finished, but Studio could not confirm a ready build worktree for the selected branch.");
    forceFreshSync=false;
+   saveBranchWorkflowState();
    $("syncFeedback").textContent="";$("syncFeedback").classList.add("hidden");return job;
   }catch(error){
    synced=false;$("syncState").textContent="Not ready";$("syncFeedback").textContent="Could not prepare this branch. Review the operation output and retry.";$("syncFeedback").classList.remove("hidden");throw error;
