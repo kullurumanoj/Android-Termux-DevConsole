@@ -972,9 +972,9 @@ of the standalone restore utility. The utility contains no user credentials.
 2. Open Termux and run:
      termux-setup-storage
    Grant shared-storage permission when Android asks.
-3. Refresh Termux and install restore/bootstrap prerequisites:
+3. Refresh Termux and install only the local-restore prerequisites:
      pkg update && pkg upgrade -y
-     pkg install -y python gnupg git gh
+     pkg install -y python gnupg
 4. Restore the newest local snapshot:
      python {restore_script} restore local {restore_directory}
 
@@ -996,7 +996,8 @@ Then use the branch-aware recovery commands in the browser's offline recovery
 page or the repository's TERMUX-BACKUP-RESTORE.md guide. Do not switch blindly
 to main; the original DevConsole branch is stored in install-state when present.
 
-For a GitHub-only backup restore, authenticate first:
+For a GitHub-only backup restore, install GnuPG/GitHub CLI and authenticate first:
+     pkg install -y python gnupg gh
      gh auth login --hostname github.com --git-protocol https --web
      python {restore_script} restore github
 The CLI account must be able to read the private backup repository.
