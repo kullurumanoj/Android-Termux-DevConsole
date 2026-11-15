@@ -162,6 +162,13 @@ class StudioAuditRegressionTests(unittest.TestCase):
         ):
             self.assertIn(f'bindBackupAction("{action}","{button_id}")', self.bindings)
 
+    def test_backup_uses_a_consistent_backup_icon_not_the_security_shield(self):
+        self.assertIn('<symbol id="i-backup"', self.html)
+        self.assertIn('id="openBackupTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-backup"', self.html)
+        self.assertIn('<span class="backup-flow-icon"><svg class="icon large" aria-hidden="true"><use href="#i-backup"', self.html)
+        self.assertIn('<span class="operation-bubble-icon" aria-hidden="true"><svg class="icon large"><use href="#i-backup"', self.html)
+        self.assertIn('<use href="#i-shield"></use>', self.html)  # Security and device-safety UI retains its shield.
+
     def test_backup_minimized_indicator_is_compact_and_status_aware(self):
         self.assertIn('function syncBackupBubbleStatus(status)', self.core)
         self.assertIn('bubble.dataset.state=state', self.core)
