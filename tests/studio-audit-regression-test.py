@@ -151,8 +151,8 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn("manual overrides", self.js.lower())
 
     def test_dashboard_bindings_reference_existing_html_ids(self):
-        html_ids = set(re.findall(r'\\bid="([^"]+)"', self.html))
-        binding_ids = set(re.findall(r'\\$\\("([^"]+)"\\)', self.bindings))
+        html_ids = set(re.findall(r'\bid="([^"]+)"', self.html))
+        binding_ids = set(re.findall(r'\$\("([^"]+)"\\)', self.bindings))
         self.assertEqual(sorted(binding_ids - html_ids), [])
         for action, button_id in (
             ("backup-local", "backupLocalButton"),
