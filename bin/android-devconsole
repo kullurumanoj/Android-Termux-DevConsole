@@ -60,22 +60,40 @@ prompt_value() {
 }
 
 resolve_bounded_log_helper() {
-  local candidate script_dir
+  local candidate script_dir install_state source_root line
   local -a candidates=()
   [[ -n "${WEB_SHARE_DIR:-}" ]] && candidates+=("$WEB_SHARE_DIR/tools/bounded_log.py")
   [[ -n "${PREFIX:-}" ]] && candidates+=("$PREFIX/share/android-devconsole/web/tools/bounded_log.py")
   [[ -n "${HOME:-}" ]] && candidates+=("$HOME/.local/share/android-devconsole/web/tools/bounded_log.py")
+
+  # Recover safely from a partially upgraded installation: install.sh records
+  # the source checkout, which contains the same bounded writer as this CLI.
+  # Parse the plain state file without sourcing or evaluating its contents.
+  install_state="$CONFIG_ROOT/install-state"
+  if [[ -f "$install_state" && ! -L "$install_state" ]]; then
+    while IFS= read -r line; do
+      case "$line" in
+        SOURCE_ROOT=*)
+          source_root="${line#SOURCE_ROOT=}"
+          break
+          ;;
+      esac
+    done < "$install_state"
+    if [[ "$source_root" == /* && -d "$source_root" ]]; then
+      candidates+=("$source_root/tools/bounded_log.py")
+    fi
+  fi
+
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
   candidates+=("$script_dir/../share/android-devconsole/web/tools/bounded_log.py")
   candidates+=("$script_dir/../tools/bounded_log.py")
   for candidate in "${candidates[@]}"; do
     [[ -f "$candidate" && ! -L "$candidate" ]] || continue
-    printf '%s\n' "$candidate"
+    printf '%s\\n' "$candidate"
     return 0
   done
   return 1
 }
-
 bounded_log_stream() {
   local destination="$1" helper
   helper="$(resolve_bounded_log_helper)" || {
