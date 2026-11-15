@@ -287,6 +287,13 @@ class BackupDestinationTests(unittest.TestCase):
             self.assertIn("restore local " + str(destination), instructions)
 
 class BackupIntegrityTests(unittest.TestCase):
+    def test_local_restore_archive_limit_is_independent_of_github_upload_limit(self):
+        self.assertGreater(
+            backup.MAX_RESTORE_ARCHIVE_BYTES,
+            backup.MAX_GITHUB_ASSET_BYTES,
+        )
+        self.assertEqual(backup.MAX_RESTORE_ARCHIVE_BYTES, 17 * 1024 * 1024 * 1024)
+
     def test_terminal_progress_reports_phase_changes_without_protocol_noise(self):
         from contextlib import redirect_stdout
         from unittest.mock import patch
