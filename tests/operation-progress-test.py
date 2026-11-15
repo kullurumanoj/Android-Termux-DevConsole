@@ -43,6 +43,11 @@ for behaviour in required_behaviours:
     if behaviour not in APP:
         raise SystemExit("Missing operation progress behaviour: " + behaviour)
 
+if 'env["ANDROID_DEVCONSOLE_PROGRESS_PROTOCOL"] = "1"' not in SERVER:
+    raise SystemExit("The Studio worker must explicitly enable machine-readable backup progress.")
+if 'if action in ("backup-local", "backup-github", "restore-local", "restore-github"):' not in SERVER:
+    raise SystemExit("Machine-readable progress must be limited to dashboard backup/restore workers.")
+
 for style in (".operation-dock{", ".progress-activity span{", ".operation-rail", "@media(prefers-reduced-motion:reduce)"):
     if style not in CSS:
         raise SystemExit("Missing shared responsive status style: " + style)
