@@ -2657,7 +2657,11 @@ def repair_sdk_native_tools() -> list[str]:
 
 
 def ensure_termux_native_build_tools() -> None:
-    """Install missing Termux-native Android tools before SDK normalization."""
+    """Install ARM64 Termux-native tools only when an Android SDK was restored."""
+    if platform.machine().lower() not in ("aarch64", "arm64"):
+        return
+    if not (PREFIX / "opt" / "android-sdk").is_dir():
+        return
     missing = [
         name for name in ("aapt2", "aidl", "zipalign")
         if not (PREFIX / "bin" / name).is_file() or not os.access(PREFIX / "bin" / name, os.X_OK)
@@ -3062,24 +3066,46 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
         say("Restoring saved Termux packages…")
         emit_progress(96, "Restoring the saved Termux package inventory")
         saved_versions = development_inventory.get("installed_package_versions", []) if isinstance(development_inventory, dict) else []
-        skipped = install_saved_packages(packages, saved_versions)
-        ensure_termux_native_build_tools()
-        native_tool_problems = repair_sdk_native_tools()
+        try:
+            skipped = install_saved_packages(packages, saved_versions)
+        except (BackupError, OSError, subprocess.SubprocessError) as exc:
+            skipped = list(packages)
+            say("[WARN] Saved package restoration did not complete: " + str(exc))
+        try:
+            ensure_termux_native_build_tools()
+            native_tool_problems = repair_sdk_native_tools()
+        except (BackupError, OSError, subprocess.SubprocessError) as exc:
+            native_tool_problems = ["Native SDK tool repair did not complete: " + str(exc)]
         for problem in native_tool_problems:
             say("[WARN] " + problem)
         emit_progress(97, "Termux packages and native Android SDK tools restored")
 
         say("Verifying restored Gradle distributions…")
         development = manifest.get("android_development", {})
-        gradle_problems = verify_gradle_distributions(development) if isinstance(development, dict) else []
+        try:
+            gradle_problems = verify_gradle_distributions(development) if isinstance(development, dict) else []
+        except (BackupError, OSError, ValueError) as exc:
+            gradle_problems = ["Gradle distribution verification did not complete: " + str(exc)]
         for problem in gradle_problems:
             say("[WARN] " + problem)
-        java_restored = restore_java_selection(manifest)
-        devconsole_installed = rerun_devconsole_installer()
+        try:
+            java_restored = restore_java_selection(manifest)
+        except (BackupError, OSError, subprocess.SubprocessError) as exc:
+            java_restored = False
+            say("[WARN] Saved Java selection could not be applied: " + str(exc))
+        try:
+            devconsole_installed = rerun_devconsole_installer()
+        except (BackupError, OSError, subprocess.SubprocessError) as exc:
+            devconsole_installed = False
+            say("[WARN] DevConsole source recovery/installation did not complete: " + str(exc))
 
         say("Running automatic Android toolchain verification…")
         emit_progress(98, "Verifying the restored Android development toolchain")
-        doctor_status = doctor_toolchain()
+        try:
+            doctor_status = doctor_toolchain()
+        except (BackupError, OSError, subprocess.SubprocessError, ValueError) as exc:
+            doctor_status = 1
+            say("[WARN] Automatic toolchain verification could not complete: " + str(exc))
 
     say(f"Restored HOME files: {files}")
     if skipped_files:
