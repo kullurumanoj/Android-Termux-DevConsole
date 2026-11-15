@@ -254,10 +254,12 @@ def run_live(command: list[str], timeout: int = 3600) -> int:
 def require_tools(*names: str) -> None:
     missing = [name for name in names if shutil.which(name) is None]
     if missing:
-        install = " ".join(missing)
+        termux_packages = {"gpg": "gnupg"}
+        install_packages = list(dict.fromkeys(termux_packages.get(name, name) for name in missing))
+        install = " ".join(install_packages)
         raise BackupError(
             "Missing required tools: " + ", ".join(missing)
-            + ". Install them with: pkg install " + install
+            + ". Install the required Termux package(s) with: pkg install " + install
         )
 
 
@@ -945,6 +947,7 @@ def create_snapshot(
     include_dev_environment: bool = True,
     destination_path: str | Path | None = None,
 ) -> tuple[Path, Path]:
+    require_tools("gpg")
     emit_progress(1, "Checking storage and preparing the backup")
     destination = backup_root(destination_path)
     estimate = estimate_backup_size(include_dev_environment)
@@ -2494,6 +2497,7 @@ def rerun_devconsole_installer() -> None:
 
 
 def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) -> None:
+    require_tools("gpg")
     emit_progress(1, "Verifying the encrypted backup checksum")
     checksum_progress = ProgressReporter(
         1, 7, encrypted.stat().st_size, "Verifying the backup SHA-256 checksum"
@@ -2618,6 +2622,7 @@ def backup_command(
 
 
 def restore_local_command(value: str | None, password: str) -> None:
+    require_tools("gpg")
     emit_progress(1, "Opening the selected local backup")
     archive = allowed_local_snapshot(value)
     checksum = archive.with_name(archive.name + ".sha256")
@@ -2626,7 +2631,7 @@ def restore_local_command(value: str | None, password: str) -> None:
 
 
 def restore_github_command(repo_value: str | None, tag: str | None, password: str) -> None:
-    require_tools("gh")
+    require_tools("gh", "gpg")
     emit_progress(1, "Checking the private GitHub backup repository")
     with tempfile.TemporaryDirectory(prefix="devconsole-github-restore-") as temporary:
         archive, checksum, repo = download_github_snapshot(repo_value, tag, Path(temporary))
@@ -2676,6 +2681,17 @@ def main(argv: list[str] | None = None) -> int:
             if args.build_test and not args.project:
                 raise BackupError("Use --project PATH with --build-test.")
             return doctor_toolchain(args.project, args.build_test)
+
+        # Validate encryption and optional upload tools before prompting or
+        # beginning the multi-gigabyte archive operation.
+        if args.operation == "backup":
+            require_tools("gpg")
+            if args.destination in ("github", "both"):
+                require_tools("gh")
+        else:
+            require_tools("gpg")
+            if args.source == "github":
+                require_tools("gh")
 
         password = read_passphrase(
             args.passphrase_stdin,
