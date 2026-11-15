@@ -962,14 +962,6 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 #operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="failed"] .operation-bubble-icon,
 #operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="cancelled"] .operation-bubble-icon,
 #operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="interrupted"] .operation-bubble-icon{color:#ff7b87}
-#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="failed"],
-#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="cancelled"],
-#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="interrupted"]{
- border-color:#e15d68;background:#351f25;box-shadow:0 8px 28px rgba(190,45,58,.28);
-}
-#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="failed"] .operation-bubble-icon,
-#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="cancelled"] .operation-bubble-icon,
-#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="interrupted"] .operation-bubble-icon{color:#ff7b87}
 #operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="missing"],
 #operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="unknown"]{border-color:#d69b42}
 #operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="completed"]{border-color:#55b98d}
