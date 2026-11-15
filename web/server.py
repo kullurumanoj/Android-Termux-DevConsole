@@ -3256,9 +3256,9 @@ class Handler(BaseHTTPRequestHandler):
             if not valid_length or len(inputs[1]) < 12 or (inputs[0] and not backup_repo_pattern.fullmatch(inputs[0])) or not valid_path or not valid_preferences:
                 self._json(400, {"error":"Enter a valid private repository, passphrase of at least 12 characters, optional folder and portable Studio preferences."}); return
         if action == "restore-local" and (
-            len(inputs) != 2 or len(inputs[1]) < 12
+            len(inputs) != 2 or not inputs[0].strip() or len(inputs[1]) < 12
         ):
-            self._json(400, {"error":"Choose a local snapshot (or leave it blank for latest) and enter its encryption passphrase."}); return
+            self._json(400, {"error":"Select a specific local snapshot from Saved backups (or enter its exact archive path) and enter its encryption passphrase."}); return
         if action == "restore-github" and (
             len(inputs) != 3 or len(inputs[2]) < 12
             or (inputs[0] and not backup_repo_pattern.fullmatch(inputs[0]))

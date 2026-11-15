@@ -243,21 +243,36 @@ class BackupDestinationTests(unittest.TestCase):
             with patch.object(backup, "HOME", home):
                 self.assertEqual(backup.allowed_local_snapshot(str(archive)), archive.resolve())
 
-    def test_local_restore_folder_uses_newest_snapshot_from_custom_location(self):
+    def test_local_restore_folder_prompts_when_multiple_snapshots_exist(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp) / "termux-home"
             shared = home / "storage" / "shared"
             custom = shared / "Documents" / "DevConsole"
             custom.mkdir(parents=True)
-            older = custom / ("older" + backup.ARCHIVE_SUFFIX)
-            newer = custom / ("newer" + backup.ARCHIVE_SUFFIX)
-            older.write_bytes(b"older")
-            newer.write_bytes(b"newer")
-            os.utime(older, (100, 100))
-            os.utime(newer, (200, 200))
+            older = custom / ("termux-devconsole-20261114T100000Z" + backup.ARCHIVE_SUFFIX)
+            newer = custom / ("termux-devconsole-20261115T100000Z" + backup.ARCHIVE_SUFFIX)
+            for archive in (older, newer):
+                archive.write_bytes(b"encrypted-test")
+                archive.with_name(archive.name + ".sha256").write_text("0" * 64 + "  " + archive.name + "\\n")
+            with patch.object(backup, "HOME", home), patch("builtins.input", return_value="2"):
+                selected = backup.allowed_local_snapshot(str(custom), interactive=True)
+            self.assertEqual(selected, newer.resolve())
+
+    def test_local_restore_refuses_to_guess_when_multiple_snapshots_exist_noninteractive(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp) / "termux-home"
+            shared = home / "storage" / "shared"
+            custom = shared / "Documents" / "DevConsole"
+            custom.mkdir(parents=True)
+            for stamp in ("20261114T100000Z", "20261115T100000Z"):
+                archive = custom / ("termux-devconsole-" + stamp + backup.ARCHIVE_SUFFIX)
+                archive.write_bytes(b"encrypted-test")
+                archive.with_name(archive.name + ".sha256").write_text("0" * 64 + "  " + archive.name + "\\n")
             with patch.object(backup, "HOME", home):
-                self.assertEqual(backup.allowed_local_snapshot(str(custom)), newer.resolve())
+                with self.assertRaisesRegex(backup.BackupError, "Refusing to guess"):
+                    backup.allowed_local_snapshot(str(custom), interactive=False)
 
     def test_local_restore_resolves_relative_custom_folder_from_shared_storage(self):
         from unittest.mock import patch
@@ -268,6 +283,7 @@ class BackupDestinationTests(unittest.TestCase):
             custom.mkdir(parents=True)
             archive = custom / ("newest" + backup.ARCHIVE_SUFFIX)
             archive.write_bytes(b"encrypted-test")
+            archive.with_name(archive.name + ".sha256").write_text("0" * 64 + "  " + archive.name + "\\n")
             with patch.object(backup, "HOME", home):
                 self.assertEqual(
                     backup.allowed_local_snapshot("Documents/DevConsole"),
@@ -285,7 +301,7 @@ class BackupDestinationTests(unittest.TestCase):
             with patch.object(backup, "__file__", str(source)):
                 _, readme = backup.write_portable_restore_helper(destination)
             instructions = readme.read_text(encoding="utf-8")
-            self.assertIn("restore local " + str(destination), instructions)
+            self.assertIn(str(destination / "restore.sh"), instructions)
 
 class BackupIntegrityTests(unittest.TestCase):
     def test_local_restore_archive_limit_is_independent_of_github_upload_limit(self):
@@ -511,9 +527,14 @@ class PortableBootstrapTests(unittest.TestCase):
                 script, readme = backup.write_portable_restore_helper(destination)
             self.assertEqual(script.read_text(encoding="utf-8"), "# portable helper test\n")
             self.assertEqual(script.stat().st_mode & 0o777, 0o600)
+            restore_shell = (destination / "restore.sh").read_text(encoding="utf-8")
+            self.assertIn("pkg update -y", restore_shell)
+            self.assertIn("termux-change-repo", restore_shell)
+            self.assertIn("pkg install -y python gnupg", restore_shell)
+            self.assertIn("restore local", restore_shell)
             instructions = readme.read_text(encoding="utf-8")
             self.assertIn("termux-setup-storage", instructions)
-            self.assertIn("restore local", instructions)
+            self.assertIn("restore.sh", instructions)
             self.assertIn("restore github", instructions)
             self.assertIn(str(script), instructions)
             self.assertIn("The Termux Android app itself", instructions)
@@ -1276,8 +1297,9 @@ class DevConsoleRecoveryTests(unittest.TestCase):
             script, note = backup.write_portable_restore_helper(Path(temp))
             content = note.read_text(encoding="utf-8")
             self.assertTrue(script.is_file())
-            self.assertIn("pkg install -y python gnupg", content)
-            self.assertIn("pkg install -y python gnupg gh", content)
+            self.assertIn("numbered list", content)
+            self.assertIn("restore.sh", content)
+            self.assertIn("pkg install -y python gnupg", (Path(temp) / "restore.sh").read_text(encoding="utf-8"))
             self.assertIn("Termux-native AAPT, AAPT2, AIDL and zipalign", content)
             self.assertIn("recorded UPDATE_BRANCH", content)
             self.assertIn("android-devconsole --web", content)

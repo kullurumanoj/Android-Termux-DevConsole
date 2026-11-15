@@ -2458,6 +2458,12 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   $("backupCreateFeedback").textContent="Default backup folder selected: ~/storage/shared/TermuxPortable";
   loadBackupSnapshots(true);
  }
+ const backupDestinationField=$("backupDestinationPath");
+ if(backupDestinationField){
+  const rememberBackupFolder=()=>saveBackupLocationPreference(backupDestinationField.value);
+  backupDestinationField.addEventListener("input",rememberBackupFolder);
+  backupDestinationField.addEventListener("change",rememberBackupFolder);
+ }
 
  function formatBackupSize(value){
   let size=Math.max(0,Number(value)||0);
@@ -2576,6 +2582,10 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   const effectiveDestination=backupDestination||"~/storage/shared/TermuxPortable";
   const releaseTag=$("backupGithubTag").value.trim();
   const feedback=$(isBackup?"backupCreateFeedback":"backupRestoreFeedback");
+  if(action==="restore-local"&&!localPath){
+   feedback.textContent="Select a specific backup using a Restore button in Saved backups, or enter its exact encrypted archive path.";
+   notify("Choose a specific local backup before restoring.","error");return;
+  }
   if(passphrase.length<12){feedback.textContent="Use an encryption passphrase with at least 12 characters.";notify("Encryption passphrase must be at least 12 characters.","error");return;}
   if(isBackup&&passphrase!==confirmation){feedback.textContent="The confirmation does not match the encryption passphrase.";notify("The passphrases do not match.","error");return;}
   let inputs=[],label="",confirmationText="";

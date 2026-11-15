@@ -101,27 +101,28 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
   <div class="recovery-body">
    <div class="recovery-warning"><strong>Important:</strong> This is a guided recovery page, not a Termux command runner. Android does not allow this browser page to install packages, execute the restore utility or inspect your shared-storage backup. Copy the commands below into Termux when asked.</div>
    <ol class="recovery-steps">
-    <li><strong>Before uninstalling the old Termux app</strong> (when it is still available), verify the archive, checksum and recovery utility. Do not uninstall until the checksum reports <code>OK</code> and you have kept the passphrase separately.
+    <li><strong>Before uninstalling the old Termux app</strong> (when it is still available), run <code>termux-setup-storage</code> once, grant permission, then verify the archive, checksum and recovery utility. Do not uninstall until the checksum reports <code>OK</code> and you have kept the passphrase separately.
      <div class="recovery-command">
-      <div class="command-heading"><strong>Verify the default backup folder</strong><button class="copy-btn" type="button" data-copy-target="recovery-verify-command" data-copy-feedback="recovery-verify-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
+      <div class="command-heading"><strong>Verify the saved backup folder</strong><button class="copy-btn" type="button" data-copy-target="recovery-verify-command" data-copy-feedback="recovery-verify-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
+      <p class="recovery-inline-note">Using: <code id="recovery-folder-label">TermuxPortable (default)</code></p>
       <pre id="recovery-verify-command">cd "$HOME/storage/shared/TermuxPortable" &amp;&amp; ls -lh termux-devconsole-*.tar.gz.gpg termux-devconsole-*.tar.gz.gpg.sha256 termux_backup.py RESTORE-AFTER-TERMUX-REINSTALL.txt &amp;&amp; sha256sum -c termux-devconsole-*.tar.gz.gpg.sha256</pre>
       <div class="copy-feedback" id="recovery-verify-feedback" role="status" aria-live="polite"></div>
      </div>
     </li>
-    <li><strong>After reinstalling Termux from the same distribution source</strong>, open it once and grant Android shared-storage access:
+    <li><strong>After reinstalling Termux from the same distribution source</strong>, open it once and grant Android shared-storage access. This must happen before running any command that refers to shared storage:
      <div class="recovery-command">
       <div class="command-heading"><strong>Enable shared storage</strong><button class="copy-btn" type="button" data-copy-target="recovery-storage-command" data-copy-feedback="recovery-storage-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
       <pre id="recovery-storage-command">termux-setup-storage</pre>
       <div class="copy-feedback" id="recovery-storage-feedback" role="status" aria-live="polite"></div>
      </div>
     </li>
-    <li><strong>Install the restore/bootstrap prerequisites and restore the newest local snapshot.</strong> This installs only Python and GnuPG, then starts the standalone local restore utility. Enter the original backup passphrase when prompted. After the local data is restored, the helper installs Git and GitHub CLI only if it needs to recover the missing DevConsole source checkout; it then reuses the saved GitHub login and branch.
+    <li><strong>Run the self-bootstrapping restore helper.</strong> It refreshes the package index, asks you to choose a working mirror if the configured mirror fails, installs only Python and GnuPG (no full package upgrade), then starts the standalone restore utility. If multiple backups exist, choose one from the numbered list. Enter the original backup passphrase when prompted. After the local data is restored, the helper installs Git and GitHub CLI only if it needs to recover the missing DevConsole source checkout; it then reuses the saved GitHub login and branch.
      <div class="recovery-command">
       <div class="command-heading"><strong>Install and restore</strong><button class="copy-btn" type="button" data-copy-target="recovery-restore-command" data-copy-feedback="recovery-restore-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
-      <pre id="recovery-restore-command">pkg update &amp;&amp; pkg upgrade -y &amp;&amp; pkg install -y python gnupg &amp;&amp; python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local</pre>
+      <pre id="recovery-restore-command">bash "$HOME/storage/shared/TermuxPortable/restore.sh"</pre>
       <div class="copy-feedback" id="recovery-restore-feedback" role="status" aria-live="polite"></div>
      </div>
-     <p class="recovery-inline-note">Using a custom backup folder? Open its <code>RESTORE-AFTER-TERMUX-REINSTALL.txt</code> file in shared storage and use the exact helper path and restore command written there.</p>
+     <p class="recovery-inline-note">The cached page reads the folder saved by DevConsole in this browser and updates these commands automatically. It cannot inspect Android storage or execute Termux commands. If browser storage was cleared or this is a very old backup without <code>restore.sh</code>, use the <code>RESTORE-AFTER-TERMUX-REINSTALL.txt</code> note stored beside that backup. Create a fresh backup after updating DevConsole to generate the new bootstrap helper.</p>
     </li>
     <li><strong>Review the restore summary.</strong> The helper now repairs incompatible x86-64 SDK tools with Termux ARM64 tools, recovers the DevConsole checkout from the saved branch when GitHub authentication is available, reinstalls the launcher/dashboard and runs the toolchain doctor. Close and reopen Termux, then verify the installed launcher:
      <div class="recovery-command">
@@ -138,7 +139,7 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
      </div>
     </li>
    </ol>
-   <p class="recovery-inline-note">Recovery restores the backed-up Termux files, project workspaces, configuration, selected Android SDK and Gradle distributions. On ARM64 it preserves incompatible Google x86-64 tools and links the matching Termux-native AAPT, AAPT2, AIDL and zipalign executables. When the saved GitHub CLI authentication is valid, the restore helper also clones the saved DevConsole branch and runs its installer. Termux itself and Android add-ons must be reinstalled separately. Build outputs and disposable dependency caches are not included; some dependencies may need to download again. Package versions depend on current Termux repositories.</p>
+   <p class="recovery-inline-note">Do not run the toolchain doctor on a fresh Termux installation before restoring; Java, Javac and SDK failures are expected until recovery completes. Recovery restores the backed-up Termux files, project workspaces, configuration, selected Android SDK and Gradle distributions. On ARM64 it preserves incompatible Google x86-64 tools and links the matching Termux-native AAPT, AAPT2, AIDL and zipalign executables. When the saved GitHub CLI authentication is valid, the restore helper also clones the saved DevConsole branch and runs its installer. Termux itself and Android add-ons must be reinstalled separately. Build outputs and disposable dependency caches are not included; some dependencies may need to download again. Package versions depend on current Termux repositories.</p>
   </div>
  </details>
  <ol><li>Open the <strong>Termux</strong> app.</li><li>At the shell prompt, run this command:</li></ol>
@@ -185,6 +186,47 @@ android-devconsole --web</pre>
 </main>
 <script>
 "use strict";
+const BACKUP_LOCATION_STORAGE_KEY="devconsole.backupLocation.v1";
+function recoveryShellQuote(value){
+ return "'"+String(value).replace(/'/g,"'\\''")+"'";
+}
+function recoveryBackupFolder(){
+ let saved="";
+ try{saved=String(window.localStorage.getItem(BACKUP_LOCATION_STORAGE_KEY)||"").trim();}catch(_error){}
+ if(!saved)return {expression:'"$HOME/storage/shared/TermuxPortable"',label:"TermuxPortable (default)"};
+ if(saved.length>2048||/[\\u0000-\\u001f]/.test(saved))
+  return {expression:'"$HOME/storage/shared/TermuxPortable"',label:"TermuxPortable (invalid saved path; using default)"};
+ const prefixes=["$HOME/storage/shared/","~/storage/shared/"];
+ for(const prefix of prefixes){
+  if(saved.startsWith(prefix)){
+   const relative=saved.slice(prefix.length);
+   if(!relative||relative.split("/").some(part=>!part||part==="."||part===".."))
+    return {expression:'"$HOME/storage/shared/TermuxPortable"',label:"TermuxPortable (invalid saved path; using default)"};
+   return {expression:'"$HOME/storage/shared/"'+recoveryShellQuote(relative),label:saved};
+  }
+ }
+ if(saved==="$HOME/storage/shared"||saved==="~/storage/shared")
+  return {expression:'"$HOME/storage/shared"',label:saved};
+ if(saved.startsWith("/")){
+  if(saved.split("/").some(part=>part===".."||part==="."))return {expression:'"$HOME/storage/shared/TermuxPortable"',label:"TermuxPortable (invalid saved path; using default)"};
+  return {expression:recoveryShellQuote(saved),label:saved};
+ }
+ if(saved.split("/").some(part=>!part||part==="."||part===".."))
+  return {expression:'"$HOME/storage/shared/TermuxPortable"',label:"TermuxPortable (invalid saved path; using default)"};
+ return {expression:'"$HOME/storage/shared/"'+recoveryShellQuote(saved),label:saved+" (under shared storage)"};
+}
+function updateRecoveryCommands(){
+ const folder=recoveryBackupFolder();
+ const label=document.getElementById("recovery-folder-label");
+ const verify=document.getElementById("recovery-verify-command");
+ const restore=document.getElementById("recovery-restore-command");
+ const doctor=document.getElementById("recovery-doctor-command");
+ if(label)label.textContent=folder.label;
+ if(verify)verify.textContent="cd -- "+folder.expression+" && ls -lh termux-devconsole-*.tar.gz.gpg termux-devconsole-*.tar.gz.gpg.sha256 termux_backup.py RESTORE-AFTER-TERMUX-REINSTALL.txt && sha256sum -c termux-devconsole-*.tar.gz.gpg.sha256";
+ if(restore)restore.textContent="bash "+folder.expression+"/restore.sh";
+ if(doctor)doctor.textContent="python "+folder.expression+"/termux_backup.py doctor --toolchain";
+}
+updateRecoveryCommands();
 const BASE_RETRY_DELAY_MS=2000;
 const MAX_RETRY_DELAY_MS=30000;
 let reconnectChecking=false,reconnectRedirecting=false,reconnectAttempts=0;

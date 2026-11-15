@@ -87,23 +87,25 @@ Choose a different shared-storage folder (relative paths are resolved from Andro
     android-devconsole backup local --path "$HOME/storage/shared/Documents/TermuxBackups"
     android-devconsole backup github --repo OWNER/REPOSITORY --path "$HOME/storage/shared/Documents/TermuxBackups"
 
-The CLI asks for the encryption passphrase twice when creating a backup. The backup helper and a recovery note containing the exact selected folder path are written beside each local snapshot.
+The CLI asks for the encryption passphrase twice when creating a backup. The backup helper, a self-bootstrapping restore.sh launcher and a recovery note containing the exact selected folder path are written beside each local snapshot. After installing an updated DevConsole, create a fresh backup before uninstalling Termux so the new shell bootstrap is present beside it. Keep all older verified snapshots until the new restore has been tested.
 
 ## Restore while Termux is still installed
 
-Restore the newest local snapshot:
+Restore from the default folder:
 
     android-devconsole restore local
 
-Restore a specific local snapshot:
+If the folder contains one snapshot, it is selected automatically. If it contains multiple snapshots and the command runs in an interactive Termux terminal, the CLI displays a numbered list with dates, sizes and checksum availability and asks which one to restore. It never silently chooses the newest when several snapshots exist. In non-interactive jobs, specify the exact archive path.
+
+Restore one specific local snapshot:
 
     android-devconsole restore local "$HOME/storage/shared/TermuxPortable/termux-devconsole-YYYYMMDDTHHMMSSZ.tar.gz.gpg"
 
-Restore the newest snapshot from a custom backup folder:
+For a custom folder, pass its path. An interactive terminal asks you to choose when multiple snapshots are present:
 
     android-devconsole restore local "$HOME/storage/shared/Documents/TermuxBackups"
 
-A folder path selects the newest encrypted snapshot in that folder. You can also enter a full archive path.
+A full archive path always selects that exact file. The DevConsole dashboard also lists saved backups individually; use the corresponding Restore button so the exact file is selected.
 
 Restore the newest published GitHub backup:
 
@@ -143,16 +145,11 @@ After reinstalling Termux from the **same distribution source/signing identity**
 
     termux-setup-storage
 
-3. Refresh Termux and install the local-restore prerequisites:
+3. Run the shell bootstrap copied beside the backup. It refreshes the package index, offers termux-change-repo if the configured mirror fails, installs only Python and GnuPG, and then starts the restore utility. It deliberately does not run a full pkg upgrade during recovery:
 
-    pkg update && pkg upgrade -y
-    pkg install -y python gnupg
+    bash "$HOME/storage/shared/TermuxPortable/restore.sh"
 
-4. Run the standalone restore utility copied into Android shared storage by the backup operation:
-
-    python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local
-
-For a custom backup folder, run the command shown in that folder's RESTORE-AFTER-TERMUX-REINSTALL.txt note; it contains the exact path to its standalone restore helper.
+For a custom backup folder, run restore.sh from that folder. The generated RESTORE-AFTER-TERMUX-REINSTALL.txt note contains its exact path. When several snapshots exist, choose the intended one from the numbered list before entering the passphrase. Do not run doctor --toolchain before restore; Java, Javac and SDK checks are expected to fail on a fresh Termux installation.
 
 The encrypted data restore itself uses the local snapshot and does not need a DevConsole clone or GitHub request. After restoring packages and files, the helper attempts to recover the DevConsole source checkout from the saved `UPDATE_BRANCH` and reinstall its launcher/dashboard. It reuses the restored GitHub CLI login. If the private repository cannot be cloned (for example, because the saved login is missing or expired), the helper prints the exact authentication and clone recovery steps. A GitHub backup also keeps a local encrypted copy, so the same local restore command is available as long as the phone's shared storage remains intact.
 

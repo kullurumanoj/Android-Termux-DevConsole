@@ -9,8 +9,8 @@ const serviceWorker=fs.readFileSync(path.join(__dirname,"..","web","sw.js"),"utf
 assert.ok(html.includes('id="termux-recovery-guide"'),"offline page exposes a Termux recovery guide");
 assert.ok(html.includes("This is a guided recovery page, not a Termux command runner"),"offline page is explicit about browser execution limits");
 assert.ok(html.includes("termux-setup-storage"),"recovery guide explains shared-storage permission");
-assert.ok(html.includes('id="recovery-restore-command">pkg update'),"recovery guide provides one-command local restore");
-assert.ok(html.includes("pkg install -y python gnupg"),"local restore installs only Python and GnuPG before decrypting the archive");
+assert.ok(html.includes('id="recovery-restore-command">bash "$HOME/storage/shared/TermuxPortable/restore.sh"</pre>'),"recovery guide defaults to the self-bootstrapping restore helper");
+assert.ok(html.includes("devconsole.backupLocation.v1"),"offline recovery reads the saved backup folder preference");
 assert.ok(html.includes("pkg install -y git gh"),"offline fallback installs Git and GitHub CLI only for private source checkout recovery");
 assert.ok(html.includes("Termux ARM64 tools"),"recovery guide explains native SDK tool repair");
 assert.ok(html.includes("saved branch instead of switching to"),"manual recovery preserves the original DevConsole branch");
@@ -18,22 +18,28 @@ assert.ok(html.includes('id="update-command">pkg install -y git gh'),"offline pa
 assert.ok(html.includes('data-copy-feedback="recovery-restore-feedback"'),"restore command has its own copy feedback target");
 assert.ok(html.includes('doctor --toolchain'),"recovery guide includes the post-restore toolchain check");
 assert.ok(html.includes("RESTORE-AFTER-TERMUX-REINSTALL.txt"),"custom backup locations point to their portable recovery note");
-assert.ok(serviceWorker.includes('devconsole-studio-offline-v7'),"offline cache version is bumped to pre-cache the updated recovery guide");
+assert.ok(serviceWorker.includes('devconsole-studio-offline-v8'),"offline cache version is bumped to pre-cache the updated recovery guide");
 
 const match=html.match(/<script>([\s\S]*?)<\/script>/);
 assert.ok(match,"offline recovery script exists");
 const source=match[1].split("async function copyText(text){")[0];
-function harness(fetchImpl){
+function harness(fetchImpl,backupLocation=""){
  let id=0;const timers=new Map(),dh={},wh={},navigations=[];
  const status={textContent:""},retry={addEventListener(_n,fn){this.handler=fn;}};
- const document={visibilityState:"visible",getElementById(x){return x==="reconnect-status"?status:x==="retry-check"?retry:null;},addEventListener(n,fn){dh[n]=fn;}};
- const window={location:{replace(x){navigations.push(x);}},setTimeout(fn,delay){const n=++id;timers.set(n,{fn,delay});return n;},clearTimeout(n){timers.delete(n);},addEventListener(n,fn){wh[n]=fn;}};
+ const nodes={"recovery-folder-label":{textContent:""},"recovery-verify-command":{textContent:""},"recovery-restore-command":{textContent:""},"recovery-doctor-command":{textContent:""}};
+ const document={visibilityState:"visible",getElementById(x){return x==="reconnect-status"?status:x==="retry-check"?retry:(nodes[x]||null);},addEventListener(n,fn){dh[n]=fn;}};
+ const window={localStorage:{getItem(key){return key==="devconsole.backupLocation.v1"?backupLocation:null;}},location:{replace(x){navigations.push(x);}},setTimeout(fn,delay){const n=++id;timers.set(n,{fn,delay});return n;},clearTimeout(n){timers.delete(n);},addEventListener(n,fn){wh[n]=fn;}};
  vm.runInNewContext(source,{window,document,fetch:fetchImpl,Date,Math,Error,Promise},{filename:"offline.html"});
  async function flush(){await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));}
  async function fire(){const x=[...timers.entries()][0];assert.ok(x,"retry is scheduled");timers.delete(x[0]);x[1].fn();await flush();return x[1].delay;}
- return {timers,dh,wh,status,retry,navigations,document,flush,fire};
+ return {timers,dh,wh,status,retry,navigations,document,nodes,flush,fire};
 }
 (async()=>{
+ const defaults=harness(async()=>{throw Error("offline");});
+ assert.equal(defaults.nodes["recovery-restore-command"].textContent,'bash "$HOME/storage/shared/TermuxPortable/restore.sh"',"blank preference uses the default portable folder");
+ const custom=harness(async()=>{throw Error("offline");},"/storage/emulated/0/Documents/My Backups");
+ assert.equal(custom.nodes["recovery-restore-command"].textContent,"bash '/storage/emulated/0/Documents/My Backups'/restore.sh","saved absolute folder is shell-quoted into the restore command");
+ assert.ok(custom.nodes["recovery-verify-command"].textContent.includes("cd -- '/storage/emulated/0/Documents/My Backups'"),"verification command uses the same saved custom folder");
  const h=harness(async()=>{throw Error("offline");});
  await h.flush();
  assert.equal([...h.timers.values()][0].delay,2000);

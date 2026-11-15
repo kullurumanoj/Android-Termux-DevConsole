@@ -954,31 +954,89 @@ def write_checksum(archive: Path, progress=None) -> Path:
 
 
 def write_portable_restore_helper(destination: Path) -> tuple[Path, Path]:
-    """Copy this non-secret restore utility and first-run commands to shared storage."""
+    """Copy a standalone Python restore utility plus a pre-Python shell bootstrap."""
     source = Path(__file__).resolve()
     script_target = destination / "termux_backup.py"
     shutil.copyfile(source, script_target)
     os.chmod(script_target, 0o600)
 
+    shell_target = destination / "restore.sh"
+    shell_script = """#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)"
+
+if [[ ! -d "$HOME/storage/shared" ]]; then
+  echo "Requesting Android shared-storage access..."
+  if command -v termux-setup-storage >/dev/null 2>&1; then
+    termux-setup-storage || true
+  fi
+fi
+if [[ ! -d "$HOME/storage/shared" ]]; then
+  echo "Shared storage is not available. Run termux-setup-storage, grant Android permission, then rerun this script."
+  exit 1
+fi
+if [[ ! -r "$SCRIPT_DIR" ]]; then
+  echo "The backup folder is not readable: $SCRIPT_DIR"
+  exit 1
+fi
+if ! command -v pkg >/dev/null 2>&1; then
+  echo "The Termux package manager is unavailable. Reinstall Termux from the same trusted distribution source."
+  exit 1
+fi
+
+# Avoid a full package upgrade during recovery; it is unnecessary and may
+# introduce unrelated interactive configuration prompts.
+if ! pkg update -y; then
+  echo "The configured Termux mirror failed. Choose a working mirror and retry."
+  if ! command -v termux-change-repo >/dev/null 2>&1; then
+    echo "termux-change-repo is unavailable. Check your Termux installation and network."
+    exit 1
+  fi
+  termux-change-repo
+  pkg update -y || {
+    echo "Package index refresh still failed. Fix the mirror/network, then rerun: bash \"$0\""
+    exit 1
+  }
+fi
+
+pkg install -y python gnupg || {
+  echo "Could not install Python and GnuPG. Fix the selected Termux mirror/network and rerun this script."
+  exit 1
+}
+command -v python >/dev/null 2>&1 || { echo "Python was not installed successfully."; exit 1; }
+command -v gpg >/dev/null 2>&1 || { echo "GnuPG was not installed successfully."; exit 1; }
+
+echo "Starting the local restore. When several backups exist, choose one from the numbered list."
+exec python "$SCRIPT_DIR/termux_backup.py" restore local "$SCRIPT_DIR"
+"""
+    shell_target.write_text(shell_script, encoding="utf-8")
+    os.chmod(shell_target, 0o700)
+
     readme_target = destination / "RESTORE-AFTER-TERMUX-REINSTALL.txt"
-    restore_script = shlex.quote(str(script_target))
-    restore_directory = shlex.quote(str(destination))
+    shell_command = "bash " + shlex.quote(str(shell_target))
+    script_command = "python " + shlex.quote(str(script_target))
     instructions = f"""ANDROID TERMUX DEVCONSOLE - PORTABLE RESTORE
 
-This folder contains an encrypted backup, its SHA-256 checksum, and a copy
-of the standalone restore utility. The utility contains no user credentials.
+This folder contains an encrypted backup, its SHA-256 checksum, a standalone
+restore utility and a shell bootstrap. The helper files contain no credentials.
 
-1. Reinstall the Termux Android app from the SAME distribution source as before.
+1. Reinstall the Termux Android app from the SAME trusted distribution source
+   and signing identity as before.
 2. Open Termux and run:
      termux-setup-storage
-   Grant shared-storage permission when Android asks.
-3. Refresh Termux and install only the local-restore prerequisites:
-     pkg update && pkg upgrade -y
-     pkg install -y python gnupg
-4. Restore the newest local snapshot:
-     python {restore_script} restore local {restore_directory}
+   Grant Android shared-storage permission when prompted.
+3. Start the self-bootstrapping restore:
+     {shell_command}
+   The shell helper refreshes package indexes (without running a full upgrade),
+   offers termux-change-repo if the configured mirror fails, installs Python
+   and GnuPG, and then starts the restore utility. You do not need to install
+   Python or GnuPG manually first.
+4. If multiple encrypted backups are present, choose the intended snapshot
+   from the numbered list showing its date, size and checksum availability.
+   The restore never silently picks the newest file when several snapshots exist.
+   Enter the SAME encryption passphrase used when the backup was made.
 
-Use the SAME encryption passphrase that was entered when the backup was made.
 The local data restore does not require a DevConsole clone or a GitHub request.
 After restoring files and packages, the helper:
 - installs missing Termux-native AAPT, AAPT2, AIDL and zipalign tools where available;
@@ -988,30 +1046,34 @@ After restoring files and packages, the helper:
   private DevConsole source checkout if it is missing or incomplete;
 - reinstalls the DevConsole launcher/dashboard and runs the toolchain doctor.
 
+Do not run the toolchain doctor before restoring the backup. Java, Javac and
+Android SDK checks are expected to fail on a fresh Termux installation. The
+restore runs the doctor after files, packages and SDK components are recovered.
+
 If the private GitHub login is missing or expired, the helper reports it and
 prints the authentication steps. Complete them in Termux with:
+     pkg install -y git gh
      gh auth login --hostname github.com --git-protocol https --web
      gh auth setup-git
 Then use the branch-aware recovery commands in the browser's offline recovery
 page or the repository's TERMUX-BACKUP-RESTORE.md guide. Do not switch blindly
 to main; the original DevConsole branch is stored in install-state when present.
 
-For a GitHub-only backup restore, install GnuPG/GitHub CLI and authenticate first:
-     pkg install -y python gnupg gh
+For a GitHub-only restore, install GitHub CLI and authenticate first:
+     pkg install -y gh
      gh auth login --hostname github.com --git-protocol https --web
-     python {restore_script} restore github
+     {script_command} restore github
 The CLI account must be able to read the private backup repository.
 
 The restore script verifies the SHA-256 checksum and GPG authentication before
 writing data. It then restores Termux configuration and packages, projects,
 the Android SDK, verified Gradle distributions, Java selection and shell paths.
 Package-manager changes, native SDK tool normalization, private repository
-cloning and the DevConsole installer happen after the filesystem transaction
-and cannot all be rolled back as one unit. Review the restore summary and any
-manual recovery instructions it prints.
+cloning and the DevConsole installer are post-commit operations and cannot all
+be rolled back as one unit. Review the restore summary and any manual steps.
 
-The helper runs the toolchain doctor automatically. To rerun it manually:
-     python {restore_script} doctor --toolchain
+To rerun the toolchain doctor after restore:
+     {script_command} doctor --toolchain
 After closing and reopening Termux, launch the dashboard with:
      android-devconsole --web
 
@@ -1028,6 +1090,8 @@ Keep the encryption passphrase separately. It is not saved in this folder.
     os.replace(temporary, readme_target)
     return script_target, readme_target
 
+
+def create_snapshot(
 
 def create_snapshot(
     password: str,
@@ -1174,31 +1238,126 @@ def latest_local_snapshot(directory_path: str | Path | None = None) -> Path:
     return candidates[0]
 
 
-def allowed_local_snapshot(value: str | None) -> Path:
+def _local_snapshot_candidates(directory: Path) -> list[Path]:
+    """List regular encrypted snapshots in newest-first order, without following symlinks."""
+    try:
+        candidates = [
+            path for path in directory.iterdir()
+            if path.name.endswith(ARCHIVE_SUFFIX)
+            and not path.is_symlink()
+            and path.is_file()
+        ]
+    except OSError as exc:
+        raise BackupError(f"Could not list local backups in {directory}: {exc}") from exc
+    return sorted(candidates, key=lambda path: path.stat().st_mtime_ns, reverse=True)
+
+
+def _snapshot_has_checksum(archive: Path) -> bool:
+    checksum = archive.with_name(archive.name + ".sha256")
+    return not checksum.is_symlink() and checksum.is_file()
+
+
+def _format_snapshot_size(size: int) -> str:
+    value = float(max(0, size))
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if value < 1024 or unit == "TiB":
+            return f"{value:.1f} {unit}"
+        value /= 1024
+    return f"{value:.1f} TiB"
+
+
+def _format_snapshot_date(archive: Path) -> str:
+    match = re.fullmatch(r"termux-devconsole-(\d{8}T\d{6}Z)" + re.escape(ARCHIVE_SUFFIX), archive.name)
+    try:
+        if match:
+            created = datetime.strptime(match.group(1), "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+            return created.astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+        return datetime.fromtimestamp(archive.stat().st_mtime).astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
+    except (OSError, ValueError, OverflowError):
+        return "date unavailable"
+
+
+def _choose_local_snapshot(directory: Path, interactive: bool = False) -> Path:
+    candidates = _local_snapshot_candidates(directory)
+    if not candidates:
+        raise BackupError(f"No local encrypted snapshots were found in {directory}.")
+
+    if len(candidates) == 1:
+        selected = candidates[0]
+        if not _snapshot_has_checksum(selected):
+            raise BackupError(
+                f"The only local snapshot is missing its checksum file: "
+                f"{selected.name}. Restore cannot continue safely."
+            )
+        say("Only one local backup was found; selecting: " + selected.name)
+        return selected
+
+    say(f"Found {len(candidates)} local encrypted backups in {directory}:")
+    for index, candidate in enumerate(candidates, 1):
+        try:
+            size = _format_snapshot_size(candidate.stat().st_size)
+        except OSError:
+            size = "size unavailable"
+        checksum_label = "checksum available" if _snapshot_has_checksum(candidate) else "CHECKSUM MISSING - not restorable"
+        say(
+            f"  {index}. {_format_snapshot_date(candidate)} · {size} · "
+            f"{candidate.name} · {checksum_label}"
+        )
+
+    if not interactive:
+        raise BackupError(
+            "Multiple local backups were found. Refusing to guess which one to restore. "
+            "Run this command in an interactive Termux terminal to choose a numbered backup, "
+            "or provide the exact encrypted archive path."
+        )
+
+    while True:
+        try:
+            choice = input("Enter the backup number to restore, or q to cancel: ").strip()
+        except (EOFError, KeyboardInterrupt) as exc:
+            raise BackupError("Backup selection was cancelled; no restore was started.") from exc
+        if choice.casefold() in ("q", "quit", "cancel"):
+            raise BackupError("Backup selection was cancelled; no restore was started.")
+        if not choice.isdigit() or not (1 <= int(choice) <= len(candidates)):
+            say(f"Enter a number from 1 to {len(candidates)}, or q to cancel.")
+            continue
+        selected = candidates[int(choice) - 1]
+        if not _snapshot_has_checksum(selected):
+            say("That backup has no checksum file and cannot be restored. Choose another entry.")
+            continue
+        say("Selected local snapshot: " + selected.name)
+        return selected
+
+
+def allowed_local_snapshot(value: str | None, interactive: bool = False) -> Path:
+    shared = shared_storage_root()
     if not value:
-        path = latest_local_snapshot()
+        requested = backup_root()
     else:
         requested = Path(value).expanduser()
         if not requested.is_absolute():
-            requested = shared_storage_root() / requested
-        path = latest_local_snapshot(requested) if requested.is_dir() else requested
+            requested = shared / requested
+
     try:
-        resolved = path.resolve(strict=True)
+        resolved = requested.resolve(strict=True)
     except OSError as exc:
-        raise BackupError("The selected local snapshot does not exist or cannot be accessed.") from exc
-    allowed = [
-        shared_storage_root(),
-        (HOME / "storage" / "downloads").resolve(),
-    ]
+        raise BackupError("The selected local snapshot or folder does not exist or cannot be accessed.") from exc
+
+    allowed = [shared, (HOME / "storage" / "downloads").resolve()]
     if not any(resolved.is_relative_to(root) for root in allowed):
         raise BackupError(
             "For safety, local restore accepts snapshots only from Android shared storage "
             "or Downloads. Termux private app storage is not supported."
         )
+
+    if resolved.is_dir():
+        return _choose_local_snapshot(resolved, interactive=interactive)
     if not resolved.is_file() or not resolved.name.endswith(ARCHIVE_SUFFIX):
-        raise BackupError("Select a DevConsole encrypted .tar.gz.gpg snapshot.")
+        raise BackupError("Select a DevConsole encrypted .tar.gz.gpg snapshot or a folder containing backups.")
     return resolved
 
+
+def github_release_tag(
 
 def github_release_tag(repo: str, requested_tag: str | None) -> str:
     if requested_tag:
@@ -3250,9 +3409,9 @@ def build_parser() -> argparse.ArgumentParser:
     backup.add_argument("--passphrase-stdin", action="store_true", help=argparse.SUPPRESS)
     backup.add_argument("--studio-preferences-stdin", action="store_true", help=argparse.SUPPRESS)
 
-    restore = sub.add_parser("restore", help="Restore the latest or a selected encrypted snapshot.")
+    restore = sub.add_parser("restore", help="Restore a selected encrypted snapshot.")
     restore.add_argument("source", choices=("local", "github"))
-    restore.add_argument("path", nargs="?", help="Local encrypted snapshot file or folder; omitted means newest snapshot in TermuxPortable.")
+    restore.add_argument("path", nargs="?", help="Local encrypted snapshot file or folder; with multiple backups, interactive terminals ask you to choose.")
     restore.add_argument("--repo", help="Private GitHub repository owner/name.")
     restore.add_argument("--tag", help="GitHub Release tag; omitted means the newest published backup.")
     restore.add_argument("--passphrase-stdin", action="store_true", help=argparse.SUPPRESS)
@@ -3286,6 +3445,17 @@ def main(argv: list[str] | None = None) -> int:
             if args.source == "github":
                 require_tools("gh")
 
+        selected_local_snapshot = None
+        if args.source == "local":
+            interactive_selection = (
+                sys.stdin.isatty()
+                and not args.passphrase_stdin
+                and os.environ.get("ANDROID_DEVCONSOLE_NONINTERACTIVE") != "1"
+            )
+            selected_local_snapshot = allowed_local_snapshot(
+                args.path, interactive=interactive_selection
+            )
+
         password = read_passphrase(
             args.passphrase_stdin,
             confirm=args.operation == "backup" and not args.passphrase_stdin,
@@ -3303,7 +3473,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 backup_command("local", None, password, include_dev_environment, args.path)
         elif args.source == "local":
-            restore_local_command(args.path, password)
+            restore_local_command(str(selected_local_snapshot), password)
         else:
             if args.path:
                 raise BackupError("For GitHub restore, use --tag TAG; a positional path is only valid for local restore.")
