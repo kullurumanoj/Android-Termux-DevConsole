@@ -47,9 +47,15 @@ run_check "Shell syntax" bash -c '
 
 run_check "Python syntax for every maintained module and test" python3 -c '
 from pathlib import Path
+server_fragments = Path("web/server-src")
 for folder in ("web", "tools", "tests"):
     for path in sorted(Path(folder).rglob("*.py")):
+        # These intentionally indented files are ordered class-body fragments;
+        # their assembled runtime bundle is compiled below instead.
+        if path.is_relative_to(server_fragments):
+            continue
         compile(path.read_text(encoding="utf-8"), str(path), "exec")
+compile(Path("web/server.py").read_text(encoding="utf-8"), "web/server.py", "exec")
 wrapper = Path("tools/aapt2-compat")
 compile(wrapper.read_text(encoding="utf-8"), str(wrapper), "exec")
 '
