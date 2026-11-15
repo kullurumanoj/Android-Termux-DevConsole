@@ -1,6 +1,6 @@
 "use strict";
 
-const CACHE_NAME = "devconsole-studio-offline-v8";
+const CACHE_NAME = "devconsole-studio-offline-v9";
 const OFFLINE_URL = new URL("/offline.html", self.registration.scope).toString();
 
 self.addEventListener("install", event => {

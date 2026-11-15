@@ -223,7 +223,18 @@ function updateRecoveryCommands(){
  const restore=document.getElementById("recovery-restore-command");
  const doctor=document.getElementById("recovery-doctor-command");
  if(label)label.textContent=folder.label;
- if(verify)verify.textContent="cd -- "+folder.expression+" && ls -lh termux-devconsole-*.tar.gz.gpg termux-devconsole-*.tar.gz.gpg.sha256 termux_backup.py RESTORE-AFTER-TERMUX-REINSTALL.txt && sha256sum -c termux-devconsole-*.tar.gz.gpg.sha256";
+ if(verify)verify.textContent=[
+  "cd -- "+folder.expression,
+  "set -e",
+  "shopt -s nullglob",
+  "archives=(termux-devconsole-*.tar.gz.gpg)",
+  "if [ \"\${#archives[@]}\" -eq 0 ]; then echo \"No encrypted backups found\"; exit 1; fi",
+  "for archive in \"\${archives[@]}\"; do",
+  "  [ -f \"$archive.sha256\" ] || { echo \"MISSING CHECKSUM: $archive\"; exit 1; }",
+  "  sha256sum -c \"$archive.sha256\"",
+  "done",
+  "[ -f termux_backup.py ] && [ -f restore.sh ] && echo \"Restore helpers present\""
+ ].join("\n");
  if(restore)restore.textContent=[
   "BACKUP_DIR="+folder.expression,
   'if [ -f "$BACKUP_DIR/restore.sh" ]; then',
@@ -254,7 +265,7 @@ function updateRecoveryCommands(){
   "  done",
   "fi"
  ].join("\n");
- if(doctor)doctor.textContent="python "+folder.expression+"/termux_backup.py doctor --toolchain";
+ if(doctor)doctor.textContent="command -v android-devconsole && android-devconsole doctor --toolchain";
 }
 updateRecoveryCommands();
 window.addEventListener("storage",event=>{

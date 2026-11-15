@@ -138,6 +138,8 @@ Termux package versions are reinstalled from current repositories where availabl
 
 Android deletes Termux's private app data on uninstall. Keep the local archive in Android shared storage and/or the GitHub Release; never keep the only copy under Termux's private home.
 
+Before uninstalling Termux, update DevConsole to the latest commit on the intended branch, run `bash install.sh`, open the dashboard online once so the latest offline recovery page is cached, run `termux-setup-storage` if needed, and create a fresh regular full local backup (not `--lightweight`). Verify every archive checksum and confirm `restore.sh` is beside the new backup. Keep the passphrase separately and preferably store a second encrypted copy off-device.
+
 After reinstalling Termux from the **same distribution source/signing identity** used previously:
 
 1. Open Termux and complete its first launch.
@@ -153,7 +155,7 @@ For a custom backup folder, run restore.sh from that folder. The generated RESTO
 
 The encrypted data restore itself uses the local snapshot and does not need a DevConsole clone or GitHub request. After restoring packages and files, the helper attempts to recover the DevConsole source checkout from the saved `UPDATE_BRANCH` and reinstall its launcher/dashboard. It reuses the restored GitHub CLI login. If the private repository cannot be cloned (for example, because the saved login is missing or expired), the helper prints the exact authentication and clone recovery steps. A GitHub backup also keeps a local encrypted copy, so the same local restore command is available as long as the phone's shared storage remains intact.
 
-5. Review the restore summary. It reports whether the native ARM64 tools were repaired, whether DevConsole was installed, and the automatic toolchain-doctor result. If GitHub authentication was unavailable, resolve the printed login/clone instructions before continuing.
+4. Review the restore summary. It reports whether the native ARM64 tools were repaired, whether DevConsole was installed, and the automatic toolchain-doctor result. If GitHub authentication was unavailable, resolve the printed login/clone instructions before continuing.
 
 If the private DevConsole checkout still needs to be installed, run this fallback in Termux. It reads the saved branch instead of forcing `main`:
 
@@ -173,8 +175,9 @@ bash install.sh
 hash -r
 ```
 
-6. Close and reopen Termux so the reconstructed shell environment is loaded, then launch the dashboard:
+5. Close and reopen Termux so the reconstructed shell environment is loaded, then verify the launcher/toolchain if needed and launch the dashboard:
 
+    command -v android-devconsole && android-devconsole doctor --toolchain
     android-devconsole --web
 
 For a later toolchain recheck:
