@@ -78,6 +78,90 @@ def say(message: str) -> None:
     print(message, flush=True)
 
 
+def sanitize_studio_preferences(value: object) -> dict:
+    """Accept only non-secret DevConsole Studio preferences from the dashboard."""
+    if not isinstance(value, dict) or value.get("version") != 1:
+        raise BackupError("The saved Studio preferences have an unsupported format.")
+
+    def valid_slug(slug: object) -> bool:
+        return isinstance(slug, str) and bool(re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", slug))
+
+    theme = value.get("theme", "system")
+    if theme not in ("light", "dark", "system"):
+        raise BackupError("The saved Studio theme preference is invalid.")
+
+    selected = value.get("selected_project", "")
+    if selected and not valid_slug(selected):
+        raise BackupError("The saved Studio project preference is invalid.")
+
+    branches_input = value.get("branches", {})
+    builds_input = value.get("build_tasks", {})
+    if not isinstance(branches_input, dict) or not isinstance(builds_input, dict):
+        raise BackupError("The saved Studio project preferences are invalid.")
+    if len(branches_input) > 40 or len(builds_input) > 40:
+        raise BackupError("Too many saved Studio project preferences were supplied.")
+
+    branches = {}
+    for slug, branch in branches_input.items():
+        if not valid_slug(slug) or not isinstance(branch, str) or len(branch) > 255:
+            raise BackupError("A saved Studio branch preference is invalid.")
+        if branch and (branch.startswith("-") or any(ord(char) < 32 for char in branch)):
+            raise BackupError("A saved Studio branch preference contains unsupported characters.")
+        branches[slug] = branch
+
+    build_tasks = {}
+    for slug, task in builds_input.items():
+        if not valid_slug(slug) or task not in ("build", "release"):
+            raise BackupError("A saved Studio build preference is invalid.")
+        build_tasks[slug] = task
+
+    navigation = value.get("navigation", {})
+    if not isinstance(navigation, dict):
+        navigation = {}
+    step = navigation.get("step", 1)
+    if not isinstance(step, int) or isinstance(step, bool) or step not in (1, 2, 3, 4, 5):
+        step = 1
+    return {
+        "version": 1,
+        "theme": theme,
+        "selected_project": selected,
+        "branches": branches,
+        "build_tasks": build_tasks,
+        "navigation": {"view": "workflow", "step": step},
+    }
+
+
+def save_studio_preferences_from_stdin() -> None:
+    """Store the dashboard's safe, portable preferences before archiving HOME."""
+    raw = sys.stdin.readline()
+    if raw == "":
+        raise BackupError("The dashboard did not supply its Studio preferences.")
+    raw = raw.rstrip("\r\n")
+    if not raw or len(raw.encode("utf-8")) > 16_384:
+        raise BackupError("The saved Studio preferences are empty or too large.")
+    try:
+        preferences = sanitize_studio_preferences(json.loads(raw))
+    except json.JSONDecodeError as exc:
+        raise BackupError("The saved Studio preferences are not valid JSON.") from exc
+
+    directory = HOME / ".config" / "android-devconsole"
+    destination = directory / "studio-preferences.json"
+    if directory.is_symlink() or destination.is_symlink():
+        raise BackupError("Refusing to write Studio preferences through a symbolic link.")
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(directory, 0o700)
+    if destination.exists() and not destination.is_file():
+        raise BackupError("The saved Studio preferences path is not a regular file.")
+    temporary = directory / (".studio-preferences-" + str(os.getpid()) + ".tmp")
+    try:
+        temporary.write_text(json.dumps(preferences, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+    say("DevConsole Studio theme, selected project, branch and build preferences saved for this backup.")
+
+
 def emit_progress(percent: int, phase: str) -> None:
     """Emit a compact machine-readable progress record for the dashboard."""
     value = max(0, min(100, int(percent)))
@@ -592,6 +676,7 @@ def collect_manifest(packages: list[str], include_dev_environment: bool = True) 
             "Termux HOME, projects and Git history",
             "shell and application configuration",
             "GitHub CLI authentication, SSH keys and local signing keystores",
+            "DevConsole Studio theme, selected project, branch and build preferences",
             "Termux package inventory and selected Java executable",
             "Android SDK under PREFIX/opt/android-sdk, including installed platforms, Build Tools, command-line tools and custom ARM64 utilities",
             "Verified Gradle distribution archives and extracted Gradle installations, excluding dependency caches and daemon state",
@@ -2549,6 +2634,7 @@ def build_parser() -> argparse.ArgumentParser:
     backup.add_argument("--lightweight", action="store_true",
                         help="Explicitly omit the Android SDK and Gradle distributions.")
     backup.add_argument("--passphrase-stdin", action="store_true", help=argparse.SUPPRESS)
+    backup.add_argument("--studio-preferences-stdin", action="store_true", help=argparse.SUPPRESS)
 
     restore = sub.add_parser("restore", help="Restore the latest or a selected encrypted snapshot.")
     restore.add_argument("source", choices=("local", "github"))
@@ -2580,6 +2666,10 @@ def main(argv: list[str] | None = None) -> int:
             confirm=args.operation == "backup" and not args.passphrase_stdin,
         )
         if args.operation == "backup":
+            if args.studio_preferences_stdin:
+                if not args.passphrase_stdin:
+                    raise BackupError("Dashboard preferences may only be supplied with passphrase-stdin.")
+                save_studio_preferences_from_stdin()
             include_dev_environment = not args.lightweight
             if not include_dev_environment:
                 say("LIGHTWEIGHT backup selected: Android SDK and Gradle distributions will be omitted.")
