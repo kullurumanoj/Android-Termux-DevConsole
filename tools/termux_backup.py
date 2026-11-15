@@ -81,7 +81,7 @@ def say(message: str) -> None:
 def emit_progress(percent: int, phase: str) -> None:
     """Emit a compact machine-readable progress record for the dashboard."""
     value = max(0, min(100, int(percent)))
-    label = str(phase).replace("|", " ").replace("\\r", " ").replace("\\n", " ").strip()[:100]
+    label = str(phase).replace("|", " ").replace(chr(13), " ").replace(chr(10), " ").strip()[:100]
     print(f"DEVCONSOLE_PROGRESS|{value}|{label}", flush=True)
 
 
