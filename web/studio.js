@@ -289,6 +289,7 @@
  let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false,validationOptionProfileSlug="",buildPreferenceProfileSlug="",lastBuildTask="build";
  let branchFetchInProgress=false,branchFetchRequired=true,branchFetchMessage="",branchFetchCompletedAt=0,sourceSyncInProgress=false,forceFreshSync=false;
  let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
+ // Jobs can overlap while the server queues shared Termux operations.
  const pollingJobs=new Map();
  let githubRepositories=[],githubImportLoading=false;
  let jdkInspection=null,jdkLastLoadedSlug="",jdkLoading=false,jdkInstalling=false,jdkRepairing=false,jdkManagerMissing=false,buildSubmitting=false;
@@ -1177,7 +1178,7 @@ function formatBytes(bytes){
    throw error;
  }
   }
-async function restoreBuildProgress(){
+ async function restoreBuildProgress(){
   // Always reconcile against the server by this tab's remembered run ID, even
   // when an existing poll loop is still alive after the app was backgrounded.
   // A different tab's active job is never discovered from the server-wide list.
