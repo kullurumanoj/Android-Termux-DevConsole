@@ -360,6 +360,119 @@ def _backup_shared_directory(relative_path: str = "") -> dict:
     }
 
 
+def _backup_storage_directory(requested_path: str = "") -> tuple[Path, Path, tuple[str, ...]]:
+    """Resolve a backup folder strictly inside Android shared storage."""
+    shared_link = Path.home() / "storage" / "shared"
+    if not shared_link.is_dir():
+        raise FileNotFoundError(
+            "Android shared storage is not ready. Run termux-setup-storage and grant permission."
+        )
+    shared = shared_link.resolve(strict=True)
+    if not os.access(shared, os.R_OK | os.X_OK):
+        raise PermissionError("Termux cannot read Android shared storage. Check storage permission.")
+
+    raw = requested_path.strip()
+    if len(raw) > 2048 or any(character in raw for character in ("\x00", "\n", "\r")):
+        raise ValueError("Choose a valid folder inside Android shared storage.")
+    if not raw:
+        parts = ("TermuxPortable",)
+    else:
+        candidate = Path(raw).expanduser()
+        if candidate.is_absolute():
+            try:
+                relative = candidate.resolve(strict=False).relative_to(shared)
+            except (ValueError, OSError, RuntimeError) as exc:
+                raise ValueError("The backup folder must remain inside Android shared storage.") from exc
+            parts = relative.parts
+        else:
+            if "\\" in raw or raw.startswith("/"):
+                raise ValueError("Choose a folder inside Android shared storage.")
+            parts = tuple(raw.split("/"))
+    if any(part in ("", ".", "..") for part in parts):
+        raise ValueError("The selected backup folder path is invalid.")
+
+    directory = shared
+    for part in parts:
+        directory = directory / part
+        if directory.is_symlink():
+            raise ValueError("Backup management does not follow symbolic links.")
+    if directory.exists():
+        if not directory.is_dir():
+            raise FileNotFoundError("The selected backup location is not a folder.")
+        directory = directory.resolve(strict=True)
+        try:
+            directory.relative_to(shared)
+        except ValueError as exc:
+            raise ValueError("The selected backup folder must remain inside Android shared storage.") from exc
+        if not os.access(directory, os.R_OK | os.X_OK):
+            raise PermissionError("Termux cannot read the selected backup folder.")
+    return shared, directory, parts
+
+
+def _list_backup_snapshots(requested_path: str = "") -> dict:
+    """List completed DevConsole snapshots without decrypting their contents."""
+    _shared, directory, parts = _backup_storage_directory(requested_path)
+    snapshots = []
+    total_bytes = 0
+    if directory.is_dir():
+        snapshot_pattern = re.compile(r"^termux-devconsole-(\d{8}T\d{6}Z)\.tar\.gz\.gpg$")
+        try:
+            candidates = list(directory.iterdir())
+        except OSError as exc:
+            raise PermissionError("Termux could not read the selected backup folder.") from exc
+        for candidate in candidates:
+            match = snapshot_pattern.fullmatch(candidate.name)
+            if not match or candidate.is_symlink() or not candidate.is_file():
+                continue
+            try:
+                stat_result = candidate.stat()
+                created_at = datetime.strptime(
+                    match.group(1), "%Y%m%dT%H%M%SZ"
+                ).replace(tzinfo=timezone.utc).isoformat()
+                checksum = candidate.with_name(candidate.name + ".sha256")
+                checksum_present = (
+                    not checksum.is_symlink() and checksum.is_file()
+                )
+            except (OSError, ValueError):
+                continue
+            size_bytes = int(stat_result.st_size)
+            total_bytes += size_bytes
+            snapshots.append({
+                "name": candidate.name,
+                "relative_path": "/".join((*parts, candidate.name)),
+                "size_bytes": size_bytes,
+                "created_at": created_at,
+                "checksum_present": checksum_present,
+            })
+    snapshots.sort(key=lambda item: (item["created_at"], item["name"]), reverse=True)
+    return {
+        "path": str(directory),
+        "relative_folder": "/".join(parts),
+        "items": snapshots,
+        "total_bytes": total_bytes,
+    }
+
+
+def _delete_backup_snapshot(requested_path: str, name: str) -> dict:
+    """Delete one named encrypted snapshot and its checksum, never arbitrary files."""
+    if not re.fullmatch(r"termux-devconsole-\d{8}T\d{6}Z\.tar\.gz\.gpg", name):
+        raise ValueError("Select a valid DevConsole backup file.")
+    _shared, directory, _parts = _backup_storage_directory(requested_path)
+    archive = directory / name
+    if archive.is_symlink() or not archive.is_file():
+        raise FileNotFoundError("The selected backup no longer exists.")
+    checksum = archive.with_name(archive.name + ".sha256")
+    if checksum.exists() and (checksum.is_symlink() or not checksum.is_file()):
+        raise ValueError("The backup checksum path is not a regular file.")
+    size_bytes = int(archive.stat().st_size)
+    archive.unlink()
+    try:
+        checksum.unlink()
+    except FileNotFoundError:
+        pass
+    return {"name": name, "size_bytes": size_bytes}
+
+
 def _jdk_project_directory(values: dict[str, str], state: dict) -> Path:
     """Resolve the Android Gradle root from the isolated worktree, then source checkout."""
     relative = values.get("GRADLE_PROJECT_DIR", "")
