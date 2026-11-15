@@ -112,7 +112,7 @@
   syncOperationControls("backup",dock.dataset.state,!!$("operationLog").textContent.trim());
  }
  function beginOperation(purpose,title,detail){
-  activeOperationPurpose=purpose||"action";activeOperationTitle=title||"Working…";activeOperationJobId="";lastJobId="";lastJobPurpose=activeOperationPurpose;lastLog="";mountOperationDock(activeOperationPurpose);
+  activeOperationPurpose=purpose||"action";activeOperationTitle=title||"Working…";activeOperationJobId="";mountOperationDock(activeOperationPurpose);
   const d=$("operationDock");d.classList.remove("hidden");d.dataset.state="queued";d.dataset.purpose=activeOperationPurpose;
   const backupView=document.body.dataset.appView==="tools"&&$("backupView")&&!$("backupView").classList.contains("hidden");
   d.dataset.expanded=activeOperationPurpose==="backup"&&backupView?"true":"false";
