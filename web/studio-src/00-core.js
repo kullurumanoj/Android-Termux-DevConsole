@@ -291,6 +291,7 @@
  let jdkInspection=null,jdkLastLoadedSlug="",jdkLoading=false,jdkInstalling=false,jdkRepairing=false,jdkManagerMissing=false,buildSubmitting=false;
  const PROJECT_STORAGE_KEY="devconsole.selectedProjectSlug";
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
+ const LAST_RESULT_SCREEN_STORAGE_KEY="devconsole.lastBuildResultScreen.v1";
  const BRANCH_WORKFLOW_STORAGE_KEY="devconsole.branchWorkflowState.v1";
  let selectedProfileSlug="",projectSelectionPromise=null,projectSelectionSlug="",branchWorkflowStateLoadedForSlug="";
  let connectionLost=false,pendingBuildScreenRestore=false,diagnosticsFlushInProgress=false;
@@ -323,6 +324,26 @@
  }
  connectionLost=hasUnresolvedClientDisconnect();
  pendingBuildScreenRestore=connectionLost&&!!rememberedBuildJob();
+ function rememberResultsScreenPreference(){
+  try{
+   if(lastJobPurpose==="build"&&jobDone&&lastBuildJobId){
+    localStorage.setItem(LAST_RESULT_SCREEN_STORAGE_KEY,JSON.stringify({
+     version:1,project:selectedProfileSlug||"",job:lastBuildJobId
+    }));
+   }
+  }catch(_){}
+ }
+ function shouldRestoreResultsScreen(){
+  try{
+   const saved=JSON.parse(localStorage.getItem(LAST_RESULT_SCREEN_STORAGE_KEY)||"null");
+   return !!saved&&saved.version===1&&saved.project===(selectedProfileSlug||"")&&
+    typeof saved.job==="string"&&!!lastBuildJobId&&saved.job===lastBuildJobId&&
+    lastJobPurpose==="build"&&jobDone&&isTerminalJob(lastBuildStatus);
+  }catch(_){return false;}
+ }
+ function clearResultsScreenPreference(){
+  try{localStorage.removeItem(LAST_RESULT_SCREEN_STORAGE_KEY);}catch(_){}
+ }
  function persistTabNavigation(state){
   try{sessionStorage.setItem(NAVIGATION_STORAGE_KEY,JSON.stringify({version:1,...state}));}catch(_){}
  }
@@ -361,7 +382,9 @@
  function branchWorkflowStorageKey(slug){return BRANCH_WORKFLOW_STORAGE_KEY+"."+(slug||"");}
  function saveBranchWorkflowState(){
   if(!selectedProfileSlug)return;
-  try{sessionStorage.setItem(branchWorkflowStorageKey(selectedProfileSlug),JSON.stringify({branch:selectedBranch||"",fetchedAt:branchFetchCompletedAt||0}));}catch(_){}
+  try{sessionStorage.setItem(branchWorkflowStorageKey(selectedProfileSlug),JSON.stringify({
+   branch:selectedBranch||"",fetchedAt:branchFetchCompletedAt||0,freshSyncRequired:!!forceFreshSync
+  }));}catch(_){}
  }
  function setSelectedProject(slug){
   const next=slug||"",changed=next!==selectedProfileSlug;
@@ -374,6 +397,7 @@
     selectedBranch=saved&&typeof saved.branch==="string"?saved.branch:"";
     branchFetchCompletedAt=saved&&Number.isFinite(saved.fetchedAt)?saved.fetchedAt:0;
     branchFetchRequired=!branchFetchCompletedAt;
+    forceFreshSync=!!(saved&&saved.freshSyncRequired);
     branchSelectionManual=!!selectedBranch;
     synced=false;
    }
