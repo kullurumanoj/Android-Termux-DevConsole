@@ -52,6 +52,41 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def apk_badging(path: Path) -> tuple[subprocess.CompletedProcess[str] | None, str, list[str], bool]:
+    """Read APK metadata with native AAPT first and AAPT2 as a portable fallback.
+
+    A restored SDK may contain host x86-64 binaries on an ARM64 Termux device.
+    An Exec format error from that AAPT must not prevent trying Termux's native
+    AAPT2, which supports the same `dump badging` manifest inspection.
+    """
+    failures: list[str] = []
+    found_tool = False
+    candidates = (
+        ("aapt", "AAPT", ["dump", "badging", str(path)]),
+        ("aapt2", "AAPT2", ["dump", "badging", str(path)]),
+    )
+    seen: set[str] = set()
+    for name, label, arguments in candidates:
+        executable = find_tool(name)
+        if not executable:
+            continue
+        resolved = str(Path(executable).resolve(strict=False))
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        found_tool = True
+        try:
+            result = run([executable, *arguments])
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            failures.append(label + " could not run: " + str(exc))
+            continue
+        if result.returncode == 0:
+            return result, label, failures, found_tool
+        detail = (result.stderr or result.stdout).strip().splitlines()
+        failures.append(label + " metadata dump failed" + (": " + detail[0][:300] if detail else ""))
+    return None, "", failures, found_tool
+
+
 def fingerprint(text: str) -> str:
     patterns = (
         r"(?i)certificate\s+SHA-256\s+digest\s*:\s*([0-9a-f:]{64,95})",
@@ -158,48 +193,46 @@ def validate(path: Path, kind: str, expected_signer: str = "",
             else:
                 result["checks"]["expected_signer"] = "not_verified"
                 required_missing.append("apksigner signer fingerprint output")
-        aapt = find_tool("aapt")
-        if aapt:
-            metadata = run([aapt, "dump", "badging", str(path)])
-            if metadata.returncode == 0:
-                match = re.search(r"^package:\s+name='([^']+)'(?:\s+versionCode='([^']*)')?(?:\s+versionName='([^']*)')?", metadata.stdout, re.M)
-                if match:
-                    result["package_id"] = match.group(1)
-                    result["version_code"] = match.group(2) or ""
-                    result["version_name"] = match.group(3) or ""
-                    result["checks"]["metadata"] = "passed"
-                    if expected_package and result["package_id"] != expected_package:
-                        result["checks"]["metadata"] = "mismatch"
-                        result["errors"].append("APK package ID does not match the configured expected package.")
-                        invalid = True
-                    version_mismatches = []
-                    if expected_version_name and result["version_name"] != expected_version_name:
-                        version_mismatches.append("version name")
-                    if expected_version_code and result["version_code"] != expected_version_code:
-                        version_mismatches.append("version code")
-                    if version_mismatches:
-                        result["checks"]["expected_version"] = "mismatch"
-                        result["errors"].append("APK " + " and ".join(version_mismatches) + " does not match the configured project profile.")
-                        invalid = True
-                    elif expected_version_name or expected_version_code:
-                        result["checks"]["expected_version"] = "matched"
-                else:
-                    result["checks"]["metadata"] = "incomplete"
-                    if require_metadata or expected_package or expected_version_name or expected_version_code:
-                        required_missing.append("parseable APK package metadata")
-                        if expected_version_name or expected_version_code:
-                            result["checks"]["expected_version"] = "not_verified"
+        metadata, metadata_tool, metadata_failures, metadata_tool_found = apk_badging(path)
+        if metadata is not None:
+            match = re.search(r"^package:\s+name='([^']+)'(?:\s+versionCode='([^']*)')?(?:\s+versionName='([^']*)')?", metadata.stdout, re.M)
+            if match:
+                result["package_id"] = match.group(1)
+                result["version_code"] = match.group(2) or ""
+                result["version_name"] = match.group(3) or ""
+                result["checks"]["metadata"] = "passed"
+                result["checks"]["metadata_tool"] = metadata_tool.lower()
+                if expected_package and result["package_id"] != expected_package:
+                    result["checks"]["metadata"] = "mismatch"
+                    result["errors"].append("APK package ID does not match the configured expected package.")
+                    invalid = True
+                version_mismatches = []
+                if expected_version_name and result["version_name"] != expected_version_name:
+                    version_mismatches.append("version name")
+                if expected_version_code and result["version_code"] != expected_version_code:
+                    version_mismatches.append("version code")
+                if version_mismatches:
+                    result["checks"]["expected_version"] = "mismatch"
+                    result["errors"].append("APK " + " and ".join(version_mismatches) + " does not match the configured project profile.")
+                    invalid = True
+                elif expected_version_name or expected_version_code:
+                    result["checks"]["expected_version"] = "matched"
             else:
                 result["checks"]["metadata"] = "incomplete"
                 if require_metadata or expected_package or expected_version_name or expected_version_code:
-                    required_missing.append("aapt APK metadata")
+                    required_missing.append("parseable APK package metadata from AAPT or AAPT2")
                     if expected_version_name or expected_version_code:
                         result["checks"]["expected_version"] = "not_verified"
-        elif require_metadata or expected_package or expected_version_name or expected_version_code:
-            required_missing.append("aapt")
-            result["checks"]["metadata"] = "not_verified"
-            if expected_version_name or expected_version_code:
-                result["checks"]["expected_version"] = "not_verified"
+        else:
+            result["checks"]["metadata"] = "incomplete"
+            if metadata_failures:
+                result["errors"].extend(("APK metadata: " + item)[:1000] for item in metadata_failures)
+            if require_metadata or expected_package or expected_version_name or expected_version_code:
+                required_missing.append(
+                    "AAPT or AAPT2 APK metadata" if metadata_tool_found else "AAPT or AAPT2"
+                )
+                if expected_version_name or expected_version_code:
+                    result["checks"]["expected_version"] = "not_verified"
     else:
         expected_bundletool = re.sub(r"[^0-9a-f]", "", bundletool_sha256.lower())
         if bundletool_sha256 and not re.fullmatch(r"[0-9a-f]{64}", expected_bundletool):
