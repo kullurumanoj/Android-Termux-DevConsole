@@ -211,7 +211,9 @@
    $("backupCreateFeedback").textContent=value
     ?"Custom local backup folder: "+value
     :"Default local backup folder: ~/storage/shared/TermuxPortable";
+   loadBackupSnapshots(true);
   });
+  $("refreshBackupSnapshots").onclick=()=>loadBackupSnapshots();
   $("backupLocalButton").onclick=()=>submitBackupAction("backup-local","backupLocalButton");
   $("backupGithubButton").onclick=()=>submitBackupAction("backup-github","backupGithubButton");
   $("restoreLocalButton").onclick=()=>submitBackupAction("restore-local","restoreLocalButton");
