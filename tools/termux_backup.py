@@ -2570,28 +2570,36 @@ def repair_sdk_native_tools() -> list[str]:
         problems.append("SDK native-tools path is not a normal directory: " + str(native_dir))
         native_dir = None
     elif not native_dir.exists():
-        native_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            native_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            problems.append("Could not create SDK native-tools directory: " + str(exc))
+            native_dir = None
 
     for tool, source in native_sources.items():
         if native_dir is not None:
             native_target = native_dir / tool
-            if native_target.is_symlink() and native_target.resolve(strict=False) == source:
-                pass
-            elif native_target.exists() or native_target.is_symlink():
-                machine = _elf_machine(native_target)
-                if machine == 62:
-                    backup = native_dir / (tool + ".google-x86_64")
-                    if not backup.exists():
-                        shutil.copy2(native_target, backup)
-                    _atomic_sdk_symlink(source, native_target)
-                    say("Preserved x86-64 native-tools/" + tool + " and linked the Termux ARM64 executable.")
-                elif machine == 183:
+            try:
+                if native_target.is_symlink() and native_target.resolve(strict=False) == source:
                     pass
+                elif native_target.exists() or native_target.is_symlink():
+                    machine = _elf_machine(native_target)
+                    if machine == 62:
+                        backup = native_dir / (tool + ".google-x86_64")
+                        if backup.exists() or backup.is_symlink():
+                            if backup.is_symlink() or not backup.is_file():
+                                raise BackupError("Existing native-tools backup is not a regular file: " + str(backup))
+                        else:
+                            shutil.copy2(native_target, backup)
+                        _atomic_sdk_symlink(source, native_target)
+                        say("Preserved x86-64 native-tools/" + tool + " and linked the Termux ARM64 executable.")
+                    elif machine != 183:
+                        problems.append("Left unrecognized SDK native tool untouched: " + str(native_target))
                 else:
-                    problems.append("Left unrecognized SDK native tool untouched: " + str(native_target))
-            else:
-                _atomic_sdk_symlink(source, native_target)
-                say("Installed Termux ARM64 native-tools/" + tool + ".")
+                    _atomic_sdk_symlink(source, native_target)
+                    say("Installed Termux ARM64 native-tools/" + tool + ".")
+            except (OSError, BackupError) as exc:
+                problems.append("Could not normalize native-tools/" + tool + ": " + str(exc))
 
         build_tools = sdk / "build-tools"
         if not build_tools.is_dir():
@@ -2611,11 +2619,17 @@ def repair_sdk_native_tools() -> list[str]:
                 problems.append("Left unrecognized Build Tools executable untouched: " + str(target))
                 continue
             backup = build_dir / (tool + ".google-x86_64")
-            if not backup.exists() and not backup.is_symlink():
-                shutil.copy2(target, backup)
-                say("Preserved original Google x86-64 binary: " + str(backup))
-            _atomic_sdk_symlink(source, target)
-            say("Replaced incompatible SDK " + tool + " with the Termux ARM64 executable in " + build_dir.name + ".")
+            try:
+                if backup.exists() or backup.is_symlink():
+                    if backup.is_symlink() or not backup.is_file():
+                        raise BackupError("Existing preserved binary is not a regular file: " + str(backup))
+                else:
+                    shutil.copy2(target, backup)
+                    say("Preserved original Google x86-64 binary: " + str(backup))
+                _atomic_sdk_symlink(source, target)
+                say("Replaced incompatible SDK " + tool + " with the Termux ARM64 executable in " + build_dir.name + ".")
+            except (OSError, BackupError) as exc:
+                problems.append("Could not replace SDK " + tool + " in " + build_dir.name + ": " + str(exc))
 
     return problems
 
@@ -2820,11 +2834,14 @@ def _is_devconsole_repository(root: Path) -> bool:
         return False
     if shutil.which("git") is None:
         return False
-    inside = capture(["git", "-C", str(root), "rev-parse", "--is-inside-work-tree"], timeout=20)
-    if inside.returncode != 0 or inside.stdout.strip() != "true":
-        return False
-    remote = capture(["git", "-C", str(root), "remote", "get-url", "origin"], timeout=20)
-    if remote.returncode != 0:
+    try:
+        inside = capture(["git", "-C", str(root), "rev-parse", "--is-inside-work-tree"], timeout=20)
+        if inside.returncode != 0 or inside.stdout.strip() != "true":
+            return False
+        remote = capture(["git", "-C", str(root), "remote", "get-url", "origin"], timeout=20)
+        if remote.returncode != 0:
+            return False
+    except (BackupError, OSError):
         return False
     value = remote.stdout.strip().lower().removesuffix(".git").rstrip("/")
     return value in {
@@ -2905,7 +2922,11 @@ def rerun_devconsole_installer() -> bool:
         if branch_check.returncode != 0:
             say("The saved DevConsole branch name is invalid; using the repository default branch main.")
             branch = "main"
-        destination = _devconsole_clone_destination(saved_root)
+        try:
+            destination = _devconsole_clone_destination(saved_root)
+        except BackupError as exc:
+            say("DevConsole source clone was skipped: " + str(exc))
+            return False
         say("Cloning kullurumanoj/Android-Termux-DevConsole branch " + branch + " into " + str(destination))
         old_prompt = os.environ.get("GIT_TERMINAL_PROMPT")
         os.environ["GIT_TERMINAL_PROMPT"] = "0"
