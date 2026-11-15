@@ -1326,8 +1326,14 @@ class DevConsoleRecoveryTests(unittest.TestCase):
                  patch.object(backup, "say"):
                 self.assertTrue(backup.rerun_devconsole_installer())
 
-            package_setup = next(command for command in captured if command[:2] == ["pkg", "install"])
-            self.assertEqual(package_setup, ["pkg", "install", "-y", "git", "gh"])
+            package_setups = [command for command in captured if command[:2] == ["pkg", "install"]]
+            self.assertEqual(
+                package_setups,
+                [
+                    ["pkg", "install", "-y", "git", "coreutils", "findutils", "python"],
+                    ["pkg", "install", "-y", "gh"],
+                ],
+            )
             clone = next(command for command in captured if command[:2] == ["git", "clone"])
             self.assertEqual(clone[3], branch)
             self.assertEqual(launched, [str(source / "install.sh")])
