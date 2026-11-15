@@ -36,6 +36,7 @@
    setBackupDockScreen(false);
    activeStep=n;
    if(persistNavigation)persistTabNavigation({view:"workflow",step:n});
+   if(n===5)rememberResultsScreenPreference();
    recordClientDiagnostic("navigation","workflow-step-"+n);
    if(n===4&&executionMode!=="github")loadJdkSettings().catch(error=>{const feedback=$("jdkFeedback");if(feedback)feedback.textContent=error.message;});
    const studioVisible=n===1;
