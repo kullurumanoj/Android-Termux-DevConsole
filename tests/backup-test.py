@@ -913,8 +913,8 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
                 "aidl": b"original-google-aidl",
                 "zipalign": b"original-google-zipalign",
             }
-            for tool, content in preserved.items():
-                (build / (tool + ".google-x86_64")).write_bytes(content)
+            for tool, data in preserved.items():
+                (build / (tool + ".google-x86_64")).write_bytes(data)
 
             def fake_elf_machine(path):
                 try:
@@ -927,10 +927,10 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
                     return 62  # EM_X86_64
                 return None
 
-            with patch.object(backup, "PREFIX", prefix), \\
-                 patch.object(backup.platform, "machine", return_value="aarch64"), \\
-                 patch.object(backup, "_elf_machine", side_effect=fake_elf_machine):
-                problems = backup.repair_sdk_native_tools()
+            with patch.object(backup, "PREFIX", prefix):
+                with patch.object(backup.platform, "machine", return_value="aarch64"):
+                    with patch.object(backup, "_elf_machine", side_effect=fake_elf_machine):
+                        problems = backup.repair_sdk_native_tools()
 
             self.assertEqual(problems, [])
             for tool in tool_names:
@@ -944,8 +944,8 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
                 self.assertEqual(native_tool.resolve(), native_sources[tool], tool)
 
             self.assertEqual((build / "aapt.google-x86_64").read_bytes(), b"original-google-aapt")
-            for tool, content in preserved.items():
-                self.assertEqual((build / (tool + ".google-x86_64")).read_bytes(), content)
+            for tool, data in preserved.items():
+                self.assertEqual((build / (tool + ".google-x86_64")).read_bytes(), data)
 
     def test_invalid_partial_sdk_does_not_replace_working_sdk(self):
         with tempfile.TemporaryDirectory() as temp:
