@@ -156,6 +156,7 @@
   $("operationMinimize").classList.toggle("hidden",purpose!=="backup"||compact);
  }
  function operationFailure(message,unknown=false,purpose=activeOperationPurpose){
+  if(purpose!==activeOperationPurpose)return;
   const d=$("operationDock"),status=unknown?"missing":"failed",detail=String(message||"Operation could not be confirmed.");
   d.dataset.state=unknown?"unknown":"failed";d.setAttribute("aria-busy","false");$("operationActivity").dataset.state="failed";
   if(purpose==="backup"){$("operationEta").textContent="Stopped";if(!unknown)setBackupButtonsBusy(false);}
@@ -173,7 +174,8 @@
   return hours+" hr "+(mins?mins+" min":"");
  }
  function updateOperation(job,purpose){
-  if(!job||purpose==="build")return;
+  if(!job||purpose==="build"||purpose!==activeOperationPurpose)return;
+  if(activeOperationJobId&&job.id&&job.id!==activeOperationJobId)return;
   const d=$("operationDock"),status=String(job.status||"running").toLowerCase(),terminal=isTerminalJob(status)||status==="missing";
   const output=String(job.output||job.tail||""),hasOutput=output.trim().length>0,lines=output.split(/\r?\n/).filter(Boolean),last=lines.length?lines[lines.length-1]:"";
   const isBackup=purpose==="backup";
@@ -286,7 +288,9 @@
  const executionLabels={offline:"On this phone · Offline",online:"On this phone · Online",github:"GitHub Actions"};
  let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false,validationOptionProfileSlug="",buildPreferenceProfileSlug="",lastBuildTask="build";
  let branchFetchInProgress=false,branchFetchRequired=true,branchFetchMessage="",branchFetchCompletedAt=0,sourceSyncInProgress=false,forceFreshSync=false;
- let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
+ let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
+ // Jobs can overlap while the server queues shared Termux operations.
+ const pollingJobs=new Map();
  let githubRepositories=[],githubImportLoading=false;
  let jdkInspection=null,jdkLastLoadedSlug="",jdkLoading=false,jdkInstalling=false,jdkRepairing=false,jdkManagerMissing=false,buildSubmitting=false;
  const PROJECT_STORAGE_KEY="devconsole.selectedProjectSlug";
