@@ -252,6 +252,7 @@
     $("operationProgressTrack").dataset.indeterminate=terminal?"false":"true";
     $("operationEta").textContent=terminal?(status==="completed"?"Complete":"—"):"Estimating…";
    }
+   syncBackupBubbleStatus(status);
    setBackupButtonsBusy(!terminal);
   }else{
    $("operationProgress").classList.add("hidden");
