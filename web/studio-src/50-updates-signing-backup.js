@@ -316,7 +316,11 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
     if(force||!localStorage.getItem(key))localStorage.setItem(key,task);
    });
   }
-  if(selected&&(force||!sessionStorage.getItem(PROJECT_STORAGE_KEY))){
+  if(force&&!selected){
+   sessionStorage.removeItem(PROJECT_STORAGE_KEY);
+   selectedProfileSlug="";
+   branchWorkflowStateLoadedForSlug="";
+  }else if(selected&&(force||!sessionStorage.getItem(PROJECT_STORAGE_KEY))){
    sessionStorage.setItem(PROJECT_STORAGE_KEY,selected);
    selectedProfileSlug=selected;
    branchWorkflowStateLoadedForSlug="";
