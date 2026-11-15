@@ -42,6 +42,41 @@ def wait_job(base, token, job_id, timeout=12):
         time.sleep(0.1)
     raise AssertionError("job did not finish: " + job_id)
 
+def accept_project_trust(base, token, profile_slug):
+    """Grant the same explicit project-execution consent required by the dashboard."""
+    trust_path = "/api/trust?profile=" + profile_slug
+    trust = request(base, token, trust_path)
+    if not trust.get("identity"):
+        raise AssertionError(
+            f"project {profile_slug!r} has no verifiable trust identity: {trust.get('reason', trust)}"
+        )
+    if not trust.get("trusted"):
+        trust = request(
+            base, token, "/api/trust/accept?profile=" + profile_slug,
+            {"identity": trust["identity"]}, "POST",
+        )
+    assert trust.get("trusted") is True, (
+        f"project {profile_slug!r} trust was not accepted: {trust.get('reason', trust)}"
+    )
+    return trust
+
+
+def prepare_trusted_profile(base, token, profile_slug, branch):
+    """Prepare an isolated worktree and explicitly trust its current identity."""
+    sync_job_id = request(
+        base, token, "/api/branches/sync?profile=" + profile_slug,
+        {"branch": branch}, "POST",
+    )["job_id"]
+    sync_job = wait_job(base, token, sync_job_id, timeout=15)
+    assert sync_job["status"] == "completed", (
+        f"could not prepare {profile_slug!r} worktree for {branch!r}: {sync_job['output']}"
+    )
+    trust = accept_project_trust(base, token, profile_slug)
+    assert trust.get("branch") == branch, (
+        f"trusted branch mismatch for {profile_slug!r}: {trust.get('branch')!r}"
+    )
+    return trust
+
 with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
     tmp = Path(temp)
     config = tmp / "config"
@@ -688,6 +723,23 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         job = wait_job(base, token, job_id)
         assert job["status"] == "completed"
 
+        # A newly prepared worktree is deliberately untrusted until the user accepts it.
+        untrusted_project = request(base, token, "/api/trust?profile=test")
+        assert untrusted_project.get("trusted") is False
+        try:
+            request(base, token, "/api/build", {
+                "task": "build", "mode": "offline", "branch": "feature/workspace-test", "inputs": []
+            }, "POST")
+            raise AssertionError("build execution was accepted before project trust consent")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+            trust_error = json.loads(exc.read().decode("utf-8"))
+            assert "not trusted" in trust_error.get("error", "").lower()
+
+        accepted_test_trust = accept_project_trust(base, token, "test")
+        assert accepted_test_trust.get("branch") == "feature/workspace-test"
+        assert accepted_test_trust.get("commit") == feature_sha
+
         # Gradle mode is propagated to the CLI, and invalid modes are rejected.
         try:
             request(base, token, "/api/build", {"task": "build", "mode": "all", "branch": "feature/workspace-test"}, "POST")
@@ -765,6 +817,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         selftest_result = wait_job(base, token, selftest_job)
         assert selftest_result["status"] == "completed"
         assert "DEVCONSOLE_SELFTEST_ACTION" in selftest_result["output"]
+
+        # Every independent fixture must have its own prepared worktree and explicit
+        # trust consent; a capacity test must reach admission, not fail at trust.
+        for profile_slug in ("parallel", "parallel3", "parallel4", "parallel5", "parallel6"):
+            prepare_trusted_profile(base, token, profile_slug, "main")
 
         # The default limit admits five distinct project jobs, serializes a given
         # project, and rejects a sixth job until capacity becomes available.
