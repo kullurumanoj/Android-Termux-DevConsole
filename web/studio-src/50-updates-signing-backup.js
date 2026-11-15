@@ -243,6 +243,94 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
  const BACKUP_DISMISSED_STORAGE_KEY="devconsole.backupRestoreDismissedJobId.v1";
  const BACKUP_ACTIONS=new Set(["backup-local","backup-github","restore-local","restore-github"]);
  let backupResumeCheck=false;
+
+ function createPortableStudioPreferences(){
+  const branches={},buildTasks={};
+  try{
+   for(let i=0;i<sessionStorage.length;i++){
+    const key=sessionStorage.key(i)||"";
+    const prefix=BRANCH_WORKFLOW_STORAGE_KEY+".";
+    if(!key.startsWith(prefix))continue;
+    const slug=key.slice(prefix.length);
+    if(!/^[a-z0-9][a-z0-9-]{0,47}$/.test(slug))continue;
+    try{
+     const saved=JSON.parse(sessionStorage.getItem(key)||"null");
+     if(saved&&typeof saved.branch==="string"&&saved.branch.length<=255)branches[slug]=saved.branch;
+    }catch(_){}
+   }
+  }catch(_){}
+  try{
+   for(let i=0;i<localStorage.length;i++){
+    const key=localStorage.key(i)||"";
+    const prefix="devconsole.buildTask.";
+    if(!key.startsWith(prefix))continue;
+    const slug=key.slice(prefix.length),value=localStorage.getItem(key);
+    if(/^[a-z0-9][a-z0-9-]{0,47}$/.test(slug)&&["build","release"].includes(value))buildTasks[slug]=value;
+   }
+  }catch(_){}
+  let navigation={view:"workflow",step:1};
+  try{navigation=rememberedTabNavigation();}catch(_){}
+  const value={
+   version:1,
+   theme:readThemePreference(),
+   selected_project:selectedProfileSlug||"",
+   branches,
+   build_tasks:buildTasks,
+   navigation
+  };
+  const serialized=JSON.stringify(value);
+  if(new TextEncoder().encode(serialized).length>16_384)
+   throw new Error("There are too many saved project preferences to include in one backup. Remove unused project profiles and retry.");
+  return serialized;
+ }
+
+ async function restoreStudioPreferences(force=false){
+  const response=await api("/api/studio-preferences");
+  const value=response&&response.preferences;
+  if(!value||value.version!==1)return false;
+  const validSlug=slug=>typeof slug==="string"&&/^[a-z0-9][a-z0-9-]{0,47}$/.test(slug);
+  const theme=["light","dark","system"].includes(value.theme)?value.theme:"system";
+  const selected=validSlug(value.selected_project)?value.selected_project:"";
+  if(force||!localStorage.getItem(THEME_STORAGE_KEY))applyTheme(theme,true);
+  if(force){
+   for(let i=localStorage.length-1;i>=0;i--){
+    const key=localStorage.key(i)||"";
+    if(key.startsWith("devconsole.buildTask."))localStorage.removeItem(key);
+   }
+   for(let i=sessionStorage.length-1;i>=0;i--){
+    const key=sessionStorage.key(i)||"";
+    if(key.startsWith(BRANCH_WORKFLOW_STORAGE_KEY+"."))sessionStorage.removeItem(key);
+   }
+  }
+  if(value.branches&&typeof value.branches==="object"){
+   Object.entries(value.branches).slice(0,40).forEach(([slug,branch])=>{
+    if(!validSlug(slug)||typeof branch!=="string"||branch.length>255)return;
+    const key=branchWorkflowStorageKey(slug);
+    if(force||!sessionStorage.getItem(key))sessionStorage.setItem(key,JSON.stringify({branch,fetchedAt:0}));
+   });
+  }
+  if(value.build_tasks&&typeof value.build_tasks==="object"){
+   Object.entries(value.build_tasks).slice(0,40).forEach(([slug,task])=>{
+    if(!validSlug(slug)||!["build","release"].includes(task))return;
+    const key="devconsole.buildTask."+slug;
+    if(force||!localStorage.getItem(key))localStorage.setItem(key,task);
+   });
+  }
+  if(selected&&(force||!sessionStorage.getItem(PROJECT_STORAGE_KEY))){
+   sessionStorage.setItem(PROJECT_STORAGE_KEY,selected);
+   selectedProfileSlug=selected;
+   branchWorkflowStateLoadedForSlug="";
+  }
+  const navigation=value.navigation&&typeof value.navigation==="object"?value.navigation:{};
+  const step=[1,2,3,4,5].includes(Number(navigation.step))?Number(navigation.step):1;
+  const restoredNavigation=navigation.view==="tools"&&["utilityHome","guideView","deviceChecksView","historyView","advancedView","backupView"].includes(navigation.utilityView)
+   ?{version:1,view:"tools",utilityView:navigation.utilityView,step}
+   :{version:1,view:"workflow",step};
+  if(force||!sessionStorage.getItem(NAVIGATION_STORAGE_KEY))
+   sessionStorage.setItem(NAVIGATION_STORAGE_KEY,JSON.stringify(restoredNavigation));
+  if(force)buildPreferenceProfileSlug="";
+  return true;
+ }
  function rememberBackupJob(jobId){
   try{
    if(jobId){localStorage.setItem(BACKUP_JOB_STORAGE_KEY,String(jobId));localStorage.removeItem(BACKUP_DISMISSED_STORAGE_KEY);}
@@ -286,6 +374,9 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    if(!job||!jobId||!BACKUP_ACTIONS.has(job.action)){
     setBackupButtonsBusy(false);
     return false;
+   }
+   if(isTerminalJob(job.status)&&job.status==="completed"&&["restore-local","restore-github"].includes(job.action)){
+    try{await restoreStudioPreferences(true);}catch(error){console.warn("Could not reapply the restored Studio preferences",error);}
    }
    if(isTerminalJob(job.status)&&job.finished_at){
     const finished=Date.parse(job.finished_at);
@@ -478,11 +569,11 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   let inputs=[],label="",confirmationText="";
   if(action==="backup-local"){
    label="Create encrypted local Termux snapshot";
-   inputs=[passphrase,backupDestination];
+   inputs=[passphrase,backupDestination,createPortableStudioPreferences()];
    confirmationText="Create an encrypted snapshot in "+effectiveDestination+"? The folder must be inside Android shared storage so it survives a Termux reinstall. The backup includes your projects, shell settings, GitHub CLI credentials, SSH keys, local signing keys and package inventory. Generated build output and caches are excluded. Nothing will be uploaded to GitHub.";
   }else if(action==="backup-github"){
    label="Create and upload encrypted Termux snapshot";
-   inputs=[repoName,passphrase,backupDestination];
+   inputs=[repoName,passphrase,backupDestination,createPortableStudioPreferences()];
    confirmationText="Create a local encrypted snapshot in "+effectiveDestination+" and upload that same encrypted file to a GitHub Release? The local folder must be inside Android shared storage. DevConsole will create the requested repository if missing, verify that it is private, and refuse to upload to a public repository. Your plaintext data and passphrase are never committed to Git.";
   }else if(action==="restore-local"){
    label="Restore encrypted local Termux snapshot";
