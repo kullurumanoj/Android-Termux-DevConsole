@@ -286,7 +286,8 @@
  const executionLabels={offline:"On this phone · Offline",online:"On this phone · Online",github:"GitHub Actions"};
  let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false,validationOptionProfileSlug="",buildPreferenceProfileSlug="",lastBuildTask="build";
  let branchFetchInProgress=false,branchFetchRequired=true,branchFetchMessage="",branchFetchCompletedAt=0,sourceSyncInProgress=false,forceFreshSync=false;
- let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",polling=false,pollingJobId="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
+ let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
+ const pollingJobs=new Map();
  let githubRepositories=[],githubImportLoading=false;
  let jdkInspection=null,jdkLastLoadedSlug="",jdkLoading=false,jdkInstalling=false,jdkRepairing=false,jdkManagerMissing=false,buildSubmitting=false;
  const PROJECT_STORAGE_KEY="devconsole.selectedProjectSlug";
@@ -1089,11 +1090,15 @@ function formatBytes(bytes){
  }
  async function pollJob(jobId,purpose){
   if(!jobId)throw new Error("The server did not return a valid job ID. Refresh the workspace and retry.");
-  if(polling){
-   if(pollingJobId===jobId)return null;
-   throw new Error("Another operation is already being monitored.");
-  }
-  polling=true;pollingJobId=jobId;lastJobId=jobId;lastJobPurpose=purpose;
+  const existing=pollingJobs.get(jobId);
+  if(existing)return await existing;
+  const pending=pollJobLoop(jobId,purpose);
+  pollingJobs.set(jobId,pending);
+  try{return await pending;}
+  finally{if(pollingJobs.get(jobId)===pending)pollingJobs.delete(jobId);}
+ }
+ async function pollJobLoop(jobId,purpose){
+  lastJobId=jobId;lastJobPurpose=purpose;
   if(purpose==="build")lastBuildJobId=jobId;else activeOperationJobId=jobId;
   let consecutiveErrors=0;
   try{
@@ -1168,7 +1173,6 @@ function formatBytes(bytes){
     renderBuildAvailability();
    }else operationFailure(error.message,true,purpose);
    throw error;
-  }finally{polling=false;pollingJobId="";}
  }
  async function restoreBuildProgress(){
   // Always reconcile against the server by this tab's remembered run ID, even
@@ -1205,7 +1209,7 @@ function formatBytes(bytes){
   renderMode();renderExecution();updateJobUi(jobData,"build");
   renderBuildAvailability();$("viewResult").disabled=!jobDone;
   $("viewResult").textContent=jobDone?"View result":"Build running…";
-  if(serverReportsActive&&!polling)pollJob(jobId,"build").catch(error=>{
+  if(serverReportsActive)pollJob(jobId,"build").catch(error=>{
    $("quietNotice").textContent=error.message;
   });
   return true;
@@ -2360,7 +2364,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    }
    const active=["queued","running"].includes(String(job.status||"").toLowerCase());
    setBackupButtonsBusy(active);
-   if(active&&!(polling&&pollingJobId===jobId)){
+   if(active){
     pollJob(jobId,"backup").catch(error=>operationFailure(error.message,true,"backup"));
    }
    return true;
@@ -2907,7 +2911,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
       if(isTerminalJob(job.status)){
        jobDone=true;lastBuildStatus=job.status;lastLog=job.output||lastLog;activeJob=null;rememberBuildJob(jobId);await loadHistory().catch(()=>{});
        renderBuildAvailability();$("viewResult").disabled=false;$("viewResult").textContent="View result";
-      }else if(!polling)pollJob(jobId,"build").catch(error=>{$("quietNotice").textContent=error.message;});
+      }else pollJob(jobId,"build").catch(error=>{$("quietNotice").textContent=error.message;});
      }catch(error){
       if(error.status!==404)throw error;
       forgetBuildJob();activeJob=null;lastJobId="";lastLog="";jobDone=false;lastBuildStatus="";lastBuildArtifacts=[];lastBuildRemoteUrl="";
