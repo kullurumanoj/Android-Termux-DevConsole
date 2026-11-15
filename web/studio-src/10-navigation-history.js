@@ -93,6 +93,7 @@
    if(target==="deviceChecksView")refreshDeviceReadiness().catch(error=>{$("deviceSetupFeedback").textContent=error.message;});
    if(target==="historyView")loadHistory();
    if(target==="advancedView")loadConcurrencySettings();
+   if(target==="backupView")loadBackupSnapshots(true);
   }
   function openWorkspaceTools(){showToolsView("utilityHome");}
   function friendlyStatus(value){const key=String(value||"").toLowerCase();return ({queued:"Queued",running:"Running",completed:"Completed",failed:"Failed",cancelled:"Cancelled",interrupted:"Interrupted",unknown:"Unknown",prepared:"Ready"})[key]||"Status unavailable";}
