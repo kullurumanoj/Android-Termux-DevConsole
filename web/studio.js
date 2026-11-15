@@ -147,7 +147,8 @@
   const bubble=$("operationBubble"),percent=$("operationBubblePercent");
   const state=String(status||"queued").toLowerCase();
   const label=state==="completed"?"Backup complete":
-   ["failed","cancelled","interrupted"].includes(state)?"Backup failed":
+   state==="cancelled"?"Backup cancelled":
+   ["failed","interrupted"].includes(state)?"Backup failed":
    state==="missing"||state==="unknown"?"Backup status unknown":
    state==="queued"?"Backup queued":"Backup in progress";
   bubble.dataset.state=state;
