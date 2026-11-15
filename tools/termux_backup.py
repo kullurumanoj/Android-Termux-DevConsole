@@ -1093,8 +1093,6 @@ Keep the encryption passphrase separately. It is not saved in this folder.
 
 
 def create_snapshot(
-
-def create_snapshot(
     password: str,
     include_dev_environment: bool = True,
     destination_path: str | Path | None = None,
