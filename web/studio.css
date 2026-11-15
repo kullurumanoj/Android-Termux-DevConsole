@@ -976,6 +976,17 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 @media(max-width:560px){
  #operationDock[data-purpose="backup"][data-compact="true"]{width:76px;height:76px;min-height:76px;max-height:76px;padding:0}
 }
+
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble-icon{
+ position:absolute;top:7px;left:0;right:0;margin:auto;width:31px;height:31px;
+}
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble-copy{
+ display:block;position:absolute;left:0;right:0;bottom:9px;text-align:center;
+}
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble-copy strong{
+ display:block;font-size:8px;line-height:1;letter-spacing:.45px;text-transform:uppercase;
+}
+#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble-copy small{display:none}
 /* DevConsole Studio — authoritative product layer. Existing selectors remain compatibility hooks. */
 :root{
  --dc-canvas:#f4f7f5;--dc-surface:#fff;--dc-surface-soft:#f8faf9;--dc-surface-muted:#eef3f0;
