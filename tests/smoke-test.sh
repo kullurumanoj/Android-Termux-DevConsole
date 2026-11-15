@@ -11,9 +11,15 @@ from pathlib import Path
 import sys
 
 root = Path(sys.argv[1])
+server_fragments = root / "web" / "server-src"
 for folder in ("web", "tools", "tests"):
     for path in sorted((root / folder).rglob("*.py")):
+        # server-src files are intentionally indented class-body fragments;
+        # compile the generated runtime bundle instead of compiling each part.
+        if path.is_relative_to(server_fragments):
+            continue
         compile(path.read_text(encoding="utf-8"), str(path.relative_to(root)), "exec")
+compile((root / "web" / "server.py").read_text(encoding="utf-8"), "web/server.py", "exec")
 wrapper = root / "tools" / "aapt2-compat"
 compile(wrapper.read_text(encoding="utf-8"), str(wrapper.relative_to(root)), "exec")
 PY
