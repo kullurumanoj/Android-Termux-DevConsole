@@ -21,6 +21,9 @@ for element in required_elements:
 
 required_behaviours = (
     "function beginOperation(", "function updateOperation(", "function mountOperationDock(",
+    "function visibleOperationLogText(", "visibleOperationLogText(content,activeOperationPurpose)",
+    'filter(line=>!/^DEVCONSOLE_PROGRESS\\|\\d{1,3}\\|/.test(line))',
+    'const visibleOutput=visibleOperationLogText(output,purpose);',
     "async function copyOperationLogs(", '$("operationCopyLog").onclick',
     "updateOperation(job,purpose)", 'pollJob(started.job_id,"studio-update")',
     'beginOperation(purpose,purpose==="import"',
