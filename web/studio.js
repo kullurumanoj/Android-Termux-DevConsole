@@ -2487,7 +2487,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    list.replaceChildren();
    if(!items.length){
     const empty=document.createElement("p");empty.className="hint backup-snapshots-empty";
-    empty.textContent="No encrypted backups found here yet. Create one above to get started.";
+    empty.textContent="No backups saved here.";
     list.append(empty);
     return true;
    }
@@ -2595,8 +2595,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   setBackupButtonsBusy(true);feedback.textContent=label+"…";
   try{
    const result=await startAction(action,inputs,label,false,"backup");
-   const output=String(result&&result.job&&(result.job.tail||result.job.output)||"").trim();
-   feedback.textContent=(label+" completed.")+(output?"\n"+output.slice(-1800):"");
+   feedback.textContent=label+" completed.";
    notify(label+" completed.","success");
   }catch(error){
    feedback.textContent=label+" failed: "+error.message;
