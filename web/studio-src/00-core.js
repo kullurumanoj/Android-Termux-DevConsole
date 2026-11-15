@@ -142,12 +142,12 @@
  function updateOperation(job,purpose){
   if(!job||purpose==="build")return;
   const d=$("operationDock"),status=String(job.status||"running").toLowerCase(),terminal=isTerminalJob(status)||status==="missing";
-  const output=String(job.output||job.tail||""),hasOutput=output.trim().length>0,lines=output.split(/\\r?\\n/).filter(Boolean),last=lines.length?lines[lines.length-1]:"";
+  const output=String(job.output||job.tail||""),hasOutput=output.trim().length>0,lines=output.split(/\r?\n/).filter(Boolean),last=lines.length?lines[lines.length-1]:"";
   const isBackup=purpose==="backup";
   let progressRecord=null;
   if(isBackup){
    for(let i=lines.length-1;i>=0;i--){
-    const match=lines[i].match(/^DEVCONSOLE_PROGRESS\\|(\\d{1,3})\\|(.+)$/);
+    const match=lines[i].match(/^DEVCONSOLE_PROGRESS\|(\d{1,3})\|(.+)$/);
     if(match){progressRecord={percent:Math.max(0,Math.min(100,Number(match[1]))),phase:match[2]};break;}
    }
   }
