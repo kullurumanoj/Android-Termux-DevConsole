@@ -1,6 +1,33 @@
     def do_POST(self):
         path=urlparse(self.path).path
         if not self._authorized(): self._json(403,{"error":"Local dashboard authorization failed. Reload the page."}); return
+        if path == "/api/backup/delete":
+            try:
+                payload = self._body_json(4096)
+                folder = payload.get("folder", "")
+                name = payload.get("name", "")
+                if not isinstance(folder, str) or not isinstance(name, str):
+                    raise ValueError("Invalid backup selection.")
+                with JOBS_LOCK:
+                    active_backup = any(
+                        job.get("action") in ("backup-local", "backup-github", "restore-local", "restore-github")
+                        and job.get("status") in ("queued", "running")
+                        for job in JOBS.values()
+                    )
+                    if active_backup:
+                        self._json(409, {"error": "Wait for the current backup or restore to finish before deleting a snapshot."})
+                        return
+                    deleted = _delete_backup_snapshot(folder, name)
+                self._json(200, {"ok": True, **deleted})
+            except FileNotFoundError as exc:
+                self._json(404, {"error": str(exc)})
+            except PermissionError as exc:
+                self._json(403, {"error": str(exc)})
+            except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                self._json(400, {"error": str(exc)})
+            except OSError as exc:
+                self._json(500, {"error": "Could not delete the backup: " + str(exc)})
+            return
         if path == "/api/client-diagnostics":
             try:
                 diagnostic_payload = self._body_json(16 * 1024)
