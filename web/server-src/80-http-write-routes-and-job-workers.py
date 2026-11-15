@@ -587,7 +587,7 @@
         except (ValueError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)}); return
         action=payload.get("action"); inputs=payload.get("inputs",[])
         if action not in ALLOWED_ACTIONS: self._json(400,{"error":"Unsupported action"}); return
-        if not isinstance(inputs,list) or len(inputs)>16 or any(not isinstance(v,str) or len(v)>4096 or "\n" in v or "\r" in v for v in inputs):
+        if not isinstance(inputs,list) or len(inputs)>16 or any(not isinstance(v,str) or len(v)>16_384 or "\n" in v or "\r" in v for v in inputs):
             self._json(400,{"error":"Invalid action input"}); return
         if action in ("fileshare","copydebug","copyrelease") and inputs:
             self._json(400,{"error":"This Termux file operation does not accept input values."}); return
@@ -631,17 +631,30 @@
         backup_repo_pattern = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
         backup_tag_pattern = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$")
         backup_actions = {"backup-local", "backup-github", "restore-local", "restore-github"}
-        if action == "backup-local" and (
-            len(inputs) not in (1, 2) or len(inputs[0]) < 12
-            or (len(inputs) == 2 and len(inputs[1]) > 2048)
-        ):
-            self._json(400, {"error":"Use an encryption passphrase of at least 12 characters and an optional shared-storage backup folder."}); return
-        if action == "backup-github" and (
-            len(inputs) not in (2, 3) or len(inputs[1]) < 12
-            or (inputs[0] and not backup_repo_pattern.fullmatch(inputs[0]))
-            or (len(inputs) == 3 and len(inputs[2]) > 2048)
-        ):
-            self._json(400, {"error":"Enter an optional GitHub owner/repository, an encryption passphrase of at least 12 characters and an optional shared-storage backup folder."}); return
+        if action == "backup-local":
+            valid_length = len(inputs) in (1, 2, 3)
+            valid_path = len(inputs) < 2 or len(inputs[1]) <= 2048
+            valid_preferences = True
+            if len(inputs) == 3:
+                try:
+                    preferences = json.loads(inputs[2])
+                    valid_preferences = len(inputs[2].encode("utf-8")) <= 16_384 and isinstance(preferences, dict) and preferences.get("version") == 1
+                except (json.JSONDecodeError, UnicodeError):
+                    valid_preferences = False
+            if not valid_length or len(inputs[0]) < 12 or not valid_path or not valid_preferences:
+                self._json(400, {"error":"Use a passphrase of at least 12 characters, an optional shared-storage folder and valid portable Studio preferences."}); return
+        if action == "backup-github":
+            valid_length = len(inputs) in (2, 3, 4)
+            valid_path = len(inputs) < 3 or len(inputs[2]) <= 2048
+            valid_preferences = True
+            if len(inputs) == 4:
+                try:
+                    preferences = json.loads(inputs[3])
+                    valid_preferences = len(inputs[3].encode("utf-8")) <= 16_384 and isinstance(preferences, dict) and preferences.get("version") == 1
+                except (json.JSONDecodeError, UnicodeError):
+                    valid_preferences = False
+            if not valid_length or len(inputs[1]) < 12 or (inputs[0] and not backup_repo_pattern.fullmatch(inputs[0])) or not valid_path or not valid_preferences:
+                self._json(400, {"error":"Enter a valid private repository, passphrase of at least 12 characters, optional folder and portable Studio preferences."}); return
         if action == "restore-local" and (
             len(inputs) != 2 or len(inputs[1]) < 12
         ):
