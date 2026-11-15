@@ -214,6 +214,39 @@ class ProgressReporter:
             self.report(self.end, self.phase)
 
 
+def record_archive_skip(
+    skipped: dict | None, category: str, archive_name: str, message: str
+) -> None:
+    """Record routine non-portable entries for one concise archive summary."""
+    if skipped is None:
+        say(message)
+        return
+    item = skipped.setdefault(category, {"count": 0, "examples": []})
+    item["count"] = int(item.get("count", 0)) + 1
+    examples = item.setdefault("examples", [])
+    if len(examples) < 3:
+        examples.append(archive_name)
+
+
+def report_archive_skips(skipped: dict) -> None:
+    """Report skipped entry totals without flooding the live operation log."""
+    labels = (
+        ("unsupported", "unsupported filesystem entries"),
+        ("symlink", "non-portable or external symbolic links"),
+        ("special", "unsupported file types"),
+    )
+    for category, label in labels:
+        item = skipped.get(category, {})
+        count = int(item.get("count", 0))
+        if not count:
+            continue
+        examples = item.get("examples", [])
+        detail = "; examples: " + ", ".join(str(value) for value in examples) if examples else ""
+        if count > len(examples):
+            detail += "; additional entries omitted"
+        say(f"Skipped {count} {label}{detail}.")
+
+
 class ProgressReader:
     """Count bytes as tarfile consumes a source file."""
     def __init__(self, stream, progress):
@@ -735,8 +768,10 @@ def excluded_prefix_etc_path(relative: tuple[str, ...]) -> bool:
     return any(relative[:len(prefix)] == prefix for prefix in PREFIX_ETC_EXCLUDED)
 
 
-def add_tree(tar: tarfile.TarFile, source: Path, archive_name: str,
-             relative: tuple[str, ...], exclude, progress=None) -> None:
+def add_tree(
+    tar: tarfile.TarFile, source: Path, archive_name: str,
+    relative: tuple[str, ...], exclude, progress=None, skipped: dict | None = None
+) -> None:
     """Add files one at a time; never follow symlinks while walking."""
     if relative and exclude(relative):
         return
@@ -747,7 +782,10 @@ def add_tree(tar: tarfile.TarFile, source: Path, archive_name: str,
         return
 
     if info is None:
-        say(f"Skipping unsupported filesystem entry: {archive_name}")
+        record_archive_skip(
+            skipped, "unsupported", archive_name,
+            f"Skipping unsupported filesystem entry: {archive_name}",
+        )
         return
 
     if info.isdir():
@@ -760,7 +798,10 @@ def add_tree(tar: tarfile.TarFile, source: Path, archive_name: str,
         for child in children:
             child_path = source / child.name
             child_relative = relative + (child.name,)
-            add_tree(tar, child_path, archive_name + "/" + child.name, child_relative, exclude, progress)
+            add_tree(
+                tar, child_path, archive_name + "/" + child.name,
+                child_relative, exclude, progress, skipped,
+            )
         return
 
     if info.isfile():
@@ -775,11 +816,17 @@ def add_tree(tar: tarfile.TarFile, source: Path, archive_name: str,
         if safe_relative_symlink(relative, info.linkname):
             tar.addfile(info)
         else:
-            say(f"Skipping non-portable or external symlink: {archive_name}")
+            record_archive_skip(
+                skipped, "symlink", archive_name,
+                f"Skipping non-portable or external symlink: {archive_name}",
+            )
         return
 
     # Sockets, devices, FIFOs and other special files are not portable.
-    say(f"Skipping unsupported file type: {archive_name}")
+    record_archive_skip(
+        skipped, "special", archive_name,
+        f"Skipping unsupported file type: {archive_name}",
+    )
 
 
 def add_metadata(tar: tarfile.TarFile, name: str, payload: bytes) -> None:
@@ -796,22 +843,23 @@ def create_plain_archive(path: Path, include_dev_environment: bool = True, progr
     manifest = collect_manifest(packages, include_dev_environment)
     say("Creating inventory of installed Termux packages…")
 
+    skipped_entries: dict = {}
     with tarfile.open(path, mode="w:gz", compresslevel=6, format=tarfile.PAX_FORMAT) as tar:
         say("Archiving Termux HOME, project repositories and selected Gradle distributions…")
         add_tree(
             tar, HOME, "home", (),
             lambda relative: excluded_home_path(relative, include_dev_environment),
-            progress,
+            progress, skipped_entries,
         )
         etc = PREFIX / "etc"
         if etc.is_dir():
             say("Archiving Termux configuration under PREFIX/etc…")
-            add_tree(tar, etc, "prefix-etc", (), excluded_prefix_etc_path, progress)
+            add_tree(tar, etc, "prefix-etc", (), excluded_prefix_etc_path, progress, skipped_entries)
 
         sdk = PREFIX / "opt" / "android-sdk"
         if include_dev_environment and sdk.is_dir():
             say("Archiving the complete installed Android SDK and custom native tools…")
-            add_tree(tar, sdk, "prefix-opt/android-sdk", (), excluded_sdk_path, progress)
+            add_tree(tar, sdk, "prefix-opt/android-sdk", (), excluded_sdk_path, progress, skipped_entries)
         elif include_dev_environment:
             say("Android SDK directory is absent; the manifest records that no SDK was available.")
 
@@ -830,6 +878,7 @@ def create_plain_archive(path: Path, include_dev_environment: bool = True, progr
             if result.returncode == 0:
                 add_metadata(tar, "metadata/pip-default.txt", result.stdout.encode("utf-8"))
 
+    report_archive_skips(skipped_entries)
     return manifest
 
 
