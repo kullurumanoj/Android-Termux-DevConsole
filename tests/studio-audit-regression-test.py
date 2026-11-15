@@ -160,7 +160,9 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertNotIn("pollingJobId", self.js)
         self.assertNotIn("if(serverReportsActive&&!polling)", self.js)
         self.assertIn('if(serverReportsActive)pollJob(jobId,"build")', self.js)
-        self.assertIn('if(active){\n     pollJob(jobId,"backup")', self.js)
+        self.assertRegex(self.js, r'if\(active\)\s*\{\s*pollJob\(jobId,"backup"\)')
+        self.assertIn("if(purpose!==activeOperationPurpose)return;", self.js)
+        self.assertIn("if(activeOperationJobId&&job.id&&job.id!==activeOperationJobId)return;", self.js)
         self.assertIn('}else pollJob(jobId,"build")', self.js)
 
     def test_design_system_documents_glass_and_trust_boundary(self):
