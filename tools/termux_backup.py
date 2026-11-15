@@ -2680,7 +2680,13 @@ def _aidl_compile_probe(executable: Path, label: str) -> bool:
                 encoding="utf-8",
             )
             result = subprocess.run(
-                [str(executable), "--lang=java", "--out=" + str(output), str(source)],
+                [
+                    str(executable),
+                    "--lang=java",
+                    "--include=" + str(root / "src"),
+                    "--out=" + str(output),
+                    str(source),
+                ],
                 text=True, encoding="utf-8", errors="replace",
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                 timeout=45, check=False,
@@ -2688,7 +2694,7 @@ def _aidl_compile_probe(executable: Path, label: str) -> bool:
             generated = list(output.rglob("IDevConsoleProbe.java"))
             detail = (result.stdout or result.stderr).strip().splitlines()
             ok = result.returncode == 0 and bool(generated) and generated[0].is_file()
-            _tool_result(label, ok, detail[0][:180] if detail else ("Generated Java source" if ok else "no Java output generated"))
+            _tool_result(label, ok, detail[0][:360] if detail else ("Generated Java source" if ok else "no Java output generated"))
             return ok
     except (OSError, subprocess.TimeoutExpired) as exc:
         _tool_result(label, False, str(exc))
