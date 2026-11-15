@@ -1379,6 +1379,77 @@ def _inspect_snapshot_archive(
         raise
 
 
+def read_archive_metadata(archive_path: Path) -> tuple[dict, list[str]]:
+    """Read and validate the manifest and package inventory without extracting files."""
+    try:
+        if archive_path.is_symlink() or not archive_path.is_file():
+            raise BackupError("The restore snapshot must be a regular, non-symlink archive file.")
+        compressed_size = archive_path.stat().st_size
+        if compressed_size <= 0 or compressed_size > MAX_RESTORE_ARCHIVE_BYTES:
+            raise BackupError("The compressed snapshot size is outside the configured restore limit.")
+
+        required = {"metadata/manifest.json", "metadata/packages-manual.txt"}
+        found: dict[str, tarfile.TarInfo] = {}
+        with tarfile.open(archive_path, "r:gz") as tar:
+            members = tar.getmembers()
+            if len(members) > MAX_RESTORE_MEMBERS:
+                raise BackupError(
+                    f"Snapshot has too many archive entries ({len(members)}; limit {MAX_RESTORE_MEMBERS})."
+                )
+            for member in members:
+                if member.name not in required:
+                    continue
+                if member.name in found:
+                    raise BackupError("The snapshot contains duplicate manifest or package inventory metadata.")
+                if not member.isfile():
+                    raise BackupError("Snapshot manifest and package inventory must be regular files.")
+                if member.size < 0 or member.size > MAX_RESTORE_METADATA_BYTES:
+                    raise BackupError("Snapshot metadata exceeds the 8 MiB safety limit.")
+                found[member.name] = member
+
+            if set(found) != required:
+                raise BackupError("The snapshot is missing required manifest or package inventory metadata.")
+
+            payloads: dict[str, bytes] = {}
+            for name, member in found.items():
+                stream = tar.extractfile(member)
+                if stream is None:
+                    raise BackupError("The snapshot contains unreadable manifest or package metadata.")
+                with stream:
+                    payload = stream.read(MAX_RESTORE_METADATA_BYTES + 1)
+                if len(payload) != member.size or len(payload) > MAX_RESTORE_METADATA_BYTES:
+                    raise BackupError("Snapshot metadata is truncated or exceeds the 8 MiB safety limit.")
+                payloads[name] = payload
+
+        try:
+            manifest_text = payloads["metadata/manifest.json"].decode("utf-8")
+            manifest = json.loads(manifest_text)
+            packages_text = payloads["metadata/packages-manual.txt"].decode("utf-8")
+        except (UnicodeError, json.JSONDecodeError, RecursionError) as exc:
+            raise BackupError("The snapshot manifest or package inventory is not valid UTF-8 metadata.") from exc
+
+        if not isinstance(manifest, dict):
+            raise BackupError("The snapshot manifest is not a valid DevConsole backup manifest.")
+        if manifest.get("format") != "android-termux-devconsole-backup":
+            raise BackupError("The snapshot is not a DevConsole Termux backup.")
+        version = manifest.get("format_version")
+        if type(version) is not int or version not in SUPPORTED_FORMAT_VERSIONS:
+            raise BackupError("The snapshot uses an unsupported DevConsole backup format version.")
+        if "manual_packages" in manifest and not isinstance(manifest["manual_packages"], list):
+            raise BackupError("The snapshot manifest contains an invalid manual package inventory.")
+
+        packages = sorted({
+            name
+            for line in packages_text.splitlines()
+            if (name := line.strip()) and PACKAGE_RE.fullmatch(name)
+        })
+        return manifest, packages
+    except BackupError:
+        raise
+    except (OSError, tarfile.TarError, EOFError, ValueError) as exc:
+        raise BackupError("Could not read the DevConsole snapshot manifest and package inventory.") from exc
+
+
 def _restore_roots(root_overrides: dict[str, Path] | None = None) -> dict[str, Path]:
     roots = {"home": HOME, "prefix-etc": PREFIX / "etc", "prefix-opt": PREFIX / "opt"}
     roots.update(root_overrides or {})
@@ -2580,14 +2651,14 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
     with tempfile.TemporaryDirectory(prefix="devconsole-restore-") as temporary:
         plain = Path(temporary) / "snapshot.tar.gz"
         decrypt_archive(encrypted, plain, password)
+        emit_progress(14, "Validating the decrypted archive structure")
+        summary, validated = _inspect_snapshot_archive(plain, verify_payload=False)
         manifest, packages = read_archive_metadata(plain)
 
         say(f"Snapshot created: {manifest.get('created_at', 'unknown time')}")
         say(f"Saved manual package count: {len(packages)}")
         say("Termux package-manager state is never copied. Saved OpenJDK versions are attempted first when still published; other packages use current repository versions.")
         say("Preflight and restore preview…")
-        emit_progress(14, "Reading the backup manifest and previewing restore contents")
-        summary, validated = _inspect_snapshot_archive(plain, verify_payload=False)
         emit_progress(18, "Restore preview complete; preparing the file transaction")
         say(
             "Snapshot contents: " + str(summary["member_count"]) + " entries, "
