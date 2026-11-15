@@ -178,11 +178,20 @@ def save_studio_preferences_from_stdin() -> None:
     say("DevConsole Studio theme, selected project, branch and build preferences saved for this backup.")
 
 
+_last_cli_progress_phase = ""
+
+
 def emit_progress(percent: int, phase: str) -> None:
-    """Emit a compact machine-readable progress record for the dashboard."""
+    """Emit dashboard protocol records or concise phase changes for terminal users."""
+    global _last_cli_progress_phase
     value = max(0, min(100, int(percent)))
     label = str(phase).replace("|", " ").replace(chr(13), " ").replace(chr(10), " ").strip()[:100]
-    print(f"DEVCONSOLE_PROGRESS|{value}|{label}", flush=True)
+    if os.environ.get("ANDROID_DEVCONSOLE_PROGRESS_PROTOCOL") == "1":
+        print(f"DEVCONSOLE_PROGRESS|{value}|{label}", flush=True)
+        return
+    if label and label != _last_cli_progress_phase:
+        say(f"{value}% · {label}")
+        _last_cli_progress_phase = label
 
 
 class ProgressReporter:
@@ -961,8 +970,8 @@ of the restore utility. The restore utility contains no user credentials.
 2. Open Termux and run:
      termux-setup-storage
    Grant shared-storage permission when Android asks.
-3. Install the minimum restore tools:
-     pkg update
+3. Refresh and fully upgrade the rolling Termux package set, then install restore tools:
+     pkg update && pkg upgrade -y
      pkg install -y python gnupg
 4. Restore the newest local snapshot:
      python {restore_script} restore local {restore_directory}
@@ -1225,9 +1234,19 @@ def decrypt_archive(encrypted: Path, plain: Path, password: str) -> None:
     )
     if result.returncode != 0:
         plain.unlink(missing_ok=True)
+        detail = result.stderr.decode("utf-8", errors="replace").strip()
+        if "libgcrypt is too old" in detail.lower():
+            raise BackupError(
+                "GnuPG cannot decrypt because the installed libgcrypt library is older than the "
+                "version required by GnuPG. The SHA-256 check has already passed; this is a Termux "
+                "package-version mismatch, not a passphrase problem. In Termux run "
+                "`pkg update && pkg upgrade -y`, then retry the restore. If no libgcrypt update "
+                "is offered, run `termux-change-repo`, select a current official main mirror, "
+                "and repeat the update. GPG detail: " + detail[-500:]
+            )
         raise BackupError(
             "GPG could not decrypt this snapshot. Check the passphrase and confirm that the archive "
-            "is the matching DevConsole backup. " + result.stderr.decode("utf-8", errors="replace").strip()[-500:]
+            "is the matching DevConsole backup. " + detail[-500:]
         )
     emit_progress(13, "Encrypted snapshot decrypted successfully")
 
