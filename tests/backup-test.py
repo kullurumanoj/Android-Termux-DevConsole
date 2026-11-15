@@ -768,21 +768,24 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
             encoding="utf-8",
         )
         for name, data in (
+            ("aapt", b"#!/bin/sh\nexit 0\n"),
             ("aapt2", b"#!/bin/sh\nexit 0\n"),
             ("zipalign", b"#!/bin/sh\nexit 0\n"),
             ("apksigner", b"#!/bin/sh\nexit 0\n"),
             ("d8", b"#!/bin/sh\nexit 0\n"),
             ("aidl", b"#!/bin/sh\nexit 0\n"),
+            ("aapt.google-x86_64", b"original-google-aapt"),
             ("aapt2.google-x86_64", b"original-google-aapt2"),
             ("zipalign.google-x86_64", b"original-google-zipalign"),
         ):
             target = build_dir / name
             target.write_bytes(data)
-            if name in {"aapt2", "zipalign", "apksigner", "d8", "aidl"}:
+            if name in {"aapt", "aapt2", "zipalign", "apksigner", "d8", "aidl"}:
                 target.chmod(0o755)
-        native = native_tools / "aapt2"
-        native.write_bytes(b"#!/bin/sh\nexit 0\n")
-        native.chmod(0o755)
+        for tool in ("aapt", "aapt2"):
+            native = native_tools / tool
+            native.write_bytes(b"#!/bin/sh\nexit 0\n")
+            native.chmod(0o755)
         sdkmanager = command_tools / "sdkmanager"
         sdkmanager.write_bytes(b"#!/bin/sh\necho 1.0\n")
         sdkmanager.chmod(0o755)
@@ -818,7 +821,9 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
                 with tarfile.open(plain, "r:gz") as archive:
                     names = set(archive.getnames())
             self.assertIn("prefix-opt/android-sdk/platforms/android-36/android.jar", names)
+            self.assertIn("prefix-opt/android-sdk/native-tools/aapt", names)
             self.assertIn("prefix-opt/android-sdk/native-tools/aapt2", names)
+            self.assertIn("prefix-opt/android-sdk/build-tools/36.0.0/aapt.google-x86_64", names)
             self.assertIn("prefix-opt/android-sdk/build-tools/36.0.0/aapt2.google-x86_64", names)
             self.assertIn("home/.gradle/wrapper/dists/gradle-9.3.1-bin/abc/gradle-9.3.1-bin.zip", names)
             self.assertIn("home/.local/state/android-devconsole/gradle-distributions/gradle-9.3.1-bin.zip", names)
@@ -848,9 +853,12 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
                 restored = backup.restore_android_sdk(archive, {"android_development": {"sdk": inventory}})
                 self.assertTrue(restored)
                 target = prefix / "opt" / "android-sdk"
+                self.assertTrue(os.access(target / "build-tools/36.0.0/aapt", os.X_OK))
+                self.assertEqual((target / "build-tools/36.0.0/aapt.google-x86_64").read_bytes(), b"original-google-aapt")
                 self.assertTrue(os.access(target / "build-tools/36.0.0/aapt2", os.X_OK))
                 self.assertEqual((target / "build-tools/36.0.0/aapt2.google-x86_64").read_bytes(), b"original-google-aapt2")
                 self.assertEqual((target / "build-tools/36.0.0/zipalign.google-x86_64").read_bytes(), b"original-google-zipalign")
+                self.assertTrue(os.access(target / "native-tools/aapt", os.X_OK))
                 self.assertTrue(os.access(target / "native-tools/aapt2", os.X_OK))
                 self.assertTrue((target / "packages.xml").is_file())
             finally:
@@ -1177,14 +1185,14 @@ class DevConsoleRecoveryTests(unittest.TestCase):
             build = sdk / "build-tools" / "36.0.0"
             originals = {}
             native_sources = {}
-            for tool in ("aapt2", "aidl", "zipalign"):
+            for tool in ("aapt", "aapt2", "aidl", "zipalign"):
                 originals[tool] = self._write_elf(build / tool, 62)
                 native_sources[tool] = self._write_elf(prefix / "bin" / tool, 183)
 
             with patch.object(backup, "PREFIX", prefix), \
                  patch.object(backup.platform, "machine", return_value="aarch64"):
                 self.assertEqual(backup.repair_sdk_native_tools(), [])
-                for tool in ("aapt2", "aidl", "zipalign"):
+                for tool in ("aapt", "aapt2", "aidl", "zipalign"):
                     sdk_tool = build / tool
                     saved_original = build / (tool + ".google-x86_64")
                     self.assertTrue(sdk_tool.is_symlink())
@@ -1199,7 +1207,7 @@ class DevConsoleRecoveryTests(unittest.TestCase):
 
                 # Re-running after an interrupted/partial setup is safe and keeps originals.
                 self.assertEqual(backup.repair_sdk_native_tools(), [])
-                for tool in ("aapt2", "aidl", "zipalign"):
+                for tool in ("aapt", "aapt2", "aidl", "zipalign"):
                     self.assertEqual(
                         (build / (tool + ".google-x86_64")).read_bytes(),
                         originals[tool],
@@ -1270,7 +1278,7 @@ class DevConsoleRecoveryTests(unittest.TestCase):
             self.assertTrue(script.is_file())
             self.assertIn("pkg install -y python gnupg", content)
             self.assertIn("pkg install -y python gnupg gh", content)
-            self.assertIn("Termux-native AAPT2, AIDL and zipalign", content)
+            self.assertIn("Termux-native AAPT, AAPT2, AIDL and zipalign", content)
             self.assertIn("recorded UPDATE_BRANCH", content)
             self.assertIn("android-devconsole --web", content)
 
