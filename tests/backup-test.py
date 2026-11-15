@@ -22,7 +22,7 @@ SPEC.loader.exec_module(backup)
 
 
 class BackupTreeTests(unittest.TestCase):
-    def test_add_tree_skips_missing_tar_metadata_and_continues(self):
+    def test_add_tree_summarizes_nonportable_entries_and_continues(self):
         from unittest.mock import patch
 
         with tempfile.TemporaryDirectory() as temp:
@@ -33,7 +33,12 @@ class BackupTreeTests(unittest.TestCase):
             unsupported.write_text("mock unsupported filesystem entry", encoding="utf-8")
             included = source / "z-kept.txt"
             included.write_text("archive this file", encoding="utf-8")
+            outside = root / "outside.txt"
+            outside.write_text("must not be followed", encoding="utf-8")
+            external_link = source / "external-link"
+            external_link.symlink_to(outside)
             archive = root / "snapshot.tar.gz"
+            skipped = {}
 
             with tarfile.open(archive, "w:gz") as tar:
                 real_gettarinfo = tar.gettarinfo
@@ -44,17 +49,27 @@ class BackupTreeTests(unittest.TestCase):
                     return real_gettarinfo(name, arcname=arcname, fileobj=fileobj)
 
                 with patch.object(tar, "gettarinfo", side_effect=gettarinfo):
-                    with patch.object(backup, "say") as say:
-                        backup.add_tree(tar, source, "home", (), lambda _relative: False)
+                    backup.add_tree(
+                        tar, source, "home", (), lambda _relative: False,
+                        skipped=skipped,
+                    )
 
             with tarfile.open(archive, "r:gz") as tar:
                 archived_names = {member.name for member in tar.getmembers()}
 
             self.assertIn("home/z-kept.txt", archived_names)
             self.assertNotIn("home/unsupported.socket", archived_names)
-            say.assert_called_once_with(
-                "Skipping unsupported filesystem entry: home/unsupported.socket"
-            )
+            self.assertNotIn("home/external-link", archived_names)
+            self.assertEqual(skipped["unsupported"]["count"], 1)
+            self.assertEqual(skipped["unsupported"]["examples"], ["home/unsupported.socket"])
+            self.assertEqual(skipped["symlink"]["count"], 1)
+            self.assertEqual(skipped["symlink"]["examples"], ["home/external-link"])
+
+            with patch.object(backup, "say") as say:
+                backup.report_archive_skips(skipped)
+            self.assertEqual(say.call_count, 2)
+            self.assertIn("Skipped 1 unsupported filesystem entries", say.call_args_list[0].args[0])
+            self.assertIn("Skipped 1 non-portable or external symbolic links", say.call_args_list[1].args[0])
 
 
 class BackupPathTests(unittest.TestCase):
