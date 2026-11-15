@@ -1132,7 +1132,9 @@ def create_snapshot(
         )
         checksum = write_checksum(target, checksum_progress)
         emit_progress(99, "Verifying the completed encrypted snapshot")
-    except Exception:
+    except BaseException:
+        # SIGINT from the dashboard Cancel control must not leave a partial or
+        # apparently complete encrypted snapshot behind.
         encrypted_tmp.unlink(missing_ok=True)
         target.unlink(missing_ok=True)
         target.with_name(target.name + ".sha256").unlink(missing_ok=True)
@@ -2133,7 +2135,7 @@ def extract_snapshot(
         shutil.rmtree(transaction)
         report(95, "Restore file transaction committed")
         return extracted_files, skipped_files
-    except Exception as exc:
+    except BaseException as exc:
         try:
             journal_path = transaction / "journal.json"
             current = json.loads(journal_path.read_text(encoding="utf-8")) if journal_path.is_file() else journal
@@ -2146,9 +2148,11 @@ def extract_snapshot(
                 "Restore failed and automatic rollback did not finish. Recovery journal retained at "
                 + str(transaction) + ": " + str(rollback_error)
             ) from exc
-        if isinstance(exc, BackupError):
+        if isinstance(exc, (BackupError, KeyboardInterrupt)):
             raise
-        raise BackupError("Restore failed; all file changes were rolled back: " + str(exc)) from exc
+        if isinstance(exc, Exception):
+            raise BackupError("Restore failed; all file changes were rolled back: " + str(exc)) from exc
+        raise
 def install_saved_packages(
     packages: list[str],
     package_versions: list[dict[str, str]] | None = None,
@@ -3498,6 +3502,13 @@ def main(argv: list[str] | None = None) -> int:
                 raise BackupError("For GitHub restore, use --tag TAG; a positional path is only valid for local restore.")
             restore_github_command(args.repo, args.tag, password)
         return 0
+    except KeyboardInterrupt:
+        say(
+            "Backup/restore cancelled. An in-progress restore file transaction was rolled back; "
+            "package or installer changes completed after the file transaction committed are not "
+            "automatically undone."
+        )
+        return 130
     except (BackupError, OSError, tarfile.TarError, json.JSONDecodeError, ValueError) as exc:
         say("Backup/restore failed: " + str(exc))
         return 1
