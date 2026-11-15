@@ -120,7 +120,7 @@
   d.setAttribute("aria-busy","true");$("operationActivity").dataset.state="queued";
   $("operationTitle").textContent=activeOperationTitle;$("operationStatus").textContent="Starting";$("operationTask").classList.remove("hidden");$("operationTask").textContent=detail||"Sending the request to Termux…";$("operationElapsed").textContent="00:00";
   $("operationEta").textContent=activeOperationPurpose==="backup"?"Estimating…":"—";
-  $("operationBubblePercent").textContent="0%";$("operationBubbleFill").style.width="0%";
+  $("operationBubblePercent").textContent="0%";$("operationBubbleFill").style.width="0%";syncBackupBubbleStatus("queued");
   $("operationBubble").classList.toggle("hidden",activeOperationPurpose!=="backup"||d.dataset.compact!=="true");
   $("operationMinimize").classList.toggle("hidden",activeOperationPurpose!=="backup"||d.dataset.compact==="true");
   $("operationProgress").classList.toggle("hidden",activeOperationPurpose!=="backup");
@@ -142,6 +142,19 @@
   const terminal=isTerminalJob(status)||status==="missing";
   return terminal&&(hasInlineOperationDiagnostics(purpose)||(status==="completed"&&!["studio-update","selftest","backup"].includes(purpose)));
  }
+ function syncBackupBubbleStatus(status){
+  const bubble=$("operationBubble"),percent=$("operationBubblePercent");
+  const state=String(status||"queued").toLowerCase();
+  const label=state==="completed"?"Backup complete":
+   ["failed","cancelled","interrupted"].includes(state)?"Backup failed":
+   state==="missing"||state==="unknown"?"Backup status unknown":
+   state==="queued"?"Backup queued":"Backup in progress";
+  bubble.dataset.state=state;
+  bubble.setAttribute("aria-label",label+". "+(percent.textContent||"0%")+". Tap to view backup details.");
+  bubble.title=label+" · "+(percent.textContent||"0%")+" · Tap to view details";
+  const small=bubble.querySelector(".operation-bubble-copy small");
+  if(small)small.textContent=label;
+ }
  function syncOperationControls(purpose,status,hasOutput){
   const terminal=isTerminalJob(status)||status==="missing",failed=terminal&&status!=="completed";
   const inlineDiagnostics=hasInlineOperationDiagnostics(purpose);
@@ -154,6 +167,7 @@
   const compact=purpose==="backup"&&$("operationDock").dataset.compact==="true";
   $("operationBubble").classList.toggle("hidden",!compact);
   $("operationMinimize").classList.toggle("hidden",purpose!=="backup"||compact);
+  if(purpose==="backup")syncBackupBubbleStatus(status);
  }
  function operationFailure(message,unknown=false,purpose=activeOperationPurpose,jobId=""){
   if(purpose!==activeOperationPurpose||(jobId&&jobId!==activeOperationJobId))return;
@@ -177,6 +191,7 @@
   if(!job||purpose==="build"||purpose!==activeOperationPurpose)return;
   if(job.id&&job.id!==activeOperationJobId)return;
   const d=$("operationDock"),status=String(job.status||"running").toLowerCase(),terminal=isTerminalJob(status)||status==="missing";
+  if(["failed","cancelled","interrupted"].includes(d.dataset.state)&&!terminal)return;
   const output=String(job.output||job.tail||""),hasOutput=output.trim().length>0,lines=output.split(/\r?\n/).filter(Boolean),last=lines.length?lines[lines.length-1]:"";
   const isBackup=purpose==="backup";
   let progressRecord=null;
