@@ -150,6 +150,18 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn("Save verified metadata", self.js)
         self.assertIn("manual overrides", self.js.lower())
 
+    def test_dashboard_bindings_reference_existing_html_ids(self):
+        html_ids = set(re.findall(r'\\bid="([^"]+)"', self.html))
+        binding_ids = set(re.findall(r'\\$\\("([^"]+)"\\)', self.bindings))
+        self.assertEqual(sorted(binding_ids - html_ids), [])
+        for action, button_id in (
+            ("backup-local", "backupLocalButton"),
+            ("backup-github", "backupGithubButton"),
+            ("restore-local", "restoreLocalButton"),
+            ("restore-github", "restoreGithubButton"),
+        ):
+            self.assertIn(f'bindBackupAction("{action}","{button_id}")', self.bindings)
+
     def test_backup_job_can_be_polled_while_another_job_is_active(self):
         sources = self.core + self.jobs + self.backup + self.bindings
         self.assertIn("const pollingJobs=new Map();", self.core)
