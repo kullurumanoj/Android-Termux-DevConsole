@@ -228,6 +228,7 @@
   if(networkMode==="offline"||networkMode==="online")payload.network_mode=networkMode;
   let started;try{started=await postWithQueue("/api/action",payload,label||action);}
   catch(error){operationFailure(error.message,false,purpose);throw error;}
+  if(purpose==="backup")rememberBackupJob(started.job_id);
   const result=await pollJob(started.job_id,purpose);
   if(["profile","signmode","localkey","createkey"].includes(action))await refreshState().catch(()=>{});
   if(result.status!=="completed")throw new Error((result.output||label+" failed").slice(-1200));
