@@ -143,7 +143,7 @@ After reinstalling Termux from the **same distribution source/signing identity**
 
     termux-setup-storage
 
-3. Refresh Termux and install the restore and private-repository bootstrap tools:
+3. Refresh Termux and install the local-restore prerequisites:
 
     pkg update && pkg upgrade -y
     pkg install -y python gnupg
