@@ -137,7 +137,7 @@
       if(isTerminalJob(job.status)){
        jobDone=true;lastBuildStatus=job.status;lastLog=job.output||lastLog;activeJob=null;rememberBuildJob(jobId);await loadHistory().catch(()=>{});
        renderBuildAvailability();$("viewResult").disabled=false;$("viewResult").textContent="View result";
-      }else if(!polling)pollJob(jobId,"build").catch(error=>{$("quietNotice").textContent=error.message;});
+      }else pollJob(jobId,"build").catch(error=>{$("quietNotice").textContent=error.message;});
      }catch(error){
       if(error.status!==404)throw error;
       forgetBuildJob();activeJob=null;lastJobId="";lastLog="";jobDone=false;lastBuildStatus="";lastBuildArtifacts=[];lastBuildRemoteUrl="";
@@ -218,10 +218,10 @@
    loadBackupSnapshots(true);
   });
   $("refreshBackupSnapshots").onclick=()=>loadBackupSnapshots();
-  $("backupLocalButton").onclick=()=>submitBackupAction("backup-local","backupLocalButton");
-  $("backupGithubButton").onclick=()=>submitBackupAction("backup-github","backupGithubButton");
-  $("restoreLocalButton").onclick=()=>submitBackupAction("restore-local","restoreLocalButton");
-  $("restoreGithubButton").onclick=()=>submitBackupAction("restore-github","restoreGithubButton");
+  bindBackupAction("backup-local","backupLocalButton");
+  bindBackupAction("backup-github","backupGithubButton");
+  bindBackupAction("restore-local","restoreLocalButton");
+  bindBackupAction("restore-github","restoreGithubButton");
   $("saveConcurrencySettings").onclick=()=>saveConcurrencySettings();
   $("operationDetailsToggle").onclick=toggleOperationDetails;
   $("operationBubble").onclick=expandBackupDock;
