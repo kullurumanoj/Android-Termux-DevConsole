@@ -1296,7 +1296,12 @@ class DevConsoleRecoveryTests(unittest.TestCase):
             installed_packages = set()
 
             def fake_which(name):
-                if name in {"pkg", "bash"} or name in installed_packages:
+                package_for_command = {
+                    "dirname": "coreutils",
+                    "find": "findutils",
+                    "python3": "python",
+                }
+                if name in {"pkg", "bash"} or name in installed_packages or package_for_command.get(name) in installed_packages:
                     return "/usr/bin/" + name
                 return None
 
