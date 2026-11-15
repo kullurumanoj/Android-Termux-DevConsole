@@ -5,6 +5,17 @@ const fs=require("node:fs");
 const vm=require("node:vm");
 const path=require("node:path");
 const html=fs.readFileSync(path.join(__dirname,"..","web","offline.html"),"utf8");
+const serviceWorker=fs.readFileSync(path.join(__dirname,"..","web","sw.js"),"utf8");
+assert.ok(html.includes('id="termux-recovery-guide"'),"offline page exposes a Termux recovery guide");
+assert.ok(html.includes("This is a guided recovery page, not a Termux command runner"),"offline page is explicit about browser execution limits");
+assert.ok(html.includes("termux-setup-storage"),"recovery guide explains shared-storage permission");
+assert.ok(html.includes('id="recovery-restore-command">pkg update'),"recovery guide provides one-command local restore");
+assert.ok(html.includes("pkg install -y python gnupg"),"restore command installs the portable restore prerequisites");
+assert.ok(html.includes('data-copy-feedback="recovery-restore-feedback"'),"restore command has its own copy feedback target");
+assert.ok(html.includes('doctor --toolchain'),"recovery guide includes the post-restore toolchain check");
+assert.ok(html.includes("RESTORE-AFTER-TERMUX-REINSTALL.txt"),"custom backup locations point to their portable recovery note");
+assert.ok(serviceWorker.includes('devconsole-studio-offline-v5'),"offline cache version is bumped to pre-cache the recovery guide");
+
 const match=html.match(/<script>([\s\S]*?)<\/script>/);
 assert.ok(match,"offline recovery script exists");
 const source=match[1].split("async function copyText(text){")[0];
