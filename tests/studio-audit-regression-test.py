@@ -268,6 +268,7 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn('remove.disabled=backupManagementBusy', self.backup)
         self.assertIn('feedback.textContent=label+" completed."', self.backup)
         self.assertNotIn("output.slice(-1800)", self.backup)
+        self.assertIn("A GitHub Release copy is not affected", self.backup)
         self.assertIn('loadBackupSnapshots(true)', self.bindings)
         self.assertIn('$("refreshBackupSnapshots").onclick=()=>loadBackupSnapshots()', self.bindings)
         self.assertIn('if path == "/api/backup/delete":', self.server)
