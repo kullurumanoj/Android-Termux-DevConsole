@@ -3019,6 +3019,70 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   $("copyInstallLog").onclick=()=>copyText($("installLog").textContent).then(()=>notify("Transfer log copied.","success")).catch(error=>notify(error.message,"error"));
   $("operationDismiss").onclick=dismissOperation;
  }
+ const PASSWORD_SHOW_ICON='<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+ const PASSWORD_HIDE_ICON='<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 3 18 18"></path><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"></path><path d="M9.9 5.2A10.7 10.7 0 0 1 12 5c6.4 0 10 7 10 7a15.2 15.2 0 0 1-3.1 3.8"></path><path d="M6.2 6.2C3.5 8 2 12 2 12s3.6 7 10 7a10.7 10.7 0 0 0 4.1-.8"></path></svg>';
+ function setPasswordInputVisibility(input,button,visible){
+  let selectionStart=null,selectionEnd=null;
+  const hadFocus=document.activeElement===input;
+  if(hadFocus){
+   try{selectionStart=input.selectionStart;selectionEnd=input.selectionEnd;}catch(_){}
+  }
+  input.type=visible?"text":"password";
+  button.innerHTML=visible?PASSWORD_HIDE_ICON:PASSWORD_SHOW_ICON;
+  button.setAttribute("aria-pressed",String(visible));
+  button.setAttribute("aria-label",visible?"Hide password":"Show password");
+  button.title=visible?"Hide password":"Show password";
+  if(hadFocus&&selectionStart!==null&&selectionEnd!==null){
+   try{input.setSelectionRange(selectionStart,selectionEnd);}catch(_){}
+  }
+ }
+ function enhancePasswordInput(input){
+  if(!input||input.nodeType!==1||input.tagName!=="INPUT"||input.type!=="password"||input.closest(".password-field"))return;
+  const parent=input.parentNode;
+  if(!parent)return;
+  const wrapper=document.createElement("div");
+  wrapper.className="password-field";
+  parent.insertBefore(wrapper,input);
+  wrapper.appendChild(input);
+  const button=document.createElement("button");
+  button.type="button";
+  button.className="password-toggle";
+  button.setAttribute("aria-label","Show password");
+  button.setAttribute("aria-pressed","false");
+  button.title="Show password";
+  if(input.id)button.setAttribute("aria-controls",input.id);
+  button.innerHTML=PASSWORD_SHOW_ICON;
+  button.addEventListener("pointerdown",event=>{if(event.button===0)event.preventDefault();});
+  button.addEventListener("click",()=>{
+   setPasswordInputVisibility(input,button,input.type==="password");
+  });
+  wrapper.addEventListener("focusout",event=>{
+   if(!wrapper.contains(event.relatedTarget)&&input.type==="text"){
+    setPasswordInputVisibility(input,button,false);
+   }
+  });
+  wrapper.appendChild(button);
+ }
+ function enhancePasswordInputs(root=document){
+  if(root.nodeType===1&&root.matches&&root.matches('input[type="password"]'))enhancePasswordInput(root);
+  if(root.querySelectorAll)root.querySelectorAll('input[type="password"]').forEach(enhancePasswordInput);
+ }
+ function observePasswordInputs(){
+  enhancePasswordInputs();
+  if(!document.body||typeof MutationObserver!=="function")return;
+  const observer=new MutationObserver(records=>{
+   records.forEach(record=>{
+    if(record.type==="attributes"){
+     enhancePasswordInput(record.target);
+     return;
+    }
+    record.addedNodes.forEach(node=>{
+     if(node.nodeType===1)enhancePasswordInputs(node);
+    });
+   });
+  });
+  observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["type"]});
+ }
  async function checkServerCompatibility(){
   const response=await fetch("/api/health",{cache:"no-store"});
   if(!response.ok)return false;
@@ -3040,6 +3104,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   window.addEventListener("unhandledrejection",event=>recordClientDiagnostic("unhandled-rejection",String(event.reason&&event.reason.message||event.reason||"Unhandled promise rejection")));
   window.addEventListener("offline",()=>{connectionLost=true;pendingBuildScreenRestore=!!rememberedBuildJob();recordClientDiagnostic("browser-offline","The browser reported that network connectivity was lost.");});
   window.addEventListener("pagehide",event=>{recordClientDiagnostic("pagehide",event.persisted?"page entered back-forward cache":"page is unloading");});
+  observePasswordInputs();
   enhanceAllSelects();
   if("serviceWorker" in navigator){
    navigator.serviceWorker.register("/sw.js",{scope:"/",updateViaCache:"none"})
