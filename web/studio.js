@@ -156,7 +156,7 @@
   $("operationMinimize").classList.toggle("hidden",purpose!=="backup"||compact);
  }
  function operationFailure(message,unknown=false,purpose=activeOperationPurpose,jobId=""){
-  if(purpose!==activeOperationPurpose||(jobId&&activeOperationJobId&&jobId!==activeOperationJobId))return;
+  if(purpose!==activeOperationPurpose||(jobId&&jobId!==activeOperationJobId))return;
   const d=$("operationDock"),status=unknown?"missing":"failed",detail=String(message||"Operation could not be confirmed.");
   d.dataset.state=unknown?"unknown":"failed";d.setAttribute("aria-busy","false");$("operationActivity").dataset.state="failed";
   if(purpose==="backup"){$("operationEta").textContent="Stopped";if(!unknown)setBackupButtonsBusy(false);}
@@ -175,7 +175,7 @@
  }
  function updateOperation(job,purpose){
   if(!job||purpose==="build"||purpose!==activeOperationPurpose)return;
-  if(activeOperationJobId&&job.id&&job.id!==activeOperationJobId)return;
+  if(job.id&&job.id!==activeOperationJobId)return;
   const d=$("operationDock"),status=String(job.status||"running").toLowerCase(),terminal=isTerminalJob(status)||status==="missing";
   const output=String(job.output||job.tail||""),hasOutput=output.trim().length>0,lines=output.split(/\r?\n/).filter(Boolean),last=lines.length?lines[lines.length-1]:"";
   const isBackup=purpose==="backup";
