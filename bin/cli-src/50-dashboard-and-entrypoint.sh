@@ -147,34 +147,34 @@ run_web_action() {
     copydebug) copy_apk_to_downloads debug ;;
     copyrelease) copy_apk_to_downloads release ;;
     backup-local)
-      local passphrase destination status
+      local passphrase destination studio_preferences status
+      local -a backup_args
       IFS= read -r passphrase || return 1
       IFS= read -r destination || destination=""
+      IFS= read -r studio_preferences || return 1
+      backup_args=(backup local --passphrase-stdin --studio-preferences-stdin)
+      [[ -n "$destination" ]] && backup_args+=(--path "$destination")
       set +e
-      if [[ -n "$destination" ]]; then
-        printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup local --path "$destination" --passphrase-stdin
-      else
-        printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup local --passphrase-stdin
-      fi
+      printf '%s\n%s\n' "$passphrase" "$studio_preferences" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" "${backup_args[@]}"
       status=${PIPESTATUS[1]}
       set -e
-      unset passphrase destination
+      unset passphrase destination studio_preferences backup_args
       return "$status"
       ;;
     backup-github)
-      local repo passphrase destination status
+      local repo passphrase destination studio_preferences status
+      local -a backup_args
       IFS= read -r repo || return 1
       IFS= read -r passphrase || return 1
       IFS= read -r destination || destination=""
+      IFS= read -r studio_preferences || return 1
+      backup_args=(backup github --repo "$repo" --passphrase-stdin --studio-preferences-stdin)
+      [[ -n "$destination" ]] && backup_args+=(--path "$destination")
       set +e
-      if [[ -n "$destination" ]]; then
-        printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup github --repo "$repo" --path "$destination" --passphrase-stdin
-      else
-        printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup github --repo "$repo" --passphrase-stdin
-      fi
+      printf '%s\n%s\n' "$passphrase" "$studio_preferences" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" "${backup_args[@]}"
       status=${PIPESTATUS[1]}
       set -e
-      unset passphrase destination
+      unset passphrase destination studio_preferences backup_args
       return "$status"
       ;;
     restore-local)
