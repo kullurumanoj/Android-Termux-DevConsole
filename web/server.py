@@ -2768,6 +2768,21 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": str(exc)})
             return
 
+        if path=="/api/jdk/repair":
+            try:
+                state, values, _ = self._profile_or_error(profile_slug)
+                if _jdk_manager_path(self.server.config_root) is None:
+                    raise FileNotFoundError(
+                        "The JDK manager could not be restored. Open the DevConsole source checkout "
+                        "in Termux and run bash install.sh, then retry."
+                    )
+                self._json(200, _inspect_project_jdk(values, state, self.server.config_root))
+            except FileNotFoundError as exc:
+                self._json(503, {"error": str(exc)})
+            except (ValueError, RuntimeError, OSError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
+
         if path=="/api/jdk/install":
             try:
                 state, values, _ = self._profile_or_error(profile_slug)
