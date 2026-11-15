@@ -153,6 +153,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         "if action == 'status': print('DASHBOARD_ACTION_OK')\n"
         "elif action == 'sync': print('STDIN_SECRET_RECEIVED' if data == 'TEST_SECRET\\n' else 'STDIN_MISMATCH')\n"
         "elif action == 'build': print('GRADLE_MODE='+os.environ.get('ANDROID_DEVCONSOLE_GRADLE_MODE','missing'), flush=True); print('TERMUX_EXEC_MODE='+os.environ.get('TERMUX_EXEC__SYSTEM_LINKER_EXEC__MODE','missing'), flush=True); print('BUILD_DONE')\n"
+        "elif action in ('backup-local', 'backup-github', 'restore-local', 'restore-github'): print('BACKUP_RESTORE_JOB_STARTED', flush=True); time.sleep(20); print('BACKUP_RESTORE_JOB_FINISHED')\n"
         "elif action == 'validate': print('LONG_JOB_STARTED', flush=True); time.sleep(20); print('LONG_JOB_FINISHED')\n"
         "else: print('ACTION_' + action.upper())\n",
         encoding="utf-8",
@@ -524,6 +525,34 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         job = wait_job(base, token, job_id)
         assert job["status"] == "completed" and "STDIN_SECRET_RECEIVED" in job["output"]
         assert secret not in job["output"] and secret not in Path(job["log_file"]).read_text(encoding="utf-8")
+
+        # All four backup/restore actions are cancellable through the same job endpoint.
+        backup_passphrase = "dashboard-cancel-test-passphrase"
+        backup_preferences = json.dumps({"version": 1})
+        cancellable_backup_actions = (
+            ("backup-local", [backup_passphrase, "", backup_preferences]),
+            ("backup-github", ["owner/private-backups", backup_passphrase, "", backup_preferences]),
+            ("restore-local", ["TermuxPortable/snapshot.tar.gz.gpg", backup_passphrase]),
+            ("restore-github", ["owner/private-backups", "", backup_passphrase]),
+        )
+        for action, inputs in cancellable_backup_actions:
+            cancel_job_id = request(base, token, "/api/action", {
+                "action": action, "inputs": inputs, "confirmed": True,
+            }, "POST")["job_id"]
+            deadline = time.time() + 5
+            while time.time() < deadline:
+                active_job = request(base, token, "/api/jobs/" + cancel_job_id)["job"]
+                if active_job["status"] == "running" and "BACKUP_RESTORE_JOB_STARTED" in active_job["output"]:
+                    break
+                time.sleep(0.1)
+            else:
+                raise AssertionError(action + " did not reach its running state")
+            cancel_response = request(base, token, "/api/jobs/" + cancel_job_id + "/cancel", {}, "POST")
+            assert cancel_response["cancel_requested"] is True
+            cancelled_job = wait_job(base, token, cancel_job_id, timeout=8)
+            assert cancelled_job["status"] == "cancelled", action + " did not cancel"
+            assert cancelled_job["cancel_requested"] is True
+            assert "BACKUP_RESTORE_JOB_STARTED" in cancelled_job["output"]
 
         # New signing-key operations require explicit confirmation and keep credentials out of logs.
         for payload in (
