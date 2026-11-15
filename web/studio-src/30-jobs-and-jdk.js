@@ -50,7 +50,9 @@
   else beginOperation(purpose,purpose==="import"?"Importing "+(payload.repository||"GitHub repository"):purpose==="source"?"Preparing "+(payload.branch||"selected branch"):purpose==="branch-fetch"?"Refreshing remote branches":purpose==="jdk-install"?"Installing compatible JDK":"Starting operation…",purpose==="jdk-install"?"Refreshing Termux package indexes and checking the required OpenJDK packages…":"Submitting the request to Termux…");
   let started;try{started=await postWithQueue(path,payload,purpose==="import"?"Repository import":purpose==="studio-update"?"DevConsole update":purpose==="jdk-install"?"JDK installation":purpose==="build"?"Build":purpose==="source"?"Branch sync":"Operation");}
   catch(error){if(purpose==="build")buildFailure(error.message);else operationFailure(error.message,false,purpose);throw error;}
-  activeJob=purpose==="build"?started.job_id:null;lastJobId=started.job_id;lastJobPurpose=purpose;lastLog="";
+  if(purpose==="build"){
+   activeJob=started.job_id;lastJobId=started.job_id;lastJobPurpose="build";lastLog="";
+  }
   if(purpose==="build"){
    rememberBuildJob(started.job_id);
    recordClientDiagnostic("build-start",String(payload.task||"build")+" / "+String(payload.mode||"local"));
@@ -63,12 +65,17 @@
  }
  async function pollJob(jobId,purpose){
   if(!jobId)throw new Error("The server did not return a valid job ID. Refresh the workspace and retry.");
-  if(polling){
-   if(pollingJobId===jobId)return null;
-   throw new Error("Another operation is already being monitored.");
-  }
-  polling=true;pollingJobId=jobId;lastJobId=jobId;lastJobPurpose=purpose;
-  if(purpose==="build")lastBuildJobId=jobId;else activeOperationJobId=jobId;
+  const existing=pollingJobs.get(jobId);
+  if(existing)return await existing;
+  const pending=pollJobLoop(jobId,purpose);
+  pollingJobs.set(jobId,pending);
+  try{return await pending;}
+  finally{if(pollingJobs.get(jobId)===pending)pollingJobs.delete(jobId);}
+ }
+ async function pollJobLoop(jobId,purpose){
+  if(purpose==="build"){
+   lastJobId=jobId;lastJobPurpose="build";lastBuildJobId=jobId;
+  }else activeOperationJobId=jobId;
   let consecutiveErrors=0;
   try{
    while(true){
@@ -119,7 +126,7 @@
     }else updateOperation(job,purpose);
     updateJobUi(job,purpose);
     if(isTerminalJob(job.status)){
-     if(purpose!=="install"&&purpose!=="device"&&purpose!=="copy")lastLog=job.output||lastLog;
+     if(purpose==="build")lastLog=job.output||lastLog;
      if(purpose==="backup"&&job.status==="completed"&&["restore-local","restore-github"].includes(job.action)){
       try{await restoreStudioPreferences(true);await refreshState().catch(()=>{});}catch(error){console.warn("Could not reapply restored Studio preferences",error);}
      }
@@ -142,7 +149,7 @@
     renderBuildAvailability();
    }else operationFailure(error.message,true,purpose);
    throw error;
-  }finally{polling=false;pollingJobId="";}
+  }
  }
  async function restoreBuildProgress(){
   // Always reconcile against the server by this tab's remembered run ID, even
@@ -179,7 +186,7 @@
   renderMode();renderExecution();updateJobUi(jobData,"build");
   renderBuildAvailability();$("viewResult").disabled=!jobDone;
   $("viewResult").textContent=jobDone?"View result":"Build running…";
-  if(serverReportsActive&&!polling)pollJob(jobId,"build").catch(error=>{
+  if(serverReportsActive)pollJob(jobId,"build").catch(error=>{
    $("quietNotice").textContent=error.message;
   });
   return true;
