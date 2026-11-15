@@ -3319,6 +3319,8 @@ class Handler(BaseHTTPRequestHandler):
         env=os.environ.copy(); env["ANDROID_DEVCONSOLE_NONINTERACTIVE"]="1"
         env["ANDROID_DEVCONSOLE_CONFIRM"]="1" if confirmed else "0"
         env["ANDROID_DEVCONSOLE_GRADLE_MODE"]=network_mode
+        if action in ("backup-local", "backup-github", "restore-local", "restore-github"):
+            env["ANDROID_DEVCONSOLE_PROGRESS_PROTOCOL"] = "1"
         if action in ("build", "validate", "release"):
             # Some Termux SDK tools are static ET_EXEC binaries. The default
             # termux-exec system-linker interception rejects them with
