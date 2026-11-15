@@ -250,6 +250,11 @@
   if(purpose==="backup")rememberBackupJob(started.job_id);
   const result=await pollJob(started.job_id,purpose);
   if(["profile","signmode","localkey","createkey"].includes(action))await refreshState().catch(()=>{});
+  if(result.status==="cancelled"){
+   const error=new Error("The operation was cancelled.");
+   error.cancelled=true;
+   throw error;
+  }
   if(result.status!=="completed")throw new Error((result.output||label+" failed").slice(-1200));
   return returnJob?result:{status:result.status,job:result};
  }
