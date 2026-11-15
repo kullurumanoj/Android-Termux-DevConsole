@@ -8,6 +8,7 @@ The default full snapshot includes:
 
 - Termux HOME: projects, Git repositories and history, scripts, shell configuration, virtual environments, profiles and user configuration.
 - GitHub CLI configuration, SSH configuration and private keys, and DevConsole signing keystores/configuration stored in HOME.
+- DevConsole Studio preferences: theme, selected project, saved branch choices, per-project Debug/Release preference and the last workspace screen.
 - Manual Termux package inventory and a recorded package/version inventory. Fresh Termux package-manager databases are never copied.
 - Termux configuration under $PREFIX/etc, including repository configuration, while apt package lists, archives and dpkg state remain excluded.
 - The complete installed Android SDK at $PREFIX/opt/android-sdk: all installed platforms and their android.jar files, every installed Build Tools version, Command-line Tools/SDK Manager, licenses, package metadata, native compatibility utilities, custom ARM64 tools and wrappers.
