@@ -19,6 +19,13 @@ for element in required_elements:
     if HTML.count(element) != 1:
         raise SystemExit("Expected exactly one " + element)
 
+if '<symbol id="i-close" viewBox="0 0 24 24">' not in HTML:
+    raise SystemExit("The shared close icon must use a 24x24 SVG viewBox.")
+if '<svg class="icon close-icon" viewBox="0 0 24 24"' not in HTML or 'href="#i-close"' not in HTML:
+    raise SystemExit("The operation dismiss control must use the shared close icon.")
+if ".operation-dismiss .close-icon{" not in CSS or "stroke-width:2.15" not in CSS:
+    raise SystemExit("The shared close icon must have consistent sizing and stroke weight.")
+
 required_behaviours = (
     "function beginOperation(", "function updateOperation(", "function mountOperationDock(",
     "function visibleOperationLogText(", "visibleOperationLogText(content,activeOperationPurpose)",
