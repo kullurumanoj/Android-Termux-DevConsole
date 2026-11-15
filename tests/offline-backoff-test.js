@@ -9,7 +9,7 @@ const serviceWorker=fs.readFileSync(path.join(__dirname,"..","web","sw.js"),"utf
 assert.ok(html.includes('id="termux-recovery-guide"'),"offline page exposes a Termux recovery guide");
 assert.ok(html.includes("This is a guided recovery page, not a Termux command runner"),"offline page is explicit about browser execution limits");
 assert.ok(html.includes("termux-setup-storage"),"recovery guide explains shared-storage permission");
-assert.ok(html.includes('id="recovery-restore-command">bash "$HOME/storage/shared/TermuxPortable/restore.sh"</pre>'),"recovery guide defaults to the self-bootstrapping restore helper");
+assert.ok(html.includes('id="recovery-restore-command">BACKUP_DIR="$HOME/storage/shared/TermuxPortable"'),"offline recovery includes a default backup directory");
 assert.ok(html.includes("devconsole.backupLocation.v1"),"offline recovery reads the saved backup folder preference");
 assert.ok(html.includes("pkg install -y git gh"),"offline fallback installs Git and GitHub CLI only for private source checkout recovery");
 assert.ok(html.includes("Termux ARM64 tools"),"recovery guide explains native SDK tool repair");
@@ -36,9 +36,11 @@ function harness(fetchImpl,backupLocation=""){
 }
 (async()=>{
  const defaults=harness(async()=>{throw Error("offline");});
- assert.equal(defaults.nodes["recovery-restore-command"].textContent,'bash "$HOME/storage/shared/TermuxPortable/restore.sh"',"blank preference uses the default portable folder");
+ assert.ok(defaults.nodes["recovery-restore-command"].textContent.includes('bash "$BACKUP_DIR/restore.sh"'),"new backups use their generated self-bootstrapping helper");
+ assert.ok(defaults.nodes["recovery-restore-command"].textContent.includes('select snapshot in "${snapshots[@]}"'),"legacy backups offer a numbered archive chooser");
+ assert.ok(defaults.nodes["recovery-restore-command"].textContent.includes('restore local "$snapshot"'),"legacy restore passes the exact selected archive path");
  const custom=harness(async()=>{throw Error("offline");},"/storage/emulated/0/Documents/My Backups");
- assert.equal(custom.nodes["recovery-restore-command"].textContent,"bash '/storage/emulated/0/Documents/My Backups'/restore.sh","saved absolute folder is shell-quoted into the restore command");
+ assert.ok(custom.nodes["recovery-restore-command"].textContent.startsWith("BACKUP_DIR='/storage/emulated/0/Documents/My Backups'"),"saved absolute folder is shell-quoted into the restore command");
  assert.ok(custom.nodes["recovery-verify-command"].textContent.includes("cd -- '/storage/emulated/0/Documents/My Backups'"),"verification command uses the same saved custom folder");
  const h=harness(async()=>{throw Error("offline");});
  await h.flush();

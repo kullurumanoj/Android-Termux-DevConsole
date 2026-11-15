@@ -985,25 +985,26 @@ if ! command -v pkg >/dev/null 2>&1; then
   exit 1
 fi
 
-# Avoid a full package upgrade during recovery; it is unnecessary and may
-# introduce unrelated interactive configuration prompts.
-if ! pkg update -y; then
-  echo "The configured Termux mirror failed. Choose a working mirror and retry."
-  if ! command -v termux-change-repo >/dev/null 2>&1; then
-    echo "termux-change-repo is unavailable. Check your Termux installation and network."
-    exit 1
+# Only contact package mirrors when a required bootstrap tool is missing.
+# A full pkg upgrade is intentionally avoided during recovery.
+if ! command -v python >/dev/null 2>&1 || ! command -v gpg >/dev/null 2>&1; then
+  if ! pkg update -y; then
+    echo "The configured Termux mirror failed. Choose a working mirror and retry."
+    if ! command -v termux-change-repo >/dev/null 2>&1; then
+      echo "termux-change-repo is unavailable. Check your Termux installation and network."
+      exit 1
+    fi
+    termux-change-repo
+    pkg update -y || {
+      echo "Package index refresh still failed. Fix the mirror/network, then rerun: bash \"$0\""
+      exit 1
+    }
   fi
-  termux-change-repo
-  pkg update -y || {
-    echo "Package index refresh still failed. Fix the mirror/network, then rerun: bash \"$0\""
+  pkg install -y python gnupg || {
+    echo "Could not install Python and GnuPG. Fix the selected Termux mirror/network and rerun this script."
     exit 1
   }
 fi
-
-pkg install -y python gnupg || {
-  echo "Could not install Python and GnuPG. Fix the selected Termux mirror/network and rerun this script."
-  exit 1
-}
 command -v python >/dev/null 2>&1 || { echo "Python was not installed successfully."; exit 1; }
 command -v gpg >/dev/null 2>&1 || { echo "GnuPG was not installed successfully."; exit 1; }
 
@@ -1028,10 +1029,10 @@ restore utility and a shell bootstrap. The helper files contain no credentials.
    Grant Android shared-storage permission when prompted.
 3. Start the self-bootstrapping restore:
      {shell_command}
-   The shell helper refreshes package indexes (without running a full upgrade),
-   offers termux-change-repo if the configured mirror fails, installs Python
-   and GnuPG, and then starts the restore utility. You do not need to install
-   Python or GnuPG manually first.
+   The shell helper installs Python and GnuPG only when missing. It refreshes
+   package indexes only when installation is needed (without a full upgrade)
+   and offers termux-change-repo if the configured mirror fails. You do not
+   need to install Python or GnuPG manually first.
 4. If multiple encrypted backups are present, choose the intended snapshot
    from the numbered list showing its date, size and checksum availability.
    The restore never silently picks the newest file when several snapshots exist.

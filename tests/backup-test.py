@@ -255,6 +255,8 @@ class BackupDestinationTests(unittest.TestCase):
             for archive in (older, newer):
                 archive.write_bytes(b"encrypted-test")
                 archive.with_name(archive.name + ".sha256").write_text("0" * 64 + "  " + archive.name + "\\n")
+            os.utime(older, (100, 100))
+            os.utime(newer, (200, 200))
             with patch.object(backup, "HOME", home), patch("builtins.input", return_value="2"):
                 selected = backup.allowed_local_snapshot(str(custom), interactive=True)
             self.assertEqual(selected, newer.resolve())

@@ -145,11 +145,11 @@ After reinstalling Termux from the **same distribution source/signing identity**
 
     termux-setup-storage
 
-3. Run the shell bootstrap copied beside the backup. It refreshes the package index, offers termux-change-repo if the configured mirror fails, installs only Python and GnuPG, and then starts the restore utility. It deliberately does not run a full pkg upgrade during recovery:
+3. Run the shell bootstrap copied beside the backup. It installs Python and GnuPG only when missing, contacts the package mirror only when installation is needed, offers termux-change-repo if the configured mirror fails, and then starts the restore utility. It deliberately does not run a full pkg upgrade during recovery:
 
     bash "$HOME/storage/shared/TermuxPortable/restore.sh"
 
-For a custom backup folder, run restore.sh from that folder. The generated RESTORE-AFTER-TERMUX-REINSTALL.txt note contains its exact path. When several snapshots exist, choose the intended one from the numbered list before entering the passphrase. Do not run doctor --toolchain before restore; Java, Javac and SDK checks are expected to fail on a fresh Termux installation.
+For a custom backup folder, run restore.sh from that folder. The generated RESTORE-AFTER-TERMUX-REINSTALL.txt note contains its exact path. When several snapshots exist, choose the intended one from the numbered list before entering the passphrase. The offline-page compatibility command also supports older backup folders that do not yet contain restore.sh by selecting an exact archive path and passing it to the saved Python helper. After DevConsole has been updated, new backups include the dedicated shell bootstrap. Do not run doctor --toolchain before restore; Java, Javac and SDK checks are expected to fail on a fresh Termux installation.
 
 The encrypted data restore itself uses the local snapshot and does not need a DevConsole clone or GitHub request. After restoring packages and files, the helper attempts to recover the DevConsole source checkout from the saved `UPDATE_BRANCH` and reinstall its launcher/dashboard. It reuses the restored GitHub CLI login. If the private repository cannot be cloned (for example, because the saved login is missing or expired), the helper prints the exact authentication and clone recovery steps. A GitHub backup also keeps a local encrypted copy, so the same local restore command is available as long as the phone's shared storage remains intact.
 
