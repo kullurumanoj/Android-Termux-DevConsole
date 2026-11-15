@@ -966,31 +966,53 @@ def write_portable_restore_helper(destination: Path) -> tuple[Path, Path]:
     instructions = f"""ANDROID TERMUX DEVCONSOLE - PORTABLE RESTORE
 
 This folder contains an encrypted backup, its SHA-256 checksum, and a copy
-of the restore utility. The restore utility contains no user credentials.
+of the standalone restore utility. The utility contains no user credentials.
 
 1. Reinstall the Termux Android app from the SAME distribution source as before.
 2. Open Termux and run:
      termux-setup-storage
    Grant shared-storage permission when Android asks.
-3. Refresh and fully upgrade the rolling Termux package set, then install restore tools:
+3. Refresh Termux and install restore/bootstrap prerequisites:
      pkg update && pkg upgrade -y
-     pkg install -y python gnupg
+     pkg install -y python gnupg git gh
 4. Restore the newest local snapshot:
      python {restore_script} restore local {restore_directory}
 
-For a GitHub-only restore, first install GitHub CLI and sign in:
-     pkg install -y python gnupg gh
-     gh auth login
-     python {restore_script} restore github
-
 Use the SAME encryption passphrase that was entered when the backup was made.
-For GitHub restore, the CLI account must be able to read the private backup repo.
+The local data restore does not require a DevConsole clone or a GitHub request.
+After restoring files and packages, the helper:
+- installs missing Termux-native AAPT2, AIDL and zipalign tools where available;
+- on ARM64, preserves incompatible Google x86-64 SDK tools and links the
+  corresponding Termux-native executables into the restored Android SDK;
+- uses the saved GitHub CLI login and recorded UPDATE_BRANCH to clone the
+  private DevConsole source checkout if it is missing or incomplete;
+- reinstalls the DevConsole launcher/dashboard and runs the toolchain doctor.
+
+If the private GitHub login is missing or expired, the helper reports it and
+prints the authentication steps. Complete them in Termux with:
+     gh auth login --hostname github.com --git-protocol https --web
+     gh auth setup-git
+Then use the branch-aware recovery commands in the browser's offline recovery
+page or the repository's TERMUX-BACKUP-RESTORE.md guide. Do not switch blindly
+to main; the original DevConsole branch is stored in install-state when present.
+
+For a GitHub-only backup restore, authenticate first:
+     gh auth login --hostname github.com --git-protocol https --web
+     python {restore_script} restore github
+The CLI account must be able to read the private backup repository.
+
 The restore script verifies the SHA-256 checksum and GPG authentication before
 writing data. It then restores Termux configuration and packages, projects,
-the Android SDK (including custom ARM64 tools), verified Gradle distributions,
-Java selection and shell environment paths, and reruns the DevConsole installer.
-Run the post-restore check with:
+the Android SDK, verified Gradle distributions, Java selection and shell paths.
+Package-manager changes, native SDK tool normalization, private repository
+cloning and the DevConsole installer happen after the filesystem transaction
+and cannot all be rolled back as one unit. Review the restore summary and any
+manual recovery instructions it prints.
+
+The helper runs the toolchain doctor automatically. To rerun it manually:
      python {restore_script} doctor --toolchain
+After closing and reopening Termux, launch the dashboard with:
+     android-devconsole --web
 
 The Termux Android app itself, Termux add-on APKs, Android Studio and other
 Android/desktop applications are not included. Install those separately.
