@@ -58,7 +58,9 @@ The passphrase is not recoverable. Losing it means the encrypted snapshots canno
 - **Create local backup** writes an encrypted .tar.gz.gpg archive and .sha256 file to ~/storage/shared/TermuxPortable/ by default.
 - Use **Browse** to select an existing folder in Android shared storage, or enter a folder path to create a new one. Blank uses TermuxPortable. Termux private app storage and paths outside shared storage are refused.
 - **Back up to private GitHub** first creates that same local archive in the selected folder, then verifies or creates the private backup repository and uploads both files as a GitHub Release.
-- Neither button runs automatically. There are no scheduled backups and no background uploads.
+- Neither button runs automatically. There are no scheduled backups or automatic uploads.
+- Once started, the operation runs in the Termux server's background job worker; changing DevConsole screens or minimizing the dashboard does not cancel it. The dashboard reconnects to the saved job after it becomes visible or is reopened, while the Termux server remains running.
+- The dashboard shows the current stage, measured progress percentage, elapsed time and a live ETA estimate for both backup and restore. Encryption, package-manager and GitHub upload stages may show an indeterminate/refreshing ETA because those tools do not expose byte-level progress.
 - Use the same encryption passphrase for the local and GitHub snapshot created by that click.
 - Check the operation output and confirm the archive exists locally. For GitHub, also confirm that the Release appears in the private backup repository before uninstalling Termux.
 
