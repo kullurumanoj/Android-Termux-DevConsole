@@ -192,7 +192,7 @@
   return true;
  }
  function updateJobUi(job,purpose){
-  if(purpose!=="install"&&purpose!=="device"&&purpose!=="copy")lastLog=job.output||lastLog;
+  if(purpose==="build")lastLog=job.output||lastLog;
   if(purpose==="build"){
    lastBuildArtifacts=Array.isArray(job.artifacts)?job.artifacts.slice():[];
    lastBuildRemoteUrl=safeGitHubRunUrl(job.remote_run_url);
