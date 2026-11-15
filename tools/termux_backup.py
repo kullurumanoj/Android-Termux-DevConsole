@@ -684,6 +684,7 @@ def add_metadata(tar: tarfile.TarFile, name: str, payload: bytes) -> None:
 
 
 def create_plain_archive(path: Path, include_dev_environment: bool = True, progress=None) -> dict:
+    emit_progress(2, "Collecting package, project and toolchain inventory")
     packages = read_manual_packages()
     manifest = collect_manifest(packages, include_dev_environment)
     say("Creating inventory of installed Termux packages…")
@@ -2508,7 +2509,7 @@ def backup_command(
         say("Local-only backup complete. No GitHub request was made.")
         emit_progress(100, "Local backup completed successfully")
         return
-    emit_progress(98, "Uploading the encrypted snapshot to the private GitHub repository")
+    emit_progress(99, "Uploading the encrypted snapshot to the private GitHub repository")
     upload_snapshot(archive, checksum, repo)
     say("GitHub backup complete. The same encrypted snapshot is retained in Android shared storage.")
     emit_progress(100, "Backup and GitHub upload completed successfully")
