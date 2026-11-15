@@ -239,7 +239,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert '<link rel="stylesheet" href="/studio.css">' in html
         assert '<script src="/studio.js" defer></script>' in html
         assert "<style" not in html and "<script nonce=" not in html
-        assert "function renderMode()" in studio_js and "backupRestoreDetails" not in studio_js
+        assert "function renderMode()" in studio_js
+        assert 'id="backupRestoreDetails"' in html
+        assert '$("backupRestoreDetails").open=true' in studio_js
         assert "--dc-accent:#087b65" in studio_css and ".backup-flow-card" in studio_css
         assert offline_nonce and f'<style nonce="{offline_nonce}">' in offline_html
         html += "\n" + studio_js + "\n" + studio_css
