@@ -116,7 +116,7 @@ def validate(path: Path, kind: str, expected_signer: str = "",
             "expected_version": "not_configured",
             "metadata": "not_checked", "bundletool": "not_applicable",
         },
-        "missing_tools": [], "errors": [],
+        "missing_tools": [], "errors": [], "warnings": [],
     }
     if not path.is_file() or path.is_symlink() or path.stat().st_size <= 0:
         result["state"] = "invalid"
@@ -195,6 +195,8 @@ def validate(path: Path, kind: str, expected_signer: str = "",
                 required_missing.append("apksigner signer fingerprint output")
         metadata, metadata_tool, metadata_failures, metadata_tool_found = apk_badging(path)
         if metadata is not None:
+            if metadata_failures:
+                result["warnings"].extend(metadata_failures)
             match = re.search(r"^package:\s+name='([^']+)'(?:\s+versionCode='([^']*)')?(?:\s+versionName='([^']*)')?", metadata.stdout, re.M)
             if match:
                 result["package_id"] = match.group(1)
