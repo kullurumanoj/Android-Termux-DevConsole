@@ -15,6 +15,10 @@ class StudioAuditRegressionTests(unittest.TestCase):
         cls.css = (ROOT / "web/studio.css").read_text(encoding="utf-8")
         cls.server = (ROOT / "web/server.py").read_text(encoding="utf-8")
         cls.design = (ROOT / "docs/STUDIO-DESIGN-SYSTEM.md").read_text(encoding="utf-8")
+        cls.core = (ROOT / "web/studio-src/00-core.js").read_text(encoding="utf-8")
+        cls.jobs = (ROOT / "web/studio-src/30-jobs-and-jdk.js").read_text(encoding="utf-8")
+        cls.backup = (ROOT / "web/studio-src/50-updates-signing-backup.js").read_text(encoding="utf-8")
+        cls.bindings = (ROOT / "web/studio-src/70-bindings-and-startup.js").read_text(encoding="utf-8")
 
     def test_workflow_stepper_uses_prepare(self):
         self.assertIn('data-step="3"', self.html)
@@ -147,22 +151,35 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn("manual overrides", self.js.lower())
 
     def test_backup_job_can_be_polled_while_another_job_is_active(self):
-        self.assertIn("const pollingJobs=new Map();", self.js)
-        poll_start = self.js.index("async function pollJob(jobId,purpose)")
-        loop_start = self.js.index("async function pollJobLoop(jobId,purpose)", poll_start)
-        restore_start = self.js.index("async function restoreBuildProgress()", loop_start)
-        poll_wrapper = self.js[poll_start:loop_start]
-        poll_loop = self.js[loop_start:restore_start]
+        sources = self.core + self.jobs + self.backup + self.bindings
+        self.assertIn("const pollingJobs=new Map();", self.core)
+        poll_start = self.jobs.index("async function pollJob(jobId,purpose)")
+        loop_start = self.jobs.index("async function pollJobLoop(jobId,purpose)", poll_start)
+        restore_start = self.jobs.index("async function restoreBuildProgress()", loop_start)
+        poll_wrapper = self.jobs[poll_start:loop_start]
+        poll_loop = self.jobs[loop_start:restore_start]
         self.assertIn("pollingJobs.get(jobId)", poll_wrapper)
         self.assertIn("pollingJobs.set(jobId,pending)", poll_wrapper)
         self.assertIn("pollingJobs.delete(jobId)", poll_wrapper)
-        self.assertNotIn("Another operation is already being monitored.", poll_wrapper)
-        self.assertNotIn("pollingJobId", self.js)
-        self.assertNotIn("if(serverReportsActive&&!polling)", self.js)
-        self.assertIn('if(serverReportsActive)pollJob(jobId,"build")', self.js)
+        self.assertNotIn("Another operation is already being monitored.", sources)
+        self.assertNotIn("pollingJobId", sources)
+        self.assertIn('if(serverReportsActive)pollJob(jobId,"build")', self.jobs)
+        self.assertRegex(self.backup, r'if\(active\)\s*\{\s*pollJob\(jobId,"backup"\)')
+        self.assertIn("if(purpose!==activeOperationPurpose)return;", self.core)
+        self.assertIn("if(activeOperationJobId&&job.id&&job.id!==activeOperationJobId)return;", self.core)
+        self.assertIn("function bindBackupAction(action,buttonId)", self.backup)
+        self.assertIn('bindBackupAction("backup-local","backupLocalButton")', self.bindings)
+        self.assertIn('bindBackupAction("backup-github","backupGithubButton")', self.bindings)
+        self.assertIn("pollingJobs.get(jobId)", self.js)
+        self.assertIn("if(serverReportsActive)pollJob(jobId,\"build\")", self.js)
         self.assertRegex(self.js, r'if\(active\)\s*\{\s*pollJob\(jobId,"backup"\)')
-        self.assertIn("if(purpose!==activeOperationPurpose)return;", self.js)
-        self.assertIn("if(activeOperationJobId&&job.id&&job.id!==activeOperationJobId)return;", self.js)
+        self.assertNotIn('lastJobPurpose="backup"', self.backup)
+        self.assertNotIn("lastJobId=jobId", self.backup)
+        self.assertIn('lastJobId=jobId;lastJobPurpose="build";lastBuildJobId=jobId;', poll_loop)
+        self.assertIn('if(purpose==="build")lastLog=job.output||lastLog;', self.jobs)
+        self.assertIn('if(purpose==="build")lastLog=job.output||lastLog;', self.js)
+        self.assertIn("result.job&&(result.job.tail||result.job.output)", self.backup)
+        self.assertIn("if(serverReportsActive)pollJob(jobId,\"build\")", self.js)
         self.assertIn('}else pollJob(jobId,"build")', self.js)
 
     def test_design_system_documents_glass_and_trust_boundary(self):
