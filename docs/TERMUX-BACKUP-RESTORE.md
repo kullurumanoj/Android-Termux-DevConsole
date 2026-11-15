@@ -126,7 +126,7 @@ The restore operation:
 7. Validates a staged Android SDK against the manifest's required paths and recorded native-tool SHA-256 values before it is applied as part of the same filesystem transaction. Existing files are preserved until the transaction applies successfully.
 8. Verifies the saved Java and Javac executables can both run before changing Java selection. Incomplete JDK directories are not selected automatically.
 9. Rebuilds portable ANDROID_HOME/ANDROID_SDK_ROOT/JAVA_HOME and SDK PATH configuration for the current PREFIX, and rebases the Gradle AAPT2 override when its saved target exists.
-10. Reinstalls missing Termux-native AAPT, AAPT2, AIDL and zipalign packages when needed. On ARM64, verified Termux executables replace incompatible x86-64 Build Tools copies; the original Google binaries are preserved as `.google-x86_64` files. Unknown binaries are left untouched.
+10. Reinstalls missing Termux-native AAPT, AAPT2, AIDL and zipalign packages when needed. On ARM64, verified Termux executables replace incompatible x86-64 Build Tools copies and recreate missing SDK-local links for every installed Build Tools version. Absolute links into the old Termux PREFIX are not portable and are intentionally reconstructed after extraction; original Google binaries are preserved as `.google-x86_64` files. Unknown binaries are left untouched.
 11. Reinstalls DevConsole from a valid restored source checkout, or automatically clones the private `kullurumanoj/Android-Termux-DevConsole` repository using the branch recorded in the restored installer state. The saved GitHub CLI login is reused; no token is printed.
 12. Runs the post-restore Android toolchain doctor. File extraction alone is not reported as a successful toolchain restore.
 

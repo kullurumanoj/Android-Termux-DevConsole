@@ -2792,6 +2792,11 @@ def repair_sdk_native_tools() -> list[str]:
                 continue
             target = build_dir / tool
             if not target.exists() and not target.is_symlink():
+                try:
+                    _atomic_sdk_symlink(source, target)
+                    say("Created missing SDK " + tool + " link in " + build_dir.name + ".")
+                except (OSError, BackupError) as exc:
+                    problems.append("Could not create SDK " + tool + " link in " + build_dir.name + ": " + str(exc))
                 continue
             if target.is_symlink() and target.resolve(strict=False) == source:
                 continue

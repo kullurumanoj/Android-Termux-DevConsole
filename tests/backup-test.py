@@ -887,6 +887,66 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
             finally:
                 backup.PREFIX = old_prefix
 
+    def test_repair_sdk_native_tools_recreates_missing_build_tools_links(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            prefix = root / "prefix"
+            sdk = prefix / "opt" / "android-sdk"
+            build = sdk / "build-tools" / "36.0.0"
+            native_bin = prefix / "bin"
+            build.mkdir(parents=True)
+            native_bin.mkdir(parents=True)
+            tool_names = ("aapt", "aapt2", "aidl", "zipalign")
+            native_sources = {}
+            for tool in tool_names:
+                source = native_bin / tool
+                source.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+                source.chmod(0o755)
+                native_sources[tool] = source.resolve()
+
+            # AAPT still has an incompatible binary. The other three tools
+            # only have their preserved Google originals because absolute
+            # Termux links are not portable archive entries.
+            (build / "aapt").write_bytes(b"original-google-aapt")
+            preserved = {
+                "aapt2": b"original-google-aapt2",
+                "aidl": b"original-google-aidl",
+                "zipalign": b"original-google-zipalign",
+            }
+            for tool, content in preserved.items():
+                (build / (tool + ".google-x86_64")).write_bytes(content)
+
+            def fake_elf_machine(path):
+                try:
+                    resolved = path.resolve(strict=True)
+                except OSError:
+                    return None
+                if resolved in set(native_sources.values()):
+                    return 183  # EM_AARCH64
+                if path.parent == build and path.name in tool_names:
+                    return 62  # EM_X86_64
+                return None
+
+            with patch.object(backup, "PREFIX", prefix), \\
+                 patch.object(backup.platform, "machine", return_value="aarch64"), \\
+                 patch.object(backup, "_elf_machine", side_effect=fake_elf_machine):
+                problems = backup.repair_sdk_native_tools()
+
+            self.assertEqual(problems, [])
+            for tool in tool_names:
+                sdk_tool = build / tool
+                native_tool = sdk / "native-tools" / tool
+                self.assertTrue(sdk_tool.is_symlink(), tool)
+                self.assertTrue(sdk_tool.is_file(), tool)
+                self.assertEqual(sdk_tool.resolve(), native_sources[tool], tool)
+                self.assertTrue(os.access(sdk_tool, os.X_OK), tool)
+                self.assertTrue(native_tool.is_symlink(), tool)
+                self.assertEqual(native_tool.resolve(), native_sources[tool], tool)
+
+            self.assertEqual((build / "aapt.google-x86_64").read_bytes(), b"original-google-aapt")
+            for tool, content in preserved.items():
+                self.assertEqual((build / (tool + ".google-x86_64")).read_bytes(), content)
+
     def test_invalid_partial_sdk_does_not_replace_working_sdk(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
