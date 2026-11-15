@@ -520,9 +520,13 @@
  <div class="operation-dock-head"><div class="operation-main">
   <div class="operation-title-row"><strong class="operation-title" id="operationTitle">Starting operation…</strong><span class="operation-status" id="operationStatus" aria-live="polite">Starting</span><button class="operation-dismiss hidden" id="operationDismiss" type="button" aria-label="Dismiss operation notice" title="Dismiss operation notice"><svg class="icon small" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <p class="operation-task" id="operationTask" aria-live="polite">Sending the request to Termux…</p></div>
-  <div class="operation-time"><span>Elapsed</span><strong id="operationElapsed">00:00</strong></div>
+  <div class="operation-time"><span>Elapsed</span><strong id="operationElapsed">00:00</strong><span>Estimated remaining</span><strong id="operationEta">—</strong></div>
   <div class="operation-controls"><button class="btn ghost small hidden" id="operationDetailsToggle" type="button" aria-expanded="false" aria-controls="operationDetails">View output</button></div>
  </div><div class="progress-activity operation-rail" id="operationActivity" data-state="queued" aria-hidden="true"><span></span></div>
+ <div class="operation-progress hidden" id="operationProgress" aria-live="polite">
+  <div class="operation-progress-heading"><span id="operationProgressPhase">Preparing backup or restore…</span><strong id="operationProgressPercent">0%</strong></div>
+  <div class="operation-progress-track" id="operationProgressTrack" role="progressbar" aria-label="Backup or restore progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="operationProgressFill"></span></div>
+ </div>
  <div class="operation-details hidden" id="operationDetails"><p class="operation-last-output" id="operationLastOutput">Waiting for output…</p><div class="operation-log-head"><div class="operation-log-label">Live output</div><button class="btn secondary small hidden" id="operationCopyLog" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy logs</button></div><pre class="log" id="operationLog">Waiting for output…</pre></div>
 </section>
 <div class="toast-region" id="toastRegion" role="region" aria-label="Notifications" aria-live="polite" aria-atomic="false"></div>
