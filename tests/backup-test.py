@@ -1231,7 +1231,7 @@ class DevConsoleRecoveryTests(unittest.TestCase):
             source.mkdir(parents=True)
             state = config / "android-devconsole" / "install-state"
             state.parent.mkdir(parents=True)
-            marker = root / "should-not-run"
+            marker = home / "should-not-run"
             state.write_text(
                 "UPDATE_BRANCH=security-hardening/phase-1-to-6\n"
                 "SOURCE_ROOT=" + str(source) + "\n"
