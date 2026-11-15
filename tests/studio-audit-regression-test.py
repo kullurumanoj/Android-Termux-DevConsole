@@ -162,6 +162,15 @@ class StudioAuditRegressionTests(unittest.TestCase):
         ):
             self.assertIn(f'bindBackupAction("{action}","{button_id}")', self.bindings)
 
+    def test_backup_minimized_indicator_is_compact_and_status_aware(self):
+        self.assertIn('function syncBackupBubbleStatus(status)', self.core)
+        self.assertIn('bubble.dataset.state=state', self.core)
+        self.assertIn('label+". "+(percent.textContent||"0%")', self.core)
+        self.assertIn('if(["failed","cancelled","interrupted"].includes(d.dataset.state)&&!terminal)return;', self.core)
+        self.assertIn('#operationDock[data-purpose="backup"][data-compact="true"]', self.css)
+        self.assertIn('.operation-bubble[data-state="failed"]', self.css)
+        self.assertIn('.operation-bubble[data-state="completed"]', self.css)
+
     def test_backup_job_can_be_polled_while_another_job_is_active(self):
         sources = self.core + self.jobs + self.backup + self.bindings
         self.assertIn("const pollingJobs=new Map();", self.core)
