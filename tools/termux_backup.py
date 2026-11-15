@@ -2855,10 +2855,42 @@ def _read_saved_devconsole_install_state() -> tuple[str, Path | None]:
     return branch, source_root
 
 
+DEVCONSOLE_INSTALL_REQUIRED_FILES = (
+    "install.sh",
+    "bin/android-devconsole",
+    "web/server.py",
+    "web/index.html",
+    "web/studio.css",
+    "web/studio.js",
+    "web/offline.html",
+    "web/sw.js",
+    "web/manifest.webmanifest",
+    "web/app-icon.svg",
+    "web/update_support.py",
+    "web/project_import.py",
+    "web/project_security.py",
+    "web/signer_policy.py",
+    "web/diagnostics_export.py",
+    "web/workflow_runs.py",
+    "tools/aapt2-compat",
+    "tools/setup-aapt2-compat.sh",
+    "tools/gradle_distribution.py",
+    "tools/artifact_validation.py",
+    "tools/bounded_log.py",
+    "tools/jdk_manager.py",
+    "tools/termux_backup.py",
+    "tools/keystore-manager.sh",
+)
+
+
 def _is_devconsole_repository(root: Path) -> bool:
-    """Accept only a real Git checkout of this private DevConsole repository."""
-    if root.is_symlink() or not root.is_dir() or not (root / "install.sh").is_file():
+    """Accept only a complete Git checkout of this private DevConsole repository."""
+    if root.is_symlink() or not root.is_dir():
         return False
+    for relative in DEVCONSOLE_INSTALL_REQUIRED_FILES:
+        candidate = root / relative
+        if candidate.is_symlink() or not candidate.is_file():
+            return False
     if shutil.which("git") is None:
         return False
     try:
