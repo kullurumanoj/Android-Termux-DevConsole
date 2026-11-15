@@ -746,6 +746,10 @@ def add_tree(tar: tarfile.TarFile, source: Path, archive_name: str,
         say(f"Skipping unreadable path: {archive_name} ({exc})")
         return
 
+    if info is None:
+        say(f"Skipping unsupported filesystem entry: {archive_name}")
+        return
+
     if info.isdir():
         tar.addfile(info)
         try:
