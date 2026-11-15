@@ -345,7 +345,7 @@ class BackupIntegrityTests(unittest.TestCase):
         self.assertIn("pkg update && pkg upgrade -y", message)
         self.assertIn("Termux package-version mismatch", message)
         self.assertNotIn("Check the passphrase", message)
-        self.assertNotIn("not a passphrase problem", message)  # The message is positively diagnostic.
+        self.assertIn("not a passphrase problem", message)
         self.assertFalse(plain.exists())
 
     def test_missing_gpg_reports_correct_termux_package_name(self):
