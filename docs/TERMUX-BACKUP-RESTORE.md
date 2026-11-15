@@ -43,8 +43,9 @@ The passphrase is not recoverable. Losing it means the encrypted snapshots canno
 
 1. Open Termux itself and run termux-setup-storage.
 2. Grant Android shared-storage access.
-3. Install GPG and GitHub CLI if needed:
+3. Refresh and fully upgrade the rolling Termux package set, then install GPG and GitHub CLI if needed:
 
+    pkg update && pkg upgrade -y
     pkg install -y gnupg gh
 
 4. For GitHub backup, authenticate:
@@ -140,9 +141,10 @@ After reinstalling Termux from the **same distribution source/signing identity**
 
     termux-setup-storage
 
-3. Install the minimum local-restore tools:
+3. Refresh and fully upgrade the rolling Termux package set, then install the local-restore tools:
 
-    pkg update && pkg install -y python gnupg
+    pkg update && pkg upgrade -y
+    pkg install -y python gnupg
 
 4. Run the standalone restore utility copied into Android shared storage by the backup operation:
 
@@ -170,7 +172,7 @@ For an actual debug build (only after the project's dependencies are available l
 
     android-devconsole doctor --toolchain --project "$HOME/path/to/PodLink" --build-test
 
-If the phone or shared-storage backup is lost and only the GitHub Release remains, install `python`, `gnupg`, and `gh`, sign in with `gh auth login`, clone/install the private DevConsole repository, then run `android-devconsole restore github`. The standalone helper is deliberately copied beside local snapshots to avoid this extra dependency during normal phone-level recovery.
+If the phone or shared-storage backup is lost and only the GitHub Release remains, fully update Termux packages with `pkg update && pkg upgrade -y`, install `python`, `gnupg`, and `gh`, sign in with `gh auth login`, clone/install the private DevConsole repository, then run `android-devconsole restore github`. The standalone helper is deliberately copied beside local snapshots to avoid this extra dependency during normal phone-level recovery.
 
 The report distinguishes restored files from a verified working toolchain. It reports unavailable packages/distributions and does not assume every saved executable is compatible with the new Android device.
 
