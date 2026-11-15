@@ -21,6 +21,10 @@
   forgetBuildJob();
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";
   jobDone=false;lastBuildStatus="";lastBuildArtifacts=[];lastBuildRemoteUrl="";lastBuildJobId="";
+  branches=[];selectedBranch="";branchSelectionManual=false;
+  branchFetchInProgress=false;branchFetchRequired=true;branchFetchMessage="";branchFetchCompletedAt=0;
+  sourceSyncInProgress=false;synced=false;forceFreshSync=true;
+  saveBranchWorkflowState();
   $("progressPanel").classList.add("hidden");
   $("progressActivity").dataset.state="idle";
   renderBuildAvailability();$("cancelBuild").disabled=true;
