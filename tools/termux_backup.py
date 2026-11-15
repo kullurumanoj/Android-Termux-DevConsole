@@ -121,13 +121,20 @@ def sanitize_studio_preferences(value: object) -> dict:
     step = navigation.get("step", 1)
     if not isinstance(step, int) or isinstance(step, bool) or step not in (1, 2, 3, 4, 5):
         step = 1
+    utility_view = navigation.get("utilityView", "")
+    if navigation.get("view") == "tools" and utility_view in (
+        "utilityHome", "guideView", "deviceChecksView", "historyView", "advancedView", "backupView"
+    ):
+        safe_navigation = {"view": "tools", "utilityView": utility_view, "step": step}
+    else:
+        safe_navigation = {"view": "workflow", "step": step}
     return {
         "version": 1,
         "theme": theme,
         "selected_project": selected,
         "branches": branches,
         "build_tasks": build_tasks,
-        "navigation": {"view": "workflow", "step": step},
+        "navigation": safe_navigation,
     }
 
 
