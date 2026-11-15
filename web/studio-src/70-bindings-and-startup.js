@@ -194,7 +194,7 @@
    const button=$("doctorToolchainButton"),feedback=$("doctorToolchainFeedback");
    button.disabled=true;feedback.textContent="Running Android toolchain verification…";
    try{
-    const result=await startAction("doctor-toolchain",[],"Android toolchain verification",false,"backup");
+    const result=await startAction("doctor-toolchain",[],"Android toolchain verification",false,"action");
     const output=String(result&&result.job&&result.job.output||"").trim();
     feedback.textContent=output||"Toolchain verification finished. Review the operation output for individual checks.";
     notify("Android toolchain verification finished.","success");
