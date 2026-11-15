@@ -129,6 +129,7 @@
   $("operationProgressFill").style.width="0%";$("operationProgressTrack").setAttribute("aria-valuenow","0");$("operationProgressTrack").dataset.indeterminate=activeOperationPurpose==="backup"?"true":"false";
   $("operationLastOutput").textContent="Waiting for the server to accept the operation…";$("operationLog").textContent="Starting operation…";
   $("operationDetails").classList.add("hidden");$("operationDetailsToggle").classList.add("hidden");$("operationDetailsToggle").textContent="View output";$("operationDetailsToggle").setAttribute("aria-expanded","false");$("operationCopyLog").classList.add("hidden");$("operationDismiss").classList.add("hidden");
+  const cancelButton=$("operationCancel");if(cancelButton){cancelButton.classList.add("hidden");cancelButton.disabled=false;cancelButton.textContent="Cancel";cancelButton.dataset.requested="false";cancelButton.dataset.jobId="";}
  }
  function buildFailure(message,unknown=false){
   const detail=String(message||"Build status could not be confirmed.");$("progressPanel").classList.remove("hidden");$("progressActivity").dataset.state=unknown?"unknown":"failed";
@@ -155,7 +156,7 @@
   const small=bubble.querySelector(".operation-bubble-copy small");
   if(small)small.textContent=label;
  }
- function syncOperationControls(purpose,status,hasOutput){
+ function syncOperationControls(purpose,status,hasOutput,cancelRequested=false){
   const terminal=isTerminalJob(status)||status==="missing",failed=terminal&&status!=="completed";
   const inlineDiagnostics=hasInlineOperationDiagnostics(purpose);
   const detailsOpen=!$("operationDetails").classList.contains("hidden");
@@ -164,6 +165,16 @@
   $("operationCopyLog").classList.toggle("hidden",!canInspectOutput||!detailsOpen);
   const canDismiss=failed||(terminal&&(purpose==="selftest"||purpose==="backup"));
   $("operationDismiss").classList.toggle("hidden",!canDismiss||inlineDiagnostics);
+  const cancelButton=$("operationCancel");
+  if(cancelButton){
+   const canCancel=purpose==="backup"&&!!activeOperationJobId&&!terminal;
+   const locallyRequested=cancelButton.dataset.jobId===activeOperationJobId&&cancelButton.dataset.requested==="true";
+   const stopping=!!cancelRequested||locallyRequested;
+   cancelButton.classList.toggle("hidden",!canCancel);
+   cancelButton.disabled=!canCancel||stopping;
+   cancelButton.textContent=stopping?"Stopping…":"Cancel";
+   cancelButton.setAttribute("aria-label",stopping?"Backup or restore cancellation requested":"Cancel backup or restore");
+  }
   const compact=purpose==="backup"&&$("operationDock").dataset.compact==="true";
   $("operationBubble").classList.toggle("hidden",!compact);
   $("operationMinimize").classList.toggle("hidden",purpose!=="backup"||compact);
@@ -216,7 +227,7 @@
   $("operationActivity").dataset.state=status==="missing"?"failed":status;
   $("operationTitle").textContent=job.label||activeOperationTitle;
   $("operationStatus").textContent=status==="missing"?"Unknown":friendlyStatus(status);
-  syncOperationControls(purpose,status,hasOutput);
+  syncOperationControls(purpose,status,hasOutput,!!job.cancel_requested);
   let phase=String(job.current_task||"").trim();
   if(purpose==="import"){if(/receiving objects|resolving deltas|remote:|cloning into/i.test(last))phase=last;else if(/detecting|gradle|android project/i.test(last))phase="Detecting the Android Gradle project…";else if(/profile|reus|creat|selected it in studio/i.test(last))phase="Creating or reusing the DevConsole project profile…";else phase=last||"Importing repository and preparing the project profile…";}
   else if(purpose==="studio-update"){phase=/checking/i.test(last)?"Verifying the selected GitHub commit…":/downloading/i.test(last)?"Downloading the DevConsole source archive…":/validat/i.test(last)?"Validating the update…":/installing/i.test(last)?"Installing the CLI and dashboard files…":last||"Applying the selected DevConsole update…";}
@@ -1305,6 +1316,11 @@ function formatBytes(bytes){
   if(purpose==="backup")rememberBackupJob(started.job_id);
   const result=await pollJob(started.job_id,purpose);
   if(["profile","signmode","localkey","createkey"].includes(action))await refreshState().catch(()=>{});
+  if(result.status==="cancelled"){
+   const error=new Error("The operation was cancelled.");
+   error.cancelled=true;
+   throw error;
+  }
   if(result.status!=="completed")throw new Error((result.output||label+" failed").slice(-1200));
   return returnJob?result:{status:result.status,job:result};
  }
@@ -2563,6 +2579,44 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   }
  }
 
+ async function cancelBackupRestore(){
+  const jobId=activeOperationJobId;
+  const dock=$("operationDock");
+  const button=$("operationCancel");
+  if(activeOperationPurpose!=="backup"||!jobId||!["queued","running"].includes(String(dock.dataset.state||"").toLowerCase()))return;
+  if(button&&button.disabled)return;
+  const isRestore=/restore/i.test(activeOperationTitle);
+  const message=isRestore
+   ?"Stop this restore? If file application is underway, DevConsole will attempt to roll back the file transaction. Package changes already completed after the file transaction was committed cannot be automatically undone."
+   :"Stop this backup? An incomplete local archive will be cleaned up. A GitHub upload already accepted remotely may not be retractable.";
+  if(!(await confirmAction(message,isRestore?"Cancel restore?":"Cancel backup?","Stop operation")))return;
+  if(button){
+   button.disabled=true;
+   button.textContent="Stopping…";
+   button.dataset.requested="true";
+   button.dataset.jobId=jobId;
+  }
+  $("operationTask").textContent=isRestore
+   ?"Cancellation requested. Waiting for restore rollback or shutdown…"
+   :"Cancellation requested. Stopping the backup…";
+  try{
+   await api("/api/jobs/"+encodeURIComponent(jobId)+"/cancel",{method:"POST",body:"{}"});
+   notify("Cancellation requested. Waiting for the operation to stop safely.","info");
+  }catch(error){
+   if(error.status===409){
+    try{
+     const latest=(await api("/api/jobs/"+encodeURIComponent(jobId))).job;
+     updateOperation(latest,"backup");
+     if(isTerminalJob(latest.status))return;
+    }catch(_){}
+   }
+   if(button&&button.dataset.jobId===jobId){
+    button.disabled=false;button.textContent="Cancel";button.dataset.requested="false";
+   }
+   notify(error.message||"Could not cancel the backup or restore.","error");
+  }
+ }
+
  function bindBackupAction(action,buttonId){
   $(buttonId).onclick=()=>submitBackupAction(action,buttonId).catch(error=>{
    const isBackup=action.startsWith("backup-");
@@ -2615,8 +2669,9 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    feedback.textContent=label+" completed.";
    notify(label+" completed.","success");
   }catch(error){
-   feedback.textContent=label+" failed: "+error.message;
-   notify(error.message,"error");
+   const cancelled=error&&error.cancelled===true;
+   feedback.textContent=label+(cancelled?" cancelled.":" failed: "+error.message);
+   notify(cancelled?label+" cancelled.":error.message,cancelled?"info":"error");
   }finally{
    $("backupPassphrase").value="";$("backupPassphraseConfirm").value="";$("backupRestorePassphrase").value="";
    setBackupButtonsBusy(false);button.disabled=false;
@@ -3031,6 +3086,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   bindBackupAction("restore-local","restoreLocalButton");
   bindBackupAction("restore-github","restoreGithubButton");
   $("saveConcurrencySettings").onclick=()=>saveConcurrencySettings();
+  $("operationCancel").onclick=()=>cancelBackupRestore().catch(error=>notify(error.message,"error"));
   $("operationDetailsToggle").onclick=toggleOperationDetails;
   $("operationBubble").onclick=expandBackupDock;
   $("operationMinimize").onclick=minimizeBackupDock;
