@@ -3006,7 +3006,6 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
     :"Default local backup folder: ~/storage/shared/TermuxPortable";
    loadBackupSnapshots(true);
   });
-  $("refreshBackupSnapshots").onclick=()=>loadBackupSnapshots();
   bindBackupAction("backup-local","backupLocalButton");
   bindBackupAction("backup-github","backupGithubButton");
   bindBackupAction("restore-local","restoreLocalButton");
