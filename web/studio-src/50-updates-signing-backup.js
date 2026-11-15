@@ -404,17 +404,16 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    activeOperationTitle=job.label||"Backup or restore";
    activeOperationPurpose="backup";
    activeOperationJobId=jobId;
-   lastJobId=jobId;lastJobPurpose="backup";
    if(!(isTerminalJob(job.status)&&isBackupOperationDismissed(jobId))){
     beginOperation("backup",activeOperationTitle,"Reconnecting to the backup or restore job…");
-    activeOperationJobId=jobId;lastJobId=jobId;lastJobPurpose="backup";
+    activeOperationJobId=jobId;
     updateOperation(job,"backup");
    }else{
     setBackupButtonsBusy(false);
    }
    const active=["queued","running"].includes(String(job.status||"").toLowerCase());
    setBackupButtonsBusy(active);
-   if(active&&!(polling&&pollingJobId===jobId)){
+   if(active){
     pollJob(jobId,"backup").catch(error=>operationFailure(error.message,true,"backup"));
    }
    return true;
@@ -577,6 +576,15 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   }
  }
 
+ function bindBackupAction(action,buttonId){
+  $(buttonId).onclick=()=>submitBackupAction(action,buttonId).catch(error=>{
+   const isBackup=action.startsWith("backup-");
+   const message=String(error&&error.message||error||"The backup operation could not be started.");
+   $(isBackup?"backupCreateFeedback":"backupRestoreFeedback").textContent=(isBackup?"Backup":"Restore")+" could not be started: "+message;
+   setBackupButtonsBusy(false);
+   notify(message,"error");
+  });
+ }
  async function submitBackupAction(action,buttonId){
   const button=$(buttonId),isBackup=action.startsWith("backup-");
   const passphrase=isBackup?$("backupPassphrase").value:$("backupRestorePassphrase").value;
@@ -613,7 +621,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   setBackupButtonsBusy(true);feedback.textContent=label+"…";
   try{
    const result=await startAction(action,inputs,label,false,"backup");
-   const output=String(result&&result.job&&result.job.output||"").trim();
+   const output=String(result&&result.job&&(result.job.tail||result.job.output)||"").trim();
    feedback.textContent=(label+" completed.")+(output?"\n"+output.slice(-1800):"");
    notify(label+" completed.","success");
   }catch(error){
