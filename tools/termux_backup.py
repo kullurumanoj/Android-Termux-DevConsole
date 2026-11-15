@@ -3465,7 +3465,7 @@ def main(argv: list[str] | None = None) -> int:
                 require_tools("gh")
 
         selected_local_snapshot = None
-        if args.source == "local":
+        if args.operation == "restore" and args.source == "local":
             interactive_selection = (
                 sys.stdin.isatty()
                 and not args.passphrase_stdin
