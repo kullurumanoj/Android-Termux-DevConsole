@@ -10,11 +10,14 @@ assert.ok(html.includes('id="termux-recovery-guide"'),"offline page exposes a Te
 assert.ok(html.includes("This is a guided recovery page, not a Termux command runner"),"offline page is explicit about browser execution limits");
 assert.ok(html.includes("termux-setup-storage"),"recovery guide explains shared-storage permission");
 assert.ok(html.includes('id="recovery-restore-command">pkg update'),"recovery guide provides one-command local restore");
-assert.ok(html.includes("pkg install -y python gnupg"),"restore command installs the portable restore prerequisites");
+assert.ok(html.includes("pkg install -y python gnupg git gh"),"restore command installs Python, GnuPG, Git and GitHub CLI bootstrap prerequisites");
+assert.ok(html.includes("Termux ARM64 tools"),"recovery guide explains native SDK tool repair");
+assert.ok(html.includes("saved branch instead of switching to"),"manual recovery preserves the original DevConsole branch");
+assert.ok(html.includes('id="update-command">pkg install -y git gh'),"offline page provides a branch-aware private checkout fallback");
 assert.ok(html.includes('data-copy-feedback="recovery-restore-feedback"'),"restore command has its own copy feedback target");
 assert.ok(html.includes('doctor --toolchain'),"recovery guide includes the post-restore toolchain check");
 assert.ok(html.includes("RESTORE-AFTER-TERMUX-REINSTALL.txt"),"custom backup locations point to their portable recovery note");
-assert.ok(serviceWorker.includes('devconsole-studio-offline-v5'),"offline cache version is bumped to pre-cache the recovery guide");
+assert.ok(serviceWorker.includes('devconsole-studio-offline-v6'),"offline cache version is bumped to pre-cache the updated recovery guide");
 
 const match=html.match(/<script>([\s\S]*?)<\/script>/);
 assert.ok(match,"offline recovery script exists");
