@@ -947,12 +947,6 @@ body[data-app-view="tools"] #workspaceTools{background:var(--accent-soft);border
 #operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble-icon .icon{width:29px;height:29px}
 #operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble-copy,
 #operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble-track{display:none}
-#operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble-percent{
- position:absolute;right:-5px;bottom:-3px;display:grid;place-items:center;
- min-width:32px;height:23px;padding:0 5px;border:2px solid var(--glass-raised);
- border-radius:999px;background:var(--accent);color:#10211c;
- font-size:10px;font-weight:950;line-height:1;
-}
 #operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble:hover{transform:scale(1.05)}
 #operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="failed"],
 #operationDock[data-purpose="backup"][data-compact="true"] .operation-bubble[data-state="cancelled"],
