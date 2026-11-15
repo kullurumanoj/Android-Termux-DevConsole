@@ -146,6 +146,23 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn("Save verified metadata", self.js)
         self.assertIn("manual overrides", self.js.lower())
 
+    def test_backup_job_can_be_polled_while_another_job_is_active(self):
+        self.assertIn("const pollingJobs=new Map();", self.js)
+        poll_start = self.js.index("async function pollJob(jobId,purpose)")
+        loop_start = self.js.index("async function pollJobLoop(jobId,purpose)", poll_start)
+        restore_start = self.js.index("async function restoreBuildProgress()", loop_start)
+        poll_wrapper = self.js[poll_start:loop_start]
+        poll_loop = self.js[loop_start:restore_start]
+        self.assertIn("pollingJobs.get(jobId)", poll_wrapper)
+        self.assertIn("pollingJobs.set(jobId,pending)", poll_wrapper)
+        self.assertIn("pollingJobs.delete(jobId)", poll_wrapper)
+        self.assertNotIn("Another operation is already being monitored.", poll_wrapper)
+        self.assertNotIn("pollingJobId", self.js)
+        self.assertNotIn("if(serverReportsActive&&!polling)", self.js)
+        self.assertIn('if(serverReportsActive)pollJob(jobId,"build")', self.js)
+        self.assertIn('if(active){\n     pollJob(jobId,"backup")', self.js)
+        self.assertIn('}else pollJob(jobId,"build")', self.js)
+
     def test_design_system_documents_glass_and_trust_boundary(self):
         self.assertIn("### Glass surfaces", self.design)
         self.assertIn("not an isolation boundary", self.design)
