@@ -124,9 +124,11 @@ The restore operation:
 7. Validates a staged Android SDK against the manifest's required paths and recorded native-tool SHA-256 values before it is applied as part of the same filesystem transaction. Existing files are preserved until the transaction applies successfully.
 8. Verifies the saved Java and Javac executables can both run before changing Java selection. Incomplete JDK directories are not selected automatically.
 9. Rebuilds portable ANDROID_HOME/ANDROID_SDK_ROOT/JAVA_HOME and SDK PATH configuration for the current PREFIX, and rebases the Gradle AAPT2 override when its saved target exists.
-10. Runs the post-restore toolchain doctor. File extraction alone is not reported as a successful toolchain restore.
+10. Reinstalls missing Termux-native AAPT2, AIDL and zipalign packages when needed. On ARM64, verified Termux executables replace incompatible x86-64 Build Tools copies; the original Google binaries are preserved as `.google-x86_64` files. Unknown binaries are left untouched.
+11. Reinstalls DevConsole from a valid restored source checkout, or automatically clones the private `kullurumanoj/Android-Termux-DevConsole` repository using the branch recorded in the restored installer state. The saved GitHub CLI login is reused; no token is printed.
+12. Runs the post-restore Android toolchain doctor. File extraction alone is not reported as a successful toolchain restore.
 
-Restore first previews the archive components and target roots. It replaces archive entries at matching paths and leaves unrelated files alone. Filesystem changes across HOME, $PREFIX/etc and $PREFIX/opt, together with generated shell/Gradle configuration ($HOME/.bashrc, $HOME/.config/android-devconsole/android-sdk-env.sh and $HOME/.gradle/gradle.properties), share one staging and rollback boundary. Generated configuration is applied before that transaction commits. A failed apply or generated-configuration step is rolled back; an interrupted apply is recovered at the next restore. Package-manager installs, Java alternatives, the DevConsole installer and the final toolchain doctor remain post-commit operations and are not globally reversible. In particular, an installed package or repository/index change may remain if a later package/installer/doctor stage fails. The archive never restores package-manager database state and does not perform git reset, git clean, force-push or project branch changes.
+Restore first previews the archive components and target roots. It replaces archive entries at matching paths and leaves unrelated files alone. Filesystem changes across HOME, $PREFIX/etc and $PREFIX/opt, together with generated shell/Gradle configuration ($HOME/.bashrc, $HOME/.config/android-devconsole/android-sdk-env.sh and $HOME/.gradle/gradle.properties), share one staging and rollback boundary. Generated configuration is applied before that transaction commits. A failed apply or generated-configuration step is rolled back; an interrupted apply is recovered at the next restore. Package-manager installs, native SDK tool normalization, GitHub clone/authentication, the DevConsole installer and the final toolchain doctor are post-commit operations and are not globally reversible. If one of those later steps fails, restored files remain committed and the report gives a recovery command; a package installation or repository/index change may remain. The archive never restores package-manager database state and does not perform git reset, git clean, force-push or project branch changes.
 
 Termux package versions are reinstalled from current repositories where available; exact historical package versions cannot be guaranteed. The report lists missing packages and unavailable Gradle archives instead of silently treating them as restored. Gradle dependency caches/build outputs remain excluded and may need to be recreated or downloaded.
 
@@ -141,10 +143,10 @@ After reinstalling Termux from the **same distribution source/signing identity**
 
     termux-setup-storage
 
-3. Refresh and fully upgrade the rolling Termux package set, then install the local-restore tools:
+3. Refresh Termux and install the restore and private-repository bootstrap tools:
 
     pkg update && pkg upgrade -y
-    pkg install -y python gnupg
+    pkg install -y python gnupg git gh
 
 4. Run the standalone restore utility copied into Android shared storage by the backup operation:
 
@@ -152,17 +154,19 @@ After reinstalling Termux from the **same distribution source/signing identity**
 
 For a custom backup folder, run the command shown in that folder's RESTORE-AFTER-TERMUX-REINSTALL.txt note; it contains the exact path to its standalone restore helper.
 
-This works without the cached dashboard, without cloning DevConsole first, and without signing in to GitHub. It uses the local encrypted snapshot. A GitHub backup also keeps a local encrypted copy, so the same local command is available as long as the phone's shared storage remains intact.
+The encrypted data restore itself uses the local snapshot and does not need a DevConsole clone or GitHub request. After restoring packages and files, the helper attempts to recover the DevConsole source checkout from the saved `UPDATE_BRANCH` and reinstall its launcher/dashboard. It reuses the restored GitHub CLI login. If the private repository cannot be cloned (for example, because the saved login is missing or expired), the helper prints the exact authentication and clone recovery steps. A GitHub backup also keeps a local encrypted copy, so the same local restore command is available as long as the phone's shared storage remains intact.
 
-5. Restart Termux so the reconstructed environment is loaded, then run the standalone doctor:
+5. Review the restore summary. It reports whether the native ARM64 tools were repaired, whether DevConsole was installed, and the automatic toolchain-doctor result. If GitHub authentication was unavailable, resolve the printed login/clone instructions before continuing.
 
-    python "$HOME/storage/shared/TermuxPortable/termux_backup.py" doctor --toolchain
-
-For a custom backup location, use the helper path written in that folder's recovery note for the restore and doctor commands.
-
-6. Launch the restored dashboard:
+6. Close and reopen Termux so the reconstructed shell environment is loaded, then launch the dashboard:
 
     android-devconsole --web
+
+For a later toolchain recheck:
+
+    android-devconsole doctor --toolchain
+
+For a custom backup location, use the helper path written in that folder's recovery note for the restore and doctor commands.
 
 For a project-specific offline check:
 
@@ -172,7 +176,7 @@ For an actual debug build (only after the project's dependencies are available l
 
     android-devconsole doctor --toolchain --project "$HOME/path/to/PodLink" --build-test
 
-If the phone or shared-storage backup is lost and only the GitHub Release remains, fully update Termux packages with `pkg update && pkg upgrade -y`, install `python`, `gnupg`, and `gh`, sign in with `gh auth login`, clone/install the private DevConsole repository, then run `android-devconsole restore github`. The standalone helper is deliberately copied beside local snapshots to avoid this extra dependency during normal phone-level recovery.
+If the phone or shared-storage backup is lost and only the GitHub Release remains, fully update Termux packages with `pkg update && pkg upgrade -y`, install `python`, `gnupg`, `git` and `gh`, then authenticate with `gh auth login` before running `android-devconsole restore github`. The standalone helper is deliberately copied beside local snapshots so a local restore does not depend on first cloning DevConsole.
 
 The report distinguishes restored files from a verified working toolchain. It reports unavailable packages/distributions and does not assume every saved executable is compatible with the new Android device.
 
@@ -190,9 +194,9 @@ Run the portable doctor without cloning DevConsole:
 
     python "$HOME/storage/shared/TermuxPortable/termux_backup.py" doctor --toolchain
 
-The doctor checks ARM64 Termux architecture, Java and Javac execution, SDK root/PREFIX consistency, Android 36 android.jar, Build Tools 36.0.0, all installed SDK platform/build-tools inventory, SDK Manager, SDK licenses/package metadata, AAPT2 execution and an actual resource compilation probe, zipalign alignment and verification on a temporary ZIP, apksigner, D8, the configured Gradle AAPT2 override and cached Gradle distributions. It also checks Gradle Wrapper execution without allowing an automatic network download. Pass `--project PATH` to check a selected Gradle project; add `--build-test` to run its offline `assembleDebug`.
+The doctor checks ARM64 Termux architecture, Java and Javac execution, SDK root/PREFIX consistency, Android 36 android.jar, installed SDK platform/build-tools inventory, SDK Manager, SDK licenses and package metadata, AAPT2 execution and actual resource compilation, AIDL compilation to generated Java, zipalign alignment/verification on a temporary ZIP, apksigner, D8, the configured Gradle AAPT2 override and cached Gradle distributions. Missing root `packages.xml` is reported as a metadata warning rather than treated as a broken SDK when the component tools still execute. It also checks Gradle Wrapper execution without allowing an automatic network download. Pass `--project PATH` to check a selected Gradle project; add `--build-test` to run its offline `assembleDebug`.
 
-The checks are intentionally explicit. A missing SDK Manager or Android 36 component is reported; a saved ARM64 binary is not inferred to be executable merely because the file exists. Termux AIDL failures are diagnostic rather than successful tool checks. Current package repositories may no longer offer the exact old package version, and an incompatible JDK/package is reported rather than forced.
+The checks are intentionally explicit. A missing SDK Manager or Android 36 component is reported; a saved ARM64 binary is not inferred to be executable merely because the file exists. AIDL is tested by compiling a small interface, not by passing an invalid `--version` argument. The doctor does not use unsupported `-h` or `--version` probes for Termux zipalign/AIDL. Current package repositories may no longer offer the exact old package version, and an incompatible JDK/package is reported rather than forced.
 
 The archive does **not** include:
 
