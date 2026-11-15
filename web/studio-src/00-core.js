@@ -84,13 +84,19 @@
    else if(activeStep===4&&!$("releaseSigningPanel").classList.contains("hidden")){host=$("releaseSigningForm");before=$("releaseSigningFeedback");}
    else{host=$("step"+activeStep);before=host.querySelector(".navrow");}
   }
+  else if(purpose==="backup"){return;}
   if(!host){host=document.querySelector(".step-panel:not(.hidden)")||[...document.querySelectorAll(".utility-view")].find(view=>!view.classList.contains("hidden"))||$("workspace-content");before=host.querySelector(".navrow");}
   if(before&&before.parentNode)before.parentNode.insertBefore(dock,before);else host.append(dock);
  }
  function beginOperation(purpose,title,detail){
   activeOperationPurpose=purpose||"action";activeOperationTitle=title||"Working…";activeOperationJobId="";lastJobId="";lastJobPurpose=activeOperationPurpose;lastLog="";mountOperationDock(activeOperationPurpose);
-  const d=$("operationDock");d.classList.remove("hidden");d.dataset.state="queued";d.setAttribute("aria-busy","true");$("operationActivity").dataset.state="queued";
+  const d=$("operationDock");d.classList.remove("hidden");d.dataset.state="queued";d.dataset.purpose=activeOperationPurpose;d.setAttribute("aria-busy","true");$("operationActivity").dataset.state="queued";
   $("operationTitle").textContent=activeOperationTitle;$("operationStatus").textContent="Starting";$("operationTask").classList.remove("hidden");$("operationTask").textContent=detail||"Sending the request to Termux…";$("operationElapsed").textContent="00:00";
+  $("operationEta").textContent=activeOperationPurpose==="backup"?"Estimating…":"—";
+  $("operationProgress").classList.toggle("hidden",activeOperationPurpose!=="backup");
+  $("operationProgressPhase").textContent=activeOperationPurpose==="backup"?"Preparing backup or restore…":"";
+  $("operationProgressPercent").textContent=activeOperationPurpose==="backup"?"0%":"";
+  $("operationProgressFill").style.width="0%";$("operationProgressTrack").setAttribute("aria-valuenow","0");
   $("operationLastOutput").textContent="Waiting for the server to accept the operation…";$("operationLog").textContent="Starting operation…";
   $("operationDetails").classList.add("hidden");$("operationDetailsToggle").classList.add("hidden");$("operationDetailsToggle").textContent="View output";$("operationDetailsToggle").setAttribute("aria-expanded","false");$("operationCopyLog").classList.add("hidden");$("operationDismiss").classList.add("hidden");
  }
@@ -113,21 +119,47 @@
   const canInspectOutput=!!hasOutput&&!inlineDiagnostics;
   $("operationDetailsToggle").classList.toggle("hidden",!canInspectOutput);
   $("operationCopyLog").classList.toggle("hidden",!canInspectOutput||!detailsOpen);
-  const canDismiss=failed||(terminal&&purpose==="selftest");
+  const canDismiss=failed||(terminal&&(purpose==="selftest"||purpose==="backup"));
   $("operationDismiss").classList.toggle("hidden",!canDismiss||inlineDiagnostics);
  }
  function operationFailure(message,unknown=false,purpose=activeOperationPurpose){
   const d=$("operationDock"),status=unknown?"missing":"failed",detail=String(message||"Operation could not be confirmed.");
   d.dataset.state=unknown?"unknown":"failed";d.setAttribute("aria-busy","false");$("operationActivity").dataset.state="failed";
+  if(purpose==="backup"){$("operationEta").textContent="Stopped";if(!unknown)setBackupButtonsBusy(false);}
   $("operationStatus").textContent=unknown?"Status unknown":"Failed";$("operationTask").classList.remove("hidden");$("operationTask").textContent=detail;$("operationLastOutput").textContent=detail;$("operationLog").textContent+="\n"+detail;
   if(hasInlineOperationDiagnostics(purpose)){d.classList.add("hidden");syncOperationControls(purpose,status,true);return;}
   d.classList.remove("hidden");syncOperationControls(purpose,status,true);
  }
+ function formatOperationEta(seconds){
+  if(!Number.isFinite(seconds)||seconds<0)return "Estimating…";
+  const value=Math.max(1,Math.ceil(seconds));
+  if(value<60)return value+" sec";
+  const minutes=Math.floor(value/60),remaining=value%60;
+  if(minutes<60)return minutes+" min "+(remaining?remaining+" sec":"");
+  const hours=Math.floor(minutes/60),mins=minutes%60;
+  return hours+" hr "+(mins?mins+" min":"");
+ }
  function updateOperation(job,purpose){
-  if(!job||purpose==="build")return;const d=$("operationDock"),status=String(job.status||"running").toLowerCase(),terminal=isTerminalJob(status)||status==="missing";
-  const output=String(job.output||job.tail||""),hasOutput=output.trim().length>0,lines=output.split(/\r?\n/).filter(Boolean),last=lines.length?lines[lines.length-1]:"";
-  d.classList.toggle("hidden",shouldHideTerminalOperation(purpose,status));d.dataset.state=status==="missing"?"unknown":status;d.setAttribute("aria-busy",terminal?"false":"true");$("operationActivity").dataset.state=status==="missing"?"failed":status;
-  $("operationTitle").textContent=job.label||activeOperationTitle;$("operationStatus").textContent=status==="missing"?"Unknown":friendlyStatus(status);syncOperationControls(purpose,status,hasOutput);let phase=String(job.current_task||"").trim();
+  if(!job||purpose==="build")return;
+  const d=$("operationDock"),status=String(job.status||"running").toLowerCase(),terminal=isTerminalJob(status)||status==="missing";
+  const output=String(job.output||job.tail||""),hasOutput=output.trim().length>0,lines=output.split(/\\r?\\n/).filter(Boolean),last=lines.length?lines[lines.length-1]:"";
+  const isBackup=purpose==="backup";
+  let progressRecord=null;
+  if(isBackup){
+   for(let i=lines.length-1;i>=0;i--){
+    const match=lines[i].match(/^DEVCONSOLE_PROGRESS\\|(\\d{1,3})\\|(.+)$/);
+    if(match){progressRecord={percent:Math.max(0,Math.min(100,Number(match[1]))),phase:match[2]};break;}
+   }
+  }
+  const dismissed=isBackup&&terminal&&isBackupOperationDismissed(job.id||"");
+  d.classList.toggle("hidden",shouldHideTerminalOperation(purpose,status)||dismissed);
+  d.dataset.state=status==="missing"?"unknown":status;d.dataset.purpose=purpose;
+  d.setAttribute("aria-busy",terminal?"false":"true");
+  $("operationActivity").dataset.state=status==="missing"?"failed":status;
+  $("operationTitle").textContent=job.label||activeOperationTitle;
+  $("operationStatus").textContent=status==="missing"?"Unknown":friendlyStatus(status);
+  syncOperationControls(purpose,status,hasOutput);
+  let phase=String(job.current_task||"").trim();
   if(purpose==="import"){if(/receiving objects|resolving deltas|remote:|cloning into/i.test(last))phase=last;else if(/detecting|gradle|android project/i.test(last))phase="Detecting the Android Gradle project…";else if(/profile|reus|creat|selected it in studio/i.test(last))phase="Creating or reusing the DevConsole project profile…";else phase=last||"Importing repository and preparing the project profile…";}
   else if(purpose==="studio-update"){phase=/checking/i.test(last)?"Verifying the selected GitHub commit…":/downloading/i.test(last)?"Downloading the DevConsole source archive…":/validat/i.test(last)?"Validating the update…":/installing/i.test(last)?"Installing the CLI and dashboard files…":last||"Applying the selected DevConsole update…";}
   else if(purpose==="jdk-install"){
@@ -135,13 +167,43 @@
     /finding|available|openjdk versions/i.test(last)?"Checking available OpenJDK packages…":
     /installing|unpacking|setting up/i.test(last)?"Installing compatible OpenJDK packages…":
     /verifying|health check|javac|compile-and-run/i.test(last)?"Verifying Java and compiler health…":last||"Installing the project-compatible JDK…";
+  }else if(isBackup){
+   if(progressRecord)phase=progressRecord.phase;
+   else if(!phase||["Queued","Completed","Failed"].includes(phase))phase=last||"Preparing backup or restore…";
+  }else if(!phase||["Queued","Completed","Failed"].includes(phase))phase=last||"Working in Termux…";
+  if(status==="queued"&&!progressRecord)phase=String(job.current_task||"Waiting in the operation queue…");
+  if(status==="completed"&&!progressRecord)phase=purpose==="studio-update"?"Update installed. Studio is restarting…":isBackup?"Operation completed successfully":"";
+  if(status==="failed")phase="Operation failed. Open Live output for details.";
+  $("operationTask").textContent=phase;
+  $("operationTask").classList.toggle("hidden",status==="completed"&&purpose!=="studio-update"&&!isBackup);
+  $("operationElapsed").textContent=formatTime(job.elapsed_seconds);
+  $("operationLastOutput").textContent=last&&!last.startsWith("DEVCONSOLE_PROGRESS|")?last:"The operation is running. Waiting for output…";
+  $("operationLog").textContent=output||"Waiting for output…";
+  if(!$("operationDetails").classList.contains("hidden"))$("operationLog").scrollTop=$("operationLog").scrollHeight;
+  if(isBackup){
+   $("operationProgress").classList.remove("hidden");
+   if(progressRecord){
+    const percent=progressRecord.percent;
+    $("operationProgressPhase").textContent=progressRecord.phase;
+    $("operationProgressPercent").textContent=percent+"%";
+    $("operationProgressFill").style.width=percent+"%";
+    $("operationProgressTrack").setAttribute("aria-valuenow",String(percent));
+    const elapsed=Math.max(0,Number(job.elapsed_seconds)||0);
+    $("operationEta").textContent=status==="completed"||percent>=100?"Complete":
+     status==="failed"||status==="cancelled"||status==="interrupted"||status==="missing"?"—":
+     percent>=3&&elapsed>=4?formatOperationEta(elapsed*(100-percent)/percent):"Estimating…";
+   }else{
+    $("operationProgressPhase").textContent=phase||"Waiting for progress updates…";
+    $("operationEta").textContent=terminal?(status==="completed"?"Complete":"—"):"Estimating…";
+   }
+   setBackupButtonsBusy(!terminal);
+  }else{
+   $("operationProgress").classList.add("hidden");
+   $("operationEta").textContent="—";
   }
-  else if(!phase||["Queued","Completed","Failed"].includes(phase))phase=last||"Working in Termux…";
-  if(status==="queued")phase=String(job.current_task||"Waiting in the operation queue…");if(status==="completed")phase=purpose==="studio-update"?"Update installed. Studio is restarting…":"";if(status==="failed")phase="Operation failed. Open Live output for details.";
-  $("operationTask").textContent=phase;$("operationTask").classList.toggle("hidden",status==="completed"&&purpose!=="studio-update");$("operationElapsed").textContent=formatTime(job.elapsed_seconds);$("operationLastOutput").textContent=last||"The operation is running. Waiting for output…";$("operationLog").textContent=output||"Waiting for output…";if(!$("operationDetails").classList.contains("hidden"))$("operationLog").scrollTop=$("operationLog").scrollHeight;
  }
  function toggleOperationDetails(){const el=$("operationDetails"),open=el.classList.contains("hidden");el.classList.toggle("hidden",!open);$("operationDetailsToggle").textContent=open?"Hide output":"View output";$("operationDetailsToggle").setAttribute("aria-expanded",open?"true":"false");syncOperationControls(activeOperationPurpose,$("operationDock").dataset.state,!!$("operationLog").textContent.trim());}
- function dismissOperation(){const d=$("operationDock");if(d.getAttribute("aria-busy")!=="true"){d.classList.add("hidden");$("operationDetails").classList.add("hidden");$("operationDetailsToggle").setAttribute("aria-expanded","false");}}
+ function dismissOperation(){const d=$("operationDock");if(d.getAttribute("aria-busy")!=="true"){if(activeOperationPurpose==="backup")rememberBackupOperationDismissal(activeOperationJobId);d.classList.add("hidden");$("operationDetails").classList.add("hidden");$("operationDetailsToggle").setAttribute("aria-expanded","false");}}
  async function copyOperationLogs(){let content=$("operationLog").textContent||"";if(activeOperationJobId){try{content=await api("/api/jobs/"+activeOperationJobId+"/log",{raw:true});}catch(error){if(!content.trim())throw error;}}if(!content.trim())throw new Error("No operation logs are available yet.");await copyText(content);notify("Operation logs copied.","success");}
  async function downloadDiagnostics(triggerButton=$("downloadDiagnostics")){
   const button=triggerButton;if(button)button.disabled=true;
