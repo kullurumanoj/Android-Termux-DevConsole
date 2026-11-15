@@ -1145,5 +1145,153 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
                 self.assertEqual((home / "restored-toolchain-state.txt").read_bytes(), b"restored")
 
 
+class DevConsoleRecoveryTests(unittest.TestCase):
+    @staticmethod
+    def _write_elf(path: Path, machine: int) -> bytes:
+        header = bytearray(20)
+        header[:4] = b"\x7fELF"
+        header[5] = 1
+        header[18:20] = machine.to_bytes(2, "little")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(header)
+        path.chmod(0o755)
+        return bytes(header)
+
+    def test_elf_machine_detects_aarch64_and_x86_64(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            arm64 = root / "arm64-tool"
+            x86_64 = root / "x86-tool"
+            self._write_elf(arm64, 183)
+            self._write_elf(x86_64, 62)
+            self.assertEqual(backup._elf_machine(arm64), 183)
+            self.assertEqual(backup._elf_machine(x86_64), 62)
+            self.assertIsNone(backup._elf_machine(root / "missing"))
+
+    def test_sdk_native_tool_repair_preserves_google_binaries_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            prefix = root / "prefix"
+            sdk = prefix / "opt" / "android-sdk"
+            build = sdk / "build-tools" / "36.0.0"
+            originals = {}
+            native_sources = {}
+            for tool in ("aapt2", "aidl", "zipalign"):
+                originals[tool] = self._write_elf(build / tool, 62)
+                native_sources[tool] = self._write_elf(prefix / "bin" / tool, 183)
+
+            with patch.object(backup, "PREFIX", prefix), \
+                 patch.object(backup.platform, "machine", return_value="aarch64"):
+                self.assertEqual(backup.repair_sdk_native_tools(), [])
+                for tool in ("aapt2", "aidl", "zipalign"):
+                    sdk_tool = build / tool
+                    saved_original = build / (tool + ".google-x86_64")
+                    self.assertTrue(sdk_tool.is_symlink())
+                    self.assertEqual(sdk_tool.resolve(), (prefix / "bin" / tool).resolve())
+                    self.assertEqual(saved_original.read_bytes(), originals[tool])
+                    self.assertEqual(backup._elf_machine(sdk_tool), 183)
+                    self.assertTrue((sdk / "native-tools" / tool).is_symlink())
+                    self.assertEqual(
+                        (sdk / "native-tools" / tool).resolve(),
+                        (prefix / "bin" / tool).resolve(),
+                    )
+
+                # Re-running after an interrupted/partial setup is safe and keeps originals.
+                self.assertEqual(backup.repair_sdk_native_tools(), [])
+                for tool in ("aapt2", "aidl", "zipalign"):
+                    self.assertEqual(
+                        (build / (tool + ".google-x86_64")).read_bytes(),
+                        originals[tool],
+                    )
+
+    def test_aidl_doctor_probe_compiles_interface_and_checks_generated_java(self):
+        with tempfile.TemporaryDirectory() as temp:
+            compiler = Path(temp) / "fake-aidl"
+            compiler.write_text(
+                "#!" + sys.executable + "\n"
+                "from pathlib import Path\n"
+                "import sys\n"
+                "output = next(arg.split('=', 1)[1] for arg in sys.argv if arg.startswith('--out='))\n"
+                "target = Path(output) / 'com' / 'example' / 'IDevConsoleProbe.java'\n"
+                "target.parent.mkdir(parents=True, exist_ok=True)\n"
+                "target.write_text('class IDevConsoleProbe {}', encoding='utf-8')\n",
+                encoding="utf-8",
+            )
+            compiler.chmod(0o755)
+            with patch.object(backup, "say") as say:
+                self.assertTrue(backup._aidl_compile_probe(compiler, "AIDL compilation probe"))
+            self.assertIn("PASS", say.call_args.args[0])
+
+    def test_saved_devconsole_branch_and_source_root_are_read_without_shell_evaluation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp) / "home"
+            config = home / ".config"
+            source = home / "Android-Termux-DevConsole"
+            source.mkdir(parents=True)
+            state = config / "android-devconsole" / "install-state"
+            state.parent.mkdir(parents=True)
+            state.write_text(
+                "UPDATE_BRANCH=security-hardening/phase-1-to-6\n"
+                "SOURCE_ROOT=" + str(source) + "\n"
+                "IGNORED=$(touch /tmp/should-not-run)\n",
+                encoding="utf-8",
+            )
+            with patch.object(backup, "HOME", home), \
+                 patch.dict(backup.os.environ, {"XDG_CONFIG_HOME": str(config)}):
+                branch, saved_root = backup._read_saved_devconsole_install_state()
+            self.assertEqual(branch, "security-hardening/phase-1-to-6")
+            self.assertEqual(saved_root, source.resolve())
+            self.assertFalse(Path("/tmp/should-not-run").exists())
+
+    def test_invalid_saved_branch_and_source_outside_home_are_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            home = root / "home"
+            home.mkdir()
+            state = home / ".config" / "android-devconsole" / "install-state"
+            state.parent.mkdir(parents=True)
+            state.write_text(
+                "UPDATE_BRANCH=../../main\n"
+                "SOURCE_ROOT=" + str(root / "outside-checkout") + "\n",
+                encoding="utf-8",
+            )
+            with patch.object(backup, "HOME", home), \
+                 patch.dict(backup.os.environ, {"XDG_CONFIG_HOME": str(home / ".config")}):
+                branch, saved_root = backup._read_saved_devconsole_install_state()
+            self.assertEqual(branch, "main")
+            self.assertIsNone(saved_root)
+
+    def test_generated_portable_restore_note_contains_automatic_recovery_steps(self):
+        with tempfile.TemporaryDirectory() as temp:
+            script, note = backup.write_portable_restore_helper(Path(temp))
+            content = note.read_text(encoding="utf-8")
+            self.assertTrue(script.is_file())
+            self.assertIn("pkg install -y python gnupg git gh", content)
+            self.assertIn("Termux-native AAPT2, AIDL and zipalign", content)
+            self.assertIn("recorded UPDATE_BRANCH", content)
+            self.assertIn("android-devconsole --web", content)
+
+    @unittest.skipUnless(backup.shutil.which("git"), "Git is not installed in this test environment")
+    def test_devconsole_checkout_requires_canonical_origin(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "checkout"
+            root.mkdir()
+            (root / "install.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+            subprocess = __import__("subprocess")
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            subprocess.run([
+                "git", "-C", str(root), "remote", "add", "origin",
+                "https://github.com/kullurumanoj/Android-Termux-DevConsole.git",
+            ], check=True)
+            self.assertTrue(backup._is_devconsole_repository(root))
+            subprocess.run([
+                "git", "-C", str(root), "remote", "set-url", "origin",
+                "https://github.com/another-user/not-devconsole.git",
+            ], check=True)
+            self.assertFalse(backup._is_devconsole_repository(root))
+
+
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
