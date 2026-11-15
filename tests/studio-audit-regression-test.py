@@ -273,6 +273,7 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn('$("refreshBackupSnapshots").onclick=()=>loadBackupSnapshots()', self.bindings)
         self.assertIn('if path == "/api/backup/delete":', self.server)
         self.assertIn("def _delete_backup_snapshot(", self.server)
+        self.assertIn("Create, restore or delete encrypted backups", backup)
         self.assertIn("checksum.unlink()", self.server)
 
     def test_design_system_documents_glass_and_trust_boundary(self):
