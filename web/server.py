@@ -1285,6 +1285,119 @@ def _backup_shared_directory(relative_path: str = "") -> dict:
     }
 
 
+def _backup_storage_directory(requested_path: str = "") -> tuple[Path, Path, tuple[str, ...]]:
+    """Resolve a backup folder strictly inside Android shared storage."""
+    shared_link = Path.home() / "storage" / "shared"
+    if not shared_link.is_dir():
+        raise FileNotFoundError(
+            "Android shared storage is not ready. Run termux-setup-storage and grant permission."
+        )
+    shared = shared_link.resolve(strict=True)
+    if not os.access(shared, os.R_OK | os.X_OK):
+        raise PermissionError("Termux cannot read Android shared storage. Check storage permission.")
+
+    raw = requested_path.strip()
+    if len(raw) > 2048 or any(character in raw for character in ("\x00", "\n", "\r")):
+        raise ValueError("Choose a valid folder inside Android shared storage.")
+    if not raw:
+        parts = ("TermuxPortable",)
+    else:
+        candidate = Path(raw).expanduser()
+        if candidate.is_absolute():
+            try:
+                relative = candidate.resolve(strict=False).relative_to(shared)
+            except (ValueError, OSError, RuntimeError) as exc:
+                raise ValueError("The backup folder must remain inside Android shared storage.") from exc
+            parts = relative.parts
+        else:
+            if "\\" in raw or raw.startswith("/"):
+                raise ValueError("Choose a folder inside Android shared storage.")
+            parts = tuple(raw.split("/"))
+    if any(part in ("", ".", "..") for part in parts):
+        raise ValueError("The selected backup folder path is invalid.")
+
+    directory = shared
+    for part in parts:
+        directory = directory / part
+        if directory.is_symlink():
+            raise ValueError("Backup management does not follow symbolic links.")
+    if directory.exists():
+        if not directory.is_dir():
+            raise FileNotFoundError("The selected backup location is not a folder.")
+        directory = directory.resolve(strict=True)
+        try:
+            directory.relative_to(shared)
+        except ValueError as exc:
+            raise ValueError("The selected backup folder must remain inside Android shared storage.") from exc
+        if not os.access(directory, os.R_OK | os.X_OK):
+            raise PermissionError("Termux cannot read the selected backup folder.")
+    return shared, directory, parts
+
+
+def _list_backup_snapshots(requested_path: str = "") -> dict:
+    """List completed DevConsole snapshots without decrypting their contents."""
+    _shared, directory, parts = _backup_storage_directory(requested_path)
+    snapshots = []
+    total_bytes = 0
+    if directory.is_dir():
+        snapshot_pattern = re.compile(r"^termux-devconsole-(\d{8}T\d{6}Z)\.tar\.gz\.gpg$")
+        try:
+            candidates = list(directory.iterdir())
+        except OSError as exc:
+            raise PermissionError("Termux could not read the selected backup folder.") from exc
+        for candidate in candidates:
+            match = snapshot_pattern.fullmatch(candidate.name)
+            if not match or candidate.is_symlink() or not candidate.is_file():
+                continue
+            try:
+                stat_result = candidate.stat()
+                created_at = datetime.strptime(
+                    match.group(1), "%Y%m%dT%H%M%SZ"
+                ).replace(tzinfo=timezone.utc).isoformat()
+                checksum = candidate.with_name(candidate.name + ".sha256")
+                checksum_present = (
+                    not checksum.is_symlink() and checksum.is_file()
+                )
+            except (OSError, ValueError):
+                continue
+            size_bytes = int(stat_result.st_size)
+            total_bytes += size_bytes
+            snapshots.append({
+                "name": candidate.name,
+                "relative_path": "/".join((*parts, candidate.name)),
+                "size_bytes": size_bytes,
+                "created_at": created_at,
+                "checksum_present": checksum_present,
+            })
+    snapshots.sort(key=lambda item: (item["created_at"], item["name"]), reverse=True)
+    return {
+        "path": str(directory),
+        "relative_folder": "/".join(parts),
+        "items": snapshots,
+        "total_bytes": total_bytes,
+    }
+
+
+def _delete_backup_snapshot(requested_path: str, name: str) -> dict:
+    """Delete one named encrypted snapshot and its checksum, never arbitrary files."""
+    if not re.fullmatch(r"termux-devconsole-\d{8}T\d{6}Z\.tar\.gz\.gpg", name):
+        raise ValueError("Select a valid DevConsole backup file.")
+    _shared, directory, _parts = _backup_storage_directory(requested_path)
+    archive = directory / name
+    if archive.is_symlink() or not archive.is_file():
+        raise FileNotFoundError("The selected backup no longer exists.")
+    checksum = archive.with_name(archive.name + ".sha256")
+    if checksum.exists() and (checksum.is_symlink() or not checksum.is_file()):
+        raise ValueError("The backup checksum path is not a regular file.")
+    size_bytes = int(archive.stat().st_size)
+    archive.unlink()
+    try:
+        checksum.unlink()
+    except FileNotFoundError:
+        pass
+    return {"name": name, "size_bytes": size_bytes}
+
+
 def _jdk_project_directory(values: dict[str, str], state: dict) -> Path:
     """Resolve the Android Gradle root from the isolated worktree, then source checkout."""
     relative = values.get("GRADLE_PROJECT_DIR", "")
@@ -2057,7 +2170,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, {
                 "ok": True, "app": "DevConsole Studio", "api_version": 3,
                 "capabilities": ["project_profile_removal", "configurable_project_concurrency",
-                                 "encrypted_termux_backup_restore", "project_aware_jdk",
+                                 "encrypted_termux_backup_restore",
+                                  "local_backup_management", "project_aware_jdk",
                                  "jdk_manager_self_repair", "termux_jdk_auto_install",
                                  "shared_storage_backup_locations", "operation_scoped_locking",
                                  "queued_job_admission", "client_diagnostics", "diagnostics_bundle"],
@@ -2098,6 +2212,51 @@ class Handler(BaseHTTPRequestHandler):
                        {"Cache-Control":"no-cache","Service-Worker-Allowed":"/"}); return
         if path.startswith("/api/") and not self._authorized():
             self._json(403,{"error":"Local dashboard authorization failed. Reopen it from Termux."}); return
+        if path == "/api/studio-preferences":
+            preference_path = self.server.config_root / "studio-preferences.json"
+            try:
+                if preference_path.is_symlink() or not preference_path.is_file():
+                    self._json(200, {"preferences": None}); return
+                raw_preferences = json.loads(preference_path.read_text(encoding="utf-8"))
+                if not isinstance(raw_preferences, dict) or raw_preferences.get("version") != 1:
+                    self._json(200, {"preferences": None}); return
+                theme = raw_preferences.get("theme", "system")
+                selected = raw_preferences.get("selected_project", "")
+                if theme not in ("light", "dark", "system") or (selected and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", str(selected))):
+                    self._json(200, {"preferences": None}); return
+                branches = raw_preferences.get("branches", {})
+                builds = raw_preferences.get("build_tasks", {})
+                if not isinstance(branches, dict) or not isinstance(builds, dict):
+                    self._json(200, {"preferences": None}); return
+                safe_branches = {
+                    slug: branch for slug, branch in list(branches.items())[:40]
+                    if isinstance(slug, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", slug)
+                    and isinstance(branch, str) and len(branch) <= 255
+                }
+                safe_builds = {
+                    slug: task for slug, task in list(builds.items())[:40]
+                    if isinstance(slug, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", slug)
+                    and task in ("build", "release")
+                }
+                navigation = raw_preferences.get("navigation", {})
+                step = navigation.get("step", 1) if isinstance(navigation, dict) else 1
+                if not isinstance(step, int) or isinstance(step, bool) or step not in (1, 2, 3, 4, 5):
+                    step = 1
+                utility_view = navigation.get("utilityView", "") if isinstance(navigation, dict) else ""
+                if isinstance(navigation, dict) and navigation.get("view") == "tools" and utility_view in (
+                    "utilityHome", "guideView", "deviceChecksView", "historyView", "advancedView", "backupView"
+                ):
+                    safe_navigation = {"view": "tools", "utilityView": utility_view, "step": step}
+                else:
+                    safe_navigation = {"view": "workflow", "step": step}
+                self._json(200, {"preferences": {
+                    "version": 1, "theme": theme, "selected_project": selected,
+                    "branches": safe_branches, "build_tasks": safe_builds,
+                    "navigation": safe_navigation,
+                }})
+            except (OSError, UnicodeError, json.JSONDecodeError):
+                self._json(200, {"preferences": None})
+            return
         if path == "/api/trust":
             try:
                 profile_slug = self._requested_profile_slug()
@@ -2120,6 +2279,20 @@ class Handler(BaseHTTPRequestHandler):
             profile_slug = self._requested_profile_slug()
         except ValueError as exc:
             self._json(400, {"error": str(exc)}); return
+        if path=="/api/backups":
+            try:
+                query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+                requested = query.get("path", [""])
+                if len(requested) != 1:
+                    raise ValueError("Choose exactly one backup folder.")
+                self._json(200, _list_backup_snapshots(requested[0]))
+            except FileNotFoundError as exc:
+                self._json(404, {"error": str(exc)})
+            except PermissionError as exc:
+                self._json(403, {"error": str(exc)})
+            except (ValueError, OSError, RuntimeError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
         if path=="/api/backup/locations":
             try:
                 query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
@@ -2419,6 +2592,33 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path=urlparse(self.path).path
         if not self._authorized(): self._json(403,{"error":"Local dashboard authorization failed. Reload the page."}); return
+        if path == "/api/backup/delete":
+            try:
+                payload = self._body_json(4096)
+                folder = payload.get("folder", "")
+                name = payload.get("name", "")
+                if not isinstance(folder, str) or not isinstance(name, str):
+                    raise ValueError("Invalid backup selection.")
+                with JOBS_LOCK:
+                    active_backup = any(
+                        job.get("action") in ("backup-local", "backup-github", "restore-local", "restore-github")
+                        and job.get("status") in ("queued", "running")
+                        for job in JOBS.values()
+                    )
+                    if active_backup:
+                        self._json(409, {"error": "Wait for the current backup or restore to finish before deleting a snapshot."})
+                        return
+                    deleted = _delete_backup_snapshot(folder, name)
+                self._json(200, {"ok": True, **deleted})
+            except FileNotFoundError as exc:
+                self._json(404, {"error": str(exc)})
+            except PermissionError as exc:
+                self._json(403, {"error": str(exc)})
+            except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                self._json(400, {"error": str(exc)})
+            except OSError as exc:
+                self._json(500, {"error": "Could not delete the backup: " + str(exc)})
+            return
         if path == "/api/client-diagnostics":
             try:
                 diagnostic_payload = self._body_json(16 * 1024)
@@ -2978,7 +3178,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)}); return
         action=payload.get("action"); inputs=payload.get("inputs",[])
         if action not in ALLOWED_ACTIONS: self._json(400,{"error":"Unsupported action"}); return
-        if not isinstance(inputs,list) or len(inputs)>16 or any(not isinstance(v,str) or len(v)>4096 or "\n" in v or "\r" in v for v in inputs):
+        if not isinstance(inputs,list) or len(inputs)>16 or any(not isinstance(v,str) or len(v)>16_384 or "\n" in v or "\r" in v for v in inputs):
             self._json(400,{"error":"Invalid action input"}); return
         if action in ("fileshare","copydebug","copyrelease") and inputs:
             self._json(400,{"error":"This Termux file operation does not accept input values."}); return
@@ -3022,17 +3222,30 @@ class Handler(BaseHTTPRequestHandler):
         backup_repo_pattern = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
         backup_tag_pattern = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$")
         backup_actions = {"backup-local", "backup-github", "restore-local", "restore-github"}
-        if action == "backup-local" and (
-            len(inputs) not in (1, 2) or len(inputs[0]) < 12
-            or (len(inputs) == 2 and len(inputs[1]) > 2048)
-        ):
-            self._json(400, {"error":"Use an encryption passphrase of at least 12 characters and an optional shared-storage backup folder."}); return
-        if action == "backup-github" and (
-            len(inputs) not in (2, 3) or len(inputs[1]) < 12
-            or (inputs[0] and not backup_repo_pattern.fullmatch(inputs[0]))
-            or (len(inputs) == 3 and len(inputs[2]) > 2048)
-        ):
-            self._json(400, {"error":"Enter an optional GitHub owner/repository, an encryption passphrase of at least 12 characters and an optional shared-storage backup folder."}); return
+        if action == "backup-local":
+            valid_length = len(inputs) in (1, 2, 3)
+            valid_path = len(inputs) < 2 or len(inputs[1]) <= 2048
+            valid_preferences = True
+            if len(inputs) == 3:
+                try:
+                    preferences = json.loads(inputs[2])
+                    valid_preferences = len(inputs[2].encode("utf-8")) <= 16_384 and isinstance(preferences, dict) and preferences.get("version") == 1
+                except (json.JSONDecodeError, UnicodeError):
+                    valid_preferences = False
+            if not valid_length or len(inputs[0]) < 12 or not valid_path or not valid_preferences:
+                self._json(400, {"error":"Use a passphrase of at least 12 characters, an optional shared-storage folder and valid portable Studio preferences."}); return
+        if action == "backup-github":
+            valid_length = len(inputs) in (2, 3, 4)
+            valid_path = len(inputs) < 3 or len(inputs[2]) <= 2048
+            valid_preferences = True
+            if len(inputs) == 4:
+                try:
+                    preferences = json.loads(inputs[3])
+                    valid_preferences = len(inputs[3].encode("utf-8")) <= 16_384 and isinstance(preferences, dict) and preferences.get("version") == 1
+                except (json.JSONDecodeError, UnicodeError):
+                    valid_preferences = False
+            if not valid_length or len(inputs[1]) < 12 or (inputs[0] and not backup_repo_pattern.fullmatch(inputs[0])) or not valid_path or not valid_preferences:
+                self._json(400, {"error":"Enter a valid private repository, passphrase of at least 12 characters, optional folder and portable Studio preferences."}); return
         if action == "restore-local" and (
             len(inputs) != 2 or len(inputs[1]) < 12
         ):
