@@ -1722,7 +1722,7 @@ Usage: android-devconsole [--web|--terminal|--web-stop|--help|--self-check]
        android-devconsole backup local|github
        android-devconsole restore local [snapshot-path]
        android-devconsole restore github [--repo owner/name] [--tag tag]
-       android-devconsole doctor --toolchain [--project PATH] [--build-test]
+       android-devconsole doctor --toolchain [--project PATH] [--build-test] [--repair-native-tools]
 
 Starts the mobile browser dashboard by default. Use --terminal for the legacy dialog menu.
 Profiles: $PROFILE_DIR/*.conf
