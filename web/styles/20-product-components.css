@@ -664,3 +664,18 @@ button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
   box-shadow:0 8px 20px rgba(0,0,0,.18),inset 0 1px 0 rgba(236,255,251,.08)!important;
  }
 }
+
+
+/* Password visibility controls are overlaid inside each password field. */
+.password-field{position:relative;display:block;width:100%;min-width:0}
+.password-field>input{width:100%;padding-right:58px!important}
+.password-toggle{
+ position:absolute;top:50%;right:3px;transform:translateY(-50%);
+ display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;
+ padding:0;border:0;border-radius:10px;background:transparent;color:var(--dc-muted);
+ box-shadow:none;cursor:pointer;z-index:2;touch-action:manipulation;
+}
+.password-toggle:hover{background:rgba(105,128,133,.11)}
+.password-toggle:focus-visible{outline:2px solid var(--dc-accent);outline-offset:-2px}
+.password-toggle .icon{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+:root[data-theme="dark"] .password-toggle:hover{background:rgba(210,235,230,.11)}
