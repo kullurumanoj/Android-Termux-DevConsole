@@ -346,14 +346,7 @@
     <p class="hint" id="backupCreateFeedback" role="status" aria-live="polite"></p>
    </div>
   </details>
-  <section class="card backup-saved-panel" id="backupSnapshotManager" aria-labelledby="backupSnapshotHeading">
-   <div class="backup-saved-heading">
-    <div><strong id="backupSnapshotHeading">Saved backups</strong><small id="backupSnapshotSummary" role="status" aria-live="polite">Loading…</small></div>
-    <button class="btn ghost small" id="refreshBackupSnapshots" type="button">Refresh</button>
-   </div>
-   <small class="backup-snapshot-location" id="backupSnapshotLocation">TermuxPortable · shared storage</small>
-   <div class="backup-snapshot-list" id="backupSnapshotList" aria-live="polite"><p class="hint">Loading saved backups…</p></div>
-  </section>
+
   <details class="card backup-flow-card" id="backupRestoreDetails" aria-labelledby="backupRestoreHeading">
    <summary class="backup-flow-summary">
     <span class="backup-flow-icon backup-restore-icon"><svg class="icon large" aria-hidden="true"><use href="#i-refresh"></use></svg></span>
@@ -377,6 +370,14 @@
     <p class="hint" id="backupRestoreFeedback" role="status" aria-live="polite"></p>
    </div>
   </details>
+  <section class="card backup-saved-panel" id="backupSnapshotManager" aria-labelledby="backupSnapshotHeading">
+   <div class="backup-saved-heading">
+    <div><strong id="backupSnapshotHeading">Saved backups</strong><small id="backupSnapshotSummary" role="status" aria-live="polite">Loading…</small></div>
+    <button class="btn ghost small" id="refreshBackupSnapshots" type="button">Refresh</button>
+   </div>
+   <small class="backup-snapshot-location" id="backupSnapshotLocation">TermuxPortable · shared storage</small>
+   <div class="backup-snapshot-list" id="backupSnapshotList" aria-live="polite"><p class="hint">Loading saved backups…</p></div>
+  </section>
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
  </section>
  <section class="utility-view hidden" id="guideView">
