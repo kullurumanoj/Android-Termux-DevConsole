@@ -111,6 +111,9 @@
     updateJobUi(job,purpose);
     if(isTerminalJob(job.status)){
      if(purpose!=="install"&&purpose!=="device"&&purpose!=="copy")lastLog=job.output||lastLog;
+     if(purpose==="backup"&&job.status==="completed"&&["restore-local","restore-github"].includes(job.action)){
+      try{await restoreStudioPreferences(true);await refreshState().catch(()=>{});}catch(error){console.warn("Could not reapply restored Studio preferences",error);}
+     }
      if(purpose==="build"){
       jobDone=true;activeJob=null;lastBuildStatus=job.status;rememberBuildJob(jobId);recordClientDiagnostic("build-terminal",job.status+" · job="+jobId+" · exit="+(job.exit_code===null?"unknown":job.exit_code));await loadHistory().catch(()=>{});
       await refreshState().catch(()=>{});
