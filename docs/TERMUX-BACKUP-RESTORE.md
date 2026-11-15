@@ -158,6 +158,24 @@ The encrypted data restore itself uses the local snapshot and does not need a De
 
 5. Review the restore summary. It reports whether the native ARM64 tools were repaired, whether DevConsole was installed, and the automatic toolchain-doctor result. If GitHub authentication was unavailable, resolve the printed login/clone instructions before continuing.
 
+If the private DevConsole checkout still needs to be installed, run this fallback in Termux. It reads the saved branch instead of forcing `main`:
+
+```bash
+set -e
+pkg install -y git gh
+gh auth status --hostname github.com || gh auth login --hostname github.com --git-protocol https --web
+gh auth setup-git
+STATE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/android-devconsole/install-state"
+BRANCH="$(sed -n 's/^UPDATE_BRANCH=//p' "$STATE_FILE" | head -n 1)"
+if [[ ! "$BRANCH" =~ ^[A-Za-z0-9._/-]{1,120}$ || "$BRANCH" == *..* || "$BRANCH" == */ ]] || ! git check-ref-format --branch "$BRANCH" >/dev/null 2>&1; then BRANCH=main; fi
+DEST="$HOME/Android-Termux-DevConsole"
+if [[ -e "$DEST" ]]; then DEST="$HOME/Android-Termux-DevConsole-recovered-$(date +%Y%m%d%H%M%S)"; fi
+git clone --branch "$BRANCH" https://github.com/kullurumanoj/Android-Termux-DevConsole.git "$DEST"
+cd "$DEST"
+bash install.sh
+hash -r
+```
+
 6. Close and reopen Termux so the reconstructed shell environment is loaded, then launch the dashboard:
 
     android-devconsole --web
