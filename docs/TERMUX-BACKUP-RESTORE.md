@@ -146,7 +146,7 @@ After reinstalling Termux from the **same distribution source/signing identity**
 3. Refresh Termux and install the restore and private-repository bootstrap tools:
 
     pkg update && pkg upgrade -y
-    pkg install -y python gnupg git gh
+    pkg install -y python gnupg
 
 4. Run the standalone restore utility copied into Android shared storage by the backup operation:
 
