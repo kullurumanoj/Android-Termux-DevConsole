@@ -486,3 +486,11 @@ The percentages below are engineering estimates based on the six-phase dispositi
 - Simplified validation help so routine build screens no longer print internal Gradle task names.
 - Made configured Release signing compact and collapsible; the setup form opens automatically when no keystore is configured or replacement is in progress. Publisher fingerprint and key-rotation history are grouped under a separate disclosure inside Release signing, and an invalid pin opens it for review.
 - Updated the generated Studio JS/CSS bundles alongside their source fragments. No Android build or device-side UI test was run for this presentation-only pass.
+
+
+## 2026-11-16 backup and restore cancellation
+
+- Added a Cancel control to the shared operation dock for local/GitHub backup and local/GitHub restore jobs. It appears only while the exact job is queued or running, requires a confirmation, requests cancellation through the existing per-job API, and remains in a **Stopping…** state until the process reaches a terminal state. The minimized progress bubble can be expanded to access the control.
+- Backup interruption now removes partial encrypted output. Restore interruption is handled by the restore helper's write-ahead transaction: a cancellation during live-file apply triggers rollback. The server deliberately does not escalate backup/restore cancellation to SIGTERM/SIGKILL while that cleanup is in progress. Package installation and DevConsole reinstall steps occur after the file transaction commits and are not globally reversible.
+- Added server-side cancellation coverage for all four backup/restore actions, a browser interaction test for backup and restore Cancel confirmations, and a restore-transaction regression that injects KeyboardInterrupt during file application. Added a backup-encryption interruption regression to verify partial output cleanup.
+- Regenerated the ordered server and Studio runtime bundles and checked their parity with the maintained source fragments. The local test suite and real Android device cancellation/rollback behavior still require execution on the target Termux installation; no CI run was started during this editing pass.
