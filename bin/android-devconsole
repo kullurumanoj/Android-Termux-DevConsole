@@ -89,7 +89,7 @@ resolve_bounded_log_helper() {
   candidates+=("$script_dir/../tools/bounded_log.py")
   for candidate in "${candidates[@]}"; do
     [[ -f "$candidate" && ! -L "$candidate" ]] || continue
-    printf '%s\\n' "$candidate"
+    printf '%s\n' "$candidate"
     return 0
   done
   return 1
