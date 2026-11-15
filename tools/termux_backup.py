@@ -1040,7 +1040,7 @@ def download_github_snapshot(repo_value: str | None, requested_tag: str | None,
     repo = validate_repository(repo_value)
     ensure_private_repository(repo)
     tag = github_release_tag(repo, requested_tag)
-    emit_progress(3, "Downloading the encrypted backup from the private GitHub repository")
+    emit_progress(1, "Downloading the encrypted backup from the private GitHub repository")
     say(f"Downloading encrypted backup {repo} · {tag}…")
     result = capture([
         "gh", "release", "download", tag, "--repo", repo, "--dir", str(directory),
@@ -2529,7 +2529,6 @@ def restore_github_command(repo_value: str | None, tag: str | None, password: st
     emit_progress(1, "Checking the private GitHub backup repository")
     with tempfile.TemporaryDirectory(prefix="devconsole-github-restore-") as temporary:
         archive, checksum, repo = download_github_snapshot(repo_value, tag, Path(temporary))
-        emit_progress(6, "Encrypted GitHub backup downloaded")
         say(f"Selected private GitHub backup: {repo} · {archive.name}")
         restore_decrypted_archive(archive, checksum, password)
 
