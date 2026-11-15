@@ -376,7 +376,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
     return false;
    }
    if(isTerminalJob(job.status)&&job.status==="completed"&&["restore-local","restore-github"].includes(job.action)){
-    try{await restoreStudioPreferences(true);}catch(error){console.warn("Could not reapply the restored Studio preferences",error);}
+    try{await restoreStudioPreferences(true);await refreshState().catch(()=>{});}catch(error){console.warn("Could not reapply the restored Studio preferences",error);}
    }
    if(isTerminalJob(job.status)&&job.finished_at){
     const finished=Date.parse(job.finished_at);
