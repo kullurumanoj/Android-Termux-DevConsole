@@ -291,6 +291,7 @@
  let jdkInspection=null,jdkLastLoadedSlug="",jdkLoading=false,jdkInstalling=false,jdkRepairing=false,jdkManagerMissing=false,buildSubmitting=false;
  const PROJECT_STORAGE_KEY="devconsole.selectedProjectSlug";
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
+ const LAST_RESULT_SCREEN_STORAGE_KEY="devconsole.lastBuildResultScreen.v1";
  const BRANCH_WORKFLOW_STORAGE_KEY="devconsole.branchWorkflowState.v1";
  let selectedProfileSlug="",projectSelectionPromise=null,projectSelectionSlug="",branchWorkflowStateLoadedForSlug="";
  let connectionLost=false,pendingBuildScreenRestore=false,diagnosticsFlushInProgress=false;
@@ -323,6 +324,26 @@
  }
  connectionLost=hasUnresolvedClientDisconnect();
  pendingBuildScreenRestore=connectionLost&&!!rememberedBuildJob();
+ function rememberResultsScreenPreference(){
+  try{
+   if(lastJobPurpose==="build"&&jobDone&&lastBuildJobId){
+    localStorage.setItem(LAST_RESULT_SCREEN_STORAGE_KEY,JSON.stringify({
+     version:1,project:selectedProfileSlug||"",job:lastBuildJobId
+    }));
+   }
+  }catch(_){}
+ }
+ function shouldRestoreResultsScreen(){
+  try{
+   const saved=JSON.parse(localStorage.getItem(LAST_RESULT_SCREEN_STORAGE_KEY)||"null");
+   return !!saved&&saved.version===1&&saved.project===(selectedProfileSlug||"")&&
+    typeof saved.job==="string"&&!!lastBuildJobId&&saved.job===lastBuildJobId&&
+    lastJobPurpose==="build"&&jobDone&&isTerminalJob(lastBuildStatus);
+  }catch(_){return false;}
+ }
+ function clearResultsScreenPreference(){
+  try{localStorage.removeItem(LAST_RESULT_SCREEN_STORAGE_KEY);}catch(_){}
+ }
  function persistTabNavigation(state){
   try{sessionStorage.setItem(NAVIGATION_STORAGE_KEY,JSON.stringify({version:1,...state}));}catch(_){}
  }
@@ -361,7 +382,9 @@
  function branchWorkflowStorageKey(slug){return BRANCH_WORKFLOW_STORAGE_KEY+"."+(slug||"");}
  function saveBranchWorkflowState(){
   if(!selectedProfileSlug)return;
-  try{sessionStorage.setItem(branchWorkflowStorageKey(selectedProfileSlug),JSON.stringify({branch:selectedBranch||"",fetchedAt:branchFetchCompletedAt||0}));}catch(_){}
+  try{sessionStorage.setItem(branchWorkflowStorageKey(selectedProfileSlug),JSON.stringify({
+   branch:selectedBranch||"",fetchedAt:branchFetchCompletedAt||0,freshSyncRequired:!!forceFreshSync
+  }));}catch(_){}
  }
  function setSelectedProject(slug){
   const next=slug||"",changed=next!==selectedProfileSlug;
@@ -374,6 +397,7 @@
     selectedBranch=saved&&typeof saved.branch==="string"?saved.branch:"";
     branchFetchCompletedAt=saved&&Number.isFinite(saved.fetchedAt)?saved.fetchedAt:0;
     branchFetchRequired=!branchFetchCompletedAt;
+    forceFreshSync=!!(saved&&saved.freshSyncRequired);
     branchSelectionManual=!!selectedBranch;
     synced=false;
    }
@@ -454,6 +478,7 @@
    setBackupDockScreen(false);
    activeStep=n;
    if(persistNavigation)persistTabNavigation({view:"workflow",step:n});
+   if(n===5)rememberResultsScreenPreference();
    recordClientDiagnostic("navigation","workflow-step-"+n);
    if(n===4&&executionMode!=="github")loadJdkSettings().catch(error=>{const feedback=$("jdkFeedback");if(feedback)feedback.textContent=error.message;});
    const studioVisible=n===1;
@@ -999,6 +1024,7 @@ function formatBytes(bytes){
   $("branchNotice").textContent="";$("branchNotice").classList.add("hidden");
  }
  function resetBuildProgressForNewRun(){
+  clearResultsScreenPreference();
   activeOperationJobId="";lastBuildJobId="";
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="build";
   lastBuildStatus="queued";lastBuildArtifacts=[];lastBuildRemoteUrl="";jobDone=false;buildWorkflowLocked=true;buildRetryRequested=false;applyBuildWorkflowLock();
@@ -1019,12 +1045,16 @@ function formatBytes(bytes){
  function clearBuildResumeStateForNewWorkflow(){
   // A new workflow clears this project's last-build pointer; prior results remain in Build history.
   forgetBuildJob();
+  clearResultsScreenPreference();
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";
   jobDone=false;lastBuildStatus="";lastBuildArtifacts=[];lastBuildRemoteUrl="";lastBuildJobId="";
   branches=[];selectedBranch="";branchSelectionManual=false;
   branchFetchInProgress=false;branchFetchRequired=true;branchFetchMessage="";branchFetchCompletedAt=0;
   sourceSyncInProgress=false;synced=false;forceFreshSync=true;
   saveBranchWorkflowState();
+  $("continue2").disabled=true;$("continue3").disabled=true;
+  $("syncState").textContent="Not prepared";
+  renderBranches();
   $("progressPanel").classList.add("hidden");
   $("progressActivity").dataset.state="idle";
   renderBuildAvailability();$("cancelBuild").disabled=true;
@@ -1256,6 +1286,7 @@ function formatBytes(bytes){
     $("sourceHeadFull").textContent=profile.source_head||profile.source_commit||"Not available";$("worktreeHeadFull").textContent=profile.build_head||profile.build_commit||"Not available";
    if(!synced)throw new Error("Sync finished, but Studio could not confirm a ready build worktree for the selected branch.");
    forceFreshSync=false;
+   saveBranchWorkflowState();
    $("syncFeedback").textContent="";$("syncFeedback").classList.add("hidden");return job;
   }catch(error){
    synced=false;$("syncState").textContent="Not ready";$("syncFeedback").textContent="Could not prepare this branch. Review the operation output and retry.";$("syncFeedback").classList.remove("hidden");throw error;
@@ -3011,7 +3042,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
        showStep(4,false);
       }else{
        const savedNavigation=rememberedTabNavigation();
-       if(savedNavigation.view==="workflow"&&savedNavigation.step===5)showStep(5,false);
+       if(shouldRestoreResultsScreen()||(savedNavigation.view==="workflow"&&savedNavigation.step===5))showStep(5,false);
       }
      }
     })
@@ -3038,6 +3069,8 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
     ?"Restored this tab to its running build after reconnecting."
     :"Reopened this tab's running build.");
    showStep(4,false);
+  }else if(jobDone&&shouldRestoreResultsScreen()){
+   showStep(5,false,false);
   }else if(navigation.view==="tools"){
    activeStep=navigation.step;
    showToolsView(navigation.utilityView,false);
