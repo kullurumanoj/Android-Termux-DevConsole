@@ -900,7 +900,7 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
             native_sources = {}
             for tool in tool_names:
                 source = native_bin / tool
-                source.write_text("#!/bin/sh\\nexit 0\\n", encoding="utf-8")
+                source.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
                 source.chmod(0o755)
                 native_sources[tool] = source.resolve()
 
