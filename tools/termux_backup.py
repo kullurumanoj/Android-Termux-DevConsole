@@ -1040,6 +1040,7 @@ def download_github_snapshot(repo_value: str | None, requested_tag: str | None,
     repo = validate_repository(repo_value)
     ensure_private_repository(repo)
     tag = github_release_tag(repo, requested_tag)
+    emit_progress(3, "Downloading the encrypted backup from the private GitHub repository")
     say(f"Downloading encrypted backup {repo} · {tag}…")
     result = capture([
         "gh", "release", "download", tag, "--repo", repo, "--dir", str(directory),
