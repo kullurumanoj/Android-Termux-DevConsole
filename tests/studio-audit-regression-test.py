@@ -177,6 +177,17 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn("#i-refresh", restore_backup)
 
 
+    def test_backup_orb_centers_percentage_over_watermark_and_progress_ring(self):
+        self.assertIn('style.setProperty("--backup-progress",percent+"%")', self.core)
+        self.assertIn('style.setProperty("--backup-progress","0%")', self.core)
+        self.assertIn('Final backup orb: centered percentage over a visible watermark icon.', self.css)
+        self.assertIn('conic-gradient(var(--backup-status-color,var(--accent)) var(--backup-progress,0%)', self.css)
+        self.assertIn('.operation-bubble-icon{', self.css)
+        self.assertIn('opacity:.30;pointer-events:none;', self.css)
+        self.assertIn('z-index:2;display:block;min-width:0;height:auto;padding:0;', self.css)
+        self.assertIn('font-size:21px;font-weight:950', self.css)
+        self.assertIn('.operation-bubble-copy,', self.css)
+
     def test_backup_minimized_indicator_is_compact_and_status_aware(self):
         self.assertIn('function syncBackupBubbleStatus(status)', self.core)
         self.assertIn('bubble.dataset.state=state', self.core)
