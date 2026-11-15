@@ -95,7 +95,7 @@
        :purpose==="build"
        ?"The build-job record is no longer available, usually because Studio restarted. Its final result cannot be confirmed; check Termux/Gradle output before starting another build."
        :"This operation's job record is no longer available. Refresh the workspace and retry if needed.";
-      if(purpose==="build")buildFailure(message,true);else operationFailure(message,true,purpose);
+      if(purpose==="build")buildFailure(message,true);else operationFailure(message,true,purpose,jobId);
       if(purpose==="build"){
        activeJob=null;lastJobId="";lastLog="";jobDone=false;lastBuildStatus="unknown";buildWorkflowLocked=true;applyBuildWorkflowLock();
        $("progressTitle").textContent="Build status unavailable";$("progressStatus").textContent="Unknown";
@@ -147,7 +147,7 @@
     // Keep the run ID for a later reattach, but release this tab's local UI guard.
     activeJob=null;lastBuildStatus="unknown";buildWorkflowLocked=true;applyBuildWorkflowLock();$("cancelBuild").disabled=true;
     renderBuildAvailability();
-   }else operationFailure(error.message,true,purpose);
+   }else operationFailure(error.message,true,purpose,jobId);
    throw error;
   }
  }
