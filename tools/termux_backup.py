@@ -94,6 +94,14 @@ def sanitize_studio_preferences(value: object) -> dict:
     if selected and not valid_slug(selected):
         raise BackupError("The saved Studio project preference is invalid.")
 
+    backup_location = value.get("backup_location", "")
+    if (
+        not isinstance(backup_location, str)
+        or len(backup_location) > 2048
+        or any(ord(char) < 32 for char in backup_location)
+    ):
+        raise BackupError("The saved backup folder preference is invalid.")
+
     branches_input = value.get("branches", {})
     builds_input = value.get("build_tasks", {})
     if not isinstance(branches_input, dict) or not isinstance(builds_input, dict):
@@ -132,6 +140,7 @@ def sanitize_studio_preferences(value: object) -> dict:
         "version": 1,
         "theme": theme,
         "selected_project": selected,
+        "backup_location": backup_location,
         "branches": branches,
         "build_tasks": build_tasks,
         "navigation": safe_navigation,
