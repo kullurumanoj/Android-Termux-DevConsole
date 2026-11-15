@@ -191,6 +191,7 @@
     const elapsed=Math.max(0,Number(job.elapsed_seconds)||0);
     $("operationEta").textContent=status==="completed"||percent>=100?"Complete":
      status==="failed"||status==="cancelled"||status==="interrupted"||status==="missing"?"—":
+     /encrypting|uploading|package inventory|toolchain verification/i.test(progressRecord.phase)?"Estimating…":
      percent>=3&&elapsed>=4?formatOperationEta(elapsed*(100-percent)/percent):"Estimating…";
    }else{
     $("operationProgressPhase").textContent=phase||"Waiting for progress updates…";
