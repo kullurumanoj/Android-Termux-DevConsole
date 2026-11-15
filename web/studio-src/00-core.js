@@ -155,8 +155,8 @@
   $("operationBubble").classList.toggle("hidden",!compact);
   $("operationMinimize").classList.toggle("hidden",purpose!=="backup"||compact);
  }
- function operationFailure(message,unknown=false,purpose=activeOperationPurpose){
-  if(purpose!==activeOperationPurpose)return;
+ function operationFailure(message,unknown=false,purpose=activeOperationPurpose,jobId=""){
+  if(purpose!==activeOperationPurpose||(jobId&&activeOperationJobId&&jobId!==activeOperationJobId))return;
   const d=$("operationDock"),status=unknown?"missing":"failed",detail=String(message||"Operation could not be confirmed.");
   d.dataset.state=unknown?"unknown":"failed";d.setAttribute("aria-busy","false");$("operationActivity").dataset.state="failed";
   if(purpose==="backup"){$("operationEta").textContent="Stopped";if(!unknown)setBackupButtonsBusy(false);}
