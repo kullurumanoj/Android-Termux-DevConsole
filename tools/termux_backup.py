@@ -1356,8 +1356,6 @@ def allowed_local_snapshot(value: str | None, interactive: bool = False) -> Path
     return resolved
 
 
-def github_release_tag(
-
 def github_release_tag(repo: str, requested_tag: str | None) -> str:
     if requested_tag:
         if not TAG_RE.fullmatch(requested_tag):
