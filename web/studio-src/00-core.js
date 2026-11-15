@@ -110,7 +110,7 @@
  }
  function shouldHideTerminalOperation(purpose,status){
   const terminal=isTerminalJob(status)||status==="missing";
-  return terminal&&(hasInlineOperationDiagnostics(purpose)||(status==="completed"&&!["studio-update","selftest"].includes(purpose)));
+  return terminal&&(hasInlineOperationDiagnostics(purpose)||(status==="completed"&&!["studio-update","selftest","backup"].includes(purpose)));
  }
  function syncOperationControls(purpose,status,hasOutput){
   const terminal=isTerminalJob(status)||status==="missing",failed=terminal&&status!=="completed";
