@@ -21,7 +21,7 @@
    const tools=view==="tools";
    document.body.dataset.appView=tools?"tools":"workflow";
    const subtitle=$("appContextSubtitle");
-   if(subtitle)subtitle.textContent=tools?"Settings and maintenance":"Android build workspace · Termux local";
+   if(subtitle)subtitle.textContent=tools?"Workspace tools · Settings and maintenance":"Android build workspace · Termux local";
    const button=$("workspaceTools");
    if(button){
     const label=tools?"Back to build workflow":"Open workspace tools";
