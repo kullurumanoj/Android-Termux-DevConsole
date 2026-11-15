@@ -115,22 +115,22 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
       <div class="copy-feedback" id="recovery-storage-feedback" role="status" aria-live="polite"></div>
      </div>
     </li>
-    <li><strong>Install the restore prerequisites and restore the newest local snapshot.</strong> This installs Python and GnuPG, then starts the standalone restore utility. Enter the original backup passphrase when prompted.
+    <li><strong>Install the restore/bootstrap prerequisites and restore the newest local snapshot.</strong> This installs Python, GnuPG, Git and GitHub CLI, then starts the standalone restore utility. Enter the original backup passphrase when prompted. The restore helper will use the saved GitHub CLI login to recover the DevConsole source branch when the checkout is missing.
      <div class="recovery-command">
       <div class="command-heading"><strong>Install and restore</strong><button class="copy-btn" type="button" data-copy-target="recovery-restore-command" data-copy-feedback="recovery-restore-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
-      <pre id="recovery-restore-command">pkg update &amp;&amp; pkg install -y python gnupg &amp;&amp; python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local</pre>
+      <pre id="recovery-restore-command">pkg update &amp;&amp; pkg upgrade -y &amp;&amp; pkg install -y python gnupg git gh &amp;&amp; python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local</pre>
       <div class="copy-feedback" id="recovery-restore-feedback" role="status" aria-live="polite"></div>
      </div>
      <p class="recovery-inline-note">Using a custom backup folder? Open its <code>RESTORE-AFTER-TERMUX-REINSTALL.txt</code> file in shared storage and use the exact helper path and restore command written there.</p>
     </li>
-    <li><strong>After the restore command finishes</strong>, close and reopen Termux. Run the portable toolchain check:
+    <li><strong>Review the restore summary.</strong> The helper now repairs incompatible x86-64 SDK tools with Termux ARM64 tools, recovers the DevConsole checkout from the saved branch when GitHub authentication is available, reinstalls the launcher/dashboard and runs the toolchain doctor. Close and reopen Termux, then verify the installed launcher:
      <div class="recovery-command">
-      <div class="command-heading"><strong>Verify restored toolchain</strong><button class="copy-btn" type="button" data-copy-target="recovery-doctor-command" data-copy-feedback="recovery-doctor-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
+      <div class="command-heading"><strong>Optional manual toolchain recheck</strong><button class="copy-btn" type="button" data-copy-target="recovery-doctor-command" data-copy-feedback="recovery-doctor-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
       <pre id="recovery-doctor-command">python "$HOME/storage/shared/TermuxPortable/termux_backup.py" doctor --toolchain</pre>
       <div class="copy-feedback" id="recovery-doctor-feedback" role="status" aria-live="polite"></div>
      </div>
     </li>
-    <li><strong>Start DevConsole again:</strong>
+    <li><strong>Launch Studio:</strong>
      <div class="recovery-command">
       <div class="command-heading"><strong>Launch Studio</strong><button class="copy-btn" type="button" data-copy-target="recovery-launch-command" data-copy-feedback="recovery-launch-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
       <pre id="recovery-launch-command">android-devconsole --web</pre>
@@ -138,7 +138,7 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
      </div>
     </li>
    </ol>
-   <p class="recovery-inline-note">Recovery restores the backed-up Termux files, projects, configuration, selected Android SDK and Gradle distributions. Termux itself and Android add-ons must be reinstalled separately. Build outputs and disposable dependency caches are not included; some dependencies may need to download again. Package versions depend on current Termux repositories.</p>
+   <p class="recovery-inline-note">Recovery restores the backed-up Termux files, project workspaces, configuration, selected Android SDK and Gradle distributions. On ARM64 it preserves incompatible Google x86-64 tools and links the matching Termux-native executables. When the saved GitHub CLI authentication is valid, the restore helper also clones the saved DevConsole branch and runs its installer. Termux itself and Android add-ons must be reinstalled separately. Build outputs and disposable dependency caches are not included; some dependencies may need to download again. Package versions depend on current Termux repositories.</p>
   </div>
  </details>
  <ol><li>Open the <strong>Termux</strong> app.</li><li>At the shell prompt, run this command:</li></ol>
@@ -156,19 +156,26 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
  <p>Wait until Termux reports that DevConsole Studio is listening on <code>127.0.0.1:8765</code>.</p>
  <a class="button" href="/">Try dashboard again</a>
  <button class="button retry-button" id="retry-check" type="button">Check now</button>
- <p class="small">If the command is not found or the installed dashboard needs updating, run this from your existing DevConsole checkout:</p>
+ <p class="small">If the restore summary says the DevConsole checkout could not be recovered, or <code>android-devconsole</code> is still not found, use this recovery command. It reads the previously saved branch instead of switching to <code>main</code>:</p>
  <section class="command-card" aria-label="Update and reinstall commands">
   <div class="command-heading">
-   <strong>Update DevConsole</strong>
+   <strong>Recover DevConsole checkout</strong>
    <button class="copy-btn" type="button" data-copy-target="update-command" data-default-label="Copy all commands">
     <span class="copy-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></span>
     <span class="copy-label">Copy all commands</span>
    </button>
   </div>
-  <pre id="update-command">cd ~/Android-Termux-DevConsole
-git switch main
-git pull --ff-only origin main
-bash install.sh
+  <pre id="update-command">pkg install -y git gh
+gh auth status --hostname github.com || gh auth login --hostname github.com --git-protocol https --web
+gh auth setup-git
+BRANCH="$(sed -n 's/^UPDATE_BRANCH=//p' "$HOME/.config/android-devconsole/install-state" | head -n 1)"
+if [[ ! "$BRANCH" =~ ^[A-Za-z0-9._/-]{1,120}$ || "$BRANCH" == *..* || "$BRANCH" == */ ]]; then BRANCH=main; fi
+DEST="$HOME/Android-Termux-DevConsole"
+if [[ -e "$DEST" ]]; then DEST="$HOME/Android-Termux-DevConsole-recovered-$(date +%Y%m%d%H%M%S)"; fi
+git clone --branch "$BRANCH" https://github.com/kullurumanoj/Android-Termux-DevConsole.git "$DEST" &amp;&amp;
+cd "$DEST" &amp;&amp;
+bash install.sh &amp;&amp;
+hash -r &amp;&amp;
 android-devconsole --web</pre>
   <div class="copy-feedback" id="update-feedback" role="status" aria-live="polite"></div>
  </section>
