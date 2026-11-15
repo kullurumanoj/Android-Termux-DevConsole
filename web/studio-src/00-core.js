@@ -169,6 +169,11 @@
   $("operationMinimize").classList.toggle("hidden",purpose!=="backup"||compact);
   if(purpose==="backup")syncBackupBubbleStatus(status);
  }
+ function visibleOperationLogText(value,purpose=activeOperationPurpose){
+  const raw=String(value||"");
+  if(purpose!=="backup")return raw;
+  return raw.split(/\r?\n/).filter(line=>!/^DEVCONSOLE_PROGRESS\|\d{1,3}\|/.test(line)).join("\n");
+ }
  function operationFailure(message,unknown=false,purpose=activeOperationPurpose,jobId=""){
   if(purpose!==activeOperationPurpose||(jobId&&jobId!==activeOperationJobId))return;
   const d=$("operationDock"),status=unknown?"missing":"failed",detail=String(message||"Operation could not be confirmed.");
@@ -192,8 +197,11 @@
   if(job.id&&job.id!==activeOperationJobId)return;
   const d=$("operationDock"),status=String(job.status||"running").toLowerCase(),terminal=isTerminalJob(status)||status==="missing";
   if(["failed","cancelled","interrupted"].includes(d.dataset.state)&&!terminal)return;
-  const output=String(job.output||job.tail||""),hasOutput=output.trim().length>0,lines=output.split(/\r?\n/).filter(Boolean),last=lines.length?lines[lines.length-1]:"";
+  const output=String(job.output||job.tail||""),lines=output.split(/\r?\n/).filter(Boolean);
   const isBackup=purpose==="backup";
+  const visibleOutput=visibleOperationLogText(output,purpose);
+  const visibleLines=visibleOutput.split(/\r?\n/).filter(Boolean);
+  const hasOutput=visibleOutput.trim().length>0,last=visibleLines.length?visibleLines[visibleLines.length-1]:"";
   let progressRecord=null;
   if(isBackup){
    for(let i=lines.length-1;i>=0;i--){
@@ -227,8 +235,8 @@
   $("operationTask").textContent=phase;
   $("operationTask").classList.toggle("hidden",status==="completed"&&purpose!=="studio-update"&&!isBackup);
   $("operationElapsed").textContent=formatTime(job.elapsed_seconds);
-  $("operationLastOutput").textContent=last&&!last.startsWith("DEVCONSOLE_PROGRESS|")?last:"The operation is running. Waiting for output…";
-  $("operationLog").textContent=output||"Waiting for output…";
+  $("operationLastOutput").textContent=last||"The operation is running. Waiting for output…";
+  $("operationLog").textContent=visibleOutput||"No additional log messages yet.";
   if(!$("operationDetails").classList.contains("hidden"))$("operationLog").scrollTop=$("operationLog").scrollHeight;
   if(isBackup){
    $("operationProgress").classList.remove("hidden");
@@ -262,7 +270,7 @@
  }
  function toggleOperationDetails(){const el=$("operationDetails"),open=el.classList.contains("hidden");el.classList.toggle("hidden",!open);$("operationDetailsToggle").textContent=open?"Hide output":"View output";$("operationDetailsToggle").setAttribute("aria-expanded",open?"true":"false");syncOperationControls(activeOperationPurpose,$("operationDock").dataset.state,!!$("operationLog").textContent.trim());}
  function dismissOperation(){const d=$("operationDock");if(d.getAttribute("aria-busy")!=="true"){if(activeOperationPurpose==="backup")rememberBackupOperationDismissal(activeOperationJobId);d.classList.add("hidden");$("operationDetails").classList.add("hidden");$("operationDetailsToggle").setAttribute("aria-expanded","false");}}
- async function copyOperationLogs(){let content=$("operationLog").textContent||"";if(activeOperationJobId){try{content=await api("/api/jobs/"+activeOperationJobId+"/log",{raw:true});}catch(error){if(!content.trim())throw error;}}if(!content.trim())throw new Error("No operation logs are available yet.");await copyText(content);notify("Operation logs copied.","success");}
+ async function copyOperationLogs(){let content=$("operationLog").textContent||"";if(activeOperationJobId){try{content=await api("/api/jobs/"+activeOperationJobId+"/log",{raw:true});}catch(error){if(!content.trim())throw error;}}content=visibleOperationLogText(content,activeOperationPurpose);if(!content.trim())throw new Error("No operation logs are available yet.");await copyText(content);notify("Operation logs copied.","success");}
  async function downloadDiagnostics(triggerButton=$("downloadDiagnostics")){
   const button=triggerButton;if(button)button.disabled=true;
   try{
