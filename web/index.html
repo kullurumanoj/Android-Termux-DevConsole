@@ -518,11 +518,17 @@
 </div>
 
 <section class="operation-dock hidden" id="operationDock" data-state="queued" aria-label="Current operation status" aria-busy="true">
+ <button class="operation-bubble hidden" id="operationBubble" type="button" aria-label="Show backup or restore progress">
+  <span class="operation-bubble-icon" aria-hidden="true"><svg class="icon large"><use href="#i-shield"></use></svg></span>
+  <span class="operation-bubble-copy"><strong>Backup</strong><small>Running in background</small></span>
+  <span class="operation-bubble-percent" id="operationBubblePercent">0%</span>
+  <span class="operation-bubble-track" aria-hidden="true"><span id="operationBubbleFill"></span></span>
+ </button>
  <div class="operation-dock-head"><div class="operation-main">
   <div class="operation-title-row"><strong class="operation-title" id="operationTitle">Starting operation…</strong><span class="operation-status" id="operationStatus" aria-live="polite">Starting</span><button class="operation-dismiss hidden" id="operationDismiss" type="button" aria-label="Dismiss operation notice" title="Dismiss operation notice"><svg class="icon small" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
   <p class="operation-task" id="operationTask" aria-live="polite">Sending the request to Termux…</p></div>
   <div class="operation-time"><span>Elapsed</span><strong id="operationElapsed">00:00</strong><span>Estimated remaining</span><strong id="operationEta">—</strong></div>
-  <div class="operation-controls"><button class="btn ghost small hidden" id="operationDetailsToggle" type="button" aria-expanded="false" aria-controls="operationDetails">View output</button></div>
+  <div class="operation-controls"><button class="btn ghost small hidden" id="operationMinimize" type="button" aria-label="Minimize backup progress">Minimize</button><button class="btn ghost small hidden" id="operationDetailsToggle" type="button" aria-expanded="false" aria-controls="operationDetails">View output</button></div>
  </div><div class="progress-activity operation-rail" id="operationActivity" data-state="queued" aria-hidden="true"><span></span></div>
  <div class="operation-progress hidden" id="operationProgress" aria-live="polite">
   <div class="operation-progress-heading"><span id="operationProgressPhase">Preparing backup or restore…</span><strong id="operationProgressPercent">0%</strong></div>
