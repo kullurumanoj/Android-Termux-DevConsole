@@ -453,6 +453,21 @@ class BackupIntegrityTests(unittest.TestCase):
             with self.assertRaisesRegex(backup.BackupError, "not a DevConsole Termux backup"):
                 backup.read_archive_metadata(archive)
 
+    def test_archive_metadata_rejects_duplicate_manifest(self):
+        with tempfile.TemporaryDirectory() as temp:
+            archive = Path(temp) / "duplicate-manifest.tar.gz"
+            with tarfile.open(archive, "w:gz") as tar:
+                for name, data in (
+                    ("metadata/manifest.json", b'{"format":"android-termux-devconsole-backup","format_version":2}'),
+                    ("metadata/manifest.json", b'{"format":"android-termux-devconsole-backup","format_version":2}'),
+                    ("metadata/packages-manual.txt", b"git\n"),
+                ):
+                    info = tarfile.TarInfo(name)
+                    info.size = len(data)
+                    tar.addfile(info, io.BytesIO(data))
+            with self.assertRaisesRegex(backup.BackupError, "duplicate manifest"):
+                backup.read_archive_metadata(archive)
+
     def test_manifest_and_manual_package_inventory(self):
         with tempfile.TemporaryDirectory() as temp:
             archive = Path(temp) / "snapshot.tar.gz"
