@@ -582,6 +582,44 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   }
  }
 
+ async function cancelBackupRestore(){
+  const jobId=activeOperationJobId;
+  const dock=$("operationDock");
+  const button=$("operationCancel");
+  if(activeOperationPurpose!=="backup"||!jobId||!["queued","running"].includes(String(dock.dataset.state||"").toLowerCase()))return;
+  if(button&&button.disabled)return;
+  const isRestore=/restore/i.test(activeOperationTitle);
+  const message=isRestore
+   ?"Stop this restore? If file application is underway, DevConsole will attempt to roll back the file transaction. Package changes already completed after the file transaction was committed cannot be automatically undone."
+   :"Stop this backup? An incomplete local archive will be cleaned up. A GitHub upload already accepted remotely may not be retractable.";
+  if(!(await confirmAction(message,isRestore?"Cancel restore?":"Cancel backup?","Stop operation")))return;
+  if(button){
+   button.disabled=true;
+   button.textContent="Stopping…";
+   button.dataset.requested="true";
+   button.dataset.jobId=jobId;
+  }
+  $("operationTask").textContent=isRestore
+   ?"Cancellation requested. Waiting for restore rollback or shutdown…"
+   :"Cancellation requested. Stopping the backup…";
+  try{
+   await api("/api/jobs/"+encodeURIComponent(jobId)+"/cancel",{method:"POST",body:"{}"});
+   notify("Cancellation requested. Waiting for the operation to stop safely.","info");
+  }catch(error){
+   if(error.status===409){
+    try{
+     const latest=(await api("/api/jobs/"+encodeURIComponent(jobId))).job;
+     updateOperation(latest,"backup");
+     if(isTerminalJob(latest.status))return;
+    }catch(_){}
+   }
+   if(button&&button.dataset.jobId===jobId){
+    button.disabled=false;button.textContent="Cancel";button.dataset.requested="false";
+   }
+   notify(error.message||"Could not cancel the backup or restore.","error");
+  }
+ }
+
  function bindBackupAction(action,buttonId){
   $(buttonId).onclick=()=>submitBackupAction(action,buttonId).catch(error=>{
    const isBackup=action.startsWith("backup-");
@@ -634,8 +672,9 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    feedback.textContent=label+" completed.";
    notify(label+" completed.","success");
   }catch(error){
-   feedback.textContent=label+" failed: "+error.message;
-   notify(error.message,"error");
+   const cancelled=error&&error.cancelled===true;
+   feedback.textContent=label+(cancelled?" cancelled.":" failed: "+error.message);
+   notify(cancelled?label+" cancelled.":error.message,cancelled?"info":"error");
   }finally{
    $("backupPassphrase").value="";$("backupPassphraseConfirm").value="";$("backupRestorePassphrase").value="";
    setBackupButtonsBusy(false);button.disabled=false;
