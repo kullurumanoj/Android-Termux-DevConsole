@@ -22,6 +22,22 @@ sys.modules[SPEC.name] = backup
 SPEC.loader.exec_module(backup)
 
 
+
+def add_required_snapshot_metadata(tar):
+    manifest = {
+        "format": "android-termux-devconsole-backup",
+        "format_version": backup.FORMAT_VERSION,
+    }
+    for name, payload in (
+        ("metadata/manifest.json", json.dumps(manifest).encode("utf-8")),
+        ("metadata/packages-manual.txt", b""),
+    ):
+        info = tarfile.TarInfo(name)
+        info.size = len(payload)
+        info.mode = 0o600
+        tar.addfile(info, io.BytesIO(payload))
+
+
 class BackupTreeTests(unittest.TestCase):
     def test_add_tree_summarizes_nonportable_entries_and_continues(self):
         from unittest.mock import patch
@@ -254,10 +270,10 @@ class BackupDestinationTests(unittest.TestCase):
             newer = custom / ("termux-devconsole-20261115T100000Z" + backup.ARCHIVE_SUFFIX)
             for archive in (older, newer):
                 archive.write_bytes(b"encrypted-test")
-                archive.with_name(archive.name + ".sha256").write_text("0" * 64 + "  " + archive.name + "\\n")
+                archive.with_name(archive.name + ".sha256").write_text("0" * 64 + "  " + archive.name + "\n")
             os.utime(older, (100, 100))
             os.utime(newer, (200, 200))
-            with patch.object(backup, "HOME", home), patch("builtins.input", return_value="2"):
+            with patch.object(backup, "HOME", home), patch("builtins.input", return_value="1"):
                 selected = backup.allowed_local_snapshot(str(custom), interactive=True)
             self.assertEqual(selected, newer.resolve())
 
@@ -271,7 +287,7 @@ class BackupDestinationTests(unittest.TestCase):
             for stamp in ("20261114T100000Z", "20261115T100000Z"):
                 archive = custom / ("termux-devconsole-" + stamp + backup.ARCHIVE_SUFFIX)
                 archive.write_bytes(b"encrypted-test")
-                archive.with_name(archive.name + ".sha256").write_text("0" * 64 + "  " + archive.name + "\\n")
+                archive.with_name(archive.name + ".sha256").write_text("0" * 64 + "  " + archive.name + "\n")
             with patch.object(backup, "HOME", home):
                 with self.assertRaisesRegex(backup.BackupError, "Refusing to guess"):
                     backup.allowed_local_snapshot(str(custom), interactive=False)
@@ -285,7 +301,7 @@ class BackupDestinationTests(unittest.TestCase):
             custom.mkdir(parents=True)
             archive = custom / ("newest" + backup.ARCHIVE_SUFFIX)
             archive.write_bytes(b"encrypted-test")
-            archive.with_name(archive.name + ".sha256").write_text("0" * 64 + "  " + archive.name + "\\n")
+            archive.with_name(archive.name + ".sha256").write_text("0" * 64 + "  " + archive.name + "\n")
             with patch.object(backup, "HOME", home):
                 self.assertEqual(
                     backup.allowed_local_snapshot("Documents/DevConsole"),
@@ -490,7 +506,7 @@ class BackupIntegrityTests(unittest.TestCase):
             self.assertTrue(archive.name.endswith(".tar.gz.gpg"))
             self.assertEqual(archive.read_bytes(), b"mock authenticated encrypted payload")
             expected = hashlib.sha256(archive.read_bytes()).hexdigest()
-            self.assertEqual(checksum.read_text(encoding="ascii"), f"{expected}  {archive.name}\\n")
+            self.assertEqual(checksum.read_text(encoding="ascii"), f"{expected}  {archive.name}\n")
             self.assertEqual(archive.stat().st_mode & 0o777, 0o600)
 
     def test_keyboard_interrupt_during_backup_encryption_removes_partial_archive(self):
@@ -637,13 +653,13 @@ class BackupRestoreTests(unittest.TestCase):
                     entries = {
                         "home/.ssh/id_ed25519": b"PRIVATE-KEY-TEST",
                         "prefix-etc/apt/sources.list.d/tur.list": b"deb https://example.invalid tur-packages tur\n",
-                        "metadata/manifest.json": b"{}",
                     }
                     for name, data in entries.items():
                         info = tarfile.TarInfo(name)
                         info.size = len(data)
                         info.mode = 0o600
                         tar.addfile(info, io.BytesIO(data))
+                    add_required_snapshot_metadata(tar)
                 count, skipped = backup.extract_snapshot(archive)
                 self.assertEqual(count, 2)
                 self.assertEqual(skipped, 0)
@@ -673,6 +689,7 @@ class BackupRestoreTests(unittest.TestCase):
                         info = tarfile.TarInfo(name)
                         info.size = len(data)
                         tar.addfile(info, io.BytesIO(data))
+                    add_required_snapshot_metadata(tar)
                 count, _ = backup.extract_snapshot(archive, {"prefix-etc"})
                 self.assertEqual(count, 1)
                 self.assertTrue((backup.HOME / "keep.txt").is_file())
@@ -1000,6 +1017,7 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
             archive = root / "snapshot.tar.gz"
             with tarfile.open(archive, "w:gz") as tar:
                 tar.add(sdk, arcname="prefix-opt/android-sdk")
+                add_required_snapshot_metadata(tar)
             old_prefix = backup.PREFIX
             try:
                 backup.PREFIX = source_prefix
@@ -1093,6 +1111,7 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
                 info = tarfile.TarInfo("prefix-opt/android-sdk/platforms/android-36/android.jar")
                 info.size = len(data)
                 tar.addfile(info, io.BytesIO(data))
+                add_required_snapshot_metadata(tar)
             old_prefix = backup.PREFIX
             backup.PREFIX = prefix
             try:
@@ -1305,6 +1324,7 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
                 info = tarfile.TarInfo("prefix-opt/android-sdk/platforms/android-36/android.jar")
                 info.size = len(data)
                 tar.addfile(info, io.BytesIO(data))
+                add_required_snapshot_metadata(tar)
             old_prefix = backup.PREFIX
             backup.PREFIX = prefix
             try:
