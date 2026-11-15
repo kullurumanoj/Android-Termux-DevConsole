@@ -2875,6 +2875,8 @@ def _is_devconsole_repository(root: Path) -> bool:
         "http://github.com/kullurumanoj/android-termux-devconsole",
         "git@github.com:kullurumanoj/android-termux-devconsole",
         "ssh://git@github.com/kullurumanoj/android-termux-devconsole",
+        "git@github.com-devconsole:kullurumanoj/android-termux-devconsole",
+        "ssh://git@github.com-devconsole/kullurumanoj/android-termux-devconsole",
     }
 
 
