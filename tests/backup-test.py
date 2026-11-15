@@ -247,6 +247,51 @@ class BackupIntegrityTests(unittest.TestCase):
         finally:
             sys.stdin = original
 
+    def test_create_snapshot_publishes_encrypted_archive_and_checksum(self):
+        from unittest.mock import patch
+
+        class FakeProgress:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def advance(self, *args, **kwargs):
+                pass
+
+            def finish(self):
+                pass
+
+        with tempfile.TemporaryDirectory() as temp:
+            destination = Path(temp) / "TermuxPortable"
+            destination.mkdir()
+
+            def create_plain_archive(path, include_dev_environment, progress):
+                Path(path).write_bytes(b"private plaintext test archive")
+
+            def encrypt_archive(plain, encrypted, password):
+                self.assertEqual(password, "a-good-long-passphrase")
+                self.assertEqual(plain.read_bytes(), b"private plaintext test archive")
+                encrypted.write_bytes(b"mock authenticated encrypted payload")
+
+            with (
+                patch.object(backup, "backup_root", return_value=destination),
+                patch.object(backup, "estimate_backup_size", return_value={"source_bytes": 31}),
+                patch.object(backup, "ensure_backup_space"),
+                patch.object(backup, "write_portable_restore_helper", return_value=(destination / "helper.py", destination / "README.txt")),
+                patch.object(backup, "create_plain_archive", side_effect=create_plain_archive),
+                patch.object(backup, "encrypt_archive", side_effect=encrypt_archive),
+                patch.object(backup, "ProgressReporter", FakeProgress),
+                patch.object(backup, "emit_progress"),
+            ):
+                archive, checksum = backup.create_snapshot("a-good-long-passphrase")
+
+            self.assertTrue(archive.is_file())
+            self.assertTrue(checksum.is_file())
+            self.assertTrue(archive.name.endswith(".tar.gz.gpg"))
+            self.assertEqual(archive.read_bytes(), b"mock authenticated encrypted payload")
+            expected = hashlib.sha256(archive.read_bytes()).hexdigest()
+            self.assertEqual(checksum.read_text(encoding="ascii"), f"{expected}  {archive.name}\\n")
+            self.assertEqual(archive.stat().st_mode & 0o777, 0o600)
+
     def test_sha256_verification_and_tamper_detection(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
