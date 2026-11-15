@@ -206,8 +206,12 @@
   $("backupDefaultFolder").onclick=useDefaultBackupFolder;
   $("backupFolderChoose").onclick=chooseBackupFolder;
   $("backupFolderCancel").onclick=()=>$("backupFolderDialog").close();
+  $("backupDestinationPath").addEventListener("input",()=>{
+   saveBackupLocationPreference($("backupDestinationPath").value);
+  });
   $("backupDestinationPath").addEventListener("change",()=>{
    const value=$("backupDestinationPath").value.trim();
+   saveBackupLocationPreference(value);
    $("backupCreateFeedback").textContent=value
     ?"Custom local backup folder: "+value
     :"Default local backup folder: ~/storage/shared/TermuxPortable";
