@@ -1792,14 +1792,40 @@ def main():
             assert desktop.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "desktop viewport overflows horizontally"
             assert desktop.locator(".stepmark").count() == 5
 
-            # Backup & Restore is intentionally progressive: essential safety first, technical detail on demand.
+            # Backup & Restore stays compact and exposes saved-backup management immediately.
             backup_page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
+            saved_backup = {
+                "name": "termux-devconsole-20261115T100000Z.tar.gz.gpg",
+                "relative_path": "TermuxPortable/termux-devconsole-20261115T100000Z.tar.gz.gpg",
+                "size_bytes": 123456,
+                "created_at": "2026-11-15T10:00:00+00:00",
+                "checksum_present": True,
+            }
+            backup_state = {"deleted": False, "delete_payloads": []}
+
+            def list_backups(route):
+                items = [] if backup_state["deleted"] else [saved_backup]
+                route.fulfill(status=200, content_type="application/json", body=json.dumps({
+                    "items": items, "total_bytes": sum(item["size_bytes"] for item in items),
+                    "relative_folder": "TermuxPortable",
+                }))
+
+            def delete_backup(route):
+                backup_state["delete_payloads"].append(route.request.post_data_json)
+                backup_state["deleted"] = True
+                route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True}))
+
+            backup_page.route("**/api/backups*", list_backups)
+            backup_page.route("**/api/backup/delete", delete_backup)
             backup_page.goto(base, wait_until="load")
             backup_page.locator("#workspaceTools").click()
             backup_page.locator("#openBackupTools").click()
             expect(backup_page.locator("#backupView")).to_be_visible()
-            expect(backup_page.locator(".backup-safety-note")).to_contain_text("Your backup is encrypted")
+            expect(backup_page.locator("#backupSnapshotList")).to_contain_text(saved_backup["name"])
+            expect(backup_page.locator("#backupSnapshotManager")).to_be_visible()
             expect(backup_page.locator(".backup-safety-note")).to_contain_text("passphrase")
+            expect(backup_page.locator(".backup-inventory")).to_have_count(0)
+            expect(backup_page.locator("#toolchainDoctorDetails")).to_have_count(0)
             create_backup = backup_page.locator("#backupCreateDetails")
             expect(create_backup).not_to_have_attribute("open", "")
             expect(backup_page.locator("#backupRestoreDetails")).not_to_have_attribute("open", "")
@@ -1826,15 +1852,20 @@ def main():
             expect(backup_page.locator("#backupLocalPath")).to_be_hidden()
             assert backup_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "backup screen overflows on mobile"
             backup_page.screenshot(path=str(artifacts / "studio-backup-mobile.png"), full_page=True)
+            backup_page.locator("#refreshBackupSnapshots").click()
+            expect(backup_page.locator("#backupSnapshotSummary")).to_contain_text("1 backup")
+            delete_button = backup_page.locator("#backupSnapshotList .backup-snapshot-delete")
+            expect(delete_button).to_be_visible()
+            delete_button.click()
+            expect(backup_page.locator("#confirmDialog")).to_be_visible()
+            backup_page.locator("#confirmAccept").click()
+            expect(backup_page.locator("#backupSnapshotList")).to_contain_text("No backups saved")
+            assert backup_state["delete_payloads"] == [{"folder": "", "name": saved_backup["name"]}], backup_state
             create_backup.locator(":scope > summary.backup-flow-summary").click()
             expect(create_backup).to_have_attribute("open", "")
             expect(backup_page.locator("#backupDestinationPath")).to_be_visible()
             expect(backup_page.locator("#backupPassphrase")).to_be_visible()
             expect(backup_page.locator("#backupPassphraseConfirm")).to_be_visible()
-            inventory = backup_page.locator(".backup-inventory")
-            expect(inventory).not_to_have_attribute("open", "")
-            inventory.locator("summary").click()
-            expect(inventory.locator(".backup-inventory-content")).to_be_visible()
             create_backup.locator(":scope > summary.backup-flow-summary").click()
             expect(create_backup).not_to_have_attribute("open", "")
             expect(backup_page.locator("#backupDestinationPath")).to_be_hidden()
@@ -1842,9 +1873,6 @@ def main():
             restore_details.locator(":scope > summary.backup-flow-summary").click()
             expect(backup_page.locator("#backupLocalPath")).to_be_visible()
             expect(backup_page.locator("#backupRestorePassphrase")).to_be_visible()
-            expect(backup_page.locator("#toolchainDoctorDetails")).not_to_have_attribute("open", "")
-            backup_page.locator("#toolchainDoctorDetails summary").click()
-            expect(backup_page.locator("#doctorToolchainButton")).to_be_visible()
             backup_page.set_viewport_size({"width": 1365, "height": 900})
             assert backup_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "backup screen overflows on desktop"
             backup_page.screenshot(path=str(artifacts / "studio-backup-desktop.png"), full_page=True)
