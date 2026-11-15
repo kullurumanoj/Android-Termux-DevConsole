@@ -239,6 +239,77 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
  }
  async function settingsAction(action,inputs){return await startAction(action,inputs||[],action);}
 
+ const BACKUP_JOB_STORAGE_KEY="devconsole.backupRestoreJobId.v1";
+ const BACKUP_DISMISSED_STORAGE_KEY="devconsole.backupRestoreDismissedJobId.v1";
+ const BACKUP_ACTIONS=new Set(["backup-local","backup-github","restore-local","restore-github"]);
+ let backupResumeCheck=false;
+ function rememberBackupJob(jobId){
+  try{
+   if(jobId){localStorage.setItem(BACKUP_JOB_STORAGE_KEY,String(jobId));localStorage.removeItem(BACKUP_DISMISSED_STORAGE_KEY);}
+  }catch(_){}
+ }
+ function forgetBackupJob(){
+  try{localStorage.removeItem(BACKUP_JOB_STORAGE_KEY);localStorage.removeItem(BACKUP_DISMISSED_STORAGE_KEY);}catch(_){}
+ }
+ function isBackupOperationDismissed(jobId){
+  try{return !!jobId&&localStorage.getItem(BACKUP_DISMISSED_STORAGE_KEY)===String(jobId);}catch(_){return false;}
+ }
+ function rememberBackupOperationDismissal(jobId){
+  try{if(jobId)localStorage.setItem(BACKUP_DISMISSED_STORAGE_KEY,String(jobId));}catch(_){}
+ }
+ function setBackupButtonsBusy(busy){
+  ["backupLocalButton","backupGithubButton","restoreLocalButton","restoreGithubButton"].forEach(id=>{
+   const button=$(id);if(button)button.disabled=!!busy;
+  });
+ }
+ async function restoreBackupProgress(){
+  if(backupResumeCheck)return false;
+  backupResumeCheck=true;
+  try{
+   let jobId="";
+   try{jobId=localStorage.getItem(BACKUP_JOB_STORAGE_KEY)||"";}catch(_){}
+   let job=null;
+   if(jobId){
+    try{job=(await api("/api/jobs/"+encodeURIComponent(jobId))).job;}
+    catch(error){if(error.status===404){forgetBackupJob();jobId="";}else throw error;}
+   }
+   if(!job){
+    const history=await api("/api/jobs");
+    const active=(Array.isArray(history.jobs)?history.jobs:[])
+     .filter(item=>BACKUP_ACTIONS.has(item.action)&&["queued","running"].includes(String(item.status||"").toLowerCase()))
+     .sort((a,b)=>String(b.started_at||"").localeCompare(String(a.started_at||"")));
+    if(active.length){job=active[0];jobId=job.id||"";rememberBackupJob(jobId);}
+   }
+   if(!job||!jobId||!BACKUP_ACTIONS.has(job.action)){
+    setBackupButtonsBusy(false);
+    return false;
+   }
+   if(isTerminalJob(job.status)&&job.finished_at){
+    const finished=Date.parse(job.finished_at);
+    if(Number.isFinite(finished)&&Date.now()-finished>7*24*60*60*1000){
+     forgetBackupJob();setBackupButtonsBusy(false);return false;
+    }
+   }
+   activeOperationTitle=job.label||"Backup or restore";
+   activeOperationPurpose="backup";
+   activeOperationJobId=jobId;
+   lastJobId=jobId;lastJobPurpose="backup";
+   if(!(isTerminalJob(job.status)&&isBackupOperationDismissed(jobId))){
+    beginOperation("backup",activeOperationTitle,"Reconnecting to the backup or restore job…");
+    activeOperationJobId=jobId;lastJobId=jobId;lastJobPurpose="backup";
+    updateOperation(job,"backup");
+   }else{
+    setBackupButtonsBusy(false);
+   }
+   const active=["queued","running"].includes(String(job.status||"").toLowerCase());
+   setBackupButtonsBusy(active);
+   if(active&&!(polling&&pollingJobId===jobId)){
+    pollJob(jobId,"backup").catch(error=>operationFailure(error.message,true,"backup"));
+   }
+   return true;
+  }finally{backupResumeCheck=false;}
+ }
+
  let backupFolderRelative="",backupFolderCurrentPath="",backupFolderTargetId="backupDestinationPath";
  async function loadBackupFolder(relativePath=""){
   const list=$("backupFolderList"),up=$("backupFolderUp"),choose=$("backupFolderChoose");
@@ -322,7 +393,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   if(action==="restore-local"||action==="restore-github"){
    if(!(await confirmAction(confirmationText,"Confirm Termux restore","Verify and restore")))return;
   }else if(!(await confirmAction(confirmationText,"Confirm encrypted backup","Create backup")))return;
-  button.disabled=true;feedback.textContent=label+"…";
+  setBackupButtonsBusy(true);feedback.textContent=label+"…";
   try{
    const result=await startAction(action,inputs,label,false,"backup");
    const output=String(result&&result.job&&result.job.output||"").trim();
@@ -333,7 +404,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    notify(error.message,"error");
   }finally{
    $("backupPassphrase").value="";$("backupPassphraseConfirm").value="";$("backupRestorePassphrase").value="";
-   button.disabled=false;
+   setBackupButtonsBusy(false);button.disabled=false;
   }
  }
 
