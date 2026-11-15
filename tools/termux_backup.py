@@ -2946,9 +2946,38 @@ def _devconsole_clone_destination(saved_root: Path | None) -> Path:
     )
 
 
+def _ensure_devconsole_install_packages(require_github_cli: bool = False) -> bool:
+    """Make the installer prerequisites available without prompting from install.sh."""
+    required = [
+        ("bash", "bash"),
+        ("git", "git"),
+        ("coreutils", "dirname"),
+        ("findutils", "find"),
+        ("python", "python3"),
+    ]
+    if require_github_cli:
+        required.append(("gh", "gh"))
+    missing = [package for package, executable in required if shutil.which(executable) is None]
+    if missing:
+        if shutil.which("pkg") is None:
+            say("Termux package manager is unavailable. Install these prerequisites manually: pkg install " + " ".join(missing))
+            return False
+        say("Installing missing DevConsole recovery prerequisites: " + ", ".join(missing))
+        if run_live(["pkg", "install", "-y", *missing], timeout=900) != 0:
+            say("Could not install DevConsole recovery prerequisites. Retry in Termux with: pkg install " + " ".join(missing))
+            return False
+    still_missing = [executable for _package, executable in required if shutil.which(executable) is None]
+    if still_missing:
+        say("Required DevConsole commands are still unavailable after package installation: " + ", ".join(still_missing))
+        return False
+    return True
+
+
 def rerun_devconsole_installer() -> bool:
     """Reinstall DevConsole from its restored checkout or clone the saved private branch."""
     branch, saved_root = _read_saved_devconsole_install_state()
+    if not _ensure_devconsole_install_packages():
+        return False
     canonical_root = HOME / "Android-Termux-DevConsole"
     source_root = next(
         (root for root in (saved_root, canonical_root) if root is not None and _is_devconsole_repository(root)),
@@ -2957,22 +2986,9 @@ def rerun_devconsole_installer() -> bool:
 
     if source_root is None:
         say("DevConsole source checkout is not available in the restored HOME; rebuilding it from the saved GitHub branch…")
-        missing_packages = []
-        if shutil.which("git") is None:
-            missing_packages.append("git")
-        if shutil.which("gh") is None:
-            missing_packages.append("gh")
-        if missing_packages:
-            if shutil.which("pkg") is None:
-                say("Cannot install the missing GitHub tools. Open Termux and run: pkg install " + " ".join(missing_packages))
-                return False
-            if run_live(["pkg", "install", "-y", *missing_packages], timeout=900) != 0:
-                say("Could not install Git/GitHub CLI. Retry in Termux with: pkg install " + " ".join(missing_packages))
-                return False
-
-        if shutil.which("gh") is None or shutil.which("git") is None:
-            say("Git and GitHub CLI are required to recover the private DevConsole source checkout.")
+        if not _ensure_devconsole_install_packages(require_github_cli=True):
             return False
+
         auth = capture(["gh", "auth", "status", "--hostname", "github.com"], timeout=30)
         if auth.returncode != 0:
             say("Private GitHub authentication is not ready. In Termux, run:")
