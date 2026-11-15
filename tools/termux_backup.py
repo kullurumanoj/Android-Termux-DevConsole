@@ -2713,8 +2713,11 @@ def doctor_toolchain(project: str | None = None, build_test: bool = False) -> in
             failures += 1
 
         sdk_aapt = build / "aapt"
-        if not sdk_aapt.is_file() or not os.access(sdk_aapt, os.X_OK) or not _run_tool("Build Tools AAPT execution", [str(sdk_aapt), "version"]):
-            _tool_result("Build Tools AAPT execution", False, "missing or failed")
+        native_aapt = shutil.which("aapt")
+        aapt_executable = Path(native_aapt) if native_aapt else sdk_aapt
+        aapt_label = "Termux-native AAPT execution" if native_aapt else "Build Tools AAPT execution"
+        if not aapt_executable.is_file() or not os.access(aapt_executable, os.X_OK) or not _run_tool(aapt_label, [str(aapt_executable), "version"]):
+            _tool_result(aapt_label, False, "missing or failed")
             failures += 1
 
         sdk_aapt2 = build / "aapt2"
