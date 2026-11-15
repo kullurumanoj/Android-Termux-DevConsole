@@ -29,6 +29,18 @@ class ReleaseWrapperSourceTests(unittest.TestCase):
         self.assertIn('"$PREFIX/share/android-devconsole/web/tools/bounded_log.py"', resolver)
         self.assertIn('"$script_dir/../share/android-devconsole/web/tools/bounded_log.py"', resolver)
 
+    def test_bounded_logger_resolver_uses_recorded_source_checkout_as_recovery(self):
+        source = BOOTSTRAP.read_text(encoding="utf-8")
+        start = source.index("resolve_bounded_log_helper() {")
+        end = source.index("\\nbounded_log_stream() {", start)
+        resolver = source[start:end]
+        self.assertIn('install_state="$CONFIG_ROOT/install-state"', resolver)
+        self.assertIn('[[ -f "$install_state" && ! -L "$install_state" ]]', resolver)
+        self.assertIn('while IFS= read -r line; do', resolver)
+        self.assertIn('SOURCE_ROOT=*)', resolver)
+        self.assertIn('candidates+=("$source_root/tools/bounded_log.py")', resolver)
+        self.assertIn('[[ "$source_root" == /* && -d "$source_root" ]]', resolver)
+
     def test_installer_checks_helper_before_committing_transaction(self):
         source = INSTALL.read_text(encoding="utf-8")
         check = source.index('[[ ! -s "$SHARE_DIR/tools/bounded_log.py"')
