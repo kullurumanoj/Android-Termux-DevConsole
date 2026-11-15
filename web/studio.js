@@ -2481,9 +2481,9 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    const items=Array.isArray(data.items)?data.items:[];
    summary.textContent=items.length
     ?items.length+" backup"+(items.length===1?"":"s")+" · "+formatBackupSize(data.total_bytes)+" total"
-    :"No saved backups in this folder";
+    :"No saved backups";
    const location=$("backupSnapshotLocation");
-   if(location)location.textContent=data.relative_folder?"Folder: "+data.relative_folder:"Folder: Termux shared storage";
+   if(location)location.textContent=data.relative_folder?"Folder: "+data.relative_folder:"Folder: TermuxPortable · shared storage";
    list.replaceChildren();
    if(!items.length){
     const empty=document.createElement("p");empty.className="hint backup-snapshots-empty";
@@ -2494,15 +2494,15 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    items.forEach(item=>{
     const row=document.createElement("article");row.className="backup-snapshot-item";
     const copy=document.createElement("div");copy.className="backup-snapshot-copy";
-    const date=document.createElement("strong");date.textContent="Created "+formatBackupDate(item.created_at);
+    const date=document.createElement("strong");date.textContent=formatBackupDate(item.created_at);
     const filename=document.createElement("small");filename.textContent=item.name;
     const meta=document.createElement("span");meta.className="backup-snapshot-meta";
-    meta.textContent=formatBackupSize(item.size_bytes)+(item.checksum_present?" · Checksum present":" · Checksum missing");
+    meta.textContent=formatBackupSize(item.size_bytes)+(item.checksum_present?"":" · Checksum missing");
     copy.append(date,filename,meta);
     const actions=document.createElement("div");actions.className="backup-snapshot-actions";
     const select=document.createElement("button");select.type="button";select.className="btn secondary small";
-    select.textContent="Use for restore";select.disabled=!item.checksum_present;
-    if(!item.checksum_present)select.title="This backup has no matching checksum file.";
+    select.textContent="Restore";select.disabled=!item.checksum_present;
+    if(!item.checksum_present)select.title="Restore is unavailable because the checksum file is missing.";
     select.addEventListener("click",()=>{
      $("backupLocalPath").value=item.relative_path;
      $("backupRestoreDetails").open=true;
@@ -2510,7 +2510,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
      $("backupRestorePassphrase").focus({preventScroll:true});
     });
     const remove=document.createElement("button");remove.type="button";remove.className="btn ghost small backup-snapshot-delete";
-    remove.textContent="Delete";remove.dataset.backupDelete="true";remove.disabled=backupManagementBusy;
+    remove.textContent="Delete";remove.setAttribute("aria-label","Delete backup "+item.name);remove.dataset.backupDelete="true";remove.disabled=backupManagementBusy;
     remove.addEventListener("click",()=>deleteBackupSnapshot(item,remove));
     actions.append(select,remove);row.append(copy,actions);list.append(row);
    });
@@ -2531,7 +2531,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
  async function deleteBackupSnapshot(item,button){
   const folder=$("backupDestinationPath").value.trim();
   const accepted=await confirmAction(
-   "Permanently delete this encrypted backup?\n\n"+item.name+"\n"+formatBackupSize(item.size_bytes)+"\n\nThe matching SHA-256 checksum file will also be removed. This cannot be undone.",
+   "Delete this backup and its checksum?\n\n"+item.name+"\n"+formatBackupSize(item.size_bytes)+"\n\nThis cannot be undone.",
    "Delete saved backup","Delete backup"
   );
   if(!accepted)return;
@@ -2575,19 +2575,19 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   if(action==="backup-local"){
    label="Create encrypted local Termux snapshot";
    inputs=[passphrase,backupDestination,createPortableStudioPreferences()];
-   confirmationText="Create an encrypted snapshot in "+effectiveDestination+"? The folder must be inside Android shared storage so it survives a Termux reinstall. The backup includes your projects, shell settings, GitHub CLI credentials, SSH keys, local signing keys and package inventory. Generated build output and caches are excluded. Nothing will be uploaded to GitHub.";
+   confirmationText="Create an encrypted backup in "+effectiveDestination+"? It will stay on this device.";
   }else if(action==="backup-github"){
    label="Create and upload encrypted Termux snapshot";
    inputs=[repoName,passphrase,backupDestination,createPortableStudioPreferences()];
-   confirmationText="Create a local encrypted snapshot in "+effectiveDestination+" and upload that same encrypted file to a GitHub Release? The local folder must be inside Android shared storage. DevConsole will create the requested repository if missing, verify that it is private, and refuse to upload to a public repository. Your plaintext data and passphrase are never committed to Git.";
+   confirmationText="Create an encrypted backup in "+effectiveDestination+" and upload it to a private GitHub repository? Only the encrypted archive is uploaded.";
   }else if(action==="restore-local"){
    label="Restore encrypted local Termux snapshot";
    inputs=[localPath,passphrase];
-   confirmationText="Restore the selected local snapshot file, or the newest snapshot in the selected folder? Leave the path blank to use TermuxPortable. Matching files in Termux HOME and PREFIX/etc will be replaced. Other files will remain. Saved packages will be reinstalled from current repositories.";
+   confirmationText="Restore this local backup? Matching files will be replaced; unrelated files will remain.";
   }else{
    label="Restore encrypted Termux snapshot from GitHub";
    inputs=[repoName,releaseTag,passphrase];
-   confirmationText="Download and restore the newest published backup (or the specified Release tag) from the private GitHub repository? Matching files will be replaced; files absent from the snapshot will remain. The archive will be checksum-verified and GPG-authenticated before extraction.";
+   confirmationText="Download and restore this GitHub backup? The archive is verified before files are restored.";
   }
   if(action==="restore-local"||action==="restore-github"){
    if(!(await confirmAction(confirmationText,"Confirm Termux restore","Verify and restore")))return;
@@ -2811,7 +2811,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   $("openDeviceTools").onclick=()=>showToolsView("deviceChecksView");
   $("openHistoryTools").onclick=()=>showToolsView("historyView");
   $("openAdvancedTools").onclick=()=>showToolsView("advancedView");
-  $("openBackupTools").onclick=()=>showToolsView("backupView");
+  $("openBackupTools").onclick=()=>{showToolsView("backupView");loadBackupSnapshots(true);};
   $("runDevConsoleTests").onclick=async()=>{
    const button=$("runDevConsoleTests");button.disabled=true;
    try{
@@ -2996,17 +2996,6 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   $("testSsh").onclick=()=>settingsAction("sshtest",[]).catch(e=>notify(e.message));
   $("switchSsh").onclick=()=>settingsAction("remotessh",[]).catch(e=>notify(e.message));
   $("checkGithubRuns").onclick=()=>settingsAction("ghstatus",[]).catch(e=>notify(e.message));
-  $("doctorToolchainButton").onclick=async()=>{
-   const button=$("doctorToolchainButton"),feedback=$("doctorToolchainFeedback");
-   button.disabled=true;feedback.textContent="Running Android toolchain verification…";
-   try{
-    const result=await startAction("doctor-toolchain",[],"Android toolchain verification",false,"action");
-    const output=String(result&&result.job&&result.job.output||"").trim();
-    feedback.textContent=output||"Toolchain verification finished. Review the operation output for individual checks.";
-    notify("Android toolchain verification finished.","success");
-   }catch(error){feedback.textContent="Toolchain verification failed: "+error.message;notify(error.message,"error");}
-   finally{button.disabled=false;}
-  };
   $("chooseBackupFolder").onclick=()=>openBackupFolderPicker("backupDestinationPath").catch(error=>notify(error.message,"error"));
   $("chooseRestoreFolder").onclick=()=>openBackupFolderPicker("backupLocalPath").catch(error=>notify(error.message,"error"));
   $("backupDefaultFolder").onclick=useDefaultBackupFolder;
@@ -3018,9 +3007,6 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   $("backupDestinationPath").addEventListener("change",()=>{
    const value=$("backupDestinationPath").value.trim();
    saveBackupLocationPreference(value);
-   $("backupCreateFeedback").textContent=value
-    ?"Custom local backup folder: "+value
-    :"Default local backup folder: ~/storage/shared/TermuxPortable";
    loadBackupSnapshots(true);
   });
   bindBackupAction("backup-local","backupLocalButton");
