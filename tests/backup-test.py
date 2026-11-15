@@ -493,6 +493,48 @@ class BackupIntegrityTests(unittest.TestCase):
             self.assertEqual(checksum.read_text(encoding="ascii"), f"{expected}  {archive.name}\\n")
             self.assertEqual(archive.stat().st_mode & 0o777, 0o600)
 
+    def test_keyboard_interrupt_during_backup_encryption_removes_partial_archive(self):
+        from unittest.mock import patch
+
+        class FakeProgress:
+            def __init__(self, *args, **kwargs):
+                pass
+            def advance(self, *args, **kwargs):
+                pass
+            def finish(self):
+                pass
+
+        with tempfile.TemporaryDirectory() as temp:
+            destination = Path(temp) / "TermuxPortable"
+            destination.mkdir()
+            partial_paths = []
+
+            def create_plain_archive(path, include_dev_environment, progress):
+                Path(path).write_bytes(b"private plaintext test archive")
+
+            def interrupt_encryption(plain, encrypted, password):
+                encrypted.write_bytes(b"incomplete encrypted bytes")
+                partial_paths.append(encrypted)
+                raise KeyboardInterrupt()
+
+            with (
+                patch.object(backup, "require_tools"),
+                patch.object(backup, "backup_root", return_value=destination),
+                patch.object(backup, "estimate_backup_size", return_value={"source_bytes": 31}),
+                patch.object(backup, "ensure_backup_space"),
+                patch.object(backup, "write_portable_restore_helper", return_value=(destination / "helper.py", destination / "README.txt")),
+                patch.object(backup, "create_plain_archive", side_effect=create_plain_archive),
+                patch.object(backup, "encrypt_archive", side_effect=interrupt_encryption),
+                patch.object(backup, "ProgressReporter", FakeProgress),
+                patch.object(backup, "emit_progress"),
+            ):
+                with self.assertRaises(KeyboardInterrupt):
+                    backup.create_snapshot("a-good-long-passphrase")
+
+            self.assertEqual(len(partial_paths), 1)
+            self.assertFalse(partial_paths[0].exists())
+            self.assertEqual(list(destination.glob("*.tar.gz.gpg*")), [])
+
     def test_sha256_verification_and_tamper_detection(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
