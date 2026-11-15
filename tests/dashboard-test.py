@@ -417,8 +417,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert '"/api/backup/locations?path="+encodeURIComponent(relativePath)' in html
         assert 'if path=="/api/backup/locations":' in server_source
         assert 'def _backup_shared_directory(relative_path: str = "")' in server_source
-        assert 'backup local --path "$destination"' in launcher_source
-        assert 'backup github --repo "$repo" --path "$destination"' in launcher_source
+        assert 'backup_args=(backup local --passphrase-stdin --studio-preferences-stdin)' in launcher_source
+        assert 'backup_args=(backup github --repo "$repo" --passphrase-stdin --studio-preferences-stdin)' in launcher_source
+        assert launcher_source.count('[[ -n "$destination" ]] && backup_args+=(--path "$destination")') == 2
         assert 'async function submitBackupAction' in html
         assert 'restore github [--repo owner/name] [--tag tag]' in launcher_source
         assert 'backup|restore|doctor)' in launcher_source
