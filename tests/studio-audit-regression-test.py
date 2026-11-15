@@ -170,7 +170,7 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn('if(serverReportsActive)pollJob(jobId,"build")', self.jobs)
         self.assertRegex(self.backup, r'if\(active\)\s*\{\s*pollJob\(jobId,"backup"\)')
         self.assertIn("if(purpose!==activeOperationPurpose)return;", self.core)
-        self.assertIn("if(activeOperationJobId&&job.id&&job.id!==activeOperationJobId)return;", self.core)
+        self.assertIn("if(job.id&&job.id!==activeOperationJobId)return;", self.core)
         self.assertIn('function operationFailure(message,unknown=false,purpose=activeOperationPurpose,jobId="")', self.core)
         self.assertIn('operationFailure(error.message,true,"backup",jobId)', self.backup)
         self.assertIn("operationFailure(error.message,true,purpose,jobId)", self.jobs)
