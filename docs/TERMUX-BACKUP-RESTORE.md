@@ -8,7 +8,7 @@ The default full snapshot includes:
 
 - Termux HOME: projects, Git repositories and history, scripts, shell configuration, virtual environments, profiles and user configuration.
 - GitHub CLI configuration, SSH configuration and private keys, and DevConsole signing keystores/configuration stored in HOME.
-- DevConsole Studio preferences: theme, selected project, saved branch choices, per-project Debug/Release preference and the last workspace screen.
+- DevConsole Studio preferences: theme, selected project, saved branch choices, per-project Debug/Release preference, last workspace screen and preferred backup folder.
 - Manual Termux package inventory and a recorded package/version inventory. Fresh Termux package-manager databases are never copied.
 - Termux configuration under $PREFIX/etc, including repository configuration, while apt package lists, archives and dpkg state remain excluded.
 - The complete installed Android SDK at $PREFIX/opt/android-sdk: all installed platforms and their android.jar files, every installed Build Tools version, Command-line Tools/SDK Manager, licenses, package metadata, native compatibility utilities, custom ARM64 tools and wrappers.
@@ -57,7 +57,7 @@ The passphrase is not recoverable. Losing it means the encrypted snapshots canno
 ## Manual backup from the dashboard
 
 - **Create local backup** writes an encrypted .tar.gz.gpg archive and .sha256 file to ~/storage/shared/TermuxPortable/ by default.
-- Use **Browse** to select an existing folder in Android shared storage, or enter a folder path to create a new one. Blank uses TermuxPortable. Termux private app storage and paths outside shared storage are refused.
+- Use **Browse** to select an existing folder in Android shared storage, or enter a folder path to create a new one. Blank uses TermuxPortable. Your selected backup folder is remembered and is included in the portable Studio preferences inside the encrypted snapshot. Termux private app storage and paths outside shared storage are refused.
 - **Back up to private GitHub** first creates that same local archive in the selected folder, then verifies or creates the private backup repository and uploads both files as a GitHub Release.
 - Neither button runs automatically. There are no scheduled backups or automatic uploads.
 - Once started, the operation runs in the Termux server's background job worker; changing DevConsole screens or minimizing the dashboard does not cancel it. The dashboard reconnects to the saved job after it becomes visible or is reopened, while the Termux server remains running.
