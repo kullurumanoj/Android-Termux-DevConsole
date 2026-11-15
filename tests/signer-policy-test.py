@@ -113,29 +113,35 @@ class SignerPolicyTests(unittest.TestCase):
                     raise PermissionError(13, "simulated Android app-sandbox root restriction", os.sep)
                 return real_open(path, *args, **kwargs)
 
+            supported_dir_fd = set(os.supports_dir_fd)
             with patch.object(policy.Path, "home", return_value=home):
                 with patch.object(policy.tempfile, "gettempdir", return_value=str(temp_anchor)):
-                    with patch.object(policy.os, "open", side_effect=deny_filesystem_root):
-                        policy.write_rotation_history(home_config, "home-project", record)
-                        self.assertEqual(
-                            policy.read_rotation_history(home_config, "home-project"),
-                            record,
-                        )
+                    with patch.object(policy.os, "open", side_effect=deny_filesystem_root) as patched_open:
+                        # The production guard checks the identity of os.open.
+                        # Register this test wrapper as dir_fd-capable so the
+                        # test exercises anchor selection rather than rejecting
+                        # its own monkeypatch before any filesystem operation.
+                        with patch.object(policy.os, "supports_dir_fd", supported_dir_fd | {patched_open}):
+                            policy.write_rotation_history(home_config, "home-project", record)
+                            self.assertEqual(
+                                policy.read_rotation_history(home_config, "home-project"),
+                                record,
+                            )
 
-                        # Temporary test/config roots also use an app-owned
-                        # anchor on Termux when they are outside HOME.
-                        policy.write_rotation_history(temp_config, "temp-project", record)
-                        self.assertEqual(
-                            policy.read_rotation_history(temp_config, "temp-project"),
-                            record,
-                        )
+                            # Temporary test/config roots also use an app-owned
+                            # anchor on Termux when they are outside HOME.
+                            policy.write_rotation_history(temp_config, "temp-project", record)
+                            self.assertEqual(
+                                policy.read_rotation_history(temp_config, "temp-project"),
+                                record,
+                            )
 
-                        # The HOME-relative path walk must still reject symlinked
-                        # descendants instead of weakening the original boundary.
-                        alias = home / "config-alias"
-                        alias.symlink_to(home_config, target_is_directory=True)
-                        with self.assertRaises(OSError):
-                            policy.read_rotation_history(alias, "home-project")
+                            # The HOME-relative path walk must still reject symlinked
+                            # descendants instead of weakening the original boundary.
+                            alias = home / "config-alias"
+                            alias.symlink_to(home_config, target_is_directory=True)
+                            with self.assertRaises(OSError):
+                                policy.read_rotation_history(alias, "home-project")
 
             self.assertEqual(root_open_attempts, [])
 
