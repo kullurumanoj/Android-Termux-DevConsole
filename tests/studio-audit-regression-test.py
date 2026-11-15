@@ -164,10 +164,18 @@ class StudioAuditRegressionTests(unittest.TestCase):
 
     def test_backup_uses_a_consistent_backup_icon_not_the_security_shield(self):
         self.assertIn('<symbol id="i-backup"', self.html)
-        self.assertIn('id="openBackupTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-backup"', self.html)
-        self.assertIn('<span class="backup-flow-icon"><svg class="icon large" aria-hidden="true"><use href="#i-backup"', self.html)
-        self.assertIn('<span class="operation-bubble-icon" aria-hidden="true"><svg class="icon large"><use href="#i-backup"', self.html)
-        self.assertIn('<use href="#i-shield"></use>', self.html)  # Security and device-safety UI retains its shield.
+        backup_tools = self.html.split('id="openBackupTools"', 1)[1].split("</button>", 1)[0]
+        create_backup = self.html.split('id="backupCreateHeading"', 1)[0].rsplit('<details class="card backup-flow-card"', 1)[-1]
+        progress_bubble = self.html.split('id="operationBubble"', 1)[1].split("</button>", 1)[0]
+        self.assertIn("#i-backup", backup_tools)
+        self.assertIn("#i-backup", create_backup)
+        self.assertIn("#i-backup", progress_bubble)
+        self.assertIn('id="openDeviceTools"', self.html)
+        device_tools = self.html.split('id="openDeviceTools"', 1)[1].split("</button>", 1)[0]
+        self.assertIn("#i-shield", device_tools)
+        restore_backup = self.html.split('id="backupRestoreHeading"', 1)[0].rsplit('<details class="card backup-flow-card"', 1)[-1]
+        self.assertIn("#i-refresh", restore_backup)
+
 
     def test_backup_minimized_indicator_is_compact_and_status_aware(self):
         self.assertIn('function syncBackupBubbleStatus(status)', self.core)
