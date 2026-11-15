@@ -112,7 +112,7 @@
   syncOperationControls("backup",dock.dataset.state,!!$("operationLog").textContent.trim());
  }
  function beginOperation(purpose,title,detail){
-  activeOperationPurpose=purpose||"action";activeOperationTitle=title||"Working…";activeOperationJobId="";lastJobId="";lastJobPurpose=activeOperationPurpose;lastLog="";mountOperationDock(activeOperationPurpose);
+  activeOperationPurpose=purpose||"action";activeOperationTitle=title||"Working…";activeOperationJobId="";mountOperationDock(activeOperationPurpose);
   const d=$("operationDock");d.classList.remove("hidden");d.dataset.state="queued";d.dataset.purpose=activeOperationPurpose;
   const backupView=document.body.dataset.appView==="tools"&&$("backupView")&&!$("backupView").classList.contains("hidden");
   d.dataset.expanded=activeOperationPurpose==="backup"&&backupView?"true":"false";
@@ -1080,7 +1080,9 @@ function formatBytes(bytes){
   else beginOperation(purpose,purpose==="import"?"Importing "+(payload.repository||"GitHub repository"):purpose==="source"?"Preparing "+(payload.branch||"selected branch"):purpose==="branch-fetch"?"Refreshing remote branches":purpose==="jdk-install"?"Installing compatible JDK":"Starting operation…",purpose==="jdk-install"?"Refreshing Termux package indexes and checking the required OpenJDK packages…":"Submitting the request to Termux…");
   let started;try{started=await postWithQueue(path,payload,purpose==="import"?"Repository import":purpose==="studio-update"?"DevConsole update":purpose==="jdk-install"?"JDK installation":purpose==="build"?"Build":purpose==="source"?"Branch sync":"Operation");}
   catch(error){if(purpose==="build")buildFailure(error.message);else operationFailure(error.message,false,purpose);throw error;}
-  activeJob=purpose==="build"?started.job_id:null;lastJobId=started.job_id;lastJobPurpose=purpose;lastLog="";
+  if(purpose==="build"){
+   activeJob=started.job_id;lastJobId=started.job_id;lastJobPurpose="build";lastLog="";
+  }
   if(purpose==="build"){
    rememberBuildJob(started.job_id);
    recordClientDiagnostic("build-start",String(payload.task||"build")+" / "+String(payload.mode||"local"));
@@ -1101,8 +1103,9 @@ function formatBytes(bytes){
   finally{if(pollingJobs.get(jobId)===pending)pollingJobs.delete(jobId);}
  }
  async function pollJobLoop(jobId,purpose){
-  lastJobId=jobId;lastJobPurpose=purpose;
-  if(purpose==="build")lastBuildJobId=jobId;else activeOperationJobId=jobId;
+  if(purpose==="build"){
+   lastJobId=jobId;lastJobPurpose="build";lastBuildJobId=jobId;
+  }else activeOperationJobId=jobId;
   let consecutiveErrors=0;
   try{
    while(true){
@@ -1153,7 +1156,7 @@ function formatBytes(bytes){
     }else updateOperation(job,purpose);
     updateJobUi(job,purpose);
     if(isTerminalJob(job.status)){
-     if(purpose!=="install"&&purpose!=="device"&&purpose!=="copy")lastLog=job.output||lastLog;
+     if(purpose==="build")lastLog=job.output||lastLog;
      if(purpose==="backup"&&job.status==="completed"&&["restore-local","restore-github"].includes(job.action)){
       try{await restoreStudioPreferences(true);await refreshState().catch(()=>{});}catch(error){console.warn("Could not reapply restored Studio preferences",error);}
      }
@@ -1176,8 +1179,8 @@ function formatBytes(bytes){
     renderBuildAvailability();
    }else operationFailure(error.message,true,purpose);
    throw error;
- }
   }
+ }
  async function restoreBuildProgress(){
   // Always reconcile against the server by this tab's remembered run ID, even
   // when an existing poll loop is still alive after the app was backgrounded.
@@ -1219,7 +1222,7 @@ function formatBytes(bytes){
   return true;
  }
  function updateJobUi(job,purpose){
-  if(purpose!=="install"&&purpose!=="device"&&purpose!=="copy")lastLog=job.output||lastLog;
+  if(purpose==="build")lastLog=job.output||lastLog;
   if(purpose==="build"){
    lastBuildArtifacts=Array.isArray(job.artifacts)?job.artifacts.slice():[];
    lastBuildRemoteUrl=safeGitHubRunUrl(job.remote_run_url);
@@ -2358,10 +2361,9 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    activeOperationTitle=job.label||"Backup or restore";
    activeOperationPurpose="backup";
    activeOperationJobId=jobId;
-   lastJobId=jobId;lastJobPurpose="backup";
    if(!(isTerminalJob(job.status)&&isBackupOperationDismissed(jobId))){
     beginOperation("backup",activeOperationTitle,"Reconnecting to the backup or restore job…");
-    activeOperationJobId=jobId;lastJobId=jobId;lastJobPurpose="backup";
+    activeOperationJobId=jobId;
     updateOperation(job,"backup");
    }else{
     setBackupButtonsBusy(false);
@@ -2531,6 +2533,15 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   }
  }
 
+ function bindBackupAction(action,buttonId){
+  $(buttonId).onclick=()=>submitBackupAction(action,buttonId).catch(error=>{
+   const isBackup=action.startsWith("backup-");
+   const message=String(error&&error.message||error||"The backup operation could not be started.");
+   $(isBackup?"backupCreateFeedback":"backupRestoreFeedback").textContent=(isBackup?"Backup":"Restore")+" could not be started: "+message;
+   setBackupButtonsBusy(false);
+   notify(message,"error");
+  });
+ }
  async function submitBackupAction(action,buttonId){
   const button=$(buttonId),isBackup=action.startsWith("backup-");
   const passphrase=isBackup?$("backupPassphrase").value:$("backupRestorePassphrase").value;
@@ -2567,7 +2578,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   setBackupButtonsBusy(true);feedback.textContent=label+"…";
   try{
    const result=await startAction(action,inputs,label,false,"backup");
-   const output=String(result&&result.job&&result.job.output||"").trim();
+   const output=String(result&&result.job&&(result.job.tail||result.job.output)||"").trim();
    feedback.textContent=(label+" completed.")+(output?"\n"+output.slice(-1800):"");
    notify(label+" completed.","success");
   }catch(error){
@@ -2996,10 +3007,10 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    loadBackupSnapshots(true);
   });
   $("refreshBackupSnapshots").onclick=()=>loadBackupSnapshots();
-  $("backupLocalButton").onclick=()=>submitBackupAction("backup-local","backupLocalButton");
-  $("backupGithubButton").onclick=()=>submitBackupAction("backup-github","backupGithubButton");
-  $("restoreLocalButton").onclick=()=>submitBackupAction("restore-local","restoreLocalButton");
-  $("restoreGithubButton").onclick=()=>submitBackupAction("restore-github","restoreGithubButton");
+  bindBackupAction("backup-local","backupLocalButton");
+  bindBackupAction("backup-github","backupGithubButton");
+  bindBackupAction("restore-local","restoreLocalButton");
+  bindBackupAction("restore-github","restoreGithubButton");
   $("saveConcurrencySettings").onclick=()=>saveConcurrencySettings();
   $("operationDetailsToggle").onclick=toggleOperationDetails;
   $("operationBubble").onclick=expandBackupDock;
