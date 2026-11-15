@@ -316,7 +316,7 @@
    $("branchSelect").value=selectedBranch;
    const datalist=$("branchOptions");datalist.innerHTML="";
    branches.forEach(b=>{const opt=document.createElement("option");opt.value=b.name;datalist.appendChild(opt);});
-   synced=!!(profile&&profile.branch===selectedBranch&&profile.build_head);
+   synced=!forceFreshSync&&!!(profile&&profile.branch===selectedBranch&&profile.build_head);
    $("syncState").textContent=synced?"Ready":"Not prepared";
    $("continue3").disabled=!synced;
    renderBranches();
