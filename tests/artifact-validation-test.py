@@ -33,8 +33,66 @@ class ArtifactValidationTests(unittest.TestCase):
                     expected_version_name="1.0.0", expected_version_code="1",
                 )
             self.assertEqual(result["state"], "incomplete_validation")
-            self.assertIn("aapt", result["missing_tools"])
+            self.assertTrue(any("aapt" in item.lower() for item in result["missing_tools"]))
             self.assertEqual(result["checks"]["expected_version"], "not_verified")
+
+    def test_exec_format_error_from_sdk_aapt_falls_back_to_termux_aapt2(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "sample.apk"
+            self.make_apk(path)
+
+            class Completed:
+                returncode = 0
+                stdout = "package: name='org.example.app' versionCode='17' versionName='1.7.0'\\n"
+                stderr = ""
+
+            def locate(name, explicit_path=""):
+                return { "aapt": "/sdk/build-tools/36.0.0/aapt",
+                         "aapt2": "/data/data/com.termux/files/usr/bin/aapt2" }.get(name)
+
+            def invoke(command, timeout=120):
+                if command[0].endswith("/aapt"):
+                    raise OSError(8, "Exec format error")
+                if command[0].endswith("/aapt2"):
+                    self.assertEqual(command[1:3], ["dump", "badging"])
+                    return Completed()
+                raise AssertionError("Unexpected validation command: " + str(command))
+
+            with mock.patch.object(validator, "find_tool", side_effect=locate), \\
+                 mock.patch.object(validator, "run", side_effect=invoke):
+                result = validator.validate(
+                    path, "apk", expected_package="org.example.app",
+                    expected_version_name="1.7.0", expected_version_code="17",
+                    require_metadata=True,
+                )
+
+            self.assertEqual(result["checks"]["metadata"], "passed")
+            self.assertEqual(result["checks"]["metadata_tool"], "aapt2")
+            self.assertEqual(result["checks"]["expected_version"], "matched")
+            self.assertEqual(result["state"], "structurally_valid")
+            self.assertTrue(any("Exec format error" in warning for warning in result["warnings"]))
+
+    def test_aapt2_can_validate_metadata_when_legacy_aapt_is_not_installed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "sample.apk"
+            self.make_apk(path)
+
+            class Completed:
+                returncode = 0
+                stdout = "package: name='org.example.app' versionCode='3' versionName='3.0'\\n"
+                stderr = ""
+
+            def locate(name, explicit_path=""):
+                return "/termux/bin/aapt2" if name == "aapt2" else None
+
+            with mock.patch.object(validator, "find_tool", side_effect=locate), \\
+                 mock.patch.object(validator, "run", return_value=Completed()):
+                result = validator.validate(path, "apk", expected_package="org.example.app",
+                                             require_metadata=True)
+            self.assertEqual(result["checks"]["metadata"], "passed")
+            self.assertEqual(result["checks"]["metadata_tool"], "aapt2")
+            self.assertEqual(result["state"], "structurally_valid")
 
     def test_zip_corruption_and_wrong_type_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
