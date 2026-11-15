@@ -224,6 +224,8 @@
   $("restoreGithubButton").onclick=()=>submitBackupAction("restore-github","restoreGithubButton");
   $("saveConcurrencySettings").onclick=()=>saveConcurrencySettings();
   $("operationDetailsToggle").onclick=toggleOperationDetails;
+  $("operationBubble").onclick=expandBackupDock;
+  $("operationMinimize").onclick=minimizeBackupDock;
   $("operationCopyLog").onclick=()=>copyOperationLogs().catch(error=>notify(error.message,"error"));
   $("copyBranchFetchLog").onclick=()=>copyText($("branchFetchDiagnostic").textContent).then(()=>notify("Branch fetch log copied.","success")).catch(error=>notify(error.message,"error"));
   $("copyInstallLog").onclick=()=>copyText($("installLog").textContent).then(()=>notify("Transfer log copied.","success")).catch(error=>notify(error.message,"error"));
