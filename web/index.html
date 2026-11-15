@@ -28,6 +28,7 @@
 <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5m4-1v5l3 2"/></symbol>
 <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16m-10 4v7m4-7v7M6 7l1 14h10l1-14M9 7V4h6v3"/></symbol>
 <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
 <symbol id="i-backup" viewBox="0 0 24 24"><ellipse cx="9" cy="5" rx="6" ry="2.5"/><path d="M3 5v10c0 1.4 2.7 2.5 6 2.5 1.1 0 2.2-.1 3.1-.4"/><path d="M3 10c0 1.4 2.7 2.5 6 2.5 1.1 0 2.2-.1 3.1-.4"/><path d="M18 20V9m-4 4 4-4 4 4"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 20 6v5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z"/><path d="m9 12 2 2 4-4"/></symbol>
 <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol><symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5m7 7-7-7 7-7"/></symbol>
 <symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 7v14m0-14C10.5 5.5 8.5 5 5 5H3v14h3c2.5 0 4.5.5 6 2m0-14c1.5-1.5 3.5-2 7-2h2v14h-3c-2.5 0-4.5.5-6 2"/></symbol>
@@ -501,7 +502,7 @@
   <span class="operation-bubble-track" aria-hidden="true"><span id="operationBubbleFill"></span></span>
  </button>
  <div class="operation-dock-head"><div class="operation-main">
-  <div class="operation-title-row"><strong class="operation-title" id="operationTitle">Starting operation…</strong><span class="operation-status" id="operationStatus" aria-live="polite">Starting</span><button class="operation-dismiss hidden" id="operationDismiss" type="button" aria-label="Dismiss operation notice" title="Dismiss operation notice"><svg class="icon small" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div class="operation-title-row"><strong class="operation-title" id="operationTitle">Starting operation…</strong><span class="operation-status" id="operationStatus" aria-live="polite">Starting</span><button class="operation-dismiss hidden" id="operationDismiss" type="button" aria-label="Dismiss operation notice" title="Dismiss operation notice"><svg class="icon close-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
   <p class="operation-task" id="operationTask" aria-live="polite">Sending the request to Termux…</p></div>
   <div class="operation-time"><span>Elapsed</span><strong id="operationElapsed">00:00</strong><span>Estimated remaining</span><strong id="operationEta">—</strong></div>
   <div class="operation-controls"><button class="btn ghost small hidden" id="operationMinimize" type="button" aria-label="Minimize backup progress">Minimize</button><button class="btn ghost small hidden" id="operationDetailsToggle" type="button" aria-expanded="false" aria-controls="operationDetails">View output</button></div>
