@@ -257,10 +257,13 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
  function rememberBackupOperationDismissal(jobId){
   try{if(jobId)localStorage.setItem(BACKUP_DISMISSED_STORAGE_KEY,String(jobId));}catch(_){}
  }
+ let backupSnapshotRequest=0,backupManagementBusy=false;
  function setBackupButtonsBusy(busy){
+  backupManagementBusy=!!busy;
   ["backupLocalButton","backupGithubButton","restoreLocalButton","restoreGithubButton"].forEach(id=>{
    const button=$(id);if(button)button.disabled=!!busy;
   });
+  document.querySelectorAll("[data-backup-delete]").forEach(button=>{button.disabled=backupManagementBusy;});
  }
  async function restoreBackupProgress(){
   if(backupResumeCheck)return false;
@@ -354,10 +357,110 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    $("backupCreateFeedback").textContent="Local backup folder selected: "+backupFolderCurrentPath;
   }
   $("backupFolderDialog").close();
+  if(backupFolderTargetId==="backupDestinationPath")loadBackupSnapshots(true);
  }
  function useDefaultBackupFolder(){
   $("backupDestinationPath").value="";
   $("backupCreateFeedback").textContent="Default backup folder selected: ~/storage/shared/TermuxPortable";
+  loadBackupSnapshots(true);
+ }
+
+ function formatBackupSize(value){
+  let size=Math.max(0,Number(value)||0);
+  for(const unit of ["B","KiB","MiB","GiB","TiB"]){
+   if(size<1024||unit==="TiB")return size.toFixed(1)+" "+unit;
+   size/=1024;
+  }
+  return size.toFixed(1)+" TiB";
+ }
+ function formatBackupDate(value){
+  const date=new Date(value);
+  if(!Number.isFinite(date.getTime()))return "Date unavailable";
+  return new Intl.DateTimeFormat("en-IN",{
+   day:"2-digit",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"
+  }).format(date);
+ }
+ async function loadBackupSnapshots(silent=false){
+  const list=$("backupSnapshotList"),summary=$("backupSnapshotSummary"),refresh=$("refreshBackupSnapshots");
+  if(!list||!summary)return false;
+  const request=++backupSnapshotRequest;
+  if(refresh)refresh.disabled=true;
+  list.replaceChildren();
+  const loading=document.createElement("p");loading.className="hint";loading.textContent="Loading saved backups…";list.append(loading);
+  try{
+   const folder=$("backupDestinationPath").value.trim();
+   const data=await api("/api/backups?path="+encodeURIComponent(folder));
+   if(request!==backupSnapshotRequest)return false;
+   const items=Array.isArray(data.items)?data.items:[];
+   summary.textContent=items.length
+    ?items.length+" backup"+(items.length===1?"":"s")+" · "+formatBackupSize(data.total_bytes)+" total"
+    :"No saved backups in this folder";
+   const location=$("backupSnapshotLocation");
+   if(location)location.textContent=data.relative_folder?"Folder: "+data.relative_folder:"Folder: Termux shared storage";
+   list.replaceChildren();
+   if(!items.length){
+    const empty=document.createElement("p");empty.className="hint backup-snapshots-empty";
+    empty.textContent="No encrypted backups found here yet. Create one above to get started.";
+    list.append(empty);
+    return true;
+   }
+   items.forEach(item=>{
+    const row=document.createElement("article");row.className="backup-snapshot-item";
+    const copy=document.createElement("div");copy.className="backup-snapshot-copy";
+    const date=document.createElement("strong");date.textContent="Created "+formatBackupDate(item.created_at);
+    const filename=document.createElement("small");filename.textContent=item.name;
+    const meta=document.createElement("span");meta.className="backup-snapshot-meta";
+    meta.textContent=formatBackupSize(item.size_bytes)+(item.checksum_present?" · Checksum present":" · Checksum missing");
+    copy.append(date,filename,meta);
+    const actions=document.createElement("div");actions.className="backup-snapshot-actions";
+    const select=document.createElement("button");select.type="button";select.className="btn secondary small";
+    select.textContent="Use for restore";select.disabled=!item.checksum_present;
+    if(!item.checksum_present)select.title="This backup has no matching checksum file.";
+    select.addEventListener("click",()=>{
+     $("backupLocalPath").value=item.relative_path;
+     $("backupRestoreDetails").open=true;
+     $("backupRestoreFeedback").textContent="Selected saved backup: "+item.name+". Enter its passphrase to restore.";
+     $("backupRestorePassphrase").focus({preventScroll:true});
+    });
+    const remove=document.createElement("button");remove.type="button";remove.className="btn ghost small backup-snapshot-delete";
+    remove.textContent="Delete";remove.dataset.backupDelete="true";remove.disabled=backupManagementBusy;
+    remove.addEventListener("click",()=>deleteBackupSnapshot(item,remove));
+    actions.append(select,remove);row.append(copy,actions);list.append(row);
+   });
+   return true;
+  }catch(error){
+   if(request!==backupSnapshotRequest)return false;
+   summary.textContent="Could not load saved backups";
+   list.replaceChildren();
+   const message=document.createElement("p");message.className="hint";
+   message.textContent=error.message||"Shared storage is unavailable. Run termux-setup-storage and grant permission.";
+   list.append(message);
+   if(!silent)notify("Could not load saved backups: "+error.message,"error");
+   return false;
+  }finally{
+   if(request===backupSnapshotRequest&&refresh)refresh.disabled=false;
+  }
+ }
+ async function deleteBackupSnapshot(item,button){
+  const folder=$("backupDestinationPath").value.trim();
+  const accepted=await confirmAction(
+   "Permanently delete this encrypted backup?\n\n"+item.name+"\n"+formatBackupSize(item.size_bytes)+"\n\nThe matching SHA-256 checksum file will also be removed. This cannot be undone.",
+   "Delete saved backup","Delete backup"
+  );
+  if(!accepted)return;
+  if(button)button.disabled=true;
+  try{
+   await api("/api/backup/delete",{
+    method:"POST",body:JSON.stringify({folder,name:item.name})
+   });
+   notify("Backup deleted.","success");
+   await loadBackupSnapshots(true);
+  }catch(error){
+   notify(error.message||"Could not delete this backup.","error");
+   await loadBackupSnapshots(true);
+  }finally{
+   if(button&&button.isConnected)button.disabled=backupManagementBusy;
+  }
  }
 
  async function submitBackupAction(action,buttonId){
@@ -405,6 +508,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   }finally{
    $("backupPassphrase").value="";$("backupPassphraseConfirm").value="";$("backupRestorePassphrase").value="";
    setBackupButtonsBusy(false);button.disabled=false;
+   if(isBackup)await loadBackupSnapshots(true);
   }
  }
 
