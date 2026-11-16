@@ -183,10 +183,19 @@ def _untracked_content_fingerprint(project: Path) -> str:
         raise OSError("Could not inspect untracked project files for trust.") from exc
     if visible.returncode != 0 or ignored.returncode != 0:
         raise OSError("Could not list untracked project files for trust.")
-    visible_paths = [item for item in visible.stdout.split(b"\0") if item]
+    def is_generated_output(raw_path: bytes) -> bool:
+        return bool(set(Path(os.fsdecode(raw_path)).parts) & IGNORED_GENERATED_DIRS)
+
+    # Filter standard generated trees from both normal untracked files and
+    # ignored files. Some Gradle projects have no .gitignore rule for app/build;
+    # those outputs must not revoke consent after a successful build.
+    visible_paths = [
+        item for item in visible.stdout.split(b"\\0")
+        if item and not is_generated_output(item)
+    ]
     ignored_paths = [
-        item for item in ignored.stdout.split(b"\0")
-        if item and not (set(Path(os.fsdecode(item)).parts) & IGNORED_GENERATED_DIRS)
+        item for item in ignored.stdout.split(b"\\0")
+        if item and not is_generated_output(item)
     ]
     paths = sorted(set(visible_paths + ignored_paths))
     if len(paths) > 10000:
