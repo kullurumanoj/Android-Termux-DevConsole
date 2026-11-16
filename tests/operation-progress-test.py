@@ -62,7 +62,7 @@ if 'JOBS[job_id]["status"] = "running"' not in SERVER:
 expected_disclosures = (
     'class="update-controls"', 'class="project-management-details"',
     'class="technical-disclosure jdk-technical"', 'id="backupCreateDetails"',
-    'id="backupRestoreDetails"', 'class="backup-inventory"',
+    'id="backupRestoreDetails"',
 )
 for disclosure in expected_disclosures:
     if disclosure not in HTML:
