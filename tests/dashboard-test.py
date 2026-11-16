@@ -232,18 +232,18 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
     fake_android_tools.mkdir()
     fake_tools = {
         "zipalign": (
-            "#!/usr/bin/env python3\\n"
-            "raise SystemExit(0)\\n"
+            "#!/usr/bin/env python3\n"
+            "raise SystemExit(0)\n"
         ),
         "apksigner": (
-            "#!/usr/bin/env python3\\n"
-            "print('Signer #1 certificate SHA-256 digest: ' + 'a' * 64)\\n"
-            "raise SystemExit(0)\\n"
+            "#!/usr/bin/env python3\n"
+            "print('Signer #1 certificate SHA-256 digest: ' + 'a' * 64)\n"
+            "raise SystemExit(0)\n"
         ),
         "aapt": (
-            "#!/usr/bin/env python3\\n"
-            "print(\"package: name='org.example.manualapp' versionCode='20401' versionName='2.4.1'\")\\n"
-            "raise SystemExit(0)\\n"
+            "#!/usr/bin/env python3\n"
+            "print(\"package: name='org.example.manualapp' versionCode='20401' versionName='2.4.1'\")\n"
+            "raise SystemExit(0)\n"
         ),
     }
     for tool_name, tool_source in fake_tools.items():
