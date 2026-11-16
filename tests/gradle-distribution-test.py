@@ -2,6 +2,7 @@
 """Offline and mocked-network tests for the Gradle distribution manager."""
 from __future__ import annotations
 
+import argparse
 import hashlib
 import io
 import os
@@ -30,7 +31,7 @@ def make_distribution_zip(payload_size: int = 0) -> bytes:
     launcher = (
         "#!/usr/bin/env bash\n"
         "set -euo pipefail\n"
-        "printf '%s\\n' \"$@\" > \"$GRADLE_ARGS_CAPTURE\"\n"
+        "printf '%s\\n' \"$@\" > \"gradle-test-args.txt\"\n"
         "printf 'FAKE_GRADLE_EXECUTED\\n'\n"
     ).encode("utf-8")
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
@@ -194,7 +195,7 @@ class GradleDistributionTests(unittest.TestCase):
             gradle_dir, wrapper = create_project(root)
             archive_bytes = make_distribution_zip()
             checksum = hashlib.sha256(archive_bytes).hexdigest()
-            args = __import__("argparse").Namespace(
+            args = argparse.Namespace(
                 gradle_dir=str(gradle_dir),
                 wrapper=str(wrapper),
                 cache_root=str(root / "cache"),
@@ -306,7 +307,7 @@ class GradleDistributionTests(unittest.TestCase):
             launcher = gradle_home / "bin" / "gradle"
             launcher.parent.mkdir(parents=True)
             launcher.write_text(
-                "#!/usr/bin/env bash\nprintf 'SHOULD_NOT_RUN\n' > \"$GRADLE_ARGS_CAPTURE\"\n",
+                "#!/usr/bin/env bash\nprintf 'SHOULD_NOT_RUN\n' > \"gradle-test-args.txt\"\n",
                 encoding="utf-8",
             )
             launcher.chmod(0o755)
@@ -343,7 +344,7 @@ class GradleDistributionTests(unittest.TestCase):
             launcher = gradle_home / "bin" / "gradle"
             launcher.parent.mkdir(parents=True)
             launcher.write_text(
-                "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" > \"$GRADLE_ARGS_CAPTURE\"\nprintf 'NATIVE_GRADLE_EXECUTED\\n'\n",
+                "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" > \"gradle-test-args.txt\"\nprintf 'NATIVE_GRADLE_EXECUTED\\n'\n",
                 encoding="utf-8",
             )
             launcher.chmod(0o755)
