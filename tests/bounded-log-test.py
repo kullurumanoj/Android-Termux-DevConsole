@@ -39,9 +39,11 @@ class BoundedLogTests(unittest.TestCase):
             _stdout, stderr = process.communicate(timeout=10)
             self.assertEqual(process.returncode, 0, stderr.decode("utf-8", errors="replace"))
             saved = destination.read_bytes()
-            self.assertLessEqual(len(saved), bounded.MAX_LOG_BYTES)
-            self.assertTrue(saved.startswith(bounded.TRUNCATION_MARKER))
-            self.assertTrue(saved.endswith(b"A" * 1024))
+            expected = (
+                bounded.TRUNCATION_MARKER
+                + b"A" * (bounded.MAX_LOG_BYTES - len(bounded.TRUNCATION_MARKER))
+            )
+            self.assertEqual(saved, expected)
             self.assertEqual(destination.stat().st_mode & 0o777, 0o600)
 
     def test_short_stream_is_preserved(self):
