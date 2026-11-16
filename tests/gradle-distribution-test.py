@@ -289,6 +289,10 @@ class GradleDistributionTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("SHA-256-verified persistent cache", result.stdout)
+            self.assertEqual(
+                (archive_dir / (FILENAME + ".sha256")).read_text(encoding="ascii").strip(),
+                checksum,
+            )
             self.assertEqual(capture.read_text(encoding="utf-8").splitlines(), [":app:assembleDebug"])
 
     def test_unverified_native_gradle_wrapper_cache_is_rejected_offline(self):
