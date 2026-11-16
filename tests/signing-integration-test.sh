@@ -87,6 +87,44 @@ PY
 GRADLE
 chmod +x "$TMP/worktree/gradlew"
 
+# Release signing deliberately requires a verified official Gradle wrapper
+# distribution. Keep this integration test hermetic by seeding a tiny test-only
+# distribution ZIP whose SHA-256 is pinned in the fixture's wrapper properties.
+# The archive contains the same fake launcher above, so the production
+# distribution manager and JDK resolver are exercised without a network fetch.
+GRADLE_VERSION="9.5.0"
+GRADLE_VERSION_DIR="gradle-$GRADLE_VERSION"
+GRADLE_DISTRIBUTION_NAME="$GRADLE_VERSION_DIR-bin.zip"
+GRADLE_DISTRIBUTION_CACHE="$TMP/state/gradle-distributions/distributions"
+GRADLE_WRAPPER_PROPERTIES="$TMP/worktree/gradle/wrapper/gradle-wrapper.properties"
+mkdir -p "$TMP/worktree/gradle/wrapper" "$GRADLE_DISTRIBUTION_CACHE"
+printf 'distributionUrl=https\\://services.gradle.org/distributions/%s\n' \
+  "$GRADLE_DISTRIBUTION_NAME" > "$GRADLE_WRAPPER_PROPERTIES"
+
+python3 - "$TMP/worktree/gradlew" "$GRADLE_DISTRIBUTION_CACHE/$GRADLE_DISTRIBUTION_NAME" "$GRADLE_VERSION_DIR" <<'PY'
+import stat
+import sys
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+launcher = Path(sys.argv[1]).read_bytes()
+distribution = Path(sys.argv[2])
+version_dir = sys.argv[3]
+launcher_entry = ZipInfo(f"{version_dir}/bin/gradle")
+launcher_entry.create_system = 3
+launcher_entry.external_attr = (stat.S_IFREG | 0o755) << 16
+with ZipFile(distribution, "w", compression=ZIP_DEFLATED) as archive:
+    archive.writestr(launcher_entry, launcher)
+PY
+
+GRADLE_DISTRIBUTION_SHA256="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' \
+  "$GRADLE_DISTRIBUTION_CACHE/$GRADLE_DISTRIBUTION_NAME")"
+printf 'distributionSha256Sum=%s\n' "$GRADLE_DISTRIBUTION_SHA256" >> "$GRADLE_WRAPPER_PROPERTIES"
+printf '%s\n' "$GRADLE_DISTRIBUTION_SHA256" > "$GRADLE_DISTRIBUTION_CACHE/$GRADLE_DISTRIBUTION_NAME.sha256"
+chmod 600 "$GRADLE_WRAPPER_PROPERTIES" \
+  "$GRADLE_DISTRIBUTION_CACHE/$GRADLE_DISTRIBUTION_NAME" \
+  "$GRADLE_DISTRIBUTION_CACHE/$GRADLE_DISTRIBUTION_NAME.sha256"
+
 cat > "$TMP/bin/gh" <<'GH'
 #!/usr/bin/env bash
 set -Eeuo pipefail
