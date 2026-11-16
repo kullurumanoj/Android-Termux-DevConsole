@@ -459,7 +459,7 @@ def native_wrapper_distribution(
 
 
 def cached_archive(archive: Path, checksum_file: Path, expected: Optional[str]) -> Optional[str]:
-    if not archive.is_file() or archive.is_symlink():
+    if not archive.is_file() or archive.is_symlink() or checksum_file.is_symlink():
         return None
     if expected is None and checksum_file.is_file():
         expected = parse_sha256(checksum_file.read_text(encoding="ascii", errors="ignore"))
@@ -597,10 +597,32 @@ def run(args: argparse.Namespace) -> int:
 
     # A native Wrapper cache is only a source ZIP candidate. Its extracted
     # directory and .ok marker are not integrity proofs; the ZIP must match a
-    # pinned or official SHA-256 and then pass through DevConsole's safe extractor.
+    # pinned or previously verified cache-sidecar SHA-256, or an official
+    # checksum fetched online, and then pass through DevConsole's safe extractor.
 
     if cache_root.is_symlink() or archive_dir.is_symlink():
         raise DistributionError("Refusing to use a symbolic-link Gradle distribution cache path.")
+    if archive.is_symlink() or checksum_file.is_symlink():
+        raise DistributionError("Refusing to use a symbolic-link Gradle distribution archive or checksum sidecar.")
+
+    # A profile pin is authoritative. Otherwise a private sidecar written after
+    # a successful verification can support offline reuse. If neither exists,
+    # offline mode fails before creating cache directories or trusting Gradle's
+    # native .ok marker; online mode retrieves the official checksum first.
+    sidecar_checksum = None
+    if checksum_file.is_file():
+        sidecar_checksum = parse_sha256(checksum_file.read_text(encoding="ascii", errors="ignore"))
+    expected = explicit_checksum or sidecar_checksum
+    if expected is None:
+        if offline:
+            raise DistributionError(
+                f"Offline mode has no SHA-256-verified Gradle distribution cache for {version_dir}. "
+                "A Wrapper .ok marker or extracted directory is not proof of integrity. "
+                "Run this project once in Online mode or configure distributionSha256Sum, then retry. "
+                "No network request was attempted."
+            )
+        expected = fetch_official_checksum(original_url, filename)
+
     archive_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(cache_root, 0o700)
     os.chmod(archive_dir, 0o700)
@@ -610,18 +632,6 @@ def run(args: argparse.Namespace) -> int:
     with lock_path.open("a+") as lock_handle:
         os.chmod(lock_path, 0o600)
         fcntl.flock(lock_handle.fileno(), fcntl.LOCK_EX)
-
-        # Treat an absent profile checksum as None so the sidecar or official
-        # checksum can be discovered. An empty string must not bypass offline
-        # guidance or suppress checksum retrieval for online builds.
-        expected = explicit_checksum or None
-        if expected is None:
-            raise DistributionError(
-                f"Offline mode has no SHA-256-verified Gradle distribution cache for {version_dir}. "
-                "A Wrapper .ok marker or extracted directory is not proof of integrity. "
-                "Run this project once in Online mode or configure distributionSha256Sum, then retry. "
-                "No network request was attempted."
-            )
 
         # Gradle's native Wrapper cache is not trusted merely because .ok and
         # bin/gradle exist. Verify the retained ZIP against the pinned/official
@@ -659,7 +669,16 @@ def run(args: argparse.Namespace) -> int:
                     f"Offline mode requires a verified cached archive for {version_dir}, but it is missing or failed SHA-256 verification. "
                     "No network request was attempted."
                 )
-            download_distribution(original_url, filename, archive, checksum_file, expected)
+            # A damaged cache must not make an obsolete or modified sidecar
+            # authoritative for the next download. Refresh the digest from
+            # Gradle's official endpoint before replacing a bad cached ZIP.
+            if not explicit_checksum and sidecar_checksum and archive.is_file():
+                official_checksum = fetch_official_checksum(original_url, filename)
+                if official_checksum.lower() != expected.lower():
+                    expected = official_checksum
+                    actual = cached_archive(archive, checksum_file, expected)
+            if actual is None:
+                download_distribution(original_url, filename, archive, checksum_file, expected)
         else:
             if not checksum_file.exists():
                 atomic_write(checksum_file, expected + "\n")
