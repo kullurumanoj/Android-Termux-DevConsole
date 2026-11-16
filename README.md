@@ -84,15 +84,26 @@ Open **Workspace tools → Backup & Restore** to manually create an encrypted lo
 
 Snapshots use GPG AES-256 and a SHA-256 checksum. GitHub uploads are refused unless the destination repository is confirmed private. Keep the encryption passphrase safe and separate: it is not stored or recoverable.
 
-For the complete archive contents, limitations, portable restore sequence and verification procedure, see [Encrypted Termux backup and restore](docs/TERMUX-BACKUP-RESTORE.md). Each backup also copies a standalone, non-secret restore utility into Android shared storage. After reinstalling Termux, the local restore sequence is:
+For the complete archive contents, limitations, portable restore sequence and verification procedure, see [Encrypted Termux backup and restore](docs/TERMUX-BACKUP-RESTORE.md). Each new full backup copies a standalone Python restore utility, a self-bootstrapping `restore.sh`, and a `RESTORE-AFTER-TERMUX-REINSTALL.txt` note beside the encrypted archive in Android shared storage.
+
+After reinstalling Termux from the same trusted distribution source/signing identity, open it once, then run:
 
 ```bash
 termux-setup-storage
-pkg update && pkg upgrade -y && pkg install -y python gnupg
-python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local
+bash "$HOME/storage/shared/TermuxPortable/restore.sh"
 ```
 
-The standalone helper restores the encrypted local snapshot without needing the dashboard or a pre-existing DevConsole clone. After the file/package restore, it repairs the Android SDK's native ARM64 tools, then uses the saved GitHub CLI login and recorded source branch to clone and install DevConsole when its checkout is missing. If the login is unavailable, it prints the authentication and clone steps. GitHub-only recovery after the shared-storage copy is lost still requires `gh auth login` before running `android-devconsole restore github`.
+Replace `TermuxPortable` with the folder you selected when creating the backup. The bootstrap installs Python and GnuPG only when missing; it does not run a full `pkg upgrade`. It then opens the local snapshot chooser and asks for the original backup passphrase. You do not need to clone DevConsole or authenticate GitHub before starting this local restore. After files and packages are restored, the helper repairs Android SDK ARM64 tools, attempts to reinstall DevConsole from the saved source branch, and runs the toolchain doctor.
+
+For an older backup without `restore.sh`, use the saved Python helper after installing its prerequisites:
+
+```bash
+pkg update -y
+pkg install -y python gnupg
+python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local "$HOME/storage/shared/TermuxPortable"
+```
+
+The cached recovery page shows the immediate restore command first, a pre-uninstall full-backup checklist, checksum/helper verification and troubleshooting. GitHub-only recovery after the shared-storage copy is lost still requires `gh auth login` before running `android-devconsole restore github`.
 
 ### Resilient Gradle distribution downloads
 

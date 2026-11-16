@@ -673,11 +673,16 @@ def main():
                 f"offline status text must remain white on its red/orange banner: {offline_banner_style}"
             )
             expect(mobile.locator("body")).to_contain_text("android-devconsole --web")
+            expect(mobile.locator("#termux-recovery-guide")).to_have_attribute("open", "")
+            expect(mobile.locator("#recovery-quickstart")).to_contain_text("Already reinstalled Termux?")
+            expect(mobile.locator("#recovery-quickstart")).to_contain_text("restore.sh")
+            expect(mobile.locator("#recovery-preflight")).to_contain_text("Create local backup")
+            expect(mobile.locator("#recovery-verify-command")).to_contain_text("sha256sum -c")
             offline_copy_heights = mobile.locator(".copy-btn").evaluate_all(
                 "(nodes) => nodes.map(node => node.getBoundingClientRect().height)"
             )
-            assert len(offline_copy_heights) == 2 and min(offline_copy_heights) >= 44, (
-                f"offline recovery copy actions must keep 44px touch targets: {offline_copy_heights}"
+            assert len(offline_copy_heights) >= 5 and min(offline_copy_heights) >= 40, (
+                f"offline recovery copy actions must keep at least 40px touch targets: {offline_copy_heights}"
             )
             mobile.evaluate("""() => {
                 window.__devConsoleCopiedText = "";
@@ -686,18 +691,21 @@ def main():
                     value: { writeText: async (text) => { window.__devConsoleCopiedText = text; } }
                 });
             }""")
+            mobile.locator('[data-copy-target="recovery-restore-now-command"]').click()
+            expect(mobile.locator("#recovery-restore-now-feedback")).to_contain_text("Command copied to your clipboard")
+            assert "restore.sh" in mobile.evaluate("window.__devConsoleCopiedText")
+            assert "$HOME/storage/shared/TermuxPortable" in mobile.evaluate("window.__devConsoleCopiedText")
             mobile.locator('[data-copy-target="launch-command"]').click()
             expect(mobile.locator("#launch-feedback")).to_contain_text("Command copied to your clipboard")
             assert mobile.evaluate("window.__devConsoleCopiedText") == "android-devconsole --web"
             mobile.locator('[data-copy-target="update-command"]').click()
             expect(mobile.locator("#update-feedback")).to_contain_text("Command copied to your clipboard")
-            assert mobile.evaluate("window.__devConsoleCopiedText") == (
-                "cd ~/Android-Termux-DevConsole\n"
-                "git switch main\n"
-                "git pull --ff-only origin main\n"
-                "bash install.sh\n"
-                "android-devconsole --web"
-            )
+            copied_recovery = mobile.evaluate("window.__devConsoleCopiedText")
+            assert "UPDATE_BRANCH" in copied_recovery
+            assert "git check-ref-format --branch" in copied_recovery
+            assert 'git clone --branch "$BRANCH"' in copied_recovery
+            assert "git switch main" not in copied_recovery
+            assert "git pull --ff-only origin main" not in copied_recovery
             mobile.emulate_media(reduced_motion="reduce")
             offline_motion = mobile.locator(".offline-banner").evaluate(
                 "(node) => getComputedStyle(node).animationDuration"

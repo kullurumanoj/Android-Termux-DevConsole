@@ -19,12 +19,16 @@ Use this checklist before calling a DevConsole Studio release production-verifie
 - [ ] Open Studio from Termux and confirm the address remains `127.0.0.1`; do not expose the server on Wi-Fi.
 - [ ] Open the dashboard once while online and confirm the service worker becomes active.
 - [ ] Add the dashboard to the Android home screen if the browser offers that option; record the actual shortcut name/icon and launch behavior.
-- [ ] Stop the dashboard server, reopen the saved shortcut, and confirm the cached recovery page explains how to restart Termux manually.
+- [ ] Stop the dashboard server, reopen the saved shortcut, and confirm the cached recovery page opens the Termux reinstall guide by default and shows the immediate local restore path.
+- [ ] Confirm the page explains: reinstall Termux from the same trusted source, grant shared-storage access, run the selected folder's `restore.sh`, choose the backup and enter its original passphrase, review the report, reopen Termux, then launch Studio.
+- [ ] Confirm the pre-uninstall section explains how to create a full local backup in **Workspace tools → Backup & Restore**, select/default the shared-storage folder, and wait for successful completion.
+- [ ] Confirm the verification command fails safely when the folder, archive, checksum or helper is missing; when present, every encrypted archive checksum reports `OK`, `bash -n restore.sh` succeeds, and the command prints `PASS`.
+- [ ] Confirm the legacy command for older backups uses the saved `termux_backup.py` helper without requiring a DevConsole clone first.
 - [ ] Start Termux and run `android-devconsole --web`; confirm the dashboard becomes reachable again.
 - [ ] Confirm the cached recovery page is visually unmistakable as an outage page: the red/orange **OFFLINE · DEVCONSOLE UNAVAILABLE** banner is visible and does not resemble the normal glass workflow dashboard.
-- [ ] Confirm that offline recovery does not display stale build logs, job status, profile data, or API responses.
+- [ ] Confirm offline recovery does not display stale build logs, job status, profile data or API responses.
 - [ ] Tap **Copy command** and verify the clipboard contains exactly `android-devconsole --web`; paste it into Termux and confirm it is usable.
-- [ ] Tap **Copy all commands** and verify the clipboard contains the full update/reinstall sequence in the displayed order, including `git pull --ff-only origin main`.
+- [ ] Tap **Copy all commands** and verify the source-recovery command reads the saved `UPDATE_BRANCH`, validates it before cloning, and does not switch to `main`.
 - [ ] Confirm each copy action reports success. Where the browser blocks clipboard access, verify the fallback or clear manual-copy error leaves the command visible and selectable.
 
 ## Accessibility and responsive behavior

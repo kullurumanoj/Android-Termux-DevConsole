@@ -64,6 +64,18 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
 .recovery-command .command-heading{align-items:center}
 .recovery-command .copy-btn{min-height:40px}
 .recovery-inline-note{font-size:11px!important;color:var(--muted)!important}
+.recovery-quickstart{margin:14px 0 18px;padding:15px;border:1px solid #d99a69;border-radius:16px;background:linear-gradient(145deg,#fff3e5,#fffaf4)}
+.recovery-quickstart h2{margin:0 0 7px;font-size:18px;line-height:1.25;color:#7d2f17}
+.recovery-quickstart>p{font-size:12px;line-height:1.6;margin:8px 0}
+.recovery-quickstart ol{padding-left:20px;margin:10px 0}
+.recovery-quickstart li{font-size:12px;line-height:1.6;margin:7px 0;color:var(--text)}
+.recovery-preflight{margin:14px 0;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.recovery-preflight>summary{padding:13px 14px;font-size:13px;font-weight:900;color:var(--text);cursor:pointer}
+.recovery-preflight-body{padding:0 14px 12px;border-top:1px solid var(--line)}
+.recovery-preflight-body>p{font-size:12px;line-height:1.6}
+.recovery-troubleshooting{margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.recovery-troubleshooting>summary{font-size:12px;font-weight:900;color:var(--text);cursor:pointer}
+@media(prefers-color-scheme:dark){.recovery-quickstart{background:linear-gradient(145deg,#34231d,#29211e);border-color:#8c5638}.recovery-quickstart h2{color:#ffbd91}.recovery-preflight{background:#25211f}.recovery-preflight>summary,.recovery-troubleshooting>summary{color:#f1ded2}.recovery-preflight-body{border-color:#514139}.recovery-troubleshooting{border-color:#514139}}
 @media(prefers-color-scheme:dark){
  .recovery-panel{background:linear-gradient(145deg,#2f211a,#291d18);border-color:#805239;box-shadow:0 8px 24px rgba(0,0,0,.2)}
  .recovery-icon{background:#42291e;border-color:#805239;color:#ffb18d}
@@ -92,78 +104,100 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
  </section>
  <div class="logo-row"><div class="logo" aria-hidden="true">DC</div><span class="eyebrow">DEVCONSOLE RECOVERY</span></div>
  <h1>DevConsole is not running</h1>
- <p class="intro">The dashboard server in Termux is stopped or cannot be reached. Your project files, build worktree and signing key are not affected. Start the server from Termux; this same tab will detect it, reopen the dashboard and restore its saved Build session.</p>
- <details class="recovery-panel" id="termux-recovery-guide">
+ <p class="intro">The dashboard server in Termux is stopped or cannot be reached. If Termux was only closed, your files remain in its private storage. If you uninstalled Termux, Android erased that private storage; use the encrypted backup recovery steps below before expecting your projects, SDK or signing files to return. This browser page cannot restore them by itself.</p>
+ <details class="recovery-panel" id="termux-recovery-guide" open>
   <summary>
    <span class="recovery-icon" aria-hidden="true">↻</span>
    <span class="recovery-heading"><strong>Termux reinstall recovery</strong><small>Restore your encrypted development environment after reinstalling Termux</small></span>
   </summary>
   <div class="recovery-body">
    <div class="recovery-warning"><strong>Important:</strong> This is a guided recovery page, not a Termux command runner. Android does not allow this browser page to install packages, execute the restore utility or inspect your shared-storage backup. Copy the commands below into Termux when asked.</div>
-      <ol class="recovery-steps">
-    <li><strong>Prepare and verify a fresh backup BEFORE uninstalling Termux.</strong> In your existing Termux installation:
-     <ol class="recovery-steps">
-      <li>Update DevConsole on the branch you intend to keep and run <code>bash install.sh</code>.</li>
-      <li>Open the dashboard while online and reload it once so the latest offline recovery page is cached by the browser.</li>
-      <li>Run <code>termux-setup-storage</code> and grant permission if you have not already done so.</li>
-      <li>In <strong>Workspace tools → Backup &amp; Restore</strong>, create a regular full local backup in the selected folder shown below. Do not use <code>--lightweight</code>; that option omits the Android SDK and Gradle distributions.</li>
-      <li>Keep the backup passphrase separately. Preferably, copy the encrypted archive and its checksum to another device or drive as a second copy.</li>
+          <section class="recovery-quickstart" id="recovery-quickstart" aria-labelledby="recovery-quickstart-title">
+     <h2 id="recovery-quickstart-title">Already reinstalled Termux? Restore your backup now.</h2>
+     <p>Use these steps in the newly installed Termux app. Your encrypted backup and recovery helper must still be in Android shared storage. You do <strong>not</strong> need to install DevConsole or clone GitHub before starting this local restore.</p>
+     <ol>
+      <li><strong>Open the newly installed Termux app.</strong> Wait until you see the shell prompt.</li>
+      <li><strong>Grant shared-storage access.</strong> Run this command in Termux and accept Android's permission prompt:
+       <div class="recovery-command">
+        <div class="command-heading"><strong>Enable shared storage</strong><button class="copy-btn" type="button" data-copy-target="recovery-storage-command" data-copy-feedback="recovery-storage-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
+        <pre id="recovery-storage-command">termux-setup-storage</pre>
+        <div class="copy-feedback" id="recovery-storage-feedback" role="status" aria-live="polite"></div>
+       </div>
+      </li>
+      <li><strong>Run the standalone restore helper.</strong> The selected backup folder is shown below. Copy the command and paste it into the Termux shell:
+       <p class="recovery-inline-note">Backup folder: <code id="recovery-folder-label">TermuxPortable (default)</code></p>
+       <div class="recovery-command">
+        <div class="command-heading"><strong>Restore local backup</strong><button class="copy-btn" type="button" data-copy-target="recovery-restore-now-command" data-copy-feedback="recovery-restore-now-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
+        <pre id="recovery-restore-now-command">BACKUP_DIR="$HOME/storage/shared/TermuxPortable"
+bash "$BACKUP_DIR/restore.sh"</pre>
+        <div class="copy-feedback" id="recovery-restore-now-feedback" role="status" aria-live="polite"></div>
+       </div>
+      </li>
+      <li><strong>Select the backup and enter its passphrase.</strong> If several snapshots are present, Termux displays a numbered list with dates and sizes. Select the backup you want, then enter the exact passphrase used when you created it. This is not your GitHub password.</li>
+      <li><strong>Wait for the restore report.</strong> Keep Termux open while it restores your files and toolchain, reinstalls available packages, repairs Android SDK ARM64 tools, attempts to reinstall DevConsole from your saved source branch, and runs the toolchain doctor. Read the final report instead of assuming extraction alone means the toolchain is ready.</li>
      </ol>
-     Do not uninstall until every archive checksum reports <code>OK</code> and the new <code>restore.sh</code> bootstrap is present beside the backup. If it is missing, update DevConsole and create a fresh backup again.
+     <p><strong>Does this need internet?</strong> The bootstrap installs Python and GnuPG only when either tool is missing. It contacts the Termux package mirror only for those prerequisites; it does not run a full <code>pkg upgrade</code>. Once Python and GnuPG are available, restoring the local encrypted archive does not require a DevConsole clone or a GitHub request. The later DevConsole source-checkout recovery may need GitHub access.</p>
+     <p><strong>After restore:</strong> close and reopen Termux so the restored shell settings load. If the report says the DevConsole checkout could not be recovered, follow the GitHub login/clone instructions printed in Termux. Once the launcher exists, start Studio with:</p>
      <div class="recovery-command">
-      <div class="command-heading"><strong>Verify the saved backup folder</strong><button class="copy-btn" type="button" data-copy-target="recovery-verify-command" data-copy-feedback="recovery-verify-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
-      <p class="recovery-inline-note">Using: <code id="recovery-folder-label">TermuxPortable (default)</code></p>
-      <pre id="recovery-verify-command">cd -- "$HOME/storage/shared/TermuxPortable"
-set -e
+      <div class="command-heading"><strong>Launch DevConsole Studio</strong><button class="copy-btn" type="button" data-copy-target="recovery-launch-command" data-copy-feedback="recovery-launch-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
+      <pre id="recovery-launch-command">android-devconsole --web</pre>
+      <div class="copy-feedback" id="recovery-launch-feedback" role="status" aria-live="polite"></div>
+     </div>
+     <details class="recovery-troubleshooting">
+      <summary>Troubleshooting and older backups</summary>
+      <p><strong>Backup folder not found.</strong> Run <code>termux-setup-storage</code> again and grant permission. Confirm that the folder shown above matches the folder containing the archive. For a custom folder, the <code>RESTORE-AFTER-TERMUX-REINSTALL.txt</code> note stored beside the backup records the exact path. If browser site data was cleared, use that note rather than guessing the path.</p>
+      <p><strong>No restore.sh file.</strong> This is an older backup. It may contain only <code>termux_backup.py</code>; use the legacy command below. It requires Python and GnuPG, but still does not require DevConsole to be cloned first.</p>
+      <div class="recovery-command">
+       <div class="command-heading"><strong>Restore an older backup</strong><button class="copy-btn" type="button" data-copy-target="recovery-legacy-command" data-copy-feedback="recovery-legacy-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
+       <pre id="recovery-legacy-command">BACKUP_DIR="$HOME/storage/shared/TermuxPortable"
+pkg update -y
+pkg install -y python gnupg
+python "$BACKUP_DIR/termux_backup.py" restore local "$BACKUP_DIR"</pre>
+       <div class="copy-feedback" id="recovery-legacy-feedback" role="status" aria-live="polite"></div>
+      </div>
+      <p><strong>Termux mirror fails.</strong> Run <code>termux-change-repo</code>, select a working main repository, then retry the restore command above. Do not run <code>pkg upgrade</code> as a substitute for restoring the snapshot.</p>
+      <p><strong>Checksum or passphrase error.</strong> Stop and keep the encrypted archive unchanged. Recheck the matching <code>.sha256</code> file and retry with the exact backup passphrase. A checksum mismatch means that archive copy may be damaged; use another verified copy if available.</p>
+      <p><strong>Not enough free space.</strong> Keep the archive, checksum, helper and recovery note. Free other storage; restore needs additional space for staging and rollback copies beyond the compressed archive size.</p>
+      <p><strong>Restore completes but android-devconsole is not found.</strong> The file restore may already be committed. Do not repeatedly extract the archive. Follow the GitHub authentication/clone steps in the restore report, then run <code>bash install.sh</code> from the recovered DevConsole checkout.</p>
+     </details>
+    </section>
+    <details class="recovery-preflight" id="recovery-preflight">
+     <summary>Before uninstalling Termux: prepare and verify a full backup</summary>
+     <div class="recovery-preflight-body">
+      <p>Use this only while your original Termux installation still works. If Termux has already been uninstalled, follow the restore steps above instead.</p>
+      <ol class="recovery-steps">
+       <li><strong>Update the DevConsole checkout you intend to keep.</strong> Use Studio's source updater or update the existing checkout on its current branch. Run <code>bash install.sh</code> from that checkout. Do not switch branches just to prepare a backup.</li>
+       <li><strong>Refresh the offline recovery page.</strong> While the dashboard is online, open it and reload once after it loads. This lets the browser install and activate the newest cached recovery page.</li>
+       <li><strong>Enable shared storage.</strong> Run <code>termux-setup-storage</code> and grant Android permission.</li>
+       <li><strong>Create a full local backup.</strong> In Studio, open <strong>Workspace tools → Backup &amp; Restore</strong>. Expand <strong>Create a backup</strong>. Leave <strong>Save to</strong> blank for the default <code>TermuxPortable</code> folder, or tap <strong>Browse</strong> and choose a folder under Android shared storage. Enter a strong passphrase twice and tap <strong>Create local backup</strong>. Wait for the operation to report successful completion. Do not choose a lightweight backup; it omits the Android SDK and Gradle distributions.</li>
+       <li><strong>Keep the passphrase separate.</strong> It cannot be recovered. The archive includes private information such as SSH keys, GitHub CLI credentials and signing keystores. Keep it private and copy the encrypted archive plus checksum to another device or drive when possible.</li>
+       <li><strong>Verify before uninstalling.</strong> In the original Termux shell, run the command below. Every encrypted archive must report <code>OK</code>; the Python helper, shell bootstrap and recovery note must all exist; and the shell script must pass its syntax check.</li>
+      </ol>
+      <div class="recovery-command">
+       <div class="command-heading"><strong>Verify the selected backup folder</strong><button class="copy-btn" type="button" data-copy-target="recovery-verify-command" data-copy-feedback="recovery-verify-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
+       <p class="recovery-inline-note">Checking: <code id="recovery-folder-verify-label">TermuxPortable (default)</code></p>
+       <pre id="recovery-verify-command">set -Eeuo pipefail
+BACKUP_DIR="$HOME/storage/shared/TermuxPortable"
+[[ -d "$BACKUP_DIR" ]] || { echo "Backup folder not found: $BACKUP_DIR"; exit 1; }
+cd -- "$BACKUP_DIR"
 shopt -s nullglob
 archives=(termux-devconsole-*.tar.gz.gpg)
 if [ "${#archives[@]}" -eq 0 ]; then echo "No encrypted backups found"; exit 1; fi
 for archive in "${archives[@]}"; do
-  [ -f "$archive.sha256" ] || { echo "MISSING CHECKSUM: $archive"; exit 1; }
+  [[ -s "$archive.sha256" ]] || { echo "MISSING CHECKSUM: $archive"; exit 1; }
   sha256sum -c "$archive.sha256"
 done
-[ -f termux_backup.py ] &amp;&amp; [ -f restore.sh ] &amp;&amp; echo "Restore helpers present"</pre>
-      <div class="copy-feedback" id="recovery-verify-feedback" role="status" aria-live="polite"></div>
+for helper in termux_backup.py restore.sh RESTORE-AFTER-TERMUX-REINSTALL.txt; do
+  [[ -s "$helper" ]] || { echo "MISSING RESTORE FILE: $helper"; exit 1; }
+done
+bash -n ./restore.sh
+echo "PASS: every archive checksum and all restore helpers verified."</pre>
+       <div class="copy-feedback" id="recovery-verify-feedback" role="status" aria-live="polite"></div>
+      </div>
+      <p class="recovery-inline-note">Do not uninstall until the command ends with <strong>PASS</strong>. If a checksum is missing or fails, or any helper is missing, update DevConsole on the intended branch, run <code>bash install.sh</code>, create a new full backup and verify again.</p>
      </div>
-    </li>
-    <li><strong>Uninstall the old Termux app, then reinstall it from the same trusted distribution source/signing identity.</strong> Open the newly installed Termux app once. Do not run commands that refer to shared storage yet.</li>
-    <li><strong>Enable Android shared-storage access.</strong> Run this in the newly installed Termux app and grant the Android permission prompt before continuing:
-     <div class="recovery-command">
-      <div class="command-heading"><strong>Enable shared storage</strong><button class="copy-btn" type="button" data-copy-target="recovery-storage-command" data-copy-feedback="recovery-storage-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
-      <pre id="recovery-storage-command">termux-setup-storage</pre>
-      <div class="copy-feedback" id="recovery-storage-feedback" role="status" aria-live="polite"></div>
-     </div>
-    </li>
-    <li><strong>Bootstrap and restore the selected backup.</strong> The helper installs Python and GnuPG only when missing. It does not run a full package upgrade. If the configured package mirror fails, use the mirror selector and retry. When several backups exist, choose the intended dated entry from the numbered list. Enter the original backup passphrase when prompted. Older backups without <code>restore.sh</code> use the compatibility bootstrap generated below.
-     <div class="recovery-command">
-      <div class="command-heading"><strong>Install and restore</strong><button class="copy-btn" type="button" data-copy-target="recovery-restore-command" data-copy-feedback="recovery-restore-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
-      <pre id="recovery-restore-command">BACKUP_DIR="$HOME/storage/shared/TermuxPortable"
-if [ -f "$BACKUP_DIR/restore.sh" ]; then
-  bash "$BACKUP_DIR/restore.sh"
-else
-  echo "Legacy helper: bootstrap prerequisites and select an exact archive"
-fi</pre>
-      <div class="copy-feedback" id="recovery-restore-feedback" role="status" aria-live="polite"></div>
-     </div>
-     <p class="recovery-inline-note">The cached page reads the backup folder saved by DevConsole in this browser and updates the commands automatically. It cannot inspect Android storage or execute Termux commands. A legacy backup without <code>restore.sh</code> uses the compatibility bootstrap and numbered archive chooser. If browser storage was cleared, use the <code>RESTORE-AFTER-TERMUX-REINSTALL.txt</code> note stored beside the backup. New backups created after updating DevConsole include their own restore.sh helper.</p>
-    </li>
-    <li><strong>Review the restore report before continuing.</strong> Confirm that the local files and packages were restored, native ARM64 SDK tools were repaired, and the DevConsole checkout/launcher recovery succeeded. Review the automatic toolchain-doctor result. Complete any GitHub login or clone recovery steps printed by the helper if source recovery could not finish. The restore already runs the doctor; do not run a toolchain check on the fresh, unrestored Termux installation.
-     <p class="recovery-inline-note">After restoration, close and reopen Termux so the restored shell and PATH configuration are loaded. The following manual check is optional; use it only after the restore completes and Termux has been reopened.</p>
-     <div class="recovery-command">
-      <div class="command-heading"><strong>Optional post-restore verification</strong><button class="copy-btn" type="button" data-copy-target="recovery-doctor-command" data-copy-feedback="recovery-doctor-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
-      <pre id="recovery-doctor-command">command -v android-devconsole &amp;&amp; android-devconsole doctor --toolchain</pre>
-      <div class="copy-feedback" id="recovery-doctor-feedback" role="status" aria-live="polite"></div>
-     </div>
-    </li>
-    <li><strong>Launch Studio.</strong> Once the restore report is reviewed and any required source recovery is complete, start DevConsole:
-     <div class="recovery-command">
-      <div class="command-heading"><strong>Launch Studio</strong><button class="copy-btn" type="button" data-copy-target="recovery-launch-command" data-copy-feedback="recovery-launch-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
-      <pre id="recovery-launch-command">android-devconsole --web</pre>
-      <div class="copy-feedback" id="recovery-launch-feedback" role="status" aria-live="polite"></div>
-     </div>
-    </li>
-   </ol>
-   <p class="recovery-inline-note">Do not run the toolchain doctor on a fresh Termux installation before restoring; Java, Javac and SDK failures are expected until recovery completes. Recovery restores the backed-up Termux files, project workspaces, configuration, selected Android SDK and Gradle distributions. On ARM64 it preserves incompatible Google x86-64 tools and links matching Termux ARM64 tools (AAPT, AAPT2, AIDL and zipalign) into the restored Android SDK. When the saved GitHub CLI authentication is valid, the restore helper also clones the saved DevConsole branch and runs its installer. Termux itself and Android add-ons must be reinstalled separately. Build outputs and disposable dependency caches are not included; some dependencies may need to download again. Package versions depend on current Termux repositories.</p>
+    </details>
+
   </div>
  </details>
  <ol><li>Open the <strong>Termux</strong> app.</li><li>At the shell prompt, run this command:</li></ol>
@@ -242,53 +276,47 @@ function recoveryBackupFolder(){
 function updateRecoveryCommands(){
  const folder=recoveryBackupFolder();
  const label=document.getElementById("recovery-folder-label");
+ const verifyLabel=document.getElementById("recovery-folder-verify-label");
  const verify=document.getElementById("recovery-verify-command");
- const restore=document.getElementById("recovery-restore-command");
- const doctor=document.getElementById("recovery-doctor-command");
+ const restoreNow=document.getElementById("recovery-restore-now-command");
+ const legacy=document.getElementById("recovery-legacy-command");
  if(label)label.textContent=folder.label;
+ if(verifyLabel)verifyLabel.textContent=folder.label;
+ if(restoreNow)restoreNow.textContent=[
+  "set -Eeuo pipefail",
+  "BACKUP_DIR="+folder.expression,
+  '[[ -d "$BACKUP_DIR" ]] || { echo "Backup folder not found: $BACKUP_DIR"; exit 1; }',
+  '[[ -s "$BACKUP_DIR/restore.sh" ]] || { echo "restore.sh is missing. See Troubleshooting for older backups."; exit 1; }',
+  'bash "$BACKUP_DIR/restore.sh"'
+ ].join("\n");
+ if(legacy)legacy.textContent=[
+  "set -Eeuo pipefail",
+  "BACKUP_DIR="+folder.expression,
+  '[[ -s "$BACKUP_DIR/termux_backup.py" ]] || { echo "termux_backup.py not found in $BACKUP_DIR"; exit 1; }',
+  'if ! command -v python >/dev/null 2>&1 || ! command -v gpg >/dev/null 2>&1; then',
+  "  pkg update -y",
+  "  pkg install -y python gnupg",
+  "fi",
+  'python "$BACKUP_DIR/termux_backup.py" restore local "$BACKUP_DIR"'
+ ].join("\n");
  if(verify)verify.textContent=[
-  "cd -- "+folder.expression,
-  "set -e",
+  "set -Eeuo pipefail",
+  "BACKUP_DIR="+folder.expression,
+  '[[ -d "$BACKUP_DIR" ]] || { echo "Backup folder not found: $BACKUP_DIR"; exit 1; }',
+  'cd -- "$BACKUP_DIR"',
   "shopt -s nullglob",
   "archives=(termux-devconsole-*.tar.gz.gpg)",
-  "if [ \"\${#archives[@]}\" -eq 0 ]; then echo \"No encrypted backups found\"; exit 1; fi",
-  "for archive in \"\${archives[@]}\"; do",
-  "  [ -f \"$archive.sha256\" ] || { echo \"MISSING CHECKSUM: $archive\"; exit 1; }",
-  "  sha256sum -c \"$archive.sha256\"",
+  'if [ "${#archives[@]}" -eq 0 ]; then echo "No encrypted backups found"; exit 1; fi',
+  'for archive in "${archives[@]}"; do',
+  '  [[ -s "$archive.sha256" ]] || { echo "MISSING CHECKSUM: $archive"; exit 1; }',
+  '  sha256sum -c "$archive.sha256"',
   "done",
-  "[ -f termux_backup.py ] && [ -f restore.sh ] && echo \"Restore helpers present\""
+  'for helper in termux_backup.py restore.sh RESTORE-AFTER-TERMUX-REINSTALL.txt; do',
+  '  [[ -s "$helper" ]] || { echo "MISSING RESTORE FILE: $helper"; exit 1; }',
+  "done",
+  "bash -n ./restore.sh",
+  'echo "PASS: every archive checksum and all restore helpers verified."'
  ].join("\n");
- if(restore)restore.textContent=[
-  "BACKUP_DIR="+folder.expression,
-  'if [ -f "$BACKUP_DIR/restore.sh" ]; then',
-  '  bash "$BACKUP_DIR/restore.sh"',
-  "else",
-  '  if [ ! -f "$BACKUP_DIR/termux_backup.py" ]; then echo "No restore helper found in $BACKUP_DIR"; exit 1; fi',
-  '  if ! command -v python >/dev/null 2>&1 || ! command -v gpg >/dev/null 2>&1; then',
-  "    if ! pkg update -y; then",
-  '      if ! command -v termux-change-repo >/dev/null 2>&1; then echo "termux-change-repo is unavailable; fix the Termux mirror manually."; exit 1; fi',
-  "      termux-change-repo",
-  "      pkg update -y || exit 1",
-  "    fi",
-  "    pkg install -y python gnupg || exit 1",
-  "  fi",
-  '  echo "Legacy helper detected. Choose the exact backup to restore."',
-  "  shopt -s nullglob",
-  '  snapshots=( "$BACKUP_DIR"/termux-devconsole-*.tar.gz.gpg )',
-  '  if [ "${#snapshots[@]}" -eq 0 ]; then echo "No encrypted backups found in $BACKUP_DIR"; exit 1; fi',
-  '  echo "Available backups (date and size):"',
-  '  for archive in "${snapshots[@]}"; do ls -lh --time-style=long-iso "$archive"; done',
-  '  PS3="Select backup number (or q to cancel): "',
-  '  select snapshot in "${snapshots[@]}"; do',
-  '    case "$REPLY" in q|Q) echo "Restore cancelled."; break;; esac',
-  '    if [ -z "$snapshot" ]; then echo "Choose one of the listed numbers."; continue; fi',
-  '    if [ ! -f "$snapshot.sha256" ]; then echo "Checksum file is missing for this backup."; continue; fi',
-  '    python "$BACKUP_DIR/termux_backup.py" restore local "$snapshot"',
-  "    break",
-  "  done",
-  "fi"
- ].join("\n");
- if(doctor)doctor.textContent="command -v android-devconsole && android-devconsole doctor --toolchain";
 }
 updateRecoveryCommands();
 window.addEventListener("storage",event=>{
