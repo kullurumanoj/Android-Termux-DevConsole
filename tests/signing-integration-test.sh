@@ -560,4 +560,4 @@ if HOME="$TMP/home" PREFIX="$TMP/prefix" ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG
 fi
 grep -q 'Refusing to overwrite existing backup' "$TMP/export-key-repeat-output"
 
-printf 'PASS: APK path containment and signature enforcement for local/GitHub Release modes.\\n'
+printf 'PASS: APK path containment and signature enforcement for local/GitHub Release modes.\n'
