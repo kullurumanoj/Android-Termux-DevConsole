@@ -33,7 +33,10 @@ chmod 755 "$TMP/bin/bundletool"
 BUNDLETOOL_SHA256="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$TMP/bin/bundletool")"
 
 # Generate a throwaway test-only JKS; these credentials are disposable fixtures.
-keytool -genkeypair -noprompt -alias devconsole-test -keyalg RSA -keysize 2048 \
+# JKS is explicit because keytool defaults to PKCS12 on modern JDKs. PKCS12
+# ignores a distinct -keypass, while this test intentionally exercises separate
+# store and private-key passwords through DevConsole and jarsigner.
+keytool -genkeypair -noprompt -storetype JKS -alias devconsole-test -keyalg RSA -keysize 2048 \
   -keystore "$TMP/downloaded-test.jks" -storepass test-store-pass -keypass test-key-pass \
   -dname 'CN=DevConsole Test' -validity 2 >/dev/null 2>&1
 
