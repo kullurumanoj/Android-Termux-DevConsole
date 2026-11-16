@@ -334,3 +334,163 @@ The shared operation dock is now a transient progress indicator, not a second di
 ### Verification boundary
 
 Repository-level checks are being run against this branch after the complete file and test updates. CI/browser screenshots do not certify actual Android rendering, TalkBack, APK hand-off or restore-on-device behavior. Complete `docs/DEVICE-ACCEPTANCE.md` on the target Termux device before calling this release device-verified.
+
+
+# Security hardening implementation follow-up — 14 November 2026
+
+This section records the implementation state on `security-hardening/phase-1-to-6` after the six-phase handover. It supersedes any implication in earlier audit notes that source-level presence alone proves end-to-end acceptance.
+
+## Phase disposition
+
+| Phase | State | Implemented in source | Remaining acceptance / limitations |
+|---|---|---|---|
+| 1 — Trust boundary and signing | **Partially complete** | Repository/branch/commit/worktree trust gate; first-run consent; reset on changed identity; untracked regular-file contents and symlink target fingerprinting; bounded fingerprint work; sanitized Gradle child environment; explicit local Release signing consent; secret cleanup/redaction paths. | Termux does not sandbox same-user imported code. Trusted Gradle-side signing still exposes the signing file and requested signing values to project code for that explicitly consented operation. Post-build DevConsole signing is not the universal path. Device threat-model acceptance is outstanding. |
+| 2 — Gradle, artifact integrity and provenance | **Implemented in source; runtime verification pending** | Central verified Gradle launcher; Release requires supported verified distribution; job-scoped output snapshots and hashes; shared APK/AAB validator; server artifact collection invokes it; Release validation fails closed; download API and UI use recorded validation state; terminal CLI validates Release APK and AAB outputs; optional Release signer fingerprint is checked; AAB validation requires a profile-pinned bundletool SHA-256. | No real APK/AAB build or certificate verification was executed in this handover. Bundletool updates require the owner to independently verify and refresh the profile hash. Device and Play Console acceptance remain outstanding. |
+| 3 — Transactional restore and archive limits | **Partially complete** | Preflight, staging, journal and rollback for DevConsole-managed filesystem roots; archive member, per-file and aggregate expanded-size limits; actual extracted-byte checks; duplicate/path/symlink/conflict checks; compressed input, path length/depth and compression-ratio limits. | Package-manager reinstalls, Java alternatives and other external installer side effects are not part of one globally reversible filesystem transaction. The recovery report must be followed on-device; interruption/low-storage acceptance remains outstanding. |
+| 4 — Bounded jobs and logs | **Implemented in source; runtime verification pending** | Bounded worker/queue admission and duplicate guard; server streaming log cap/tail marker; CLI streaming writer retains a 4 MiB tail, uses private file permissions and rejects symlink destinations. Regression tests were added for queue/log behavior. | The tests have not been run in this environment. The CLI and server use separate implementations with the same bounded-retention goal rather than one shared writer module. |
+| 5 — Metadata, diagnostics, CI and governance | **Source implementation substantially complete; external acceptance pending** | Diagnostics redaction and preview; user-selectable inclusion of logs, history and repository metadata; immutable workflow action pins; branch triggers and least-privilege workflow policy; offline static-check script; static project module/application-ID and literal defaultConfig version source/confidence; declared flavor/build-type candidate lists; validated, profile-scoped manual overrides for application ID, version name/code, product flavor and build type; JDK resolver marks conflicting/out-of-table AGP as unknown rather than guessing. | Dynamic Gradle model discovery is deliberately not executed automatically; manual values must be checked against the trusted project or release artifact. CI has not produced a usable test result in this handover. No repository ruleset/settings were changed. |
+| 6 — UI, resilience and modularization | **Partially complete** | Offline exponential backoff/manual retry; trust state and artifact validation/provenance status in the UI; static metadata confidence/source shown in Project details; existing glass fallback/reduced-motion patterns retained. | The broad source/CSS modularization and accessibility/responsive polish items are not all completed. Browser and target-device/TalkBack visual acceptance have not been run. |
+
+## Additional changes in this follow-up
+
+- Trust fingerprints now include contents of untracked regular files and symlink targets, with bounded file count/size and fail-closed handling.
+- The server runs the common APK/AAB validation helper before recording build outputs; Release outputs are not accepted/downloadable if validation is invalid or incomplete.
+- The terminal CLI validates Release APKs and requested/produced Release AABs. AAB validation requires a profile-configured bundletool executable and SHA-256 pin; Release signer pinning remains available through `RELEASE_EXPECTED_SIGNER_SHA256`.
+- Diagnostics exports can omit logs, saved history and repository/build identifiers independently.
+- CLI logs are streamed through a 4 MiB bounded-tail writer.
+- Backup restore rejects compressed inputs above 1.9 GB, paths above 1,024 UTF-8 bytes or 32 components, and declared expansion ratios above 500:1.
+- Static import also detects only unambiguous literal `defaultConfig.versionName` and numeric `versionCode`, and exposes declared flavor/build-type candidates without selecting variants. Studio accepts validated, profile-scoped manual overrides for application ID, version name/code, product flavor and build type, recording their user-verified provenance. Unknown or conflicting AGP versions do not inherit stale compatibility rows; automatic JDK selection/installation pauses until the user verifies official requirements and makes an explicit manual choice.
+
+## Verification boundary
+
+No local test command was executed during this GitHub-connected implementation session: this session had repository read/write access through the GitHub integration but did not have a local checkout/runtime in which to execute `bash tools/devconsole-local-checks.sh`. The test files and local script were updated, but they are **not reported as passing**.
+
+GitHub Actions run 43562513687 was created for commit `56cf3cf73952ca0fcd452036209afd7991c116df`, but its `shell-tests` job completed with a failure before any steps were recorded. GitHub returned no job steps and the job log was unavailable, so this is **not evidence that the test suite ran or that source assertions failed**. CI remains unverified. No APK/AAB was built, no signature was checked with real Android SDK tools, no Play Console operation was performed, and no browser/device/TalkBack test was run. Complete `docs/DEVICE-ACCEPTANCE.md` on a disposable test project and target Termux device before treating this branch as release-verified.
+
+The base `main` was `a0d8b6021dfe27f70b1fb7ac973e978f0d9097e4` at the start of this work. This follow-up was committed only to the implementation branch; `main` was not modified and no merge was performed.
+
+
+---
+
+## 2026-11-14 implementation delta — current branch follow-up
+
+**Branch:** \`security-hardening/phase-1-to-6\`  
+**Base:** \`main\` at \`a0d8b6021dfe27f70b1fb7ac973e978f0d9097e4\`  
+**Implementation head before this audit update:** \`e2af24a535e909db7fa5f9f06006dd73b0fc84e5\`  
+**Relation to main:** 54 commits ahead, 0 behind. Main was not modified.
+
+### Source changes added after the six-phase handover
+
+- **Gradle Wrapper cache integrity:** the fast path that trusted Gradle's extracted directory and \`.ok\` marker was removed. The retained native Wrapper ZIP is now only reused after it matches the project's pinned or official SHA-256, is copied into DevConsole's private cache, and is passed through DevConsole's safe ZIP validation and extraction. Offline mode without a verifiable digest fails closed. Added regressions for an unverified native cache and a verified ZIP reuse.
+- **Restore transaction boundary:** generated shell/Gradle configuration (\`~/.bashrc\`, \`~/.config/android-devconsole/android-sdk-env.sh\` and \`~/.gradle/gradle.properties\`) is now snapshotted in the same write-ahead restore transaction. These files are written before the filesystem transaction commits; a failure in the post-extraction configuration callback rolls back both archive entries and generated settings. Added a late-callback failure regression. Termux package installation, Java alternatives, the DevConsole installer and the final doctor remain post-commit operations and cannot be claimed as globally atomic.
+- **Expected Release signer workflow:** Studio now exposes a profile-scoped SHA-256 publisher pin. Adding, rotating or clearing the pin requires explicit confirmation; each change is recorded in a private, bounded per-profile rotation history. Local Release validation uses the configured pin for APK/AAB publisher matching. Added normalization, path/symlink, audit-history and AAB matching/mismatch tests.
+- **Delivery integration:** the installer now deploys \`web/signer_policy.py\`; the self-updater's required-file manifest, syntax validation, staged install map and rollback tests include both \`project_security.py\` and \`signer_policy.py\`.
+- **Verification script:** the new signer-policy regression is included in \`tools/devconsole-local-checks.sh\`.
+
+### CI and runtime verification
+
+GitHub Actions run [43602678148](https://github.com/kullurumanoj/Android-Termux-DevConsole/actions/runs/43602678148) was created for commit \`e2af24a535e909db7fa5f9f06006dd73b0fc84e5\`. Its \`shell-tests\` job failed before a runner was assigned: GitHub reported runner ID \`0\`, an empty step list, and no retrievable job log. This is **not evidence that the test suite executed**, and it is not being reported as a source-test failure or a pass. The local verification script was not executed in this GitHub-connected session.
+
+No real APK/AAB build, real certificate inspection, Play Console upload, Android device/browser/TalkBack validation, restore-on-device interruption test or repository ruleset change was performed. These remain acceptance gates. The six-phase disposition above therefore remains partially complete where it already says runtime, device, external-setting or threat-model acceptance is outstanding.
+
+---
+
+## 2026-11-14 source follow-up — signer-history safety and verification coverage
+
+### Fixes completed
+
+- **Signer-history path safety:** rotation-history reads and writes now walk absolute directory paths with directory file descriptors and refuse symlinked path components. History files are opened with no-follow semantics, checked for regular-file ownership, private permissions and size limits, and written through a same-directory temporary file plus descriptor-relative atomic replacement. Malformed timestamps and action/fingerprint mismatches are rejected.
+- **Signer-history regression coverage:** added checks for a symlinked configuration root, a symlinked history directory, a symlinked history file, malformed timezone-free timestamps, permission modes, and a missing profile history file when the shared directory already exists.
+- **Smoke-test correction:** the installer smoke test previously passed `tools/keystore-manager.sh` to Python's bytecode compiler even though it is a Bash script. It now syntax-compiles every `.py` file under `web/`, `tools/` and `tests/`, plus the extensionless Python AAPT2 compatibility wrapper, and separately checks deployed security/runtime helper files after installation.
+- **Local verification coverage:** the local script now syntax-checks every maintained Bash script and compiles every maintained Python module/test plus the extensionless Python AAPT2 wrapper. Removed a duplicate diagnostics-redaction test invocation.
+
+### Verification boundary
+
+These are source and test-harness changes. The test suites were not executed during this repository-editing pass, so no new test pass is claimed. The remaining non-source acceptance boundaries are unchanged: physical Android/TalkBack and APK hand-off tests, real APK/AAB/certificate validation, restore interruption and post-commit package-manager behavior, and the repository owner's branch-protection settings. The larger behavior-preserving CLI/server/dashboard modularization remains a separate refactor rather than a mixed-in security patch.
+
+
+---
+
+## 2026-11-14 staged server modularization — first extraction
+
+- Extracted diagnostic-export sanitization into `web/diagnostics_export.py`. The module owns secret-key detection, token/URL/path redaction, recursive JSON sanitization and optional repository-metadata removal. The regression suite now imports and tests that module directly instead of loading the full HTTP server.
+- Extracted GitHub Actions run-URL validation and post-dispatch run correlation into `web/workflow_runs.py`. These pure functions remain imported under the server's existing private names, preserving call sites and the server API. The integration test now exercises the extracted functions while retaining its handler-level delayed-cancellation scenario.
+- Added both modules to installer staging, updater required-file validation/compilation/staging, updater rollback/installation fixtures and clean-install smoke assertions. The documentation index now records the modules.
+- This is a behavior-preserving first cut, not the entire modularization backlog. The request handler/job lifecycle, profile state, CLI command groups, and dashboard state/rendering are still coupled to shared runtime state and require separate extraction slices. The CSS and dashboard JavaScript are still single runtime assets.
+- No local test suite was run in this repository-editing pass. Source checks are included in `tools/devconsole-local-checks.sh`, but the changes are not marked test-passing until that script is run in a development environment.
+
+
+## 2026-11-14 generated source-module architecture
+
+- Split the CLI implementation into ordered shell fragments under `bin/cli-src/`, the Python server into ten ordered source sections under `web/server-src/`, dashboard CSS into ordered fragments under `web/styles/`, and dashboard JavaScript into ordered feature sections under `web/studio-src/`.
+- Added `tools/build-devconsole-assets.py` to concatenate the source sections deterministically into the existing `bin/android-devconsole`, `web/server.py`, `web/studio.css` and `web/studio.js` files. The build tool supports atomic `--write` and stale-bundle `--check` modes. The local verification script now runs the bundle parity test; the existing installer/updater still deploy their previous single-file runtime assets.
+- Extracted diagnostics redaction and GitHub Actions run correlation into standalone server helper modules. The server uses them when installed, with an inline compatibility fallback for one-step upgrades from older updaters whose file manifests do not yet know these module names. The installer, current updater and rollback tests deploy the standalone modules.
+- The CLI, server, and dashboard now have ordered maintainable source sections while preserving their existing runtime entry points. The HTTP handler and job lifecycle remain in one Python module/class to preserve shared process state, but its project/profile, artifact/provenance, history, scheduling, read-route, write-route, worker and startup sections can be maintained separately and are parity-checked against the shipped server bundle.
+- The build parity checks and regression tests are committed, but this session did not execute them. No test-pass claim is made.
+
+
+## 2026-11-14 progress estimate — source completion vs acceptance
+
+The percentages below are engineering estimates based on the six-phase disposition above, not automated coverage measurements.
+
+| Phase | Estimated source implementation | Main remaining work |
+|---|---:|---|
+| 1 — Trust boundary and signing | 80% | Android threat-model acceptance; verify same-user execution and signing-consent boundaries on a disposable Termux project |
+| 2 — Gradle, artifacts and provenance | 90% | Real APK/AAB builds, installed SDK signing checks, certificate comparison, bundletool version/hash verification and release-platform acceptance |
+| 3 — Transactional restore | 85% | On-device interruption/low-storage tests; package-manager/JDK/installer effects remain post-commit and are not globally atomic |
+| 4 — Jobs and logs | 90% | Exercise the regression suite against a real local Termux runtime and sustained build output |
+| 5 — Metadata, diagnostics and governance | 85% | Validate diagnostic exports and manual metadata overrides; repository owner must confirm branch-protection/ruleset settings |
+| 6 — UI, resilience and modularization | 85% | Complete TalkBack, Android browser/GPU, responsive and visual acceptance; the source is now split into ordered CLI, server, CSS and JavaScript sections, while the server preserves one runtime module for shared state |
+
+**Overall source implementation estimate: approximately 85%.** The CLI and dashboard now have ordered source sections with a deterministic bundle checker; the server has separately maintained diagnostics-export and workflow-run helpers with an upgrade compatibility path. The remaining server request/job lifecycle is still stateful and has not been fully decomposed.
+
+**End-to-end release acceptance estimate: approximately 60%.** This is lower because the local regression suite has not been executed in this editing environment, and real Android SDK signing/builds, Play Console behavior, restore interruption, physical-device accessibility and owner-controlled repository settings cannot be certified from source edits alone. These are release gates, not unfinished UI/source tasks.
+
+## 2026-11-14 updater validation correction
+
+- A device update attempt on commit `9f69f8e` was correctly stopped during archive validation because `tools/termux_backup.py` contained a malformed exception/function boundary: `except BackupError:` was followed by the joined token `radef _restore_roots`. No staged source replacement occurred; the updater's validation gate prevented installation of the malformed archive.
+- Restored the intended `raise` statement and separated `_restore_roots` into a top-level function.
+- Added an updater regression test that injects malformed Python in `tools/termux_backup.py` and asserts that validation rejects it before replacing installed files or writing a new install-state SHA.
+- The fix and regression are committed to `security-hardening/phase-1-to-6`. The local verification suite and browser tests have not been executed in this session; the regression is present but is not reported as passing.
+
+## 2026-11-14 dashboard JavaScript validation correction
+
+- A second on-device updater attempt on commit `bed9ab2` was correctly stopped because the dashboard bundle contained two malformed empty-string fallbacks in `web/studio-src/00-core.js`. The source had literal backslashes before the quote characters in `catch(()=>\\"\\")`, which made the downloaded JavaScript invalid.
+- Corrected both fallbacks to `catch(()=>"")` and regenerated `web/studio.js` from the ordered source fragments. The generated bundle was verified to be an exact concatenation of the maintained fragments.
+- Added an updater regression that feeds the same escaped-quote corruption to the JavaScript syntax validator and expects rejection.
+- The update validator had prevented the malformed JavaScript from being installed. The corrected files and regression are committed to `security-hardening/phase-1-to-6`.
+- No local test suite or device update was run in this editing pass. The device should retry the update against the new branch head; successful install is not yet claimed.
+
+## 2026-11-14 second dashboard JavaScript syntax correction
+
+- The next device-reported syntax error pinpointed an extra closing parenthesis in both fetch-error fallback expressions in `web/studio-src/00-core.js`. The prior fix removed the escaped quote characters but retained the original extra parenthesis, leaving `catch(()=>\\"\\"));` rather than the valid `catch(()=>"")`.
+- Removed the extra parenthesis in both expressions and regenerated `web/studio.js` from all nine ordered Studio source fragments.
+- Parsed the complete regenerated dashboard bundle with the V8 JavaScript parser. Also confirmed that a negative fixture containing the extra parenthesis is rejected by that parser.
+- Updated the updater regression fixture to cover the actual extra-parenthesis failure observed on the device.
+- The source fix is committed to `security-hardening/phase-1-to-6`. Full updater/device installation and the broader regression suite remain unverified in this session.
+
+## 2026-11-14 Android Termux signer-history path traversal fix
+
+- The Termux runtime log showed `PermissionError: [Errno 13] Permission denied: '/'` in `signer_policy._open_absolute_directory` while `GET /api/state` built the project profile payload. The helper attempted to open filesystem root with `O_RDONLY | O_DIRECTORY | O_NOFOLLOW`, which Android's app sandbox denied even though the app-owned HOME directory was accessible.
+- Updated secure directory traversal to use app-owned anchors when the configured signer-history root is below Termux HOME or its temporary directory (with the Termux prefix as another supported anchor). Every descendant is still opened component-by-component with `O_NOFOLLOW` using the existing directory descriptor; absolute paths outside those anchors retain filesystem-root traversal.
+- The helper now also verifies the opened configuration root is owned by the current user.
+- Added a regression test simulating an inaccessible filesystem root while confirming signer-history read/write succeeds from HOME and symlinked HOME descendants remain rejected.
+- This fix addresses the reported `/api/state` connection drop without changing project profiles, trust records, signer pins, keystores or build files. The Termux device and full local suite have not yet been rerun after the fix.
+
+
+## 2026-11-14 Studio UI density and progressive-disclosure pass
+
+- Removed the heavy outer Workspace tools panel background and flattened nested settings blocks so the individual actions remain the visual focus.
+- Moved the Gradle/module/application-ID pre-build estimate into a closed-by-default project-details disclosure; kept branch, build-copy and trust state visible with shorter labels.
+- Reduced Java settings to a compact readiness row. Manual selection and compatibility diagnostics are behind a disclosure, which opens automatically when custom selection or a JDK repair/install is needed.
+- Simplified validation help so routine build screens no longer print internal Gradle task names.
+- Made configured Release signing compact and collapsible; the setup form opens automatically when no keystore is configured or replacement is in progress. Publisher fingerprint and key-rotation history are grouped under a separate disclosure inside Release signing, and an invalid pin opens it for review.
+- Updated the generated Studio JS/CSS bundles alongside their source fragments. No Android build or device-side UI test was run for this presentation-only pass.
+
+
+## 2026-11-16 backup and restore cancellation
+
+- Added a Cancel control to the shared operation dock for local/GitHub backup and local/GitHub restore jobs. It appears only while the exact job is queued or running, requires a confirmation, requests cancellation through the existing per-job API, and remains in a **Stopping…** state until the process reaches a terminal state. The minimized progress bubble can be expanded to access the control.
+- Backup interruption now removes partial encrypted output. Restore interruption is handled by the restore helper's write-ahead transaction: a cancellation during live-file apply triggers rollback. The server deliberately does not escalate backup/restore cancellation to SIGTERM/SIGKILL while that cleanup is in progress. Package installation and DevConsole reinstall steps occur after the file transaction commits and are not globally reversible.
+- Added server-side cancellation coverage for all four backup/restore actions, a browser interaction test for backup and restore Cancel confirmations, and a restore-transaction regression that injects KeyboardInterrupt during file application. Added a backup-encryption interruption regression to verify partial output cleanup.
+- Regenerated the ordered server and Studio runtime bundles and checked their parity with the maintained source fragments. The local test suite and real Android device cancellation/rollback behavior still require execution on the target Termux installation; no CI run was started during this editing pass.

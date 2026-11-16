@@ -70,7 +70,17 @@ class ProjectImportTests(unittest.TestCase):
                     (app / "build.gradle.kts").write_text(
                         'plugins { id("com.android.application") }\\n'
                         'android { namespace = "com.betawatch.app"\\n'
-                        'defaultConfig { applicationId = "com.betawatch.app" } }\\n'
+                        'defaultConfig { applicationId = "com.betawatch.app"\\n'
+                        'versionName = "1.4.2"\\n'
+                        'versionCode = 10402 }\\n'
+                        'productFlavors {\\n'
+                        ' free { dimension = "tier" }\\n'
+                        ' paid { dimension = "tier" }\\n'
+                        '}\\n'
+                        'buildTypes {\\n'
+                        ' debug {}\\n'
+                        ' release {}\\n'
+                        '} }\\n'
                     )
                 elif repo.endswith("/PodLink"):
                     (dest / "build.sh").write_text(
@@ -117,11 +127,37 @@ class ProjectImportTests(unittest.TestCase):
         self.assertTrue(repositories[0]["is_private"])
         self.assertEqual(repositories[0]["default_branch"], "main")
 
+    def test_static_metadata_does_not_evaluate_dynamic_gradle_expressions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            module = Path(temp)
+            source = "\n".join((
+                'defaultConfig {',
+                ' versionName = libs.versions.app.get()',
+                ' versionCode = computedVersion',
+                '}',
+                'productFlavors {',
+                ' demo {}',
+                ' production {}',
+                '}',
+                'buildTypes {',
+                ' debug {}',
+                ' release {}',
+                '}',
+            ))
+            (module / "build.gradle.kts").write_text(source, encoding="utf-8")
+            metadata = importer._static_android_metadata(module)
+        self.assertEqual(metadata["version_name"], "")
+        self.assertEqual(metadata["version_code"], "")
+        self.assertEqual(metadata["version_name_confidence"], "unknown")
+        self.assertEqual(metadata["version_code_confidence"], "unknown")
+        self.assertEqual(metadata["flavor_candidates"], ["demo", "production"])
+        self.assertEqual(metadata["build_type_candidates"], ["debug", "release"])
+
     def test_beta_watch_import_creates_profile_with_detected_android_settings(self):
         progress = []
         result = importer.import_repository(self.config, "kullurumanoj/BetaWatch", emit=progress.append)
         self.assertTrue(any("Receiving objects:" in line for line in progress), progress)
-        self.assertTrue(any("Android project detected" in line for line in progress), progress)
+        self.assertTrue(any("Static project estimate: module app " in line for line in progress), progress)
         profile = self.config / "profiles" / "betawatch.conf"
         content = profile.read_text(encoding="utf-8")
         self.assertEqual(result["name"], "Beta Watch")
@@ -130,6 +166,16 @@ class ProjectImportTests(unittest.TestCase):
         self.assertIn("APK_RELATIVE_PATH=app/build/outputs/apk/debug/app-debug.apk", content)
         self.assertIn("RELEASE_APK_RELATIVE_PATH=app/build/outputs/apk/release/app-release.apk", content)
         self.assertIn("ANDROID_PACKAGE=com.betawatch.app", content)
+        self.assertIn("ANDROID_VERSION_NAME=1.4.2", content)
+        self.assertIn("ANDROID_VERSION_CODE=10402", content)
+        self.assertEqual(importer._profile_assignment(profile, "ANDROID_VERSION_NAME_SOURCE"), "build.gradle.kts literal defaultConfig.versionName")
+        self.assertEqual(importer._profile_assignment(profile, "ANDROID_VERSION_CODE_SOURCE"), "build.gradle.kts literal defaultConfig.versionCode")
+        self.assertEqual(importer._profile_assignment(profile, "ANDROID_FLAVOR_CANDIDATES"), "free,paid")
+        self.assertEqual(importer._profile_assignment(profile, "ANDROID_BUILD_TYPE_CANDIDATES"), "debug,release")
+        self.assertEqual(result["version_name_confidence"], "high")
+        self.assertEqual(result["version_code_confidence"], "high")
+        self.assertEqual(result["flavor_candidates"], ["free", "paid"])
+        self.assertEqual(result["build_type_candidates"], ["debug", "release"])
         self.assertIn("GITHUB_REPO=kullurumanoj/BetaWatch", content)
         self.assertIn("GITHUB_SIGNING_ENVIRONMENT=production-release", content)
         self.assertEqual((self.config / "active-profile").read_text().strip(), str(profile))
@@ -141,6 +187,10 @@ class ProjectImportTests(unittest.TestCase):
         profile = self.config / "profiles" / "podlink.conf"
         content = profile.read_text(encoding="utf-8")
         self.assertEqual(result["application_id"], "io.auralink.podlink")
+        self.assertEqual(result["application_id_source"], "README.md declaration")
+        self.assertEqual(result["application_id_confidence"], "low")
+        self.assertEqual(result["module_detection_confidence"], "low")
+        self.assertIn("literal defaultConfig version values", result["prebuild_metadata_note"])
         self.assertIn("GRADLE_PROJECT_DIR=.build-source/PodLink", content)
         self.assertIn("GRADLE_PREPARE_SCRIPT=build.sh", content)
         self.assertIn("GRADLE_PREPARE_ARGS=--extract-only", content)

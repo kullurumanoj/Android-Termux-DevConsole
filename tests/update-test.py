@@ -17,6 +17,10 @@ FILES = {
     "bin/android-devconsole": b"#!/usr/bin/env bash\nset -e\necho updated\n",
     "web/server.py": b"APP_VERSION = 'updated'\n",
     "web/project_import.py": b"PROJECT_IMPORT_VALID = True\n",
+    "web/project_security.py": b"PROJECT_SECURITY_VALID = True\n",
+    "web/signer_policy.py": b"SIGNER_POLICY_VALID = True\n",
+    "web/diagnostics_export.py": b"DIAGNOSTICS_EXPORT_VALID = True\n",
+    "web/workflow_runs.py": b"WORKFLOW_RUNS_VALID = True\n",
     "web/index.html": b'<!doctype html><html><head><link rel="stylesheet" href="/studio.css"></head><body><script src="/studio.js" defer></script>updated</body></html>',
     "web/studio.css": b"body{color:#000}\n",
     "web/studio.js": b"const updated = true;\n",
@@ -223,6 +227,53 @@ class UpdateSupportTests(unittest.TestCase):
                 lambda _line: None,
             )
 
+    @unittest.skipUnless(__import__("shutil").which("node"), "Node.js is unavailable")
+    def test_javascript_validation_rejects_escaped_empty_string_corruption(self):
+        malformed = r'async function check(){const message=await response.text().catch(()=>""));}'
+        with self.assertRaisesRegex(updater.UpdateError, "JavaScript failed syntax validation"):
+            updater._validate_javascript_sources(
+                malformed,
+                "self.addEventListener('fetch', () => {}); // offline.html",
+                lambda _line: None,
+            )
+
+    def test_apply_update_rejects_invalid_backup_python_before_replacing_installed_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            cli = root / "bin" / "android-devconsole"
+            web = root / "share" / "web"
+            server = web / "server.py"
+            html = web / "index.html"
+            update = web / "update_support.py"
+            state = root / "config" / "install-state"
+            cli.parent.mkdir(parents=True)
+            web.mkdir(parents=True)
+            state.parent.mkdir(parents=True)
+            cli.write_text("OLD_CLI")
+            server.write_text("OLD_SERVER")
+            html.write_text("<!doctype html><title>Old dashboard</title>")
+            update.write_text("OLD_UPDATER")
+            state.write_text(
+                "UPDATE_BRANCH=main" + chr(10) + "INSTALLED_SHA=" + "b" * 40 + chr(10)
+            )
+
+            invalid_files = dict(FILES)
+            invalid_files["tools/termux_backup.py"] = b"def broken(:" + bytes([10])
+            latest = {"sha": SHA, "date": "", "message": "Update", "url": ""}
+            with patch.object(updater, "_latest_commit", return_value=latest):
+                with patch.object(updater, "_request", return_value=make_archive(invalid_files)):
+                    with self.assertRaisesRegex(updater.UpdateError, "downloaded update failed validation"):
+                        updater.apply_update(
+                            cli, server, html, update, state, "main", SHA, lambda _line: None
+                        )
+
+            self.assertEqual(cli.read_text(), "OLD_CLI")
+            self.assertEqual(server.read_text(), "OLD_SERVER")
+            self.assertEqual(html.read_text(), "<!doctype html><title>Old dashboard</title>")
+            self.assertEqual(update.read_text(), "OLD_UPDATER")
+            self.assertIn("INSTALLED_SHA=" + "b" * 40, state.read_text())
+            self.assertFalse((web / "tools").exists())
+
     def test_apply_update_rolls_back_new_files_after_state_write_failure(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -239,6 +290,10 @@ class UpdateSupportTests(unittest.TestCase):
             server.write_text("OLD_SERVER")
             update.write_text("OLD_UPDATER")
             (web / "project_import.py").write_text("OLD_PROJECT_IMPORT")
+            (web / "project_security.py").write_text("OLD_PROJECT_SECURITY")
+            (web / "signer_policy.py").write_text("OLD_SIGNER_POLICY")
+            (web / "diagnostics_export.py").write_text("OLD_DIAGNOSTICS_EXPORT")
+            (web / "workflow_runs.py").write_text("OLD_WORKFLOW_RUNS")
             old_html = "<!doctype html><title>Old dashboard</title>"
             html.write_text(old_html)
             state.write_text("UPDATE_BRANCH=main\nINSTALLED_SHA=" + "b" * 40 + "\n")
@@ -263,6 +318,10 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(update.read_text(), "OLD_UPDATER")
             self.assertEqual(html.read_text(), old_html)
             self.assertEqual((web / "project_import.py").read_text(), "OLD_PROJECT_IMPORT")
+            self.assertEqual((web / "project_security.py").read_text(), "OLD_PROJECT_SECURITY")
+            self.assertEqual((web / "signer_policy.py").read_text(), "OLD_SIGNER_POLICY")
+            self.assertEqual((web / "diagnostics_export.py").read_text(), "OLD_DIAGNOSTICS_EXPORT")
+            self.assertEqual((web / "workflow_runs.py").read_text(), "OLD_WORKFLOW_RUNS")
             for name in ("studio.css", "studio.js", "offline.html", "sw.js", "manifest.webmanifest", "app-icon.svg"):
                 self.assertFalse((web / name).exists(), name)
             self.assertFalse((web / "tools" / "gradle_distribution.py").exists())
@@ -284,6 +343,8 @@ class UpdateSupportTests(unittest.TestCase):
             service_worker = web / "sw.js"
             update_support = web / "update_support.py"
             project_import = web / "project_import.py"
+            project_security = web / "project_security.py"
+            signer_policy = web / "signer_policy.py"
             manifest = web / "manifest.webmanifest"
             app_icon = web / "app-icon.svg"
             gradle_distribution = web / "tools" / "gradle_distribution.py"
@@ -323,6 +384,10 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(service_worker.read_bytes(), FILES["web/sw.js"])
             self.assertEqual(update_support.read_bytes(), FILES["web/update_support.py"])
             self.assertEqual(project_import.read_bytes(), FILES["web/project_import.py"])
+            self.assertEqual(project_security.read_bytes(), FILES["web/project_security.py"])
+            self.assertEqual(signer_policy.read_bytes(), FILES["web/signer_policy.py"])
+            self.assertEqual((web / "diagnostics_export.py").read_bytes(), FILES["web/diagnostics_export.py"])
+            self.assertEqual((web / "workflow_runs.py").read_bytes(), FILES["web/workflow_runs.py"])
             self.assertEqual(manifest.read_bytes(), FILES["web/manifest.webmanifest"])
             self.assertEqual(app_icon.read_bytes(), FILES["web/app-icon.svg"])
             self.assertEqual(gradle_distribution.read_bytes(), FILES["tools/gradle_distribution.py"])

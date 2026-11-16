@@ -15,6 +15,10 @@ class StudioAuditRegressionTests(unittest.TestCase):
         cls.css = (ROOT / "web/studio.css").read_text(encoding="utf-8")
         cls.server = (ROOT / "web/server.py").read_text(encoding="utf-8")
         cls.design = (ROOT / "docs/STUDIO-DESIGN-SYSTEM.md").read_text(encoding="utf-8")
+        cls.core = (ROOT / "web/studio-src/00-core.js").read_text(encoding="utf-8")
+        cls.jobs = (ROOT / "web/studio-src/30-jobs-and-jdk.js").read_text(encoding="utf-8")
+        cls.backup = (ROOT / "web/studio-src/50-updates-signing-backup.js").read_text(encoding="utf-8")
+        cls.bindings = (ROOT / "web/studio-src/70-bindings-and-startup.js").read_text(encoding="utf-8")
 
     def test_workflow_stepper_uses_prepare(self):
         self.assertIn('data-step="3"', self.html)
@@ -58,6 +62,17 @@ class StudioAuditRegressionTests(unittest.TestCase):
         handler = self.js[start:end]
         self.assertRegex(handler, r"finally\s*\{[^}]*\$\(\"ghStorePassword\"\)\.value=\"\";[^}]*\$\(\"ghKeyPassword\"\)\.value=\"\";")
         self.assertIn('catch(e){notify(e.message);}', handler)
+
+    def test_each_top_level_panel_uses_only_one_outer_outline(self):
+        import re
+        shells = re.findall(r'<main class="panel(?: hidden)?" id="([^"]+)"', self.html)
+        self.assertEqual(shells, ["workspace-content", "utilities-content"])
+        for shell in shells:
+            selector = f"#{shell}.panel::before"
+            self.assertIn(selector, self.css)
+            rule = self.css.split(selector, 1)[1].split("}", 1)[0]
+            self.assertIn("content:none!important", rule)
+            self.assertIn("display:none!important", rule)
 
     def test_glass_layers_have_depth_and_fallback(self):
         self.assertIn("--dc-glass-bg", self.css)
@@ -120,6 +135,147 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertNotIn('"pid": os.getpid()', health)
         self.assertNotIn('"uptime_seconds":', health)
         self.assertIn('"active_project_jobs": active_jobs', health)
+
+    def test_release_artifacts_are_validated_before_download(self):
+        self.assertIn("def _validate_job_artifact", self.server)
+        self.assertIn('"tools" / "artifact_validation.py"', self.server)
+        self.assertIn('"--require-signature", "--require-metadata", "--require-release-tools"', self.server)
+        self.assertIn("validation_state", self.server)
+        self.assertIn("validationState", self.js)
+
+    def test_manual_metadata_override_is_profile_scoped_and_validated(self):
+        self.assertIn('if path=="/api/profile/metadata":', self.server)
+        self.assertIn("user-verified manual override", self.server)
+        self.assertIn("project-metadata-editor", self.js)
+        self.assertIn("Save verified metadata", self.js)
+        self.assertIn("manual overrides", self.js.lower())
+
+    def test_dashboard_bindings_reference_existing_html_ids(self):
+        html_ids = set(re.findall(r'\bid="([^"]+)"', self.html))
+        binding_ids = set(re.findall(r'\$\("([^"]+)"\)', self.bindings))
+        self.assertEqual(sorted(binding_ids - html_ids), [])
+        for action, button_id in (
+            ("backup-local", "backupLocalButton"),
+            ("backup-github", "backupGithubButton"),
+            ("restore-local", "restoreLocalButton"),
+            ("restore-github", "restoreGithubButton"),
+        ):
+            self.assertIn(f'bindBackupAction("{action}","{button_id}")', self.bindings)
+
+    def test_backup_uses_a_consistent_backup_icon_not_the_security_shield(self):
+        self.assertIn('<symbol id="i-backup"', self.html)
+        backup_tools = self.html.split('id="openBackupTools"', 1)[1].split("</button>", 1)[0]
+        create_backup = self.html.split('id="backupCreateHeading"', 1)[0].rsplit('<details class="card backup-flow-card"', 1)[-1]
+        progress_bubble = self.html.split('id="operationBubble"', 1)[1].split("</button>", 1)[0]
+        self.assertIn("#i-backup", backup_tools)
+        self.assertIn("#i-backup", create_backup)
+        self.assertIn("#i-backup", progress_bubble)
+        self.assertIn('id="openDeviceTools"', self.html)
+        device_tools = self.html.split('id="openDeviceTools"', 1)[1].split("</button>", 1)[0]
+        self.assertIn("#i-shield", device_tools)
+        restore_backup = self.html.split('id="backupRestoreHeading"', 1)[0].rsplit('<details class="card backup-flow-card"', 1)[-1]
+        self.assertIn("#i-refresh", restore_backup)
+
+
+    def test_backup_orb_centers_percentage_over_watermark_and_progress_ring(self):
+        self.assertIn('style.setProperty("--backup-progress",percent+"%")', self.core)
+        self.assertIn('style.setProperty("--backup-progress","0%")', self.core)
+        self.assertIn('Final backup orb: centered percentage over a visible watermark icon.', self.css)
+        self.assertIn('conic-gradient(var(--backup-status-color,var(--accent)) var(--backup-progress,0%)', self.css)
+        self.assertIn('.operation-bubble-icon{', self.css)
+        self.assertIn('opacity:.30;pointer-events:none;', self.css)
+        self.assertIn('z-index:2;display:block;min-width:0;height:auto;padding:0;', self.css)
+        self.assertIn('font-size:21px;font-weight:950', self.css)
+        self.assertIn('.operation-bubble-copy,', self.css)
+
+    def test_backup_minimized_indicator_is_compact_and_status_aware(self):
+        self.assertIn('function syncBackupBubbleStatus(status)', self.core)
+        self.assertIn('bubble.dataset.state=state', self.core)
+        self.assertIn('label+". "+(percent.textContent||"0%")', self.core)
+        self.assertIn('if(["failed","cancelled","interrupted"].includes(d.dataset.state)&&!terminal)return;', self.core)
+        self.assertIn('#operationDock[data-purpose="backup"][data-compact="true"]', self.css)
+        self.assertIn('.operation-bubble[data-state="failed"]', self.css)
+        self.assertIn('.operation-bubble[data-state="completed"]', self.css)
+
+    def test_backup_job_can_be_polled_while_another_job_is_active(self):
+        sources = self.core + self.jobs + self.backup + self.bindings
+        self.assertIn("const pollingJobs=new Map();", self.core)
+        poll_start = self.jobs.index("async function pollJob(jobId,purpose)")
+        loop_start = self.jobs.index("async function pollJobLoop(jobId,purpose)", poll_start)
+        restore_start = self.jobs.index("async function restoreBuildProgress()", loop_start)
+        poll_wrapper = self.jobs[poll_start:loop_start]
+        poll_loop = self.jobs[loop_start:restore_start]
+        self.assertIn("pollingJobs.get(jobId)", poll_wrapper)
+        self.assertIn("pollingJobs.set(jobId,pending)", poll_wrapper)
+        self.assertIn("pollingJobs.delete(jobId)", poll_wrapper)
+        self.assertNotIn("Another operation is already being monitored.", sources)
+        self.assertNotIn("pollingJobId", sources)
+        self.assertNotIn('lastJobId="";lastJobPurpose=activeOperationPurpose;lastLog=""', self.core)
+        self.assertIn('activeOperationJobId="";mountOperationDock(activeOperationPurpose)', self.core)
+        self.assertIn('if(purpose==="build"){\n   activeJob=started.job_id;lastJobId=started.job_id;lastJobPurpose="build";lastLog="";', self.jobs)
+        self.assertNotIn('lastJobPurpose=purpose;lastLog=""', self.jobs)
+        self.assertIn('if(serverReportsActive)pollJob(jobId,"build")', self.jobs)
+        self.assertRegex(self.backup, r'if\(active\)\s*\{\s*pollJob\(jobId,"backup"\)')
+        self.assertIn('if(!job||purpose==="build"||purpose!==activeOperationPurpose)return;', self.core)
+        self.assertIn("if(job.id&&job.id!==activeOperationJobId)return;", self.core)
+        self.assertIn('function operationFailure(message,unknown=false,purpose=activeOperationPurpose,jobId="")', self.core)
+        self.assertIn('operationFailure(error.message,true,"backup",jobId)', self.backup)
+        self.assertIn("operationFailure(error.message,true,purpose,jobId)", self.jobs)
+        self.assertIn("function bindBackupAction(action,buttonId)", self.backup)
+        self.assertIn('bindBackupAction("backup-local","backupLocalButton")', self.bindings)
+        self.assertIn('bindBackupAction("backup-github","backupGithubButton")', self.bindings)
+        self.assertIn("pollingJobs.get(jobId)", self.js)
+        self.assertIn("if(serverReportsActive)pollJob(jobId,\"build\")", self.js)
+        self.assertRegex(self.js, r'if\(active\)\s*\{\s*pollJob\(jobId,"backup"\)')
+        self.assertNotIn('lastJobPurpose="backup"', self.backup)
+        self.assertNotIn("lastJobId=jobId", self.backup)
+        self.assertIn('lastJobId=jobId;lastJobPurpose="build";lastBuildJobId=jobId;', poll_loop)
+        self.assertIn('if(purpose==="build")lastLog=job.output||lastLog;', self.jobs)
+        self.assertIn('if(purpose==="build")lastLog=job.output||lastLog;', self.js)
+        self.assertIn('job=(await api("/api/jobs/"+encodeURIComponent(jobId))).job;', self.backup)
+        self.assertIn('updateOperation(job,"backup");', self.backup)
+        self.assertIn("if(serverReportsActive)pollJob(jobId,\"build\")", self.js)
+        self.assertIn('}else pollJob(jobId,"build")', self.js)
+
+    def test_password_fields_have_accessible_in_field_visibility_controls(self):
+        init = (ROOT / "web/studio-src/80-init.js").read_text(encoding="utf-8")
+        password_inputs = re.findall(r'<input\b[^>]*\btype="password"[^>]*>', self.html)
+        self.assertGreaterEqual(len(password_inputs), 10)
+        self.assertIn("function enhancePasswordInput(input)", init)
+        self.assertIn("root.querySelectorAll('input[type=\"password\"]')", init)
+        self.assertIn("new MutationObserver", init)
+        self.assertIn('button.className="password-toggle"', init)
+        self.assertIn('button.setAttribute("aria-pressed","false")', init)
+        self.assertIn('button.setAttribute("aria-label",visible?"Hide password":"Show password")', init)
+        self.assertIn('wrapper.addEventListener("focusout"', init)
+        self.assertIn(".password-field>input", self.css)
+        self.assertIn(".password-toggle:focus-visible", self.css)
+
+    def test_backup_screen_is_compact_and_backup_management_is_reachable(self):
+        backup = self.html.split('id="backupView"', 1)[1].split('id="guideView"', 1)[0]
+        for element_id in (
+            "backupSnapshotManager", "backupSnapshotSummary", "backupSnapshotLocation",
+            "backupSnapshotList", "refreshBackupSnapshots",
+        ):
+            self.assertIn(f'id="{element_id}"', backup)
+        self.assertNotIn("backup-inventory", backup)
+        self.assertNotIn("backup-restore-technical", backup)
+        self.assertNotIn("toolchainDoctorDetails", backup)
+        self.assertNotIn("backup-recovery-details", backup)
+        self.assertIn("Keep your backup passphrase safe", backup)
+        self.assertIn('select.textContent="Restore"', self.backup)
+        self.assertIn('remove.textContent="Delete"', self.backup)
+        self.assertIn('api("/api/backup/delete"', self.backup)
+        self.assertIn('remove.disabled=backupManagementBusy', self.backup)
+        self.assertIn('feedback.textContent=label+" completed."', self.backup)
+        self.assertNotIn("output.slice(-1800)", self.backup)
+        self.assertIn("A GitHub Release copy is not affected", self.backup)
+        self.assertIn('loadBackupSnapshots(true)', self.bindings)
+        self.assertIn('$("refreshBackupSnapshots").onclick=()=>loadBackupSnapshots()', self.bindings)
+        self.assertIn('if path == "/api/backup/delete":', self.server)
+        self.assertIn("def _delete_backup_snapshot(", self.server)
+        self.assertIn("Create, restore or delete encrypted backups", backup)
+        self.assertIn("checksum.unlink()", self.server)
 
     def test_design_system_documents_glass_and_trust_boundary(self):
         self.assertIn("### Glass surfaces", self.design)

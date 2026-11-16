@@ -28,7 +28,8 @@
 <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5m4-1v5l3 2"/></symbol>
 <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16m-10 4v7m4-7v7M6 7l1 14h10l1-14M9 7V4h6v3"/></symbol>
 <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></symbol>
-<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 20 6v5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+<symbol id="i-backup" viewBox="0 0 24 24"><ellipse cx="9" cy="5" rx="6" ry="2.5"/><path d="M3 5v10c0 1.4 2.7 2.5 6 2.5 1.1 0 2.2-.1 3.1-.4"/><path d="M3 10c0 1.4 2.7 2.5 6 2.5 1.1 0 2.2-.1 3.1-.4"/><path d="M18 20V9m-4 4 4-4 4 4"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 20 6v5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z"/><path d="m9 12 2 2 4-4"/></symbol>
 <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol><symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5m7 7-7-7 7-7"/></symbol>
 <symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 7v14m0-14C10.5 5.5 8.5 5 5 5H3v14h3c2.5 0 4.5.5 6 2m0-14c1.5-1.5 3.5-2 7-2h2v14h-3c-2.5 0-4.5.5-6 2"/></symbol>
 <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></symbol>
@@ -49,18 +50,18 @@
 </header>
 <section class="updatebar" id="studioUpdates" aria-label="DevConsole source updates">
  <div class="updatebar-top">
-  <div class="update-intro"><div class="update-title">DevConsole</div><div class="update-copy" id="updateText" aria-live="polite">Checking for updates…</div></div>
+  <div class="update-intro"><div class="update-title">Studio source</div><div class="update-copy" id="updateText" aria-live="polite">Checking for updates…</div></div>
   <div class="updatebar-actions" aria-label="DevConsole update actions">
    <button class="btn secondary small" id="checkUpdates" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Check</button>
    <button class="btn green small hidden" id="applyUpdate" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Update</button>
    <details class="update-controls">
-    <summary aria-label="Manage DevConsole source and updates">Manage</summary>
+    <summary aria-label="Choose another DevConsole source branch">Other source</summary>
     <div class="update-controls-body">
      <div class="update-actions">
       <div class="branch-picker" id="updateBranchPicker">
        <button class="branch-picker-trigger" id="updateBranch" type="button" aria-label="DevConsole source branch" aria-haspopup="menu" aria-expanded="false" disabled>
         <svg class="icon branch-trigger-icon" aria-hidden="true"><use href="#i-git-branch"></use></svg>
-        <span class="branch-trigger-copy"><strong id="updateBranchLabel">Loading branches…</strong><small id="updateBranchSubtext">Installed source</small></span>
+        <span class="branch-trigger-copy"><strong id="updateBranchLabel">Loading branches…</strong><small id="updateBranchSubtext">Automatic update track</small></span>
         <svg class="icon branch-trigger-caret" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
        </button>
        <div class="branch-picker-menu hidden" id="updateBranchMenu" role="menu" aria-label="DevConsole source branches">
@@ -113,7 +114,7 @@
 </section>
 <section class="step-panel hidden" id="step2">
  <div class="kicker">Step 2 of 5 · Branch</div><h1 class="heading">Choose a branch</h1>
- <p class="lead">Pick the version of your project you want to build. Your original checkout will not be switched.</p>
+ <p class="lead">Choose the branch you want to build.</p>
  <div class="card branch-refresh-card" role="group" aria-labelledby="branchRefreshTitle">
   <div class="branch-refresh-copy"><strong id="branchRefreshTitle">First, refresh your branches</strong><p class="card-copy">Fetch the latest remote branches for this project. Continue unlocks after the refresh succeeds.</p></div>
   <button class="btn block" id="fetchBranches" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Refresh branches</button>
@@ -128,7 +129,7 @@
 </section>
 <section class="step-panel hidden" id="step3">
  <div class="kicker">Step 3 of 5 · Prepare</div><h1 class="heading">Prepare your project</h1>
- <p class="lead">DevConsole prepares a separate working copy for this build. Your original project folder stays untouched.</p>
+ <p class="lead">Prepare an isolated working copy from the selected branch.</p>
  <div class="card"><div class="row"><div><div class="card-title" id="syncBranch">Selected branch</div><p class="card-copy" id="syncProject">Project</p></div><span class="pill" id="syncState">Not prepared</span></div>
   <div class="stats sync-stats hidden" id="syncStats"><div class="stat"><span>Source version</span><strong id="sourceHead">—</strong></div><div class="stat"><span>Build version</span><strong id="worktreeHead">—</strong></div><div class="stat"><span>Last successful sync</span><time id="syncTimestamp">Never synced</time></div></div>
   <span class="hidden" id="sourceHeadFull">Not available</span><span class="hidden" id="worktreeHeadFull">Not available</span>
@@ -149,40 +150,47 @@
  <section class="card jdk-panel" id="jdkPanel">
   <div class="jdk-heading">
    <div class="jdk-heading-copy">
-    <div class="card-title">Java version</div>
-    <p class="card-copy">DevConsole selects a Java version compatible with this project's Gradle setup. Automatic selection is recommended.</p>
+    <div class="card-title">Java</div>
+    <p class="card-copy">DevConsole chooses a compatible version for this project automatically.</p>
    </div>
    <span class="pill jdk-status" id="jdkStatus">Not checked</span>
   </div>
-  <div class="jdk-settings-grid">
-   <div class="jdk-setting">
-    <label class="section-label" for="jdkSelection">Java selection</label>
-    <select id="jdkSelection"><option value="auto">Automatic (recommended)</option><option value="custom">Choose a version manually</option></select>
+  <details class="technical-disclosure jdk-settings-disclosure">
+   <summary>Change Java settings</summary>
+   <div class="jdk-settings-content">
+    <div class="jdk-settings-grid">
+     <div class="jdk-setting">
+      <label class="section-label" for="jdkSelection">Java version</label>
+      <select id="jdkSelection"><option value="auto">Automatic (recommended)</option><option value="custom">Choose a version manually</option></select>
+     </div>
+     <div class="jdk-setting hidden" id="jdkOverrideBlock">
+      <label class="section-label" for="jdkHomeSelect">Installed Java version</label>
+      <select id="jdkHomeSelect"><option value="">Choose a compatible JDK</option></select>
+     </div>
+    </div>
+    <details class="technical-disclosure jdk-technical">
+     <summary>Compatibility details</summary>
+     <div class="jdk-details" id="jdkDetails" role="status" aria-live="polite">Java compatibility will be checked when this step opens.</div>
+    </details>
+    <div class="jdk-actions">
+     <button class="btn secondary hidden" id="repairJdkManager" type="button">Repair Java tools</button>
+     <button class="btn hidden" id="installCompatibleJdk" type="button">Install Java version</button>
+     <button class="btn secondary hidden" id="saveJdkPreference" type="button">Save Java preference</button>
+    </div>
    </div>
-   <div class="jdk-setting hidden" id="jdkOverrideBlock">
-    <label class="section-label" for="jdkHomeSelect">Installed Java version</label>
-    <select id="jdkHomeSelect"><option value="">Choose a compatible JDK</option></select>
-   </div>
-  </div>
-  <details class="technical-disclosure jdk-technical">
-   <summary>Java compatibility details</summary>
-   <div class="jdk-details" id="jdkDetails" role="status" aria-live="polite">Java compatibility will be checked when this step opens.</div>
   </details>
-  <div class="jdk-actions">
-   <button class="btn secondary hidden" id="repairJdkManager" type="button">Repair Java tools</button>
-   <button class="btn hidden" id="installCompatibleJdk" type="button">Install Java version</button>
-   <button class="btn secondary hidden" id="saveJdkPreference" type="button">Save Java preference</button>
-  </div>
-  <p class="jdk-feedback" id="jdkFeedback" role="status" aria-live="polite">No Java packages are installed without your confirmation.</p>
+  <p class="jdk-feedback" id="jdkFeedback" role="status" aria-live="polite">Java compatibility will be checked when this step opens.</p>
  </section>
  
  <div id="workflowPanel" class="card hidden"><label class="section-label" for="workflowSelect">GitHub Actions workflow</label><select id="workflowSelect"><option value="">Loading workflows…</option></select><div class="workflow-file-inline"><span>Workflow file</span><code class="technical-value" id="workflowFilePath">Select a workflow to see its file path.</code></div><p class="hint" id="workflowHint">GitHub CLI must be installed and authenticated in Termux.</p><button class="btn secondary small" id="reloadWorkflows">Refresh workflows</button></div>
  
  <label class="section-label" for="buildKind">What do you want to build?</label>
  <select id="buildKind"><option value="build">Debug APK</option><option value="validate">Validation (tests, lint and build)</option><option value="release">Release APK · signed</option></select>
- <label class="check-row" id="projectValidationOption"><input id="runProjectValidation" type="checkbox"><span><strong>Run project validation before this build</strong><small id="projectValidationHelp">Runs the project profile's configured Gradle validation tasks first. The build stops if validation fails.</small></span></label>
- <div class="card hidden" id="releaseSigningPanel">
-  <div class="row"><div><div class="card-title">Release signing</div><p class="card-copy">Use the same production key as the installed app.</p></div><span class="pill" id="releaseSigningStatus">Setup required</span></div>
+ <label class="check-row" id="projectValidationOption"><input id="runProjectValidation" type="checkbox"><span><strong>Run extra checks before building</strong><small id="projectValidationHelp">Runs configured checks before the build. The build stops if a check fails.</small></span></label>
+ <details class="card hidden release-signing-panel" id="releaseSigningPanel">
+  <summary class="release-signing-summary"><span class="release-signing-summary-title">Release signing</span><span class="pill" id="releaseSigningStatus">Setup required</span></summary>
+  <div class="release-signing-content">
+  <p class="card-copy">Use the same production key as the app installed on this phone.</p>
   <p class="hint" id="releaseSigningContext">A signed Release APK is required to update an existing release installation.</p>
   <div id="releaseSigningForm">
    <p class="section-label">How do you want to set up release signing?</p>
@@ -225,7 +233,21 @@
    <div class="actions"><button class="btn secondary small" id="useLocalReleaseSigning">Use this key for Release builds</button><button class="btn ghost small" id="saveReleaseKeyToDevice">Save a copy to Android storage</button><button class="btn ghost small" id="replaceReleaseKey">Replace keystore</button></div>
    <p class="hint">Device export is a direct keystore file copy, not an additionally encrypted archive. The private-key entry remains protected by its keystore password; encrypted Backup &amp; Restore is safer for long-term protection.</p>
   </div>
- </div>
+   <details class="signer-pin-panel technical-disclosure" id="signerPinPanel">
+   <summary class="signer-pin-summary"><span>Publisher verification</span><span class="pill" id="signerPinStatus">No publisher pin</span></summary>
+   <div class="signer-pin-content">
+    <div class="card-title" id="signerPinHeading">Expected production signer</div>
+    <p class="card-copy">Optionally save the certificate fingerprint you expect to sign production Release APKs/AABs.</p>
+    <label class="section-label" for="expectedSignerFingerprint">Certificate SHA-256 fingerprint</label>
+    <input class="field" id="expectedSignerFingerprint" type="text" maxlength="95" autocomplete="off" spellcheck="false" placeholder="64 hexadecimal characters (colons optional)">
+    <div class="actions"><button class="btn secondary small" id="saveExpectedSigner" type="button">Save expected signer</button></div>
+    <p class="hint" id="signerPinFeedback" role="status" aria-live="polite">Without a pin, DevConsole can check signature validity but cannot confirm the expected production publisher.</p>
+    <details class="signer-rotation-history"><summary>Key-rotation history</summary><ol id="signerRotationHistory"><li>No signer pin changes recorded.</li></ol></details>
+   </div>
+  </details>
+  </div>
+ </details>
+ 
  <div class="card"><div class="row"><div><div class="card-title" id="executionTitle">On this phone · Online · Debug APK</div><p class="card-copy" id="executionSub">Builds a separate working copy on this phone.</p></div><span class="pill" id="executionBranch">Branch: —</span></div></div>
  <button class="btn block green" id="startBuild" type="button" disabled aria-disabled="true" title="Wait for project JDK compatibility detection."><svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>Start build</button>
  <div class="progress hidden" id="progressPanel" aria-live="off">
@@ -246,7 +268,7 @@
  </div>
  <div class="card" id="artifactResultsCard"><div class="row"><div class="card-title">Build artifacts</div><span class="pill" id="artifactOverviewStatus">Not built</span></div><p class="card-copy" id="artifactOverview">Artifacts produced by the latest successful build appear here.</p>
   <aside class="inline-guidance" id="artifactLearnMore"><div class="inline-guidance-copy"><p>Copy keeps the build output unchanged. Android asks you to confirm installation; a different signing certificate cannot update an installed app.</p></div></aside>
-  <div class="card-title" id="artifactPrimaryLabel">Build artifacts</div>
+  <div class="card-title" id="artifactPrimaryLabel">Available artifacts</div>
   <div class="artifact-grid" id="artifactPrimaryGrid">
    <section class="artifact-entry" id="debugArtifactCard"><div class="artifact-heading"><span class="artifact-icon"><svg class="icon large" aria-hidden="true"><use href="#i-package"></use></svg></span><div class="artifact-heading-copy"><div class="card-title">Debug APK</div><p class="artifact-meta" id="debugArtifactMeta">Not built yet</p></div><span class="pill status-result-warning" id="debugArtifactStatus">Not built</span></div>
     <div class="actions artifact-actions"><button class="btn secondary small" id="installDebug"><svg class="icon small" aria-hidden="true"><use href="#i-package"></use></svg>Install</button><button class="btn secondary small" id="copyDebug"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Copy to Downloads</button></div>
@@ -283,116 +305,93 @@
   <button class="btn secondary small" id="toolsHeaderBack" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-arrow-left"></use></svg>Back to workflow</button>
  </div>
  <section class="utility-view" id="utilityHome">
-  <div class="kicker">Workspace tools</div><h1 class="heading" tabindex="-1">Workspace tools</h1>
+  <div class="kicker">Overview</div><h1 class="heading" tabindex="-1">Workspace tools</h1>
   <p class="lead">Manage your projects, backups, build history and device settings.</p>
   <div class="utility-options">
    <button class="utility-option" id="openGuideTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-book-open"></use></svg></span><span><strong>How to use Studio</strong><small>Step-by-step help for projects, branches, builds, signing and APK installation.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
    <button class="utility-option" id="openDeviceTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-shield"></use></svg></span><span><strong>Device readiness</strong><small>See whether this phone is ready to build and install apps.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
    <button class="utility-option" id="openHistoryTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-history"></use></svg></span><span><strong>Recent builds</strong><small>Find past builds, download artifacts and revisit saved logs.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
    <button class="utility-option" id="openAdvancedTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-sliders"></use></svg></span><span><strong>Advanced settings</strong><small>Configure optional GitHub signing and connection settings.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
-   <button class="utility-option" id="openBackupTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-shield"></use></svg></span><span><strong>Backup &amp; Restore</strong><small>Create or restore an encrypted copy of your Termux development environment.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
+   <button class="utility-option" id="openBackupTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-backup"></use></svg></span><span><strong>Backup &amp; Restore</strong><small>Create, restore or delete encrypted backups of your Termux environment.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
    <button class="utility-option" id="runDevConsoleTests" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-terminal"></use></svg></span><span><strong>DevConsole verification</strong><small>Run the full local DevConsole self-test suite, separate from Android project tests.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
   </div>
   <div class="navrow"><button class="btn secondary" id="returnToWorkflow">Back to workflow</button></div>
  </section>
  <section class="utility-view hidden" id="backupView">
-  <div class="kicker">Workspace tools · Data protection</div><h1 class="heading" tabindex="-1">Backup &amp; Restore</h1>
-  <p class="lead">Create a portable encrypted snapshot manually before uninstalling Termux. Backups are never scheduled or uploaded automatically.</p>
-  <div class="notice warn backup-safety-note">
-   <div class="backup-safety-heading"><strong>Your backup is encrypted</strong><span class="backup-safety-tag">Private by default</span></div>
-   <p>It contains project files and sensitive access material, including signing keys and credentials. Keep your passphrase safe: it cannot be recovered.</p>
-   <details class="backup-inventory">
-    <summary>See what is included and excluded</summary>
-    <div class="backup-inventory-content">
-     <p><strong>Included:</strong> projects and Git history, Termux configuration and package inventory, Android SDK platforms and Build Tools, custom ARM64 AAPT2 and zipalign alternatives, original Google binaries, verified Gradle distributions, Java/Javac selection, GitHub CLI credentials, SSH keys and signing keystores.</p>
-     <p><strong>Excluded:</strong> dependency caches, daemon state, temporary data and generated build outputs.</p>
-     <p><strong>Protection:</strong> local GPG AES-256 encryption, SHA-256 integrity verification and authenticated restore.</p>
-    </div>
-   </details>
-  </div>
-  <details class="card backup-flow-card" id="backupCreateDetails" open aria-labelledby="backupCreateHeading">
+  <div class="kicker">Backups</div><h1 class="heading" tabindex="-1">Backup &amp; Restore</h1>
+  <p class="lead">Create, restore or delete encrypted backups.</p>
+  <div class="notice warn backup-safety-note"><strong>Keep your backup passphrase safe.</strong> It cannot be recovered. Backups contain private project and signing data.</div>
+  <details class="card backup-flow-card" id="backupCreateDetails" aria-labelledby="backupCreateHeading">
    <summary class="backup-flow-summary">
-    <span class="backup-flow-icon"><svg class="icon large" aria-hidden="true"><use href="#i-shield"></use></svg></span>
-    <span class="backup-flow-title"><strong id="backupCreateHeading">Create a backup</strong><small>Save an encrypted copy on your phone or in your private GitHub repository</small></span>
+    <span class="backup-flow-icon"><svg class="icon large" aria-hidden="true"><use href="#i-backup"></use></svg></span>
+    <span class="backup-flow-title"><strong id="backupCreateHeading">Create a backup</strong><small>Save locally or to private GitHub</small></span>
     <span class="backup-flow-chevron" aria-hidden="true">›</span>
    </summary>
    <div class="backup-flow-body">
-    <p class="card-copy">Choose a folder that remains available if Termux is reinstalled. GitHub backup also saves a local copy in this folder.</p>
-    <label class="section-label" for="backupDestinationPath">Save backup to</label>
+    <label class="section-label" for="backupDestinationPath">Save to</label>
     <div class="backup-location-row">
-     <input class="field" id="backupDestinationPath" type="text" placeholder="Default: TermuxPortable in shared storage" autocomplete="off" spellcheck="false">
+     <input class="field" id="backupDestinationPath" type="text" placeholder="Default: TermuxPortable" autocomplete="off" spellcheck="false">
      <button class="btn secondary" id="chooseBackupFolder" type="button">Browse</button>
      <button class="btn ghost" id="backupDefaultFolder" type="button">Default</button>
     </div>
-    <p class="hint">Choose an existing folder or enter a new folder path inside Android shared storage.</p>
-    <label class="section-label" for="backupRepo">Private GitHub repository <span class="optional-label">Optional for local backup</span></label>
-    <input class="field" id="backupRepo" type="text" placeholder="Default: your-account/termux-devconsole-backups" autocomplete="off" spellcheck="false">
-    <label class="section-label" for="backupPassphrase">Create an encryption passphrase</label>
+    <label class="section-label" for="backupRepo">Private GitHub repository <span class="optional-label">For GitHub backup</span></label>
+    <input class="field" id="backupRepo" type="text" placeholder="your-account/termux-devconsole-backups" autocomplete="off" spellcheck="false">
+    <label class="section-label" for="backupPassphrase">Passphrase</label>
     <input class="field" id="backupPassphrase" type="password" autocomplete="new-password" placeholder="At least 12 characters">
     <label class="section-label" for="backupPassphraseConfirm">Confirm passphrase</label>
-    <input class="field" id="backupPassphraseConfirm" type="password" autocomplete="new-password" placeholder="Enter it again">
+    <input class="field" id="backupPassphraseConfirm" type="password" autocomplete="new-password" placeholder="Re-enter passphrase">
     <div class="actions backup-primary-actions">
      <button class="btn secondary" id="backupLocalButton" type="button">Create local backup</button>
-     <button class="btn green" id="backupGithubButton" type="button">Back up to private GitHub</button>
+     <button class="btn green" id="backupGithubButton" type="button">Back up to GitHub</button>
     </div>
-    <p class="hint" id="backupCreateFeedback" role="status" aria-live="polite">Both actions are manual. GitHub backup creates a private repository when needed and refuses to upload if it is public.</p>
+    <p class="hint" id="backupCreateFeedback" role="status" aria-live="polite"></p>
    </div>
   </details>
+
   <details class="card backup-flow-card" id="backupRestoreDetails" aria-labelledby="backupRestoreHeading">
    <summary class="backup-flow-summary">
     <span class="backup-flow-icon backup-restore-icon"><svg class="icon large" aria-hidden="true"><use href="#i-refresh"></use></svg></span>
-    <span class="backup-flow-title"><strong id="backupRestoreHeading">Restore a backup</strong><small>Recover your Termux environment from an encrypted snapshot</small></span>
+    <span class="backup-flow-title"><strong id="backupRestoreHeading">Restore a backup</strong><small>Restore from local storage or GitHub</small></span>
     <span class="backup-flow-chevron" aria-hidden="true">›</span>
    </summary>
    <div class="backup-flow-body">
-    <p class="card-copy">Choose a saved snapshot and enter the passphrase used when it was created. DevConsole verifies the archive before restoring files.</p>
-    <label class="section-label" for="backupLocalPath">Local backup file or folder</label>
+    <label class="section-label" for="backupLocalPath">Selected local backup file</label>
     <div class="backup-location-row">
-     <input class="field" id="backupLocalPath" type="text" placeholder="Default: newest snapshot in TermuxPortable" autocomplete="off" spellcheck="false">
+     <input class="field" id="backupLocalPath" type="text" placeholder="Choose Restore from Saved backups, or enter an exact archive path" autocomplete="off" spellcheck="false">
      <button class="btn secondary" id="chooseRestoreFolder" type="button">Browse</button>
     </div>
-    <p class="hint">Choose a snapshot file or a folder. When a folder is selected, DevConsole uses its newest snapshot.</p>
-    <label class="section-label" for="backupGithubTag">GitHub backup release tag <span class="optional-label">Optional</span></label>
-    <input class="field" id="backupGithubTag" type="text" placeholder="Blank uses the newest published backup" autocomplete="off" spellcheck="false">
-    <label class="section-label" for="backupRestorePassphrase">Backup passphrase</label>
-    <input class="field" id="backupRestorePassphrase" type="password" autocomplete="current-password" placeholder="Enter the original passphrase">
+    <label class="section-label" for="backupGithubTag">GitHub release tag <span class="optional-label">Optional</span></label>
+    <input class="field" id="backupGithubTag" type="text" placeholder="Blank uses the latest backup" autocomplete="off" spellcheck="false">
+    <label class="section-label" for="backupRestorePassphrase">Passphrase</label>
+    <input class="field" id="backupRestorePassphrase" type="password" autocomplete="current-password" placeholder="Original backup passphrase">
     <div class="actions backup-primary-actions">
      <button class="btn secondary" id="restoreLocalButton" type="button">Restore local backup</button>
      <button class="btn amber" id="restoreGithubButton" type="button">Restore from GitHub</button>
     </div>
-    <p class="hint" id="backupRestoreFeedback" role="status" aria-live="polite">For GitHub restore, sign in with <code>gh auth login</code> first. You can also use <code>android-devconsole restore github</code> from a fresh Termux install.</p>
-    <details class="technical-disclosure backup-restore-technical">
-     <summary>How restore is verified</summary>
-     <p>DevConsole checks the SHA-256 checksum and GPG authentication before writing files. The Android SDK is restored into a staging directory and checked against its manifest and native-tool hashes before a rollback-aware swap. Saved packages are reinstalled from current repositories; package versions are not pinned to historical builds.</p>
-    </details>
-    <details class="technical-disclosure backup-doctor-details" id="toolchainDoctorDetails">
-     <summary>Run a post-restore toolchain check</summary>
-     <div class="backup-doctor-content">
-      <div class="card-title" id="toolchainDoctorHeading">Development tools check</div>
-      <p class="card-copy">Checks Java, Android SDK components, Build Tools, AAPT2, zipalign, apksigner, D8 and cached Gradle distributions. It does not download a Gradle distribution automatically.</p>
-      <div class="actions"><button class="btn secondary" id="doctorToolchainButton" type="button">Check development tools</button></div>
-      <p class="hint" id="doctorToolchainFeedback" role="status" aria-live="polite">For a project-specific build test, use <code>android-devconsole doctor --toolchain --project PATH --build-test</code> in Termux.</p>
-     </div>
-    </details>
-    <details class="technical-disclosure backup-recovery-details">
-     <summary>Recovery after reinstalling Termux</summary>
-     <p>Before uninstalling Termux, confirm that the encrypted archive and the copied <code>termux_backup.py</code> restore utility are both present in Android shared storage. Reinstall Termux, run <code>termux-setup-storage</code>, install <code>python</code> and <code>gnupg</code>, then run <code>python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local</code>. The restore utility works without the cached dashboard, a DevConsole clone or GitHub login. Also verify the GitHub Release when using GitHub backup.</p>
-    </details>
+    <p class="hint" id="backupRestoreFeedback" role="status" aria-live="polite"></p>
    </div>
   </details>
+  <section class="card backup-saved-panel" id="backupSnapshotManager" aria-labelledby="backupSnapshotHeading">
+   <div class="backup-saved-heading">
+    <div><strong id="backupSnapshotHeading">Saved backups</strong><small id="backupSnapshotSummary" role="status" aria-live="polite">Loading…</small></div>
+    <button class="btn ghost small" id="refreshBackupSnapshots" type="button">Refresh</button>
+   </div>
+   <small class="backup-snapshot-location" id="backupSnapshotLocation">TermuxPortable · shared storage</small>
+   <div class="backup-snapshot-list" id="backupSnapshotList" aria-live="polite"><p class="hint">Loading saved backups…</p></div>
+  </section>
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
  </section>
  <section class="utility-view hidden" id="guideView">
-   <div class="kicker">Workspace tools · Help</div><h1 class="heading" tabindex="-1">How to use Studio</h1>
+   <div class="kicker">Help</div><h1 class="heading" tabindex="-1">How to use Studio</h1>
    <p class="lead">A short guide to choosing a project, preparing a safe build copy and getting your APK.</p>
    <div class="notice"><strong>Safety first:</strong> Studio builds from a separate working copy. It does not switch, reset or clean your original project checkout.</div>
    <nav class="guide-toc" aria-label="Guide contents"><a href="#guide-workflow">Five steps</a><a href="#guide-signing">Release signing</a><a href="#guide-results">Your APK</a><a href="#guide-tools">Other tools</a><a href="#guide-troubleshoot">Troubleshooting</a></nav>
    <section class="card guide-section" id="guide-workflow"><h2>1. The five steps</h2>
     <ol class="guide-quick-steps">
      <li><strong>Project:</strong> choose the Android project you want to build.</li>
-     <li><strong>Branch:</strong> search local and remote branches, then choose the version to build. <strong>Refresh branches</strong> fetches remote updates and needs internet.</li>
+     <li><strong>Branch:</strong> Search your available local and remote branches, then choose the version to build. <strong>Refresh branches</strong> fetches remote updates and needs internet.</li>
      <li><strong>Prepare:</strong> tap <strong>Prepare build copy</strong>. Studio prepares an isolated worktree and leaves your original checkout untouched.</li>
-     <li><strong>Build:</strong> choose On this phone or GitHub Actions, then Debug APK, Validation or signed Release APK. Only relevant settings are shown.</li>
+     <li><strong>Build:</strong> choose On this phone or GitHub Actions, then Debug APK, Validation or signed Release APK. Studio only shows the settings needed for the selected build.</li>
      <li><strong>Result:</strong> check the build status and available artifacts. Copy the APK to Downloads or hand it to Android's installer.</li>
     </ol>
     <p class="guide-endnote">If preparation finds a dirty or unsafe worktree, Studio preserves it rather than discarding changes. Review the selected branch and commit before building.</p>
@@ -430,7 +429,7 @@
   </section>
 
 <section class="utility-view hidden" id="deviceChecksView">
-  <div class="kicker">Workspace tools · Setup</div><h1 class="heading" tabindex="-1">Pre-build checks</h1>
+  <div class="kicker">Setup</div><h1 class="heading" tabindex="-1">Pre-build checks</h1>
   <p class="lead">Check which local and optional tools are ready.</p>
   <section class="card" id="deviceSetupCard">
   <div class="row"><div><div class="card-title">Device readiness</div><p class="card-copy" id="deviceSetupSummary">Checking Termux tools and permissions…</p></div><button class="btn secondary small" id="refreshDeviceReadiness">Recheck</button></div>
@@ -446,15 +445,15 @@
   <div class="actions"><button class="btn secondary small" id="enableTermuxFileSharing">Enable APK hand-off</button></div>
   <p class="hint" id="deviceSetupFeedback">This check only reads local tool availability and the Termux setting.</p>
    <div class="notice warn">APK hand-off is optional and security-sensitive. Enable it only when you trust apps that have Termux RUN_COMMAND permission. Android may also require its separate Install unknown apps approval.</div>
-  <aside class="inline-guidance" id="deviceLearnMore"><div class="inline-guidance-copy"><p>To enable Downloads, run <code>termux-setup-storage</code> in Termux and grant permission. Direct installer hand-off also needs Android's <strong>Install unknown apps</strong> permission.</p></div></aside>
+  <aside class="inline-guidance" id="deviceLearnMore"><div class="inline-guidance-copy"><p>To enable Downloads, run <code>termux-setup-storage</code> in Termux and grant permission.</p></div></aside>
  </section>
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
  </section>
  <section class="utility-view hidden" id="historyView">
-  <div class="kicker">Workspace tools · Activity</div><h1 class="heading" tabindex="-1">Build history</h1>
-  <p class="lead">Recent local and GitHub builds.</p>
+  <div class="kicker">Activity</div><h1 class="heading" tabindex="-1">Build history</h1>
+  <p class="lead">Review build outcomes, artifacts and saved logs.</p>
   <section class="history-panel" aria-labelledby="historyHeading">
-  <div class="row"><div><h2 class="history-heading" id="historyHeading"><svg class="icon" aria-hidden="true"><use href="#i-history"></use></svg> Recent builds</h2><div class="history-subtitle">The 60 most recent build records, including saved logs and detected artifacts.</div></div>
+  <div class="row"><div><h2 class="history-heading" id="historyHeading"><svg class="icon" aria-hidden="true"><use href="#i-history"></use></svg> Recent builds</h2><div class="history-subtitle">Up to 60 recent records.</div></div>
    <div class="history-controls"><button class="btn secondary small" id="refreshHistory"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Refresh</button><button class="btn secondary small" id="downloadDiagnostics" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Download diagnostics</button><button class="btn ghost small" id="clearHistory"><svg class="icon small" aria-hidden="true"><use href="#i-trash"></use></svg>Clear history</button></div>
   </div>
   <aside class="inline-guidance" id="historyLearnMore"><div class="inline-guidance-copy"><p>Clear history removes build records and their matching logs only; APK/AAB files and other operation logs are kept.</p></div></aside>
@@ -463,7 +462,7 @@
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
  </section>
  <section class="utility-view hidden" id="advancedView">
-  <div class="kicker">Workspace tools · Configuration</div><h1 class="heading" tabindex="-1">Advanced settings</h1>
+  <div class="kicker">Configuration</div><h1 class="heading" tabindex="-1">Advanced settings</h1>
   <p class="lead">Configure project concurrency and optional GitHub signing and SSH tools.</p>
   <div class="setting-block card" id="concurrencySettings">
    <div class="card-title">Parallel project jobs</div>
@@ -496,12 +495,22 @@
 </div>
 
 <section class="operation-dock hidden" id="operationDock" data-state="queued" aria-label="Current operation status" aria-busy="true">
+ <button class="operation-bubble hidden" id="operationBubble" type="button" aria-label="Show backup or restore progress">
+  <span class="operation-bubble-icon" aria-hidden="true"><svg class="icon large"><use href="#i-backup"></use></svg></span>
+  <span class="operation-bubble-copy"><strong>Backup</strong><small>Running in background</small></span>
+  <span class="operation-bubble-percent" id="operationBubblePercent">0%</span>
+  <span class="operation-bubble-track" aria-hidden="true"><span id="operationBubbleFill"></span></span>
+ </button>
  <div class="operation-dock-head"><div class="operation-main">
-  <div class="operation-title-row"><strong class="operation-title" id="operationTitle">Starting operation…</strong><span class="operation-status" id="operationStatus" aria-live="polite">Starting</span><button class="operation-dismiss hidden" id="operationDismiss" type="button" aria-label="Dismiss operation notice" title="Dismiss operation notice"><svg class="icon small" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div class="operation-title-row"><strong class="operation-title" id="operationTitle">Starting operation…</strong><span class="operation-status" id="operationStatus" aria-live="polite">Starting</span><button class="operation-dismiss hidden" id="operationDismiss" type="button" aria-label="Dismiss operation notice" title="Dismiss operation notice"><svg class="icon close-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
   <p class="operation-task" id="operationTask" aria-live="polite">Sending the request to Termux…</p></div>
-  <div class="operation-time"><span>Elapsed</span><strong id="operationElapsed">00:00</strong></div>
-  <div class="operation-controls"><button class="btn ghost small hidden" id="operationDetailsToggle" type="button" aria-expanded="false" aria-controls="operationDetails">View output</button></div>
+  <div class="operation-time"><span>Elapsed</span><strong id="operationElapsed">00:00</strong><span>Estimated remaining</span><strong id="operationEta">—</strong></div>
+  <div class="operation-controls"><button class="btn danger small hidden" id="operationCancel" type="button" aria-label="Cancel backup or restore">Cancel</button><button class="btn ghost small hidden" id="operationMinimize" type="button" aria-label="Minimize backup progress">Minimize</button><button class="btn ghost small hidden" id="operationDetailsToggle" type="button" aria-expanded="false" aria-controls="operationDetails">View output</button></div>
  </div><div class="progress-activity operation-rail" id="operationActivity" data-state="queued" aria-hidden="true"><span></span></div>
+ <div class="operation-progress hidden" id="operationProgress" aria-live="polite">
+  <div class="operation-progress-heading"><span id="operationProgressPhase">Preparing backup or restore…</span><strong id="operationProgressPercent">0%</strong></div>
+  <div class="operation-progress-track" id="operationProgressTrack" role="progressbar" aria-label="Backup or restore progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="operationProgressFill"></span></div>
+ </div>
  <div class="operation-details hidden" id="operationDetails"><p class="operation-last-output" id="operationLastOutput">Waiting for output…</p><div class="operation-log-head"><div class="operation-log-label">Live output</div><button class="btn secondary small hidden" id="operationCopyLog" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy logs</button></div><pre class="log" id="operationLog">Waiting for output…</pre></div>
 </section>
 <div class="toast-region" id="toastRegion" role="region" aria-label="Notifications" aria-live="polite" aria-atomic="false"></div>

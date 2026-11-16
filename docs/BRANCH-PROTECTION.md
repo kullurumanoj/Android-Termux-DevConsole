@@ -6,11 +6,11 @@ The `main` branch is the canonical release line. Configure the rule in GitHub un
 
 1. Choose **New branch ruleset**, name it **Protect main**, target the branch name pattern `main`, and set enforcement to **Active**.
 2. Enable **Require a pull request before merging**. For a solo-maintained repository, keep required approvals at zero so the owner does not lock themselves out; require one approval when another maintainer is available.
-3. Enable **Require status checks to pass before merging** and add the `shell-tests` check from the **DevConsole tests** workflow.
+3. After GitHub Actions quota is available again and the check has actually completed successfully, enable **Require status checks to pass before merging** and add the `shell-tests` check from the **DevConsole tests** workflow. Do not require a check while Actions is unavailable or before its name is visible in GitHub.
 4. Enable **Block force pushes** and **Restrict deletions**.
 5. Save the ruleset and verify its enforcement in GitHub's Rulesets view.
 
-The workflow runs on pushes to `main`, pull requests targeting `main` and manual dispatch. Keep the required status-check name stable, or update this ruleset if the workflow job is renamed.
+The workflow is configured to run on pushes to every branch, pull requests targeting `main`, and manual dispatch. GitHub Actions quota may prevent runs; during that period, CI is unavailable and no passing result should be inferred. Keep the required status-check name stable, or update this ruleset if the workflow job is renamed.
 
 ## Release discipline
 

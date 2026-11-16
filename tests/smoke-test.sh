@@ -6,8 +6,23 @@ trap 'rm -rf "$TMP"' EXIT
 
 bash -n "$ROOT/bin/android-devconsole"
 bash -n "$ROOT/install.sh"
-python3 -m py_compile "$ROOT/web/server.py" "$ROOT/web/project_import.py" "$ROOT/web/update_support.py" \
-  "$ROOT/tools/gradle_distribution.py" "$ROOT/tools/termux_backup.py" "$ROOT/tools/keystore-manager.sh" "$ROOT/tests/backup-test.py" "$ROOT/tests/gradle-distribution-test.py"
+python3 - "$ROOT" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+server_fragments = root / "web" / "server-src"
+for folder in ("web", "tools", "tests"):
+    for path in sorted((root / folder).rglob("*.py")):
+        # server-src files are intentionally indented class-body fragments;
+        # compile the generated runtime bundle instead of compiling each part.
+        if path.is_relative_to(server_fragments):
+            continue
+        compile(path.read_text(encoding="utf-8"), str(path.relative_to(root)), "exec")
+compile((root / "web" / "server.py").read_text(encoding="utf-8"), "web/server.py", "exec")
+wrapper = root / "tools" / "aapt2-compat"
+compile(wrapper.read_text(encoding="utf-8"), str(wrapper.relative_to(root)), "exec")
+PY
 
 # A stale source checkout must refuse to overwrite an installed Studio runtime.
 STUDIO_HOME="$TMP/studio-home"
@@ -40,11 +55,27 @@ PROFILE="$TMP/termux-home/.config/android-devconsole/profiles/localvault.conf"
 [[ -x "$TMP/prefix/bin/android-devconsole" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/server.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/project_import.py" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/project_security.py" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/signer_policy.py" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/diagnostics_export.py" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/workflow_runs.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/index.html" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/studio.css" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/studio.js" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/manifest.webmanifest" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/tools/gradle_distribution.py" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/tools/artifact_validation.py" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/tools/bounded_log.py" ]]
+# Source the installed CLI without opening the interactive menu and exercise the real helper.
+HOME="$TMP/termux-home" PREFIX="$TMP/prefix" ANDROID_DEVCONSOLE_SOURCE_ONLY=1 \
+  bash -c '
+    source "$PREFIX/bin/android-devconsole"
+    expected="$PREFIX/share/android-devconsole/web/tools/bounded_log.py"
+    actual="$(resolve_bounded_log_helper)"
+    [[ "$actual" == "$expected" ]]
+    printf "bounded logger smoke test\n" | bounded_log_stream "$HOME/bounded-log-smoke.log" >/dev/null
+    grep -q "bounded logger smoke test" "$HOME/bounded-log-smoke.log"
+  '
 [[ -s "$TMP/prefix/share/android-devconsole/web/tools/termux_backup.py" ]]
 [[ -x "$TMP/prefix/share/android-devconsole/web/tools/keystore-manager.sh" ]]
 [[ "$(stat -c '%a' "$TMP/prefix/share/android-devconsole/web/tools/keystore-manager.sh")" == 700 ]]

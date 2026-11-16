@@ -14,6 +14,9 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+assert (ROOT / "tools" / "artifact_validation.py").is_file(), (
+    "dashboard test requires the repository's shared APK/AAB validator"
+)
 
 def run(command, cwd=None, env=None):
     return subprocess.run(command, cwd=cwd, env=env, check=True, capture_output=True, text=True)
@@ -41,6 +44,54 @@ def wait_job(base, token, job_id, timeout=12):
             return job
         time.sleep(0.1)
     raise AssertionError("job did not finish: " + job_id)
+
+def wait_for_job_artifacts(base, token, job_id, timeout=10):
+    """Wait until completed-build artifact collection has published its result."""
+    deadline = time.time() + timeout
+    latest = None
+    while time.time() < deadline:
+        latest = request(base, token, "/api/jobs/" + job_id)["job"]
+        if latest.get("artifacts"):
+            return latest
+        if latest.get("status") in ("failed", "cancelled"):
+            return latest
+        time.sleep(0.1)
+    return latest
+
+def accept_project_trust(base, token, profile_slug):
+    """Grant the same explicit project-execution consent required by the dashboard."""
+    trust_path = "/api/trust?profile=" + profile_slug
+    trust = request(base, token, trust_path)
+    if not trust.get("identity"):
+        raise AssertionError(
+            f"project {profile_slug!r} has no verifiable trust identity: {trust.get('reason', trust)}"
+        )
+    if not trust.get("trusted"):
+        trust = request(
+            base, token, "/api/trust/accept?profile=" + profile_slug,
+            {"identity": trust["identity"]}, "POST",
+        )
+    assert trust.get("trusted") is True, (
+        f"project {profile_slug!r} trust was not accepted: {trust.get('reason', trust)}"
+    )
+    return trust
+
+
+def prepare_trusted_profile(base, token, profile_slug, branch):
+    """Prepare an isolated worktree and explicitly trust its current identity."""
+    sync_job_id = request(
+        base, token, "/api/branches/sync?profile=" + profile_slug,
+        {"branch": branch}, "POST",
+    )["job_id"]
+    sync_job = wait_job(base, token, sync_job_id, timeout=15)
+    assert sync_job["status"] == "completed", (
+        f"could not prepare {profile_slug!r} worktree for {branch!r}: {sync_job['output']}"
+    )
+    trust = accept_project_trust(base, token, profile_slug)
+    assert trust.get("branch") == branch, (
+        f"trusted branch mismatch for {profile_slug!r}: {trust.get('branch')!r}"
+    )
+    return trust
 
 with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
     tmp = Path(temp)
@@ -142,7 +193,8 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
     fake_cli = tmp / "fake-cli"
     fake_cli.write_text(
         "#!/usr/bin/env python3\n"
-        "import os, sys, time\n"
+        "import os, shlex, sys, time, zipfile\n"
+        "from pathlib import Path\n"
         "action=sys.argv[2] if len(sys.argv)>2 else ''\n"
         "data=sys.stdin.read()\n"
         "print('PROFILE_SLUG='+os.environ.get('ANDROID_DEVCONSOLE_PROFILE_SLUG','missing'), flush=True)\n"
@@ -152,12 +204,82 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         "if action == 'selftest': print('DEVCONSOLE_SELFTEST_ACTION')\n"
         "if action == 'status': print('DASHBOARD_ACTION_OK')\n"
         "elif action == 'sync': print('STDIN_SECRET_RECEIVED' if data == 'TEST_SECRET\\n' else 'STDIN_MISMATCH')\n"
-        "elif action == 'build': print('GRADLE_MODE='+os.environ.get('ANDROID_DEVCONSOLE_GRADLE_MODE','missing'), flush=True); print('TERMUX_EXEC_MODE='+os.environ.get('TERMUX_EXEC__SYSTEM_LINKER_EXEC__MODE','missing'), flush=True); print('BUILD_DONE')\n"
+        "elif action == 'build':\n"
+        " print('GRADLE_MODE='+os.environ.get('ANDROID_DEVCONSOLE_GRADLE_MODE','missing'), flush=True)\n"
+        " print('TERMUX_EXEC_MODE='+os.environ.get('TERMUX_EXEC__SYSTEM_LINKER_EXEC__MODE','missing'), flush=True)\n"
+        " config_root=Path(os.environ['DASHBOARD_TEST_CONFIG_ROOT'])\n"
+        " profile_path=config_root/'profiles'/(os.environ['ANDROID_DEVCONSOLE_PROFILE_SLUG']+'.conf')\n"
+        " build_dir=''\n"
+        " for config_line in profile_path.read_text(encoding='utf-8').splitlines():\n"
+        "  if config_line.startswith('BUILD_WORKTREE_DIR='):\n"
+        "   build_dir=shlex.split(config_line.split('=',1)[1])[0]\n"
+        "   break\n"
+        " if not build_dir: raise SystemExit('test fixture could not resolve the build worktree')\n"
+        " artifact=Path(build_dir)/'app/build/outputs/apk/debug/app-debug.apk'\n"
+        " artifact.parent.mkdir(parents=True, exist_ok=True)\n"
+        " with zipfile.ZipFile(artifact, 'w', zipfile.ZIP_STORED) as package:\n"
+        "  package.writestr('AndroidManifest.xml', b'dashboard-test-binary-manifest')\n"
+        "  package.writestr('classes.dex', b'dex\\n035\\x00test-fixture')\n"
+        " print('BUILD_DONE')\n"
+        "elif action in ('backup-local', 'backup-github', 'restore-local', 'restore-github'):\n"
+        " print('BACKUP_RESTORE_JOB_STARTED', flush=True)\n"
+        " if 'dashboard-cancel-test-passphrase' in data: time.sleep(20)\n"
+        " print('BACKUP_RESTORE_JOB_FINISHED')\n"
+        " print('ACTION_' + action.upper())\n"
         "elif action == 'validate': print('LONG_JOB_STARTED', flush=True); time.sleep(20); print('LONG_JOB_FINISHED')\n"
         "else: print('ACTION_' + action.upper())\n",
         encoding="utf-8",
     )
     fake_cli.chmod(0o755)
+
+    # Keep artifact-download tests deterministic even when the host has a
+    # partial or incompatible Android SDK installed. These stubs exercise the
+    # server's validation/download contract, not real APK cryptography.
+    fake_android_tools = tmp / "fake-android-tools"
+    fake_android_tools.mkdir()
+    fake_tool_shebang = "#!" + sys.executable + "\n"
+    fake_tools = {
+        "zipalign": (
+            fake_tool_shebang
+            + "raise SystemExit(0)\n"
+        ),
+        "apksigner": (
+            fake_tool_shebang
+            + "print('Signer #1 certificate SHA-256 digest: ' + 'a' * 64)\n"
+            + "raise SystemExit(0)\n"
+        ),
+        "aapt": (
+            fake_tool_shebang
+            + "print(\"package: name='org.example.manualapp' versionCode='20401' versionName='2.4.1'\")\n"
+            + "raise SystemExit(0)\n"
+        ),
+    }
+    for tool_name, tool_source in fake_tools.items():
+        tool_path = fake_android_tools / tool_name
+        tool_path.write_text(tool_source, encoding="utf-8")
+        tool_path.chmod(0o755)
+
+    # Execute each shim now so a broken interpreter path or script is reported
+    # here, rather than surfacing later as an opaque artifact-download 409.
+    fake_tool_probes = {
+        "zipalign": ["-c", "-v", "4", "fixture.apk"],
+        "apksigner": ["verify", "--verbose", "--print-certs", "fixture.apk"],
+        "aapt": ["dump", "badging", "fixture.apk"],
+    }
+    for tool_name, arguments in fake_tool_probes.items():
+        probe = subprocess.run(
+            [str(fake_android_tools / tool_name), *arguments],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=5, check=False,
+        )
+        assert probe.returncode == 0, (
+            f"fake Android validator tool {tool_name!r} could not execute: "
+            f"{probe.stderr or probe.stdout}"
+        )
+        if tool_name == "apksigner":
+            assert "certificate SHA-256 digest" in probe.stdout
+        elif tool_name == "aapt":
+            assert "org.example.manualapp" in probe.stdout
 
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -165,7 +287,12 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
 
     termux_home = tmp / "termux-home"
     termux_home.mkdir()
-    server_env = {**os.environ, "HOME": str(termux_home)}
+    server_env = {
+        **os.environ,
+        "HOME": str(termux_home),
+        "DASHBOARD_TEST_CONFIG_ROOT": str(config),
+        "PATH": str(fake_android_tools) + os.pathsep + os.environ.get("PATH", ""),
+    }
     server = subprocess.Popen(
         [sys.executable, str(ROOT / "web" / "server.py"), "--cli", str(fake_cli),
          "--config-root", str(config), "--state-root", str(state), "--host", "127.0.0.1", "--port", str(port)],
@@ -230,13 +357,17 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
             assert "<svg" in icon and "</svg>" in icon
         marker = 'name="devconsole-token" content="'
         token = html.split(marker, 1)[1].split('"', 1)[0]
+        trust_status = request(base, token, "/api/trust?profile=test")
+        assert isinstance(trust_status.get("trusted"), bool), "project trust route must resolve its selected profile"
         dashboard_nonce = dashboard_csp.split("nonce-", 1)[1].split("'", 1)[0]
         offline_nonce = offline_csp.split("nonce-", 1)[1].split("'", 1)[0]
         assert dashboard_nonce and f"nonce-{dashboard_nonce}" in dashboard_csp
         assert '<link rel="stylesheet" href="/studio.css">' in html
         assert '<script src="/studio.js" defer></script>' in html
         assert "<style" not in html and "<script nonce=" not in html
-        assert "function renderMode()" in studio_js and "backupRestoreDetails" not in studio_js
+        assert "function renderMode()" in studio_js
+        assert 'id="backupRestoreDetails"' in html
+        assert '$("backupRestoreDetails").open=true' in studio_js
         assert "--dc-accent:#087b65" in studio_css and ".backup-flow-card" in studio_css
         assert offline_nonce and f'<style nonce="{offline_nonce}">' in offline_html
         html += "\n" + studio_js + "\n" + studio_css
@@ -280,11 +411,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert ".style.color" not in html and ".style.minWidth" not in html
         assert 'id="deviceSetupCard"' in html and 'id="enableTermuxFileSharing"' in html
         assert 'id="jdkPanel"' in html and 'id="jdkSelection"' in html
-        assert 'Java compatibility details' in html and 'class="technical-disclosure jdk-technical"' in html
+        assert '<summary>Compatibility details</summary>' in html and 'class="technical-disclosure jdk-technical"' in html
         assert 'id="studioUpdates"' in html and '<details class="update-controls">' in html
         assert 'id="removeProject"' in html and 'class="project-management-details"' in html
         assert 'id="backupCreateDetails"' in html and 'id="backupRestoreDetails"' in html
-        assert 'id="toolchainDoctorDetails"' in html and 'class="backup-inventory"' in html
+        assert 'id="backupSnapshotManager"' in html and 'id="backupSnapshotList"' in html
         assert 'id="backupDestinationPath"' in html and 'id="backupRestorePassphrase"' in html
         assert '--dc-accent:#087b65' in html and '.backup-flow-card' in html
         assert '$("jdkPanel").classList.toggle("hidden",executionMode==="github")' in html
@@ -292,12 +423,12 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'async function loadJdkSettings(force=false)' in html
         assert 'async function saveJdkPreference()' in html
         assert 'id="releaseSigningPanel"' in html and 'id="configureReleaseKey"' in html
-        assert 'id="createReleaseKeyDetails"' in html and 'id="newReleaseKeyPasswordConfirm"' in html
+        assert 'id="newReleaseKeyOptions"' in html and 'id="newReleaseStorePasswordConfirm"' in html
         assert 'id="saveReleaseKeyToDevice"' in html and 'id="runDevConsoleTests"' in html
         assert 'id="projectValidationOption"' in html and 'id="runProjectValidation"' in html
         assert 'async function createNewReleaseKeystore()' in html
         assert 'await startAction("selftest",[],"Complete DevConsole verification suite"' in html
-        assert '["studio-update","selftest"].includes(purpose)' in html
+        assert '!["studio-update","selftest","backup"].includes(purpose)' in html
         assert 'id="installFeedback"' in html and 'id="installLog"' in html
         assert 'id="debugCopyHint"' in html and 'id="releaseCopyHint"' in html
         assert 'function renderArtifactActions()' in html
@@ -305,7 +436,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert '.pill.status-success' in html and '.pill.status-danger' in html
         assert 'id="copyDebug"' in html and 'id="copyRelease"' in html
         assert 'async function copyApk(kind)' in html
-        assert '--accent:#147968' in html and 'id="i-terminal"' in html
+        assert '--accent:var(--dc-accent)' in html and 'id="i-terminal"' in html
         assert 'id="historyList"' in html and 'async function loadHistory()' in html
         assert 'function confirmAction' in html and 'function notify' in html
         assert 'pollJob(started.job_id,"install")' in html
@@ -334,7 +465,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'function hasInlineOperationDiagnostics(purpose)' in html
         assert '["branch-fetch","install","copy"].includes(String(purpose||""))' in html
         assert 'function shouldHideTerminalOperation(purpose,status)' in html
-        assert 'd.classList.toggle("hidden",shouldHideTerminalOperation(purpose,status))' in html
+        assert 'd.classList.toggle("hidden",shouldHideTerminalOperation(purpose,status)||dismissed)' in html
         assert 'const canInspectOutput=!!hasOutput&&!inlineDiagnostics' in html
         assert 'function closeProjectActionMenu(restoreFocus=false)' in html
         assert 'closeProjectActionMenu(true)' in html
@@ -342,7 +473,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'workspaceRefreshInProgress=true' in html
         assert 'button.setAttribute("aria-busy","true")' in html
         assert 'safeGitHubRunUrl(value)' in html
-        assert '$("operationDismiss").classList.toggle("hidden",!failed||inlineDiagnostics)' in html
+        assert '$("operationDismiss").classList.toggle("hidden",!canDismiss||inlineDiagnostics)' in html
         assert 'themeSelect.addEventListener("change",()=>applyTheme(themeSelect.value,true))' in html
         assert '.theme-control .studio-select-trigger' in html
         assert 'const themeLabel=select.closest(".theme-control")' in html
@@ -405,17 +536,18 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="backupFolderDialog"' in html and 'async function loadBackupFolder(relativePath="")' in html
         assert 'openBackupFolderPicker("backupLocalPath")' in html
         assert 'id="backupDestinationPath"' in html and 'id="backupDefaultFolder"' in html
-        assert 'inputs=[passphrase,backupDestination]' in html and 'inputs=[repoName,passphrase,backupDestination]' in html
+        assert 'inputs=[passphrase,backupDestination,createPortableStudioPreferences()]' in html and 'inputs=[repoName,passphrase,backupDestination,createPortableStudioPreferences()]' in html
         assert 'if path=="/api/backup/locations":' in server_source
         assert 'def _backup_shared_directory(relative_path: str = "")' in server_source
         assert 'def backup_root(destination: str | Path | None = None)' in (ROOT / "tools" / "termux_backup.py").read_text(encoding="utf-8")
         assert '"/api/backup/locations?path="+encodeURIComponent(relativePath)' in html
         assert 'if path=="/api/backup/locations":' in server_source
         assert 'def _backup_shared_directory(relative_path: str = "")' in server_source
-        assert 'backup local --path "$destination"' in launcher_source
-        assert 'backup github --repo "$repo" --path "$destination"' in launcher_source
+        assert 'backup_args=(backup local --passphrase-stdin --studio-preferences-stdin)' in launcher_source
+        assert 'backup_args=(backup github --repo "$repo" --passphrase-stdin --studio-preferences-stdin)' in launcher_source
+        assert launcher_source.count('[[ -n "$destination" ]] && backup_args+=(--path "$destination")') == 2
         assert 'async function submitBackupAction' in html
-        assert 'android-devconsole restore github' in html
+        assert 'restore github [--repo owner/name] [--tag tag]' in launcher_source
         assert 'backup|restore|doctor)' in launcher_source
         assert 'dashboard_api_compatible() {' in launcher_source
         assert 'dashboard_api_compatible "$url"' in launcher_source
@@ -523,6 +655,34 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert job["status"] == "completed" and "STDIN_SECRET_RECEIVED" in job["output"]
         assert secret not in job["output"] and secret not in Path(job["log_file"]).read_text(encoding="utf-8")
 
+        # All four backup/restore actions are cancellable through the same job endpoint.
+        backup_passphrase = "dashboard-cancel-test-passphrase"
+        backup_preferences = json.dumps({"version": 1})
+        cancellable_backup_actions = (
+            ("backup-local", [backup_passphrase, "", backup_preferences]),
+            ("backup-github", ["owner/private-backups", backup_passphrase, "", backup_preferences]),
+            ("restore-local", ["TermuxPortable/snapshot.tar.gz.gpg", backup_passphrase]),
+            ("restore-github", ["owner/private-backups", "", backup_passphrase]),
+        )
+        for action, inputs in cancellable_backup_actions:
+            cancel_job_id = request(base, token, "/api/action", {
+                "action": action, "inputs": inputs, "confirmed": True,
+            }, "POST")["job_id"]
+            deadline = time.time() + 5
+            while time.time() < deadline:
+                active_job = request(base, token, "/api/jobs/" + cancel_job_id)["job"]
+                if active_job["status"] == "running" and "BACKUP_RESTORE_JOB_STARTED" in active_job["output"]:
+                    break
+                time.sleep(0.1)
+            else:
+                raise AssertionError(action + " did not reach its running state")
+            cancel_response = request(base, token, "/api/jobs/" + cancel_job_id + "/cancel", {}, "POST")
+            assert cancel_response["cancel_requested"] is True
+            cancelled_job = wait_job(base, token, cancel_job_id, timeout=8)
+            assert cancelled_job["status"] == "cancelled", action + " did not cancel"
+            assert cancelled_job["cancel_requested"] is True
+            assert "BACKUP_RESTORE_JOB_STARTED" in cancelled_job["output"]
+
         # New signing-key operations require explicit confirmation and keep credentials out of logs.
         for payload in (
             {"action": "createkey", "inputs": ["~/keys/test.jks", "test-alias", "3650", "DevConsole", "Test", "QA", "Disposable Fixture", "Hyderabad", "Telangana", "IN", "create-store-secret", "create-key-secret"]},
@@ -608,6 +768,32 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         # The project JDK endpoint resolves against the isolated worktree and persists only this profile.
         jdk_state = request(base, token, "/api/jdk", timeout=90)
         assert jdk_state["project"]["gradle_version"] == "8.5.0"
+        repaired_jdk_state = request(base, token, "/api/jdk/repair", {}, "POST", timeout=90)
+        assert repaired_jdk_state["project"]["gradle_version"] == "8.5.0"
+        metadata_saved = request(base, token, "/api/profile/metadata", {
+            "package": "org.example.manualapp", "version_name": "2.4.1",
+            "version_code": "20401", "flavor": "free", "build_type": "release",
+        }, "POST")
+        assert metadata_saved["saved"]
+        manual_metadata = request(base, token, "/api/state")["profile"]
+        assert manual_metadata["package"] == "org.example.manualapp"
+        assert manual_metadata["package_confidence"] == "user-verified"
+        assert manual_metadata["version_name"] == "2.4.1"
+        assert manual_metadata["version_code"] == "20401"
+        assert manual_metadata["flavor"] == "free"
+        assert manual_metadata["build_type"] == "release"
+        assert manual_metadata["version_name_source"] == "user-verified manual override"
+        for invalid in (
+            {"package": "com..bad", "version_name": "", "version_code": "", "flavor": "", "build_type": ""},
+            {"package": "org.example.app", "version_name": "", "version_code": "-1", "flavor": "", "build_type": ""},
+            {"package": "org.example.app", "version_name": "", "version_code": "", "flavor": "../escape", "build_type": ""},
+        ):
+            try:
+                request(base, token, "/api/profile/metadata", invalid, "POST")
+            except urllib.error.HTTPError as error:
+                assert error.code == 400
+            else:
+                raise AssertionError("invalid manual metadata was accepted")
         saved_jdk = request(base, token, "/api/profile/jdk", {"selection": "auto", "jdk_home": ""}, "POST", timeout=90)
         assert saved_jdk["saved"] is True and saved_jdk["selection"] == "auto"
         profile_state = request(base, token, "/api/state")["profile"]
@@ -618,8 +804,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert parsed_sync_at.tzinfo is not None and profile_state["last_sync_at"].endswith("+00:00"), profile_state["last_sync_at"]
         assert Path(profile_state["build_dir"]).is_dir()
         debug_artifact = Path(profile_state["build_dir"]) / "app/build/outputs/apk/debug/app-debug.apk"
-        debug_artifact.parent.mkdir(parents=True, exist_ok=True)
-        debug_artifact.write_bytes(b"dashboard-test-apk")
+        assert not debug_artifact.exists(), (
+            "artifact provenance fixture must start without a pre-existing APK"
+        )
         assert run(["git", "branch", "--show-current"], cwd=source).stdout.strip() == "main"
         assert run(["git", "rev-parse", "HEAD"], cwd=source).stdout.strip() == main_sha
 
@@ -627,6 +814,23 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         job_id = request(base, token, "/api/branches/fetch", {}, "POST")["job_id"]
         job = wait_job(base, token, job_id)
         assert job["status"] == "completed"
+
+        # A newly prepared worktree is deliberately untrusted until the user accepts it.
+        untrusted_project = request(base, token, "/api/trust?profile=test")
+        assert untrusted_project.get("trusted") is False
+        try:
+            request(base, token, "/api/build", {
+                "task": "build", "mode": "offline", "branch": "feature/workspace-test", "inputs": []
+            }, "POST")
+            raise AssertionError("build execution was accepted before project trust consent")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+            trust_error = json.loads(exc.read().decode("utf-8"))
+            assert "not trusted" in trust_error.get("error", "").lower()
+
+        accepted_test_trust = accept_project_trust(base, token, "test")
+        assert accepted_test_trust.get("branch") == "feature/workspace-test"
+        assert accepted_test_trust.get("commit") == feature_sha
 
         # Gradle mode is propagated to the CLI, and invalid modes are rejected.
         try:
@@ -640,21 +844,43 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         build_job_id = job_id
         job = wait_job(base, token, job_id)
         assert job["status"] == "completed" and "GRADLE_MODE=offline" in job["output"]
+        job = wait_for_job_artifacts(base, token, job_id)
+        assert job.get("artifacts"), (
+            "completed build did not publish its newly created APK; "
+            f"job status={job.get('status')!r}, output={job.get('output', '')!r}"
+        )
         assert "TERMUX_EXEC_MODE=disable" in job["output"]
         assert "ACTION_COPYDEBUG" in job["output"]
         history = request(base, token, "/api/history")["jobs"]
         build_record = next((item for item in history if item["id"] == build_job_id), None)
         assert build_record is not None and build_record["status"] == "completed"
         assert build_record["branch"] == "feature/workspace-test" and build_record["mode"] == "offline"
-        assert any(item["filename"] == "app-debug.apk" and item["size_bytes"] == len(b"dashboard-test-apk")
-                   for item in build_record["artifacts"])
+        validated_debug_artifact = next(
+            (
+                item for item in build_record["artifacts"]
+                if item.get("filename") == "app-debug.apk"
+                and item.get("size_bytes") == debug_artifact.stat().st_size
+            ),
+            None,
+        )
+        assert validated_debug_artifact is not None, (
+            "the newly created debug APK was not recorded with its actual size; "
+            f"artifact records={json.dumps(build_record['artifacts'], sort_keys=True)}"
+        )
+        assert validated_debug_artifact.get("validation_state") in ("signature_valid", "fully_validated"), (
+            "the debug APK did not pass the deterministic test validator; "
+            f"validation={json.dumps(validated_debug_artifact.get('validation', {}), sort_keys=True)}, "
+            f"state={validated_debug_artifact.get('validation_state')!r}"
+        )
         artifact_request = urllib.request.Request(
             base + "/api/history/" + build_job_id + "/artifacts/0",
             headers={"X-DevConsole-Token": token},
         )
         with urllib.request.urlopen(artifact_request, timeout=3) as artifact_response:
             assert artifact_response.headers.get("Content-Disposition", "").endswith('filename="app-debug.apk"')
-            assert artifact_response.read() == b"dashboard-test-apk"
+            downloaded_artifact = artifact_response.read()
+            assert downloaded_artifact == debug_artifact.read_bytes()
+            assert zipfile.is_zipfile(io.BytesIO(downloaded_artifact))
         history_index = state / "job-history.json"
         assert history_index.is_file() and history_index.stat().st_mode & 0o777 == 0o600
         saved_history = history_index.read_text(encoding="utf-8")
@@ -706,12 +932,30 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert selftest_result["status"] == "completed"
         assert "DEVCONSOLE_SELFTEST_ACTION" in selftest_result["output"]
 
+        # Build outputs must not invalidate consent for unchanged project source.
+        current_test_trust = request(base, token, "/api/trust?profile=test")
+        assert current_test_trust.get("trusted") is True, (
+            "Gradle-generated files unexpectedly invalidated project trust: "
+            f"{current_test_trust.get('reason', current_test_trust)}"
+        )
+
+        # Every independent fixture must have its own prepared worktree and explicit
+        # trust consent; a capacity test must reach admission, not fail at trust.
+        for profile_slug in ("parallel", "parallel3", "parallel4", "parallel5", "parallel6"):
+            prepare_trusted_profile(base, token, profile_slug, "main")
+
         # The default limit admits five distinct project jobs, serializes a given
         # project, and rejects a sixth job until capacity becomes available.
         job_ids = []
-        job_id = request(base, token, "/api/build?profile=test", {
-            "task": "validate", "mode": "online", "branch": "feature/workspace-test", "inputs": []
-        }, "POST")["job_id"]
+        try:
+            job_id = request(base, token, "/api/build?profile=test", {
+                "task": "validate", "mode": "online", "branch": "feature/workspace-test", "inputs": []
+            }, "POST")["job_id"]
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            raise AssertionError(
+                f"first project job was rejected: HTTP {exc.code}: {detail}"
+            ) from exc
         job_ids.append(("test", job_id))
         deadline = time.time() + 5
         while time.time() < deadline:

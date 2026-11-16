@@ -40,8 +40,39 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
 .copy-feedback:not(:empty){min-height:17px;margin-top:8px}
 .button{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;background:var(--accent);color:white;font-weight:900;font-size:13px;padding:13px 17px;border-radius:12px;margin-top:5px;min-height:46px;box-shadow:0 5px 13px rgba(159,46,18,.15)}
 .button:hover{background:var(--accent-dark)}
+.retry-button{margin-left:8px;border:1px solid var(--line);background:transparent;color:var(--accent-dark);box-shadow:none;cursor:pointer}.retry-button:hover{background:var(--warning-bg)}
 .note{border:1px solid var(--warning-line);border-left:4px solid #d45b1e;padding:11px 13px;background:var(--warning-bg);border-radius:5px 12px 12px 5px;color:#70401f}
 .note strong{color:#8f3214}
+.recovery-panel{margin:18px 0 21px;border:1px solid #dfaa83;border-radius:17px;background:linear-gradient(145deg,rgba(255,244,232,.96),rgba(255,250,245,.98));overflow:hidden;box-shadow:0 8px 22px rgba(116,48,18,.07)}
+.recovery-panel>summary{display:flex;align-items:center;gap:12px;padding:15px;cursor:pointer;list-style:none}
+.recovery-panel>summary::-webkit-details-marker{display:none}
+.recovery-panel>summary:after{content:"Open";margin-left:auto;color:var(--accent);font-size:11px;font-weight:900}
+.recovery-panel[open]>summary:after{content:"Close"}
+.recovery-icon{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;border:1px solid #efc5a7;border-radius:13px;background:#fff1e6;color:#a83d16;font-size:20px}
+.recovery-heading{display:grid;gap:3px;min-width:0}
+.recovery-heading strong{font-size:14px;color:var(--text);font-weight:950}
+.recovery-heading small{font-size:11px;line-height:1.4;color:var(--muted)}
+.recovery-body{padding:0 14px 15px;border-top:1px solid rgba(190,105,57,.16)}
+.recovery-body>p{font-size:12px;line-height:1.55;margin:11px 0}
+.recovery-warning{padding:10px 11px;border:1px solid #e4b27e;border-radius:11px;background:#fff1df;color:#74421f;font-size:12px;line-height:1.55;margin:12px 0}
+.recovery-warning strong{color:#913d18}
+.recovery-steps{padding-left:21px;margin:12px 0}
+.recovery-steps li{font-size:12px;line-height:1.55;margin:8px 0 12px;padding-left:2px;color:var(--text)}
+.recovery-steps li>strong{font-size:12px;color:var(--text)}
+.recovery-command{margin:8px 0 13px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#fffaf5}
+.recovery-command pre{font-size:11px;line-height:1.55;padding:11px;word-break:break-word}
+.recovery-command .command-heading{align-items:center}
+.recovery-command .copy-btn{min-height:40px}
+.recovery-inline-note{font-size:11px!important;color:var(--muted)!important}
+@media(prefers-color-scheme:dark){
+ .recovery-panel{background:linear-gradient(145deg,#2f211a,#291d18);border-color:#805239;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+ .recovery-icon{background:#42291e;border-color:#805239;color:#ffb18d}
+ .recovery-body{border-top-color:rgba(220,153,108,.2)}
+ .recovery-warning{background:#422b1e;border-color:#98613d;color:#f2c59f}
+ .recovery-warning strong{color:#ffb18d}
+ .recovery-command{background:#33231c;border-color:#745039}
+}
+
 .small{font-size:12px}
 .clipboard-fallback{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:.01}
 @media(max-width:420px){body{padding:12px 10px}main{padding:17px;border-radius:19px}.offline-banner{padding:12px;gap:10px}.status-copy strong{font-size:11px}.command-card{padding:10px}.copy-btn{padding:8px 9px}}
@@ -62,6 +93,79 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
  <div class="logo-row"><div class="logo" aria-hidden="true">DC</div><span class="eyebrow">DEVCONSOLE RECOVERY</span></div>
  <h1>DevConsole is not running</h1>
  <p class="intro">The dashboard server in Termux is stopped or cannot be reached. Your project files, build worktree and signing key are not affected. Start the server from Termux; this same tab will detect it, reopen the dashboard and restore its saved Build session.</p>
+ <details class="recovery-panel" id="termux-recovery-guide">
+  <summary>
+   <span class="recovery-icon" aria-hidden="true">↻</span>
+   <span class="recovery-heading"><strong>Termux reinstall recovery</strong><small>Restore your encrypted development environment after reinstalling Termux</small></span>
+  </summary>
+  <div class="recovery-body">
+   <div class="recovery-warning"><strong>Important:</strong> This is a guided recovery page, not a Termux command runner. Android does not allow this browser page to install packages, execute the restore utility or inspect your shared-storage backup. Copy the commands below into Termux when asked.</div>
+      <ol class="recovery-steps">
+    <li><strong>Prepare and verify a fresh backup BEFORE uninstalling Termux.</strong> In your existing Termux installation:
+     <ol class="recovery-steps">
+      <li>Update DevConsole on the branch you intend to keep and run <code>bash install.sh</code>.</li>
+      <li>Open the dashboard while online and reload it once so the latest offline recovery page is cached by the browser.</li>
+      <li>Run <code>termux-setup-storage</code> and grant permission if you have not already done so.</li>
+      <li>In <strong>Workspace tools → Backup &amp; Restore</strong>, create a regular full local backup in the selected folder shown below. Do not use <code>--lightweight</code>; that option omits the Android SDK and Gradle distributions.</li>
+      <li>Keep the backup passphrase separately. Preferably, copy the encrypted archive and its checksum to another device or drive as a second copy.</li>
+     </ol>
+     Do not uninstall until every archive checksum reports <code>OK</code> and the new <code>restore.sh</code> bootstrap is present beside the backup. If it is missing, update DevConsole and create a fresh backup again.
+     <div class="recovery-command">
+      <div class="command-heading"><strong>Verify the saved backup folder</strong><button class="copy-btn" type="button" data-copy-target="recovery-verify-command" data-copy-feedback="recovery-verify-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
+      <p class="recovery-inline-note">Using: <code id="recovery-folder-label">TermuxPortable (default)</code></p>
+      <pre id="recovery-verify-command">cd -- "$HOME/storage/shared/TermuxPortable"
+set -e
+shopt -s nullglob
+archives=(termux-devconsole-*.tar.gz.gpg)
+if [ "${#archives[@]}" -eq 0 ]; then echo "No encrypted backups found"; exit 1; fi
+for archive in "${archives[@]}"; do
+  [ -f "$archive.sha256" ] || { echo "MISSING CHECKSUM: $archive"; exit 1; }
+  sha256sum -c "$archive.sha256"
+done
+[ -f termux_backup.py ] &amp;&amp; [ -f restore.sh ] &amp;&amp; echo "Restore helpers present"</pre>
+      <div class="copy-feedback" id="recovery-verify-feedback" role="status" aria-live="polite"></div>
+     </div>
+    </li>
+    <li><strong>Uninstall the old Termux app, then reinstall it from the same trusted distribution source/signing identity.</strong> Open the newly installed Termux app once. Do not run commands that refer to shared storage yet.</li>
+    <li><strong>Enable Android shared-storage access.</strong> Run this in the newly installed Termux app and grant the Android permission prompt before continuing:
+     <div class="recovery-command">
+      <div class="command-heading"><strong>Enable shared storage</strong><button class="copy-btn" type="button" data-copy-target="recovery-storage-command" data-copy-feedback="recovery-storage-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
+      <pre id="recovery-storage-command">termux-setup-storage</pre>
+      <div class="copy-feedback" id="recovery-storage-feedback" role="status" aria-live="polite"></div>
+     </div>
+    </li>
+    <li><strong>Bootstrap and restore the selected backup.</strong> The helper installs Python and GnuPG only when missing. It does not run a full package upgrade. If the configured package mirror fails, use the mirror selector and retry. When several backups exist, choose the intended dated entry from the numbered list. Enter the original backup passphrase when prompted. Older backups without <code>restore.sh</code> use the compatibility bootstrap generated below.
+     <div class="recovery-command">
+      <div class="command-heading"><strong>Install and restore</strong><button class="copy-btn" type="button" data-copy-target="recovery-restore-command" data-copy-feedback="recovery-restore-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
+      <pre id="recovery-restore-command">BACKUP_DIR="$HOME/storage/shared/TermuxPortable"
+if [ -f "$BACKUP_DIR/restore.sh" ]; then
+  bash "$BACKUP_DIR/restore.sh"
+else
+  echo "Legacy helper: bootstrap prerequisites and select an exact archive"
+fi</pre>
+      <div class="copy-feedback" id="recovery-restore-feedback" role="status" aria-live="polite"></div>
+     </div>
+     <p class="recovery-inline-note">The cached page reads the backup folder saved by DevConsole in this browser and updates the commands automatically. It cannot inspect Android storage or execute Termux commands. A legacy backup without <code>restore.sh</code> uses the compatibility bootstrap and numbered archive chooser. If browser storage was cleared, use the <code>RESTORE-AFTER-TERMUX-REINSTALL.txt</code> note stored beside the backup. New backups created after updating DevConsole include their own restore.sh helper.</p>
+    </li>
+    <li><strong>Review the restore report before continuing.</strong> Confirm that the local files and packages were restored, native ARM64 SDK tools were repaired, and the DevConsole checkout/launcher recovery succeeded. Review the automatic toolchain-doctor result. Complete any GitHub login or clone recovery steps printed by the helper if source recovery could not finish. The restore already runs the doctor; do not run a toolchain check on the fresh, unrestored Termux installation.
+     <p class="recovery-inline-note">After restoration, close and reopen Termux so the restored shell and PATH configuration are loaded. The following manual check is optional; use it only after the restore completes and Termux has been reopened.</p>
+     <div class="recovery-command">
+      <div class="command-heading"><strong>Optional post-restore verification</strong><button class="copy-btn" type="button" data-copy-target="recovery-doctor-command" data-copy-feedback="recovery-doctor-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
+      <pre id="recovery-doctor-command">command -v android-devconsole &amp;&amp; android-devconsole doctor --toolchain</pre>
+      <div class="copy-feedback" id="recovery-doctor-feedback" role="status" aria-live="polite"></div>
+     </div>
+    </li>
+    <li><strong>Launch Studio.</strong> Once the restore report is reviewed and any required source recovery is complete, start DevConsole:
+     <div class="recovery-command">
+      <div class="command-heading"><strong>Launch Studio</strong><button class="copy-btn" type="button" data-copy-target="recovery-launch-command" data-copy-feedback="recovery-launch-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
+      <pre id="recovery-launch-command">android-devconsole --web</pre>
+      <div class="copy-feedback" id="recovery-launch-feedback" role="status" aria-live="polite"></div>
+     </div>
+    </li>
+   </ol>
+   <p class="recovery-inline-note">Do not run the toolchain doctor on a fresh Termux installation before restoring; Java, Javac and SDK failures are expected until recovery completes. Recovery restores the backed-up Termux files, project workspaces, configuration, selected Android SDK and Gradle distributions. On ARM64 it preserves incompatible Google x86-64 tools and links matching Termux ARM64 tools (AAPT, AAPT2, AIDL and zipalign) into the restored Android SDK. When the saved GitHub CLI authentication is valid, the restore helper also clones the saved DevConsole branch and runs its installer. Termux itself and Android add-ons must be reinstalled separately. Build outputs and disposable dependency caches are not included; some dependencies may need to download again. Package versions depend on current Termux repositories.</p>
+  </div>
+ </details>
  <ol><li>Open the <strong>Termux</strong> app.</li><li>At the shell prompt, run this command:</li></ol>
  <section class="command-card" aria-label="Start DevConsole command">
   <div class="command-heading">
@@ -76,50 +180,170 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
  </section>
  <p>Wait until Termux reports that DevConsole Studio is listening on <code>127.0.0.1:8765</code>.</p>
  <a class="button" href="/">Try dashboard again</a>
- <p class="small">If the command is not found or the installed dashboard needs updating, run this from your existing DevConsole checkout:</p>
- <section class="command-card" aria-label="Update and reinstall commands">
+ <button class="button retry-button" id="retry-check" type="button">Check now</button>
+ <p class="small">If the restore summary says the DevConsole checkout could not be recovered, or <code>android-devconsole</code> is still not found, use this recovery command. It reads the previously saved branch instead of switching to <code>main</code>:</p>
+ <section class="command-card" aria-label="Recover DevConsole checkout commands">
   <div class="command-heading">
-   <strong>Update DevConsole</strong>
+   <strong>Recover DevConsole checkout</strong>
    <button class="copy-btn" type="button" data-copy-target="update-command" data-default-label="Copy all commands">
     <span class="copy-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></span>
     <span class="copy-label">Copy all commands</span>
    </button>
   </div>
-  <pre id="update-command">cd ~/Android-Termux-DevConsole
-git switch main
-git pull --ff-only origin main
-bash install.sh
+  <pre id="update-command">set -e
+pkg install -y git gh
+gh auth status --hostname github.com || gh auth login --hostname github.com --git-protocol https --web
+gh auth setup-git
+STATE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/android-devconsole/install-state"
+BRANCH="$(sed -n 's/^UPDATE_BRANCH=//p' "$STATE_FILE" | head -n 1)"
+if [[ ! "$BRANCH" =~ ^[A-Za-z0-9._/-]{1,120}$ || "$BRANCH" == *..* || "$BRANCH" == */ ]] || ! git check-ref-format --branch "$BRANCH" &gt;/dev/null 2&gt;&amp;1; then BRANCH=main; fi
+DEST="$HOME/Android-Termux-DevConsole"
+if [[ -e "$DEST" ]]; then DEST="$HOME/Android-Termux-DevConsole-recovered-$(date +%Y%m%d%H%M%S)"; fi
+git clone --branch "$BRANCH" https://github.com/kullurumanoj/Android-Termux-DevConsole.git "$DEST" &amp;&amp;
+cd "$DEST" &amp;&amp;
+bash install.sh &amp;&amp;
+hash -r &amp;&amp;
 android-devconsole --web</pre>
   <div class="copy-feedback" id="update-feedback" role="status" aria-live="polite"></div>
  </section>
- <p class="note"><strong>Why you're seeing this:</strong> the browser saved this recovery page for offline use. It cannot start Termux or the dashboard server automatically. It checks every two seconds; once you start DevConsole in Termux, this page reloads automatically. The Build session is restored when the browser keeps this tab's session state.</p>
+ <p class="note"><strong>Why you're seeing this:</strong> the browser saved this recovery page for offline use. It cannot start Termux or the dashboard server automatically. Automatic checks start at two seconds and back off to a maximum of 30 seconds. Use Check now to retry immediately; checks pause while this page is hidden. Once you start DevConsole in Termux, this page reloads automatically. The Build session is restored when the browser keeps this tab's session state.</p>
 </main>
 <script>
 "use strict";
+const BACKUP_LOCATION_STORAGE_KEY="devconsole.backupLocation.v1";
+function recoveryShellQuote(value){
+ return "'"+String(value).replace(/'/g,"'\\''")+"'";
+}
+function recoveryBackupFolder(){
+ let saved="";
+ try{saved=String(window.localStorage.getItem(BACKUP_LOCATION_STORAGE_KEY)||"").trim();}catch(_error){}
+ if(!saved)return {expression:'"$HOME/storage/shared/TermuxPortable"',label:"TermuxPortable (default)"};
+ if(saved.length>2048||/[\u0000-\u001f]/.test(saved))
+  return {expression:'"$HOME/storage/shared/TermuxPortable"',label:"TermuxPortable (invalid saved path; using default)"};
+ const prefixes=["$HOME/storage/shared/","~/storage/shared/"];
+ for(const prefix of prefixes){
+  if(saved.startsWith(prefix)){
+   const relative=saved.slice(prefix.length);
+   if(!relative||relative.split("/").some(part=>!part||part==="."||part===".."))
+    return {expression:'"$HOME/storage/shared/TermuxPortable"',label:"TermuxPortable (invalid saved path; using default)"};
+   return {expression:'"$HOME/storage/shared/"'+recoveryShellQuote(relative),label:saved};
+  }
+ }
+ if(saved==="$HOME/storage/shared"||saved==="~/storage/shared")
+  return {expression:'"$HOME/storage/shared"',label:saved};
+ if(saved.startsWith("/")){
+  if(saved.split("/").some(part=>part===".."||part==="."))return {expression:'"$HOME/storage/shared/TermuxPortable"',label:"TermuxPortable (invalid saved path; using default)"};
+  return {expression:recoveryShellQuote(saved),label:saved};
+ }
+ if(saved.split("/").some(part=>!part||part==="."||part===".."))
+  return {expression:'"$HOME/storage/shared/TermuxPortable"',label:"TermuxPortable (invalid saved path; using default)"};
+ return {expression:'"$HOME/storage/shared/"'+recoveryShellQuote(saved),label:saved+" (under shared storage)"};
+}
+function updateRecoveryCommands(){
+ const folder=recoveryBackupFolder();
+ const label=document.getElementById("recovery-folder-label");
+ const verify=document.getElementById("recovery-verify-command");
+ const restore=document.getElementById("recovery-restore-command");
+ const doctor=document.getElementById("recovery-doctor-command");
+ if(label)label.textContent=folder.label;
+ if(verify)verify.textContent=[
+  "cd -- "+folder.expression,
+  "set -e",
+  "shopt -s nullglob",
+  "archives=(termux-devconsole-*.tar.gz.gpg)",
+  "if [ \"\${#archives[@]}\" -eq 0 ]; then echo \"No encrypted backups found\"; exit 1; fi",
+  "for archive in \"\${archives[@]}\"; do",
+  "  [ -f \"$archive.sha256\" ] || { echo \"MISSING CHECKSUM: $archive\"; exit 1; }",
+  "  sha256sum -c \"$archive.sha256\"",
+  "done",
+  "[ -f termux_backup.py ] && [ -f restore.sh ] && echo \"Restore helpers present\""
+ ].join("\n");
+ if(restore)restore.textContent=[
+  "BACKUP_DIR="+folder.expression,
+  'if [ -f "$BACKUP_DIR/restore.sh" ]; then',
+  '  bash "$BACKUP_DIR/restore.sh"',
+  "else",
+  '  if [ ! -f "$BACKUP_DIR/termux_backup.py" ]; then echo "No restore helper found in $BACKUP_DIR"; exit 1; fi',
+  '  if ! command -v python >/dev/null 2>&1 || ! command -v gpg >/dev/null 2>&1; then',
+  "    if ! pkg update -y; then",
+  '      if ! command -v termux-change-repo >/dev/null 2>&1; then echo "termux-change-repo is unavailable; fix the Termux mirror manually."; exit 1; fi',
+  "      termux-change-repo",
+  "      pkg update -y || exit 1",
+  "    fi",
+  "    pkg install -y python gnupg || exit 1",
+  "  fi",
+  '  echo "Legacy helper detected. Choose the exact backup to restore."',
+  "  shopt -s nullglob",
+  '  snapshots=( "$BACKUP_DIR"/termux-devconsole-*.tar.gz.gpg )',
+  '  if [ "${#snapshots[@]}" -eq 0 ]; then echo "No encrypted backups found in $BACKUP_DIR"; exit 1; fi',
+  '  echo "Available backups (date and size):"',
+  '  for archive in "${snapshots[@]}"; do ls -lh --time-style=long-iso "$archive"; done',
+  '  PS3="Select backup number (or q to cancel): "',
+  '  select snapshot in "${snapshots[@]}"; do',
+  '    case "$REPLY" in q|Q) echo "Restore cancelled."; break;; esac',
+  '    if [ -z "$snapshot" ]; then echo "Choose one of the listed numbers."; continue; fi',
+  '    if [ ! -f "$snapshot.sha256" ]; then echo "Checksum file is missing for this backup."; continue; fi',
+  '    python "$BACKUP_DIR/termux_backup.py" restore local "$snapshot"',
+  "    break",
+  "  done",
+  "fi"
+ ].join("\n");
+ if(doctor)doctor.textContent="command -v android-devconsole && android-devconsole doctor --toolchain";
+}
+updateRecoveryCommands();
+window.addEventListener("storage",event=>{
+ if(event.key===BACKUP_LOCATION_STORAGE_KEY)updateRecoveryCommands();
+});
+const BASE_RETRY_DELAY_MS=2000;
+const MAX_RETRY_DELAY_MS=30000;
 let reconnectChecking=false,reconnectRedirecting=false,reconnectAttempts=0;
+let reconnectTimer=null,reconnectDelayMs=BASE_RETRY_DELAY_MS;
+function clearReconnectTimer(){
+ if(reconnectTimer!==null){window.clearTimeout(reconnectTimer);reconnectTimer=null;}
+}
+function scheduleReconnectCheck(){
+ clearReconnectTimer();
+ if(reconnectRedirecting||document.visibilityState==="hidden")return;
+ reconnectTimer=window.setTimeout(()=>{reconnectTimer=null;checkDevConsoleAvailability();},reconnectDelayMs);
+}
 async function checkDevConsoleAvailability(){
- if(reconnectChecking||reconnectRedirecting)return;
+ if(reconnectChecking||reconnectRedirecting||document.visibilityState==="hidden")return;
  reconnectChecking=true;
  try{
   const response=await fetch("/api/health?probe="+Date.now(),{cache:"no-store"});
   if(!response.ok)throw new Error("Dashboard health check failed");
   const health=await response.json();
-  if(!health.ok||health.app!=="DevConsole Studio"||!Array.isArray(health.capabilities)||!health.capabilities.includes("diagnostics_bundle")){
-   throw new Error("Waiting for the updated dashboard server");
-  }
-  reconnectRedirecting=true;
+  if(!health.ok||health.app!=="DevConsole Studio"||!Array.isArray(health.capabilities)||!health.capabilities.includes("diagnostics_bundle"))throw new Error("Waiting for the updated dashboard server");
+  reconnectRedirecting=true;clearReconnectTimer();
   const status=document.getElementById("reconnect-status");
   if(status)status.textContent="DevConsole is back. Restoring this tab’s Build screen…";
   window.location.replace("/");
  }catch(_error){
   reconnectAttempts++;
+  reconnectDelayMs=Math.min(MAX_RETRY_DELAY_MS,BASE_RETRY_DELAY_MS*Math.pow(2,Math.min(reconnectAttempts-1,5)));
   const status=document.getElementById("reconnect-status");
-  if(status&&reconnectAttempts%5===0)status.textContent="Still offline. This tab is checking automatically; start DevConsole in Termux to reconnect.";
- }finally{reconnectChecking=false;}
+  if(status)status.textContent=reconnectAttempts===1
+   ?"Still offline. Automatic checks will gradually slow down; use Check now to retry immediately."
+   :"Still offline. Next automatic check in "+Math.round(reconnectDelayMs/1000)+" seconds. Start DevConsole in Termux to reconnect.";
+ }finally{
+  reconnectChecking=false;
+  if(!reconnectRedirecting)scheduleReconnectCheck();
+ }
 }
+function retryDevConsoleCheck(){
+ clearReconnectTimer();reconnectAttempts=0;reconnectDelayMs=BASE_RETRY_DELAY_MS;
+ const status=document.getElementById("reconnect-status");
+ if(status)status.textContent="Checking DevConsole now…";
+ checkDevConsoleAvailability();
+}
+document.getElementById("retry-check").addEventListener("click",retryDevConsoleCheck);
+document.addEventListener("visibilitychange",()=>{
+ if(document.visibilityState==="hidden")clearReconnectTimer();
+ else retryDevConsoleCheck();
+});
+window.addEventListener("online",retryDevConsoleCheck);
+window.addEventListener("pagehide",clearReconnectTimer);
 checkDevConsoleAvailability();
-window.setInterval(checkDevConsoleAvailability,2000);
-
 async function copyText(text){
  try{
   if(navigator.clipboard&&window.isSecureContext){
@@ -142,7 +366,7 @@ async function copyText(text){
 document.querySelectorAll("[data-copy-target]").forEach(button=>{
  button.addEventListener("click",async()=>{
   const target=document.getElementById(button.dataset.copyTarget);
-  const feedback=document.getElementById(button.dataset.copyTarget==="launch-command"?"launch-feedback":"update-feedback");
+  const feedback=document.getElementById(button.dataset.copyFeedback||(button.dataset.copyTarget==="launch-command"?"launch-feedback":"update-feedback"));
   const label=button.querySelector(".copy-label");
   if(!target||!label)return;
   button.disabled=true;

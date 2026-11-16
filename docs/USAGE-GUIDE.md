@@ -90,6 +90,10 @@ Choose the configured operation:
 
 Task names and APK/AAB output paths are profile settings. Studio does not guess the Gradle tasks for every Android app. The pre-build checkbox is disabled when `GRADLE_VALIDATE_TASKS` is empty; configure the task list in the selected project profile before using it.
 
+Project import also reads literal `defaultConfig.versionName` and numeric `versionCode` assignments when unambiguous, and lists declared flavor/build-type candidates without assuming which variant is intended.
+
+Project details also provides **Project metadata · manual overrides**. Use this to save the application ID, version name/code, product flavor and build type only after checking the values in the project or a trusted release artifact. The values are stored in that project's profile, tagged as user-verified manual overrides, and validated before saving. Leave a field blank when it is not known; DevConsole does not infer dynamic Gradle values from arbitrary build scripts.
+
 **Release signing in the dashboard**
 
 For a local Release build, the dashboard requires a configured local keystore and **Local Termux** signing:
@@ -102,6 +106,11 @@ For a local Release build, the dashboard requires a configured local keystore an
 6. Tap **Start build**. A masked dialog asks for the keystore and private-key passwords for this build only.
 
 A newly generated key has a new signing identity and normally cannot update an app installed with a different certificate. Use the same signing certificate for in-place updates, unless your Play App Signing/key-rotation setup explicitly supports the change. Existing key files are never deleted by key creation or export. Passwords are not retained in profiles, state files, command-line arguments or logs; only the private key path and alias are saved.
+
+For Release AAB validation, set `BUNDLETOOL_SHA256` to the SHA-256 of a trusted, locally installed bundletool executable; optionally set `BUNDLETOOL_PATH` to its absolute executable path when it is not on PATH. DevConsole refuses to accept an AAB as validated when the binary is missing, its digest pin is absent or its digest does not match. Keep the binary and pin under your own update control.
+
+For production publisher identity pinning, a project profile may set `RELEASE_EXPECTED_SIGNER_SHA256` to the expected signing certificate's SHA-256 fingerprint (64 hexadecimal characters; colons are optional). Obtain this fingerprint independently from the trusted production certificate or keystore before configuring it. DevConsole compares the APK's verified signer against this value and rejects mismatches. Debug APKs are not checked against the production Release pin. Never accept a new fingerprint merely because a build reports it: treat it as a key rotation, independently verify the new certificate, obtain explicit owner approval, update the profile and release pipeline together, and record the old/new fingerprints and effective commit in your release change record. The fingerprint is public identity metadata, not a secret.
+
 
 For a GitHub Actions Release, select the workflow and the branch configured as `GITHUB_RELEASE_REF` in the profile. Studio and the server both reject a Release dispatch from another branch. The target workflow must use the matching GitHub environment and secret names. A successful dispatch only means GitHub accepted the request; check the workflow run's final status and artifacts.
 
@@ -142,6 +151,9 @@ The Workspace tools home page has a separate **DevConsole verification** action.
 
 Shows availability of the APK-sharing command, Termux file-sharing preference, Java, keytool, GitHub CLI, SSH and Android Downloads. **Enable APK hand-off** is a separate opt-in Termux setting; it changes `allow-external-apps` in `~/.termux/termux.properties` and requires confirmation. Consider its security implications before enabling it.
 
+The JDK resolver reports the detected Gradle/AGP version, detection source and confidence, and explains why a candidate JDK is accepted or rejected. If AGP is newer than or ambiguous against the supported compatibility table, automatic JDK selection and installation are paused. Verify the official Android Gradle Plugin, Gradle wrapper and JDK compatibility requirements, then choose a JDK manually; Studio labels that choice as an override with AGP compatibility still unverified. Static pre-build module/application-ID values are estimates, not substitutes for the metadata in a produced APK/AAB.
+
+
 ### Build history
 
 Studio keeps the latest 60 local and GitHub build records across server restarts. Each record includes project, branch, commit, mode, status, duration and available log/artifact metadata.
@@ -158,7 +170,9 @@ Use **Workspace tools → Backup & Restore** to manually create an encrypted sna
 
 - **Create local backup** writes a GPG AES-256 encrypted archive and SHA-256 checksum under `~/storage/shared/TermuxPortable/` by default. In the dashboard you can use **Browse** to choose another folder in Android shared storage, or enter a new path. GitHub backup saves its local encrypted copy in the same selected folder. Paths outside shared storage, including Termux private app data, are rejected. Run `termux-setup-storage` once and grant permission before the first backup.
 - **Back up to private GitHub** creates the same local encrypted snapshot, verifies or creates a private repository (default `<your-login>/termux-devconsole-backups`) and uploads the encrypted archive and checksum as a Release. It refuses to upload to a public repository.
-- Both buttons are manual only. There are no background, scheduled or automatic backups. The same archive remains on the phone after a GitHub upload.
+- Both buttons are manual only. There are no scheduled or automatic backups. The same archive remains on the phone after a GitHub upload.
+- During a queued/running backup or restore, the operation dock provides **Cancel** for that exact job. Confirm the request; the dock reports **Stopping…** until the process exits. If the dock is minimized, tap its progress bubble to expand it and reveal Cancel.
+- Backup cancellation removes incomplete local archive output; a GitHub Release already accepted remotely may remain. Restore cancellation lets the transactional file-restore journal roll back if live-file application is underway. After the file transaction commits, later package/installer/doctor side effects are post-commit and cannot be globally undone.
 - Snapshots include projects and Git history, Termux home/configuration, manual package inventory, GitHub CLI credentials, SSH keys and local signing keystores. Generated build outputs, Gradle caches, node_modules and other caches are excluded.
 - The passphrase must be at least 12 characters and is never stored. Losing it makes the backup unrecoverable.
 

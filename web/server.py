@@ -1,14 +1,147 @@
 #!/usr/bin/env python3
 """Loopback-only Android Termux DevConsole Studio workspace server."""
 from __future__ import annotations
-import argparse, base64, faulthandler, io, json, logging, os, platform, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, uuid, zipfile
+import argparse, base64, faulthandler, hashlib, io, json, logging, os, platform, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, uuid, zipfile
 from contextlib import nullcontext
+from concurrent.futures import ThreadPoolExecutor
 from collections import deque
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 from update_support import UpdateError, apply_update, check_for_updates, list_source_branches, read_install_state
+from project_security import project_trust_status, accept_project_trust, reset_project_trust
+from signer_policy import normalize_fingerprint, read_rotation_history, write_rotation_history, make_rotation_record
+try:
+    from diagnostics_export import (
+        redact_diagnostic_text as _redact_diagnostic_text,
+        redact_diagnostic_json as _redact_diagnostic_json,
+        without_diagnostic_repository_metadata as _without_diagnostic_repository_metadata,
+    )
+    from workflow_runs import (
+        safe_remote_run_url as _safe_remote_run_url,
+        match_dispatched_workflow_run as _match_dispatched_workflow_run,
+    )
+except ImportError:
+    # Compatibility with the previous updater, whose manifest predates these
+    # optional helper modules. A normal install/update ships the modules above;
+    # the fallback keeps the server startable during a one-step legacy upgrade.
+    _DIAGNOSTIC_SECRET_KEY_RE = re.compile(
+        r"(?:pass(?:word|phrase)?|passwd|secret|token|api[_-]?key|client[_-]?secret|"
+        r"authorization|private[_-]?key|keystore|storepass|keypass|credential)",
+        re.IGNORECASE,
+    )
+    _DIAGNOSTIC_AUTH_RE = re.compile(r"(?im)(\bauthorization\s*[:=]\s*)(?:Bearer|Basic)\s+\S+")
+    _DIAGNOSTIC_ASSIGNMENT_RE = re.compile(
+        r"(?im)(\b(?:password|passwd|passphrase|token|access[_-]?token|refresh[_-]?token|"
+        r"api[_-]?key|client[_-]?secret|authorization|storepass|keypass)\b\s*[:=]\s*)"
+        r"(?:\"[^\"]*\"|'[^']*'|[^\s,;]+)"
+    )
+    _DIAGNOSTIC_TOKEN_RE = re.compile(
+        r"(?i)\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|"
+        r"AKIA[A-Z0-9]{16}|sk-[A-Za-z0-9_-]{20,})\b"
+    )
+    _DIAGNOSTIC_QUERY_SECRET_RE = re.compile(r"(?i)([?&](?:access_token|refresh_token|token|api_key|signature|password)=)[^&#\s]+")
+    _DIAGNOSTIC_URL_USERINFO_RE = re.compile(r"(?i)(https?://)[^/@\s:]+(?::[^/@\s]*)?@")
+    _DIAGNOSTIC_PRIVATE_KEY_RE = re.compile(
+        r"(?is)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----"
+    )
+    _DIAGNOSTIC_REPOSITORY_KEYS = {
+        "repository", "github_repo", "repo", "remote", "branch", "commit",
+        "build_dir", "project_dir", "profile_name", "profile_slug",
+        "artifact_candidates", "artifact_snapshot", "relative_path",
+    }
+
+    def _redact_diagnostic_text(value: object) -> str:
+        text = str(value if value is not None else "")
+        text = _DIAGNOSTIC_PRIVATE_KEY_RE.sub("[REDACTED PRIVATE KEY]", text)
+        text = _DIAGNOSTIC_AUTH_RE.sub(r"\1[REDACTED]", text)
+        text = _DIAGNOSTIC_ASSIGNMENT_RE.sub(r"\1[REDACTED]", text)
+        text = _DIAGNOSTIC_TOKEN_RE.sub("[REDACTED TOKEN]", text)
+        text = _DIAGNOSTIC_QUERY_SECRET_RE.sub(r"\1[REDACTED]", text)
+        text = _DIAGNOSTIC_URL_USERINFO_RE.sub(r"\1[REDACTED]@", text)
+        text = re.sub(r"(?i)https?://github\.com/[^/\s?#]+/[^/\s?#]+", "https://github.com/[REDACTED_REPOSITORY]", text)
+        text = re.sub(r"(?i)git@github\.com:[^/\s:]+/[^\s]+", "git@github.com:[REDACTED_REPOSITORY]", text)
+        text = re.sub(r"(?i)(\b(?:repo|repository|remote|origin)\s*[:=]\s*)[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", r"\1[REDACTED_REPOSITORY]", text)
+        for root in {str(Path.home()), os.environ.get("HOME", ""), "/storage/emulated/0"}:
+            if root and root not in ("/", "~"):
+                text = text.replace(root, "~" if root == str(Path.home()) else "[REDACTED_LOCAL_PATH]")
+        return text
+
+    def _redact_diagnostic_json(value: object, key: str = "") -> object:
+        if _DIAGNOSTIC_SECRET_KEY_RE.search(key):
+            return "[REDACTED]"
+        if isinstance(value, dict):
+            return {str(name): _redact_diagnostic_json(item, str(name)) for name, item in value.items()}
+        if isinstance(value, list):
+            return [_redact_diagnostic_json(item) for item in value]
+        if isinstance(value, str):
+            return _redact_diagnostic_text(value)
+        return value
+
+    def _without_diagnostic_repository_metadata(value: object) -> object:
+        if isinstance(value, dict):
+            return {
+                str(key): _without_diagnostic_repository_metadata(item)
+                for key, item in value.items()
+                if str(key).lower() not in _DIAGNOSTIC_REPOSITORY_KEYS
+            }
+        if isinstance(value, list):
+            return [_without_diagnostic_repository_metadata(item) for item in value]
+        return value
+
+    def _safe_remote_run_url(value: object, run_id: object = None) -> str | None:
+        if not isinstance(value, str) or len(value) > 500 or run_id is None:
+            return None
+        run_id_text = str(run_id)
+        if not run_id_text.isdigit():
+            return None
+        try:
+            parsed = urlparse(value)
+        except ValueError:
+            return None
+        if (parsed.scheme != "https" or parsed.netloc.lower() != "github.com"
+                or parsed.username or parsed.password or parsed.query or parsed.fragment):
+            return None
+        match = re.fullmatch(r"/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/([0-9]+)", parsed.path)
+        if not match or match.group(1) != run_id_text:
+            return None
+        return f"https://github.com{parsed.path}"
+
+    def _match_dispatched_workflow_run(
+        runs: object, previous_run_ids: set[str], branch: str, dispatch_started_at: datetime
+    ) -> dict | None:
+        if not isinstance(runs, list):
+            return None
+        matches: list[tuple[datetime, dict]] = []
+        for item in runs:
+            if not isinstance(item, dict):
+                continue
+            run_id = str(item.get("databaseId", ""))
+            if not run_id.isdigit() or run_id in previous_run_ids:
+                continue
+            if item.get("event") != "workflow_dispatch" or item.get("headBranch") != branch:
+                continue
+            created_raw = item.get("createdAt")
+            if not isinstance(created_raw, str) or not created_raw:
+                continue
+            try:
+                created_at = datetime.fromisoformat(created_raw.replace("Z", "+00:00"))
+                if created_at.tzinfo is None:
+                    created_at = created_at.replace(tzinfo=timezone.utc)
+            except ValueError:
+                continue
+            if created_at.timestamp() < dispatch_started_at.timestamp():
+                continue
+            safe_url = _safe_remote_run_url(item.get("url"), run_id)
+            if not safe_url:
+                continue
+            matched = dict(item)
+            matched["url"] = safe_url
+            matches.append((created_at, matched))
+        if not matches:
+            return None
+        return min(matches, key=lambda pair: pair[0])[1]
 try:
     from project_import import GitHubImportError, import_repository, list_repositories, validate_repository
 except ImportError:
@@ -49,6 +182,9 @@ JOB_INDEX_LOCK = threading.Lock()
 SETTINGS_LOCK = threading.Lock()
 JDK_MANAGER_REPAIR_LOCK = threading.Lock()
 PROJECT_REGISTRY_LOCK = threading.RLock()
+MAX_JOB_WORKERS = 8
+MAX_QUEUED_JOBS = 20
+JOB_EXECUTOR = ThreadPoolExecutor(max_workers=MAX_JOB_WORKERS, thread_name_prefix="devconsole-job")
 
 GLOBAL_JOB_ACTIONS = {
     "jdk-install", "self-update", "backup-local", "backup-github",
@@ -83,6 +219,7 @@ MAX_HISTORY_INDEX_BYTES = 1024 * 1024
 MAX_CLIENT_DIAGNOSTIC_BYTES = 1024 * 1024
 MAX_DIAGNOSTIC_FILE_BYTES = 512 * 1024
 MAX_DIAGNOSTIC_FILES = 40
+
 RUNTIME_FAULT_STREAM = None
 DEFAULT_MAX_CONCURRENT_PROJECT_JOBS = 5
 MIN_MAX_CONCURRENT_PROJECT_JOBS = 1
@@ -203,9 +340,10 @@ DEFAULT_CSP = ("default-src 'self'; base-uri 'none'; object-src 'none'; frame-an
 class OperationBusyError(RuntimeError):
     """Raised when a job conflicts with a running or earlier queued operation."""
 
-    def __init__(self, message: str, blocker: dict | None = None):
+    def __init__(self, message: str, blocker: dict | None = None, can_queue: bool = True):
         super().__init__(message)
         self.blocker = blocker or {}
+        self.can_queue = bool(can_queue)
 
 
 BRANCH_RE = re.compile(r"^[A-Za-z0-9._/-]{1,240}$")
@@ -215,65 +353,6 @@ WORKFLOW_RE = re.compile(r"^[A-Za-z0-9_./-]{1,180}$")
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
-
-def _safe_remote_run_url(value: object, run_id: object = None) -> str | None:
-    """Accept only canonical GitHub Actions run URLs whose numeric ID matches."""
-    if not isinstance(value, str) or len(value) > 500 or run_id is None:
-        return None
-    run_id_text = str(run_id)
-    if not run_id_text.isdigit():
-        return None
-    try:
-        parsed = urlparse(value)
-    except ValueError:
-        return None
-    if (parsed.scheme != "https" or parsed.netloc.lower() != "github.com"
-            or parsed.username or parsed.password or parsed.query or parsed.fragment):
-        return None
-    match = re.fullmatch(
-        r"/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/([0-9]+)",
-        parsed.path,
-    )
-    if not match or match.group(1) != run_id_text:
-        return None
-    return f"https://github.com{parsed.path}"
-
-
-def _match_dispatched_workflow_run(
-    runs: object, previous_run_ids: set[str], branch: str, dispatch_started_at: datetime
-) -> dict | None:
-    """Find only a new workflow_dispatch run for this branch and dispatch window."""
-    if not isinstance(runs, list):
-        return None
-    matches: list[tuple[datetime, dict]] = []
-    for item in runs:
-        if not isinstance(item, dict):
-            continue
-        run_id = str(item.get("databaseId", ""))
-        if not run_id.isdigit() or run_id in previous_run_ids:
-            continue
-        if item.get("event") != "workflow_dispatch" or item.get("headBranch") != branch:
-            continue
-        created_raw = item.get("createdAt")
-        if not isinstance(created_raw, str) or not created_raw:
-            continue
-        try:
-            created_at = datetime.fromisoformat(created_raw.replace("Z", "+00:00"))
-            if created_at.tzinfo is None:
-                created_at = created_at.replace(tzinfo=timezone.utc)
-        except ValueError:
-            continue
-        if created_at.timestamp() < dispatch_started_at.timestamp():
-            continue
-        safe_url = _safe_remote_run_url(item.get("url"), run_id)
-        if not safe_url:
-            continue
-        matched = dict(item)
-        matched["url"] = safe_url
-        matches.append((created_at, matched))
-    if not matches:
-        return None
-    return min(matches, key=lambda pair: pair[0])[1]
 
 def _termux_external_apps_enabled() -> bool:
     properties = Path.home() / ".termux" / "termux.properties"
@@ -379,7 +458,9 @@ def _safe_job_context(value: object) -> dict:
     safe = {}
     limits = {"profile_slug": 64, "profile_name": 120, "branch": 240,
               "commit": 40, "mode": 20, "task": 20, "build_dir": 4096,
-              "github_repo": 200}
+              "github_repo": 200, "expected_signer_sha256": 64, "expected_package": 160,
+              "bundletool_path": 4096, "bundletool_sha256": 64,
+              "expected_version_name": 160, "expected_version_code": 12}
     for key, limit in limits.items():
         item = value.get(key, "")
         if isinstance(item, str) and len(item) <= limit:
@@ -400,6 +481,38 @@ def _safe_job_context(value: object) -> dict:
                 continue
             safe_candidates.append({"label": label, "relative_path": relative})
     safe["artifact_candidates"] = safe_candidates
+    started_at = value.get("build_started_at")
+    if isinstance(started_at, str) and len(started_at) <= 40:
+        safe["build_started_at"] = started_at
+    started_ns = value.get("build_started_ns")
+    if isinstance(started_ns, int) and not isinstance(started_ns, bool) and 0 <= started_ns <= 10**20:
+        safe["build_started_ns"] = started_ns
+    snapshot = value.get("artifact_snapshot", [])
+    safe_snapshot = []
+    if isinstance(snapshot, list):
+        for record in snapshot[:6]:
+            if not isinstance(record, dict):
+                continue
+            relative = record.get("relative_path")
+            if not _safe_artifact_relative_path(relative):
+                continue
+            exists = record.get("exists") is True
+            size = record.get("size_bytes", 0)
+            mtime_ns = record.get("mtime_ns", 0)
+            digest = record.get("sha256", "")
+            if (not isinstance(size, int) or isinstance(size, bool) or size < 0
+                    or not isinstance(mtime_ns, int) or isinstance(mtime_ns, bool) or mtime_ns < 0
+                    or not isinstance(digest, str) or (digest and not re.fullmatch(r"[0-9a-f]{64}", digest))):
+                continue
+            safe_snapshot.append({"relative_path": relative, "exists": exists,
+                                  "size_bytes": size, "mtime_ns": mtime_ns, "sha256": digest})
+    safe["artifact_snapshot"] = safe_snapshot
+    signer = value.get("expected_signer_sha256", "")
+    if isinstance(signer, str) and re.fullmatch(r"[0-9a-f]{64}", signer):
+        safe["expected_signer_sha256"] = signer
+    package = value.get("expected_package", "")
+    if isinstance(package, str) and len(package) <= 160:
+        safe["expected_package"] = package
     return safe
 
 
@@ -411,7 +524,125 @@ def _safe_artifact_relative_path(value: object) -> bool:
     return not value.startswith("/") and all(part not in ("", ".", "..") for part in parts)
 
 
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _snapshot_job_artifacts(job: dict) -> None:
+    """Snapshot configured output hashes immediately before the build worker starts."""
+    context = _safe_job_context(job.get("context", {}))
+    build_dir = context.get("build_dir", "")
+    snapshots = []
+    if build_dir:
+        try:
+            root = Path(build_dir).resolve()
+            for candidate in context.get("artifact_candidates", []):
+                relative = candidate["relative_path"]
+                try:
+                    raw = root / relative
+                    path = raw.resolve()
+                    if raw.is_symlink() or not _path_is_within(path, root) or not path.is_file():
+                        snapshots.append({"relative_path": relative, "exists": False})
+                        continue
+                    stat = path.stat()
+                    snapshots.append({"relative_path": relative, "exists": True,
+                                       "size_bytes": stat.st_size, "mtime_ns": stat.st_mtime_ns,
+                                       "sha256": _sha256_file(path)})
+                except (OSError, ValueError):
+                    snapshots.append({"relative_path": relative, "exists": False})
+        except OSError:
+            snapshots = []
+    context["build_started_at"] = now_iso()
+    context["build_started_ns"] = time.time_ns()
+    context["artifact_snapshot"] = snapshots
+    with JOBS_LOCK:
+        current = JOBS.get(job.get("id"))
+        if current is not None:
+            current["context"] = _safe_job_context(context)
+
+
+def _artifact_validator_path() -> Path | None:
+    """Find the bundled validator in either source-checkout or installed layout."""
+    candidates = (
+        ROOT / "tools" / "artifact_validation.py",
+        ROOT.parent / "tools" / "artifact_validation.py",
+    )
+    for candidate in candidates:
+        if candidate.is_file() and not candidate.is_symlink():
+            return candidate
+    return None
+
+
+def _validate_job_artifact(path: Path, label: str, context: dict) -> dict:
+    """Run the shared APK/AAB validator; missing validation tooling stays explicit."""
+    helper = _artifact_validator_path()
+    if helper is None:
+        return {"state": "incomplete_validation", "errors": ["The DevConsole artifact validator is missing."]}
+    kind = "aab" if label == "Release AAB" or path.suffix.lower() == ".aab" else "apk"
+    release_artifact = label in ("Release APK", "Release AAB")
+    command = [sys.executable, str(helper), "--kind", kind, "--path", str(path)]
+    # A production-certificate pin applies only to Release outputs. Debug builds
+    # use a different debug key and must not be rejected by the release pin.
+    if release_artifact and context.get("expected_signer_sha256"):
+        command.extend(["--expected-signer", context["expected_signer_sha256"]])
+    if context.get("expected_package"):
+        command.extend(["--expected-package", context["expected_package"]])
+    if context.get("expected_version_name"):
+        command.extend(["--expected-version-name", context["expected_version_name"]])
+    if context.get("expected_version_code"):
+        command.extend(["--expected-version-code", context["expected_version_code"]])
+    if release_artifact:
+        command.extend(["--require-signature", "--require-metadata", "--require-release-tools"])
+        if context.get("bundletool_path"):
+            command.extend(["--bundletool-path", context["bundletool_path"]])
+        if context.get("bundletool_sha256"):
+            command.extend(["--bundletool-sha256", context["bundletool_sha256"]])
+    try:
+        completed = subprocess.run(
+            command, capture_output=True, text=True, encoding="utf-8",
+            errors="replace", timeout=180, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {"state": "incomplete_validation", "errors": [f"Artifact validation could not complete: {type(exc).__name__}."]}
+    try:
+        result = json.loads(completed.stdout)
+    except (TypeError, ValueError):
+        result = {}
+    allowed_states = ("fully_validated", "signature_valid", "structurally_valid",
+                      "incomplete_validation", "invalid")
+    if not isinstance(result, dict) or result.get("state") not in allowed_states:
+        return {"state": "incomplete_validation", "errors": ["Artifact validator returned no recognized result."]}
+    if completed.returncode not in (0, 1, 2):
+        result["state"] = "incomplete_validation"
+        result.setdefault("errors", []).append("Artifact validator exited unexpectedly.")
+    return result
+
+
+def _safe_validation_result(value: object) -> dict:
+    """Persist only bounded, non-secret validation fields in job history."""
+    if not isinstance(value, dict):
+        return {}
+    checks = value.get("checks", {})
+    return {
+        "checks": {str(key)[:40]: str(item)[:40] for key, item in checks.items()}
+            if isinstance(checks, dict) else {},
+        "missing_tools": [str(item)[:100] for item in value.get("missing_tools", [])[:12]]
+            if isinstance(value.get("missing_tools"), list) else [],
+        "errors": [str(item)[:300] for item in value.get("errors", [])[:8]]
+            if isinstance(value.get("errors"), list) else [],
+        "package_id": str(value.get("package_id", ""))[:160],
+        "version_code": str(value.get("version_code", ""))[:40],
+        "version_name": str(value.get("version_name", ""))[:80],
+        "signer_sha256": str(value.get("signer_sha256", ""))[:64],
+    }
+
+
 def _collect_job_artifacts(job: dict) -> list[dict]:
+    """Return changed files with per-job provenance and shared validator results."""
     context = _safe_job_context(job.get("context", {}))
     build_dir = context.get("build_dir", "")
     if not build_dir:
@@ -420,18 +651,72 @@ def _collect_job_artifacts(job: dict) -> list[dict]:
         root = Path(build_dir).resolve()
     except OSError:
         return []
+    previous = {item["relative_path"]: item for item in context.get("artifact_snapshot", [])}
     artifacts = []
     for candidate in context.get("artifact_candidates", []):
+        relative = candidate["relative_path"]
         try:
-            path = (root / candidate["relative_path"]).resolve()
-            if not _path_is_within(path, root) or not path.is_file():
+            raw = root / relative
+            path = raw.resolve()
+            if raw.is_symlink() or not _path_is_within(path, root) or not path.is_file():
                 continue
             stat = path.stat()
-            artifacts.append({"label": candidate["label"], "filename": path.name,
-                              "relative_path": candidate["relative_path"], "size_bytes": stat.st_size})
+            digest = _sha256_file(path)
+            before = previous.get(relative, {"exists": False})
+            if before.get("exists") and before.get("sha256") == digest:
+                continue
+            validation = _validate_job_artifact(path, candidate["label"], context)
+            artifacts.append({
+                "job_id": str(job.get("id", "")), "label": candidate["label"],
+                "filename": path.name, "relative_path": relative,
+                "size_bytes": stat.st_size, "sha256": digest, "mtime_ns": stat.st_mtime_ns,
+                "repository": context.get("github_repo", "")[:200],
+                "branch": context.get("branch", "")[:240],
+                "commit": context.get("commit", "")[:40],
+                "task": context.get("task", "")[:20],
+                "variant": candidate["label"][:80],
+                "started_at": context.get("build_started_at", job.get("started_at", "")),
+                "finished_at": job.get("finished_at") or now_iso(),
+                "validation_state": str(validation.get("state", "incomplete_validation"))[:40],
+                "validation": _safe_validation_result(validation),
+                "provenance_state": "created_or_changed_by_this_job",
+            })
         except (OSError, ValueError):
             continue
     return artifacts
+
+
+def _write_artifact_manifest(state_root: Path, job: dict, artifacts: list[dict]) -> str:
+    """Persist per-job provenance before publishing downloadable artifact records."""
+    directory = state_root / "artifact-manifests"
+    directory.mkdir(parents=True, exist_ok=True)
+    os.chmod(state_root, 0o700)
+    os.chmod(directory, 0o700)
+    job_id = str(job.get("id", ""))
+    if not re.fullmatch(r"[a-f0-9-]{36}", job_id):
+        raise ValueError("Invalid job identifier for artifact manifest.")
+    target = directory / (job_id + ".json")
+    payload = {
+        "schema": 1, "job_id": job_id,
+        "repository": job.get("context", {}).get("github_repo", ""),
+        "branch": job.get("context", {}).get("branch", ""),
+        "commit": job.get("context", {}).get("commit", ""),
+        "task": job.get("context", {}).get("task", ""),
+        "started_at": job.get("context", {}).get("build_started_at", job.get("started_at", "")),
+        "finished_at": job.get("finished_at", ""),
+        "artifacts": artifacts,
+    }
+    temporary = target.with_name(target.name + ".tmp-" + uuid.uuid4().hex)
+    try:
+        temporary.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, target)
+        os.chmod(target, 0o600)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return str(target)
+
+
 
 
 def _safe_job_artifacts(value: object) -> list[dict]:
@@ -453,8 +738,27 @@ def _safe_job_artifacts(value: object) -> list[dict]:
         relative_path = Path(relative)
         if relative_path.is_absolute() or not relative_path.parts or ".." in relative_path.parts:
             continue
-        safe.append({"label": label, "filename": filename,
-                     "relative_path": relative, "size_bytes": size})
+        digest = item.get("sha256", "")
+        job_id = item.get("job_id", "")
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            continue
+        if not isinstance(job_id, str) or not re.fullmatch(r"[a-f0-9-]{36}", job_id):
+            continue
+        safe.append({
+            "label": label, "filename": filename, "relative_path": relative,
+            "size_bytes": size, "job_id": job_id, "sha256": digest,
+            "mtime_ns": item.get("mtime_ns", 0),
+            "repository": str(item.get("repository", ""))[:200],
+            "branch": str(item.get("branch", ""))[:240],
+            "commit": str(item.get("commit", ""))[:40],
+            "task": str(item.get("task", ""))[:20],
+            "variant": str(item.get("variant", ""))[:80],
+            "started_at": str(item.get("started_at", ""))[:40],
+            "finished_at": str(item.get("finished_at", ""))[:40],
+            "validation_state": str(item.get("validation_state", "not_verified"))[:40],
+            "validation": _safe_validation_result(item.get("validation", {})),
+            "provenance_state": str(item.get("provenance_state", ""))[:60],
+        })
     return safe
 
 
@@ -752,7 +1056,14 @@ def _profile_state(config_root: Path, profile_slug: str | None = None) -> dict:
     if signing_mode not in ("local", "github", "unsigned"): signing_mode = "unsigned"
     local_keystore_path = _expand_path(values.get("LOCAL_KEYSTORE_PATH", ""))
     local_keystore_configured = bool(local_keystore_path and Path(local_keystore_path).is_file())
-    return {
+    raw_expected_signer = values.get("RELEASE_EXPECTED_SIGNER_SHA256", "")
+    expected_signer_invalid = False
+    try:
+        expected_signer = normalize_fingerprint(raw_expected_signer)
+    except ValueError:
+        expected_signer = ""
+        expected_signer_invalid = True
+    result = {
         "name": values.get("PROFILE_NAME", candidate.stem if candidate else "No project profile"),
         "slug": candidate.stem if candidate else "", "profiles": options,
         "branch": values.get("TARGET_BRANCH", "Not configured"),
@@ -768,7 +1079,27 @@ def _profile_state(config_root: Path, profile_slug: str | None = None) -> dict:
         "last_sync_at": values.get("LAST_SYNC_AT", ""),
         "last_sync_branch": values.get("LAST_SYNC_BRANCH", ""),
         "package": values.get("ANDROID_PACKAGE", ""),
+        "package_source": values.get("ANDROID_PACKAGE_SOURCE", "not recorded"),
+        "package_confidence": values.get("ANDROID_PACKAGE_CONFIDENCE", "unknown"),
+        "version_name": values.get("ANDROID_VERSION_NAME", ""),
+        "version_name_source": values.get("ANDROID_VERSION_NAME_SOURCE", "not configured"),
+        "version_code": values.get("ANDROID_VERSION_CODE", ""),
+        "version_code_source": values.get("ANDROID_VERSION_CODE_SOURCE", "not configured"),
+        "flavor": values.get("ANDROID_FLAVOR", ""),
+        "flavor_source": values.get("ANDROID_FLAVOR_SOURCE", "not configured"),
+        "build_type": values.get("ANDROID_BUILD_TYPE", ""),
+        "build_type_source": values.get("ANDROID_BUILD_TYPE_SOURCE", "not configured"),
+        "version_name_confidence": values.get("ANDROID_VERSION_NAME_CONFIDENCE", "unknown"),
+        "version_code_confidence": values.get("ANDROID_VERSION_CODE_CONFIDENCE", "unknown"),
+        "flavor_candidates": [item for item in values.get("ANDROID_FLAVOR_CANDIDATES", "").split(",") if item],
+        "flavor_candidates_source": values.get("ANDROID_FLAVOR_CANDIDATES_SOURCE", "not detected by static inspection"),
+        "build_type_candidates": [item for item in values.get("ANDROID_BUILD_TYPE_CANDIDATES", "").split(",") if item],
+        "build_type_candidates_source": values.get("ANDROID_BUILD_TYPE_CANDIDATES_SOURCE", "not detected by static inspection"),
         "gradle_project_dir": values.get("GRADLE_PROJECT_DIR", ""),
+        "gradle_module_name": values.get("GRADLE_MODULE_NAME", ""),
+        "gradle_module_source": values.get("GRADLE_MODULE_SOURCE", "not recorded"),
+        "gradle_module_confidence": values.get("GRADLE_MODULE_CONFIDENCE", "unknown"),
+        "metadata_inspection_note": "Version, flavor and build type remain unknown until trusted Gradle model or produced-artifact inspection.",
         "gradle_prepare_script": values.get("GRADLE_PREPARE_SCRIPT", ""),
         "debug_apk": artifact(debug_relative), "release_apk": artifact(release_relative),
         "release_aab": artifact(aab_relative), "network_mode": "online",
@@ -781,9 +1112,21 @@ def _profile_state(config_root: Path, profile_slug: str | None = None) -> dict:
         "jdk_selection": values.get("JDK_SELECTION", "auto"), "jdk_home": values.get("JDK_HOME", ""),
         "local_keystore_configured": local_keystore_configured,
         "local_keystore_alias": values.get("LOCAL_KEY_ALIAS", ""),
+        "expected_signer_sha256": expected_signer,
+        "expected_signer_configured": bool(expected_signer),
+        "expected_signer_invalid": expected_signer_invalid,
+        "signer_rotation_history": read_rotation_history(config_root, candidate.stem) if candidate else [],
         "github_release_workflow": values.get("GITHUB_RELEASE_WORKFLOW", "release-signed.yml"),
         "github_release_ref": values.get("GITHUB_RELEASE_REF", "main"),
     }
+    if candidate and project_dir and build_dir:
+        result["project_trust"] = project_trust_status(
+            config_root, candidate.stem, values.get("GITHUB_REPO") or project_dir,
+            values.get("TARGET_BRANCH", "main"), build_head, build_dir,
+        )
+    else:
+        result["project_trust"] = {"trusted": False, "identity": "", "reason": "Prepare the selected branch before trusting its build code."}
+    return result
 
 
 def _write_profile_values(profile_path: Path, updates: dict[str, str]) -> None:
@@ -952,6 +1295,119 @@ def _backup_shared_directory(relative_path: str = "") -> dict:
         "is_root": not parts,
         "folders": folders[:250],
     }
+
+
+def _backup_storage_directory(requested_path: str = "") -> tuple[Path, Path, tuple[str, ...]]:
+    """Resolve a backup folder strictly inside Android shared storage."""
+    shared_link = Path.home() / "storage" / "shared"
+    if not shared_link.is_dir():
+        raise FileNotFoundError(
+            "Android shared storage is not ready. Run termux-setup-storage and grant permission."
+        )
+    shared = shared_link.resolve(strict=True)
+    if not os.access(shared, os.R_OK | os.X_OK):
+        raise PermissionError("Termux cannot read Android shared storage. Check storage permission.")
+
+    raw = requested_path.strip()
+    if len(raw) > 2048 or any(character in raw for character in ("\x00", "\n", "\r")):
+        raise ValueError("Choose a valid folder inside Android shared storage.")
+    if not raw:
+        parts = ("TermuxPortable",)
+    else:
+        candidate = Path(raw).expanduser()
+        if candidate.is_absolute():
+            try:
+                relative = candidate.resolve(strict=False).relative_to(shared)
+            except (ValueError, OSError, RuntimeError) as exc:
+                raise ValueError("The backup folder must remain inside Android shared storage.") from exc
+            parts = relative.parts
+        else:
+            if "\\" in raw or raw.startswith("/"):
+                raise ValueError("Choose a folder inside Android shared storage.")
+            parts = tuple(raw.split("/"))
+    if any(part in ("", ".", "..") for part in parts):
+        raise ValueError("The selected backup folder path is invalid.")
+
+    directory = shared
+    for part in parts:
+        directory = directory / part
+        if directory.is_symlink():
+            raise ValueError("Backup management does not follow symbolic links.")
+    if directory.exists():
+        if not directory.is_dir():
+            raise FileNotFoundError("The selected backup location is not a folder.")
+        directory = directory.resolve(strict=True)
+        try:
+            directory.relative_to(shared)
+        except ValueError as exc:
+            raise ValueError("The selected backup folder must remain inside Android shared storage.") from exc
+        if not os.access(directory, os.R_OK | os.X_OK):
+            raise PermissionError("Termux cannot read the selected backup folder.")
+    return shared, directory, parts
+
+
+def _list_backup_snapshots(requested_path: str = "") -> dict:
+    """List completed DevConsole snapshots without decrypting their contents."""
+    _shared, directory, parts = _backup_storage_directory(requested_path)
+    snapshots = []
+    total_bytes = 0
+    if directory.is_dir():
+        snapshot_pattern = re.compile(r"^termux-devconsole-(\d{8}T\d{6}Z)\.tar\.gz\.gpg$")
+        try:
+            candidates = list(directory.iterdir())
+        except OSError as exc:
+            raise PermissionError("Termux could not read the selected backup folder.") from exc
+        for candidate in candidates:
+            match = snapshot_pattern.fullmatch(candidate.name)
+            if not match or candidate.is_symlink() or not candidate.is_file():
+                continue
+            try:
+                stat_result = candidate.stat()
+                created_at = datetime.strptime(
+                    match.group(1), "%Y%m%dT%H%M%SZ"
+                ).replace(tzinfo=timezone.utc).isoformat()
+                checksum = candidate.with_name(candidate.name + ".sha256")
+                checksum_present = (
+                    not checksum.is_symlink() and checksum.is_file()
+                )
+            except (OSError, ValueError):
+                continue
+            size_bytes = int(stat_result.st_size)
+            total_bytes += size_bytes
+            snapshots.append({
+                "name": candidate.name,
+                "relative_path": "/".join((*parts, candidate.name)),
+                "size_bytes": size_bytes,
+                "created_at": created_at,
+                "checksum_present": checksum_present,
+            })
+    snapshots.sort(key=lambda item: (item["created_at"], item["name"]), reverse=True)
+    return {
+        "path": str(directory),
+        "relative_folder": "/".join(parts),
+        "items": snapshots,
+        "total_bytes": total_bytes,
+    }
+
+
+def _delete_backup_snapshot(requested_path: str, name: str) -> dict:
+    """Delete one named encrypted snapshot and its checksum, never arbitrary files."""
+    if not re.fullmatch(r"termux-devconsole-\d{8}T\d{6}Z\.tar\.gz\.gpg", name):
+        raise ValueError("Select a valid DevConsole backup file.")
+    _shared, directory, _parts = _backup_storage_directory(requested_path)
+    archive = directory / name
+    if archive.is_symlink() or not archive.is_file():
+        raise FileNotFoundError("The selected backup no longer exists.")
+    checksum = archive.with_name(archive.name + ".sha256")
+    if checksum.exists() and (checksum.is_symlink() or not checksum.is_file()):
+        raise ValueError("The backup checksum path is not a regular file.")
+    size_bytes = int(archive.stat().st_size)
+    archive.unlink()
+    try:
+        checksum.unlink()
+    except FileNotFoundError:
+        pass
+    return {"name": name, "size_bytes": size_bytes}
 
 
 def _jdk_project_directory(values: dict[str, str], state: dict) -> Path:
@@ -1307,6 +1763,11 @@ class Handler(BaseHTTPRequestHandler):
                 _persist_job_index(self.server.state_root)
             if admitted:
                 try:
+                    with JOBS_LOCK:
+                        admitted_job = JOBS.get(job_id)
+                    if admitted_job and admitted_job.get("action") == "local-build":
+                        _snapshot_job_artifacts(admitted_job)
+                        _persist_job_index(self.server.state_root)
                     target(job_id, *args)
                 except Exception as exc:
                     self._finish_job(job_id, 1, f"DevConsole operation failed: {type(exc).__name__}: {exc}")
@@ -1314,7 +1775,7 @@ class Handler(BaseHTTPRequestHandler):
             time.sleep(0.25)
 
     def _start_job(self, action, label, target, args=(), context=None,
-                   lock_scope=None, lock_key=None, queue_if_busy=False):
+                   lock_scope=None, lock_key=None, queue_if_busy=False, allow_duplicate=False):
         safe_context = _safe_job_context(context or {})
         requested_slug = safe_context.get("profile_slug", "")
         if lock_scope is None:
@@ -1338,6 +1799,28 @@ class Handler(BaseHTTPRequestHandler):
             # enter that profile in the middle of its settings update (and vice versa).
             registry_guard = PROJECT_REGISTRY_LOCK if lock_scope == "project" else nullcontext()
             with registry_guard:
+                with JOBS_LOCK:
+                    queued_count = sum(1 for item in JOBS.values() if item.get("status") == "queued")
+                    if queued_count >= MAX_QUEUED_JOBS:
+                        raise OperationBusyError(
+                            f"The DevConsole job queue is full ({MAX_QUEUED_JOBS} waiting jobs). Wait for a slot before submitting more work.",
+                            {"action": "queue-capacity", "label": "Job queue capacity", "status": "full", "lock_scope": "capacity"},
+                            can_queue=False,
+                        )
+                    if action in ("local-build", "github-build") and not allow_duplicate:
+                        requested = safe_context
+                        duplicate = next((item for item in JOBS.values()
+                            if item.get("status") in ("queued", "running")
+                            and item.get("action") == action
+                            and (existing := _safe_job_context(item.get("context", {}))).get("profile_slug") == requested.get("profile_slug")
+                            and existing.get("branch") == requested.get("branch")
+                            and existing.get("task") == requested.get("task")
+                            and existing.get("mode") == requested.get("mode")), None)
+                        if duplicate:
+                            raise OperationBusyError(
+                                "An equivalent build is already queued or running for this project, branch and task.",
+                                self._public_blocker(duplicate),
+                            )
                 job = self._new_job(action, label, safe_context, lock_scope, lock_key or "")
                 with JOBS_LOCK:
                     blocker = self._job_blocker_locked(
@@ -1359,9 +1842,7 @@ class Handler(BaseHTTPRequestHandler):
                     with JOBS_LOCK:
                         JOBS.pop(job["id"], None)
                     raise OSError("Cannot save job history in Termux storage. Check the DevConsole state directory permissions.")
-                threading.Thread(
-                    target=self._dispatch_job, args=(job["id"], target, args), daemon=True
-                ).start()
+                JOB_EXECUTOR.submit(self._dispatch_job, job["id"], target, args)
                 return job["id"]
 
     @staticmethod
@@ -1393,44 +1874,50 @@ class Handler(BaseHTTPRequestHandler):
 
     def _run_stream(self, job_id: str, command: list[str], cwd: str | None = None,
                     env: dict | None = None, input_text: str | None = None) -> int:
+        """Stream every child process through the bounded durable log writer."""
         with JOBS_LOCK:
             job = JOBS[job_id]
-            if job["cancel_requested"]: return 130
-            job["status"] = "running"; job["current_task"] = command[0] if command else "Starting"
+            if job["cancel_requested"]:
+                return 130
+            job["status"] = "running"
+            job["current_task"] = command[0] if command else "Starting"
         _persist_job_index(self.server.state_root)
         with open(job["log_file"], "a", encoding="utf-8") as log:
             os.chmod(job["log_file"], 0o600)
-            start_offset = os.fstat(log.fileno()).st_size
-            # Gradle writes directly to the durable file, not through a pipe owned
-            # by the dashboard process. If Android stops Studio, the child process
-            # can finish writing its complete output instead of receiving SIGPIPE.
-            proc = subprocess.Popen(command, cwd=cwd, env=env,
+            proc = subprocess.Popen(
+                command, cwd=cwd, env=env,
                 stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
-                stdout=log, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                errors="replace", bufsize=1, start_new_session=True)
-            with JOBS_LOCK: job["process"] = proc
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=False, bufsize=64 * 1024, start_new_session=True,
+            )
+            with JOBS_LOCK:
+                job["process"] = proc
             if input_text is not None and proc.stdin is not None:
-                try: proc.stdin.write(input_text); proc.stdin.flush()
-                except (BrokenPipeError, OSError): pass
-                finally: proc.stdin.close(); input_text = None
-            # Tail the file separately for live progress. The process never depends
-            # on this reader remaining alive for its output to be preserved.
-            with open(job["log_file"], "rb") as reader:
-                reader.seek(start_offset)
+                try:
+                    proc.stdin.write(input_text.encode("utf-8"))
+                    proc.stdin.flush()
+                except (BrokenPipeError, OSError):
+                    pass
+                finally:
+                    proc.stdin.close()
+                    input_text = None
+            if proc.stdout is None:
+                raise RuntimeError("Child process output stream was not available.")
+            try:
                 while True:
-                    line = reader.readline()
-                    if line:
-                        _publish_job_output(job, line.decode("utf-8", errors="replace"))
+                    chunk = proc.stdout.read1(64 * 1024)
+                    if chunk:
+                        _append_job(job, log, chunk.decode("utf-8", errors="replace"))
                         continue
-                    code = proc.poll()
-                    if code is not None:
+                    if proc.poll() is not None:
                         break
-                    time.sleep(0.12)
+                    time.sleep(0.05)
+            finally:
+                proc.stdout.close()
             code = proc.wait()
-            # The child has now closed its descriptor. Trimming before this point
-            # could leave the child's file offset beyond EOF and create a sparse log.
             _trim_job_log(job)
-        with JOBS_LOCK: job["process"] = None
+        with JOBS_LOCK:
+            job["process"] = None
         return code
 
     def _run_jdk_install(self, job_id: str, project_dir: str, profile_slug: str) -> int:
@@ -1463,18 +1950,53 @@ class Handler(BaseHTTPRequestHandler):
         return 0
 
     def _finish_job(self, job_id: str, code: int, error: str = ""):
-        if error:
-            with open(JOBS[job_id]["log_file"], "a", encoding="utf-8") as log:
-                _append_job(JOBS[job_id], log, error.rstrip())
         with JOBS_LOCK:
-            job = JOBS[job_id]
-            job["exit_code"] = code; job["finished_at"] = now_iso()
+            job = JOBS.get(job_id)
+        if not job:
+            return
+        if error:
+            with open(job["log_file"], "a", encoding="utf-8") as log:
+                _append_job(job, log, error.rstrip())
+        with JOBS_LOCK:
+            job["exit_code"] = code
+            job["finished_at"] = now_iso()
             job["status"] = "cancelled" if job["cancel_requested"] else ("completed" if code == 0 else "failed")
             job["process"] = None
             if job["status"] != "cancelled" and job.get("current_task") in ("Queued", ""):
                 job["current_task"] = "Completed" if code == 0 else "Failed"
-            if job["status"] == "completed" and job.get("action") == "local-build":
-                job["artifacts"] = _collect_job_artifacts(job)
+            completed_local_build = job["status"] == "completed" and job.get("action") == "local-build"
+        if completed_local_build:
+            artifacts = _collect_job_artifacts(job)
+            failed_release_validation = [
+                item for item in artifacts
+                if item.get("label") in ("Release APK", "Release AAB")
+                and item.get("validation_state") not in ("signature_valid", "fully_validated")
+            ]
+            try:
+                _write_artifact_manifest(self.server.state_root, job, artifacts)
+            except (OSError, ValueError) as exc:
+                artifacts = []
+                self._append_job_message(job_id, "Artifact provenance manifest could not be saved; no artifacts were published: " + str(exc))
+            with JOBS_LOCK:
+                current = JOBS.get(job_id)
+                if current is not None:
+                    current["artifacts"] = artifacts
+                    if failed_release_validation:
+                        current["status"] = "failed"
+                        current["exit_code"] = 1
+                        current["current_task"] = "Release artifact validation failed"
+            if failed_release_validation:
+                details = "; ".join(
+                    item.get("label", "Release artifact") + ": " + item.get("validation_state", "not_verified")
+                    for item in failed_release_validation
+                )
+                self._append_job_message(
+                    job_id,
+                    "Release build was not accepted because artifact validation was invalid or incomplete. "
+                    + details + ". Install the required Android SDK/bundletool validation tools or correct the artifact before distribution."
+                )
+            if not artifacts:
+                self._append_job_message(job_id, "No new APK/AAB output was produced by this job. Existing files from earlier builds were not attached.")
         _persist_job_index(self.server.state_root)
 
     def _guard_worker(self, job_id: str, worker, *args):
@@ -1660,9 +2182,11 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, {
                 "ok": True, "app": "DevConsole Studio", "api_version": 3,
                 "capabilities": ["project_profile_removal", "configurable_project_concurrency",
-                                 "encrypted_termux_backup_restore", "project_aware_jdk",
+                                 "encrypted_termux_backup_restore",
+                                  "local_backup_management", "project_aware_jdk",
                                  "jdk_manager_self_repair", "termux_jdk_auto_install",
-                                 "shared_storage_backup_locations", "operation_scoped_locking",
+                                 "shared_storage_backup_locations", "portable_studio_preferences",
+                                 "measurable_backup_restore_progress", "operation_scoped_locking",
                                  "queued_job_admission", "client_diagnostics", "diagnostics_bundle"],
                 "active_project_jobs": active_jobs,
             }); return
@@ -1701,12 +2225,95 @@ class Handler(BaseHTTPRequestHandler):
                        {"Cache-Control":"no-cache","Service-Worker-Allowed":"/"}); return
         if path.startswith("/api/") and not self._authorized():
             self._json(403,{"error":"Local dashboard authorization failed. Reopen it from Termux."}); return
+        if path == "/api/studio-preferences":
+            preference_path = self.server.config_root / "studio-preferences.json"
+            try:
+                if preference_path.is_symlink() or not preference_path.is_file():
+                    self._json(200, {"preferences": None}); return
+                raw_preferences = json.loads(preference_path.read_text(encoding="utf-8"))
+                if not isinstance(raw_preferences, dict) or raw_preferences.get("version") != 1:
+                    self._json(200, {"preferences": None}); return
+                theme = raw_preferences.get("theme", "system")
+                selected = raw_preferences.get("selected_project", "")
+                backup_location = raw_preferences.get("backup_location", "")
+                if (
+                    theme not in ("light", "dark", "system")
+                    or (selected and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", str(selected)))
+                    or not isinstance(backup_location, str)
+                    or len(backup_location) > 2048
+                    or any(ord(char) < 32 for char in backup_location)
+                ):
+                    self._json(200, {"preferences": None}); return
+                branches = raw_preferences.get("branches", {})
+                builds = raw_preferences.get("build_tasks", {})
+                if not isinstance(branches, dict) or not isinstance(builds, dict):
+                    self._json(200, {"preferences": None}); return
+                safe_branches = {
+                    slug: branch for slug, branch in list(branches.items())[:40]
+                    if isinstance(slug, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", slug)
+                    and isinstance(branch, str) and len(branch) <= 255
+                }
+                safe_builds = {
+                    slug: task for slug, task in list(builds.items())[:40]
+                    if isinstance(slug, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,47}", slug)
+                    and task in ("build", "release")
+                }
+                navigation = raw_preferences.get("navigation", {})
+                step = navigation.get("step", 1) if isinstance(navigation, dict) else 1
+                if not isinstance(step, int) or isinstance(step, bool) or step not in (1, 2, 3, 4, 5):
+                    step = 1
+                utility_view = navigation.get("utilityView", "") if isinstance(navigation, dict) else ""
+                if isinstance(navigation, dict) and navigation.get("view") == "tools" and utility_view in (
+                    "utilityHome", "guideView", "deviceChecksView", "historyView", "advancedView", "backupView"
+                ):
+                    safe_navigation = {"view": "tools", "utilityView": utility_view, "step": step}
+                else:
+                    safe_navigation = {"view": "workflow", "step": step}
+                self._json(200, {"preferences": {
+                    "version": 1, "theme": theme, "selected_project": selected,
+                    "backup_location": backup_location,
+                    "branches": safe_branches, "build_tasks": safe_builds,
+                    "navigation": safe_navigation,
+                }})
+            except (OSError, UnicodeError, json.JSONDecodeError):
+                self._json(200, {"preferences": None})
+            return
+        if path == "/api/trust":
+            try:
+                profile_slug = self._requested_profile_slug()
+                state, values, _ = self._profile_or_error(profile_slug)
+                trust = project_trust_status(
+                    self.server.config_root, state["slug"], values.get("GITHUB_REPO") or state["project_dir"],
+                    values.get("TARGET_BRANCH", "main"), state.get("build_head", ""), state["build_dir"],
+                )
+                self._json(200, trust)
+            except (ValueError, OSError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
         if path == "/api/diagnostics":
-            self._send_diagnostics_bundle(); return
+            if parse_qs(urlparse(self.path).query).get("preview") == ["1"]:
+                self._send_diagnostics_preview()
+            else:
+                self._send_diagnostics_bundle()
+            return
         try:
             profile_slug = self._requested_profile_slug()
         except ValueError as exc:
             self._json(400, {"error": str(exc)}); return
+        if path=="/api/backups":
+            try:
+                query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+                requested = query.get("path", [""])
+                if len(requested) != 1:
+                    raise ValueError("Choose exactly one backup folder.")
+                self._json(200, _list_backup_snapshots(requested[0]))
+            except FileNotFoundError as exc:
+                self._json(404, {"error": str(exc)})
+            except PermissionError as exc:
+                self._json(403, {"error": str(exc)})
+            except (ValueError, OSError, RuntimeError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
         if path=="/api/backup/locations":
             try:
                 query = parse_qs(urlparse(self.path).query, keep_blank_values=True)
@@ -1826,6 +2433,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(artifacts, list) or artifact_index >= len(artifacts):
                     self._json(404, {"error": "Build artifact not found."}); return
                 selected = artifacts[artifact_index]
+                validation_state = selected.get("validation_state", "not_verified")
+                allowed_validation = ("signature_valid", "fully_validated") if selected.get("label") in ("Release APK", "Release AAB") else ("structurally_valid", "signature_valid", "fully_validated")
+                if validation_state not in allowed_validation:
+                    self._json(409, {
+                        "error": "This artifact is not downloadable because its validation is " + str(validation_state) + ". Review the validation report and install the missing tools or rebuild."
+                    }); return
             try:
                 root = Path(context.get("build_dir", "")).resolve()
                 relative = selected.get("relative_path", "")
@@ -1836,6 +2449,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not _path_is_within(artifact_path, root) or not artifact_path.is_file():
                     self._json(404, {"error": "Build artifact is no longer available."}); return
                 size = artifact_path.stat().st_size
+                expected_sha256 = selected.get("sha256", "")
+                if not re.fullmatch(r"[0-9a-f]{64}", expected_sha256):
+                    self._json(409, {"error": "This historical artifact has no verified provenance record."}); return
+                if _sha256_file(artifact_path) != expected_sha256:
+                    self._json(409, {"error": "The artifact changed after this build. It will not be downloaded as the historical job output."}); return
                 if size > 256 * 1024 * 1024:
                     self._json(413, {"error": "Artifact exceeds the 256 MB download limit."}); return
                 payload = artifact_path.read_bytes()
@@ -1862,79 +2480,166 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._json(404,{"error":"Not found"})
 
-    def _send_diagnostics_bundle(self):
-        """Download a bounded bundle of server, browser and build logs without signing material."""
+    def _diagnostics_inventory(self):
+        """Return a bounded, path-free inventory shared by preview and export."""
         log_dir = self.server.state_root / "logs"
+        if log_dir.is_symlink():
+            raise OSError("Refusing to read diagnostics through a symlinked log directory.")
         log_dir.mkdir(parents=True, exist_ok=True)
-        with JOBS_LOCK:
-            jobs = list(JOBS.values())
-            job_summary = [{
-                "id": str(job.get("id", "")),
-                "action": str(job.get("action", ""))[:64],
-                "label": str(job.get("label", ""))[:160],
-                "status": str(job.get("status", ""))[:32],
-                "started_at": job.get("started_at"),
-                "finished_at": job.get("finished_at"),
-                "current_task": str(job.get("current_task", ""))[:160],
-            } for job in jobs[-MAX_HISTORY_JOBS:]]
-        metadata = {
-            "app": "Android Termux DevConsole Studio",
-            "api_version": 3,
-            "generated_at": now_iso(),
-            "pid": os.getpid(),
-            "python": sys.version.split()[0],
-            "platform": platform.platform(),
-            "uptime_seconds": max(0, int(time.time() - getattr(self.server, "started_at", time.time()))),
-            "jobs": job_summary,
-            "notes": [
-                "Signing passwords and keystore bytes are not intentionally collected by this diagnostics endpoint.",
-                "Browser diagnostics are sent only after the local dashboard reconnects.",
-                "Each included log is limited to its most recent 512 KiB.",
-            ],
-        }
         priority = ["dashboard-server.log", "dashboard-runtime.log", "dashboard-client.log"]
         candidates = []
         seen = set()
         for name in priority:
             candidate = log_dir / name
             if candidate.is_file() and not candidate.is_symlink():
-                candidates.append(candidate); seen.add(candidate.name)
+                candidates.append(candidate)
+                seen.add(candidate.name)
         try:
             others = sorted(
-                (path for path in log_dir.glob("*.log") if path.name not in seen and path.is_file() and not path.is_symlink()),
+                (path for path in log_dir.glob("*.log")
+                 if path.name not in seen and path.is_file() and not path.is_symlink()),
                 key=lambda path: path.stat().st_mtime,
                 reverse=True,
             )
         except OSError:
             others = []
         candidates.extend(others[:max(0, MAX_DIAGNOSTIC_FILES - len(candidates))])
+        index_path = self.server.state_root / "job-history.json"
+        history_available = index_path.is_file() and not index_path.is_symlink()
+        return log_dir, candidates[:MAX_DIAGNOSTIC_FILES], index_path, history_available
+
+    def _send_diagnostics_preview(self):
+        """Show which local data classes will be included before export."""
+        _log_dir, candidates, _index_path, history_available = self._diagnostics_inventory()
+        with JOBS_LOCK:
+            job_count = min(len(JOBS), MAX_HISTORY_JOBS)
+        files = []
+        for candidate in candidates:
+            try:
+                files.append({
+                    "name": candidate.name,
+                    "included_tail_bytes_max": MAX_DIAGNOSTIC_FILE_BYTES,
+                    "current_size_bytes": candidate.stat().st_size,
+                })
+            except OSError:
+                continue
+        self._json(200, {
+            "preview": True,
+            "job_count": job_count,
+            "logs": files,
+            "history_included": history_available,
+            "history_max_bytes": MAX_HISTORY_INDEX_BYTES if history_available else 0,
+            "redactions": [
+                "Password/passphrase/token/API-key/authorization values",
+                "Bearer/basic credentials and common provider token formats",
+                "URL userinfo, signed URL query credentials and private-key blocks",
+                "GitHub repository URLs and common private local path prefixes",
+            ],
+            "note": "The preview lists files and limits; export content is redacted automatically. Inspect the bundle before sharing it.",
+        })
+
+    def _send_diagnostics_bundle(self):
+        """Download a bounded diagnostics bundle with explicit user-selected data classes."""
+        _log_dir, candidates, index_path, history_available = self._diagnostics_inventory()
+        options = parse_qs(urlparse(self.path).query)
+        include_logs = options.get("logs", ["1"])[0] == "1"
+        include_history = options.get("history", ["1"])[0] == "1"
+        include_repository_metadata = options.get("repo", ["1"])[0] == "1"
+        with JOBS_LOCK:
+            jobs = list(JOBS.values())
+            job_summary = [{
+                "id": str(job.get("id", "")),
+                "action": str(job.get("action", ""))[:64],
+                "label": _redact_diagnostic_text(str(job.get("label", ""))[:160]),
+                "status": str(job.get("status", ""))[:32],
+                "started_at": job.get("started_at"),
+                "finished_at": job.get("finished_at"),
+                "current_task": _redact_diagnostic_text(str(job.get("current_task", ""))[:160]),
+            } for job in jobs[-MAX_HISTORY_JOBS:]]
+        metadata = {
+            "app": "Android Termux DevConsole Studio",
+            "api_version": 3,
+            "generated_at": now_iso(),
+            "export_options": {
+                "logs": include_logs,
+                "history": include_history and history_available,
+                "repository_metadata": include_repository_metadata,
+            },
+            "python": sys.version.split()[0],
+            "platform": _redact_diagnostic_text(platform.platform()),
+            "uptime_seconds": max(0, int(time.time() - getattr(self.server, "started_at", time.time()))),
+            "jobs": job_summary,
+            "notes": [
+                "Sensitive values, private-key blocks, URL userinfo, GitHub repository URLs and common local path prefixes are redacted.",
+                "The export is local and user-triggered; inspect it before sharing.",
+                "Each included log is limited to its most recent 512 KiB and redacted before packaging.",
+            ],
+        }
         payload = io.BytesIO()
         with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.writestr("diagnostics.json", json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
-            index_path = self.server.state_root / "job-history.json"
-            if index_path.is_file() and not index_path.is_symlink():
+            if include_history and history_available:
                 try:
-                    archive.writestr("job-history.json", index_path.read_bytes()[-MAX_HISTORY_INDEX_BYTES:])
+                    raw_history = index_path.read_bytes()[-MAX_HISTORY_INDEX_BYTES:]
+                    try:
+                        history = json.loads(raw_history.decode("utf-8"))
+                        if not include_repository_metadata:
+                            history = _without_diagnostic_repository_metadata(history)
+                        sanitized_history = json.dumps(
+                            _redact_diagnostic_json(history), ensure_ascii=False, indent=2
+                        ) + "\n"
+                    except (UnicodeError, json.JSONDecodeError):
+                        sanitized_history = _redact_diagnostic_text(raw_history.decode("utf-8", errors="replace"))
+                    archive.writestr("job-history.json", sanitized_history)
                 except OSError:
                     pass
-            for candidate in candidates[:MAX_DIAGNOSTIC_FILES]:
-                try:
-                    with candidate.open("rb") as stream:
-                        stream.seek(0, os.SEEK_END)
-                        size = stream.tell()
-                        stream.seek(max(0, size - MAX_DIAGNOSTIC_FILE_BYTES))
-                        content = stream.read(MAX_DIAGNOSTIC_FILE_BYTES)
-                    archive.writestr("logs/" + candidate.name, content)
-                except OSError:
-                    continue
+            if include_logs:
+                for candidate in candidates:
+                    try:
+                        with candidate.open("rb") as stream:
+                            stream.seek(0, os.SEEK_END)
+                            size = stream.tell()
+                            stream.seek(max(0, size - MAX_DIAGNOSTIC_FILE_BYTES))
+                            content = stream.read(MAX_DIAGNOSTIC_FILE_BYTES)
+                        text = content.decode("utf-8", errors="replace")
+                        archive.writestr("logs/" + candidate.name, _redact_diagnostic_text(text))
+                    except OSError:
+                        continue
         self._send(
             200, payload.getvalue(), "application/zip",
-            {"Content-Disposition": 'attachment; filename="devconsole-diagnostics.zip"'},
+            {"Content-Disposition": 'attachment; filename="devconsole-diagnostics-redacted.zip"'},
         )
 
     def do_POST(self):
         path=urlparse(self.path).path
         if not self._authorized(): self._json(403,{"error":"Local dashboard authorization failed. Reload the page."}); return
+        if path == "/api/backup/delete":
+            try:
+                payload = self._body_json(4096)
+                folder = payload.get("folder", "")
+                name = payload.get("name", "")
+                if not isinstance(folder, str) or not isinstance(name, str):
+                    raise ValueError("Invalid backup selection.")
+                with JOBS_LOCK:
+                    active_backup = any(
+                        job.get("action") in ("backup-local", "backup-github", "restore-local", "restore-github")
+                        and job.get("status") in ("queued", "running")
+                        for job in JOBS.values()
+                    )
+                    if active_backup:
+                        self._json(409, {"error": "Wait for the current backup or restore to finish before deleting a snapshot."})
+                        return
+                    deleted = _delete_backup_snapshot(folder, name)
+                self._json(200, {"ok": True, **deleted})
+            except FileNotFoundError as exc:
+                self._json(404, {"error": str(exc)})
+            except PermissionError as exc:
+                self._json(403, {"error": str(exc)})
+            except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                self._json(400, {"error": str(exc)})
+            except OSError as exc:
+                self._json(500, {"error": "Could not delete the backup: " + str(exc)})
+            return
         if path == "/api/client-diagnostics":
             try:
                 diagnostic_payload = self._body_json(16 * 1024)
@@ -1951,7 +2656,7 @@ class Handler(BaseHTTPRequestHandler):
                 event_name = str(item.get("event", ""))[:48]
                 if not re.fullmatch(r"[a-z0-9_-]{1,48}", event_name):
                     continue
-                detail = re.sub(r"[\r\n\t]+", " ", str(item.get("detail", "")))[:320]
+                detail = _redact_diagnostic_text(re.sub(r"[\r\n\t]+", " ", str(item.get("detail", "")))[:320])
                 profile = str(item.get("profile", ""))
                 if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", profile):
                     profile = ""
@@ -2005,13 +2710,83 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             self._json(400, {"error": str(exc)}); return
 
-        if path=="/api/jdk/repair":
+        if path == "/api/trust/accept":
+            try:
+                payload = self._body_json(8192)
+                state, values, _ = self._profile_or_error(profile_slug)
+                trust = accept_project_trust(
+                    self.server.config_root, state["slug"], values.get("GITHUB_REPO") or state["project_dir"],
+                    values.get("TARGET_BRANCH", "main"), state.get("build_head", ""), state["build_dir"],
+                    payload.get("identity", ""),
+                )
+                self._json(200, trust)
+            except (ValueError, OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                self._json(409, {"error": str(exc)})
+            return
+
+        if path == "/api/profile/signer":
+            try:
+                payload = self._body_json(8192)
+                if not isinstance(payload, dict) or set(payload) - {"sha256", "confirmed"}:
+                    raise ValueError("Submit only the signer SHA-256 fingerprint and explicit confirmation.")
+                new_fingerprint = normalize_fingerprint(payload.get("sha256", ""))
+                confirmed = payload.get("confirmed") is True
+                with JOB_START_LOCK:
+                    with PROJECT_REGISTRY_LOCK:
+                        state, values, profile_path = self._profile_or_error(profile_slug)
+                        slug = state["slug"]
+                        try:
+                            old_fingerprint = normalize_fingerprint(values.get("RELEASE_EXPECTED_SIGNER_SHA256", ""))
+                        except ValueError as exc:
+                            raise ValueError("The existing signer fingerprint is malformed. Correct RELEASE_EXPECTED_SIGNER_SHA256 in the profile before changing the pin.") from exc
+                        with JOBS_LOCK:
+                            active = [
+                                job for job in JOBS.values()
+                                if job.get("status") in ("queued", "running")
+                                and _safe_job_context(job.get("context", {})).get("profile_slug") == slug
+                            ]
+                        if active:
+                            raise OperationBusyError("This project's operation is still running. Change the signer pin after it finishes.")
+                        if old_fingerprint != new_fingerprint:
+                            if not confirmed:
+                                raise ValueError("Explicit confirmation is required to add, rotate or clear the expected signer fingerprint.")
+                            previous_history = read_rotation_history(self.server.config_root, slug)
+                            updated_history = (previous_history + [make_rotation_record(old_fingerprint, new_fingerprint)])[-100:]
+                            write_rotation_history(self.server.config_root, slug, updated_history)
+                            try:
+                                _write_profile_values(profile_path, {"RELEASE_EXPECTED_SIGNER_SHA256": new_fingerprint})
+                            except Exception:
+                                write_rotation_history(self.server.config_root, slug, previous_history)
+                                raise
+                self._json(200, {"saved": True, "profile": _profile_state(self.server.config_root, slug)})
+            except OperationBusyError as exc:
+                self._json(409, {"error": str(exc)})
+            except (ValueError, OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
+
+
             try:
                 state, values, _ = self._profile_or_error(profile_slug)
                 if _jdk_manager_path(self.server.config_root) is None:
                     raise FileNotFoundError(
                         "The JDK manager could not be restored. Open the DevConsole source checkout "
                         "in Termux and run bash install.sh, then restart DevConsole."
+                    )
+                self._json(200, _inspect_project_jdk(values, state, self.server.config_root))
+            except FileNotFoundError as exc:
+                self._json(503, {"error": str(exc)})
+            except (ValueError, RuntimeError, OSError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
+
+        if path=="/api/jdk/repair":
+            try:
+                state, values, _ = self._profile_or_error(profile_slug)
+                if _jdk_manager_path(self.server.config_root) is None:
+                    raise FileNotFoundError(
+                        "The JDK manager could not be restored. Open the DevConsole source checkout "
+                        "in Termux and run bash install.sh, then retry."
                     )
                 self._json(200, _inspect_project_jdk(values, state, self.server.config_root))
             except FileNotFoundError as exc:
@@ -2042,7 +2817,7 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 self._json(202, {"job_id": job_id})
             except OperationBusyError as exc:
-                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": True, "blocker": exc.blocker})
+                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": exc.can_queue, "blocker": exc.blocker})
             except FileNotFoundError as exc:
                 self._json(503, {"error": str(exc)})
             except (ValueError, OSError) as exc:
@@ -2102,6 +2877,57 @@ class Handler(BaseHTTPRequestHandler):
             except FileNotFoundError as exc:
                 self._json(503, {"error": str(exc)})
             except (ValueError, RuntimeError, OSError, UnicodeDecodeError, json.JSONDecodeError, subprocess.TimeoutExpired) as exc:
+                self._json(400, {"error": str(exc)})
+            return
+
+        if path=="/api/profile/metadata":
+            try:
+                payload = self._body_json(8192)
+                allowed_fields = {"package", "version_name", "version_code", "flavor", "build_type"}
+                if not isinstance(payload, dict) or set(payload) - allowed_fields:
+                    raise ValueError("Submit only supported Android metadata fields.")
+                raw_values = {}
+                for field in allowed_fields:
+                    value = payload.get(field, "")
+                    if not isinstance(value, str) or len(value) > 160 or any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+                        raise ValueError(f"The {field.replace('_', ' ')} value is invalid or too long.")
+                    raw_values[field] = value.strip()
+                package = raw_values["package"]
+                if package and not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+", package):
+                    raise ValueError("Application ID must use dot-separated Android package segments.")
+                if raw_values["version_code"] and not re.fullmatch(r"[1-9][0-9]{0,11}", raw_values["version_code"]):
+                    raise ValueError("Version code must be a positive integer.")
+                for field in ("flavor", "build_type"):
+                    value = raw_values[field]
+                    if value and not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", value):
+                        raise ValueError(f"{field.replace('_', ' ').title()} may contain letters, numbers, dot, underscore and hyphen only.")
+                field_keys = {
+                    "package": "ANDROID_PACKAGE", "version_name": "ANDROID_VERSION_NAME",
+                    "version_code": "ANDROID_VERSION_CODE", "flavor": "ANDROID_FLAVOR",
+                    "build_type": "ANDROID_BUILD_TYPE",
+                }
+                updates = {field_keys[field]: value for field, value in raw_values.items()}
+                for field, value in raw_values.items():
+                    key = field_keys[field]
+                    updates[key + "_SOURCE"] = "user-verified manual override" if value else "not configured"
+                updates["ANDROID_PACKAGE_CONFIDENCE"] = "user-verified" if package else "unknown"
+                with JOB_START_LOCK:
+                    with PROJECT_REGISTRY_LOCK:
+                        state, _values, profile_path = self._profile_or_error(profile_slug)
+                        slug = state["slug"]
+                        with JOBS_LOCK:
+                            active = [
+                                job for job in JOBS.values()
+                                if job.get("status") in ("queued", "running")
+                                and _safe_job_context(job.get("context", {})).get("profile_slug") == slug
+                            ]
+                        if active:
+                            raise OperationBusyError("This project's operation is still running. Save metadata after it finishes.")
+                        _write_profile_values(profile_path, updates)
+                self._json(200, {"saved": True, "profile": _profile_state(self.server.config_root, slug)})
+            except OperationBusyError as exc:
+                self._json(409, {"error": str(exc)})
+            except (ValueError, OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
                 self._json(400, {"error": str(exc)})
             return
 
@@ -2177,7 +3003,7 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 self._json(202, {"job_id": job_id})
             except OperationBusyError as exc:
-                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": True, "blocker": exc.blocker})
+                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": exc.can_queue, "blocker": exc.blocker})
             except (GitHubImportError,ValueError,UnicodeDecodeError,json.JSONDecodeError) as exc:
                 self._json(400,{"error":str(exc)})
             return
@@ -2235,7 +3061,7 @@ class Handler(BaseHTTPRequestHandler):
                     lock_scope="global", queue_if_busy=payload.get("queue_when_busy") is True,
                 )
             except OperationBusyError as exc:
-                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": True, "blocker": exc.blocker})
+                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": exc.can_queue, "blocker": exc.blocker})
                 return
             self._json(202,{"job_id":job_id}); return
         if path in ("/api/branches/fetch", "/api/branches/sync"):
@@ -2259,7 +3085,7 @@ class Handler(BaseHTTPRequestHandler):
                     )
                 self._json(202, {"job_id": job_id})
             except OperationBusyError as exc:
-                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": True, "blocker": exc.blocker})
+                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": exc.can_queue, "blocker": exc.blocker})
             except (ValueError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)})
             return
         if path=="/api/build":
@@ -2271,6 +3097,17 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(inputs,list) or len(inputs)>3 or any(not isinstance(v,str) or len(v)>4096 or "\n" in v or "\r" in v for v in inputs):
                     raise ValueError("Invalid build input.")
                 state,values,_=self._profile_or_error(profile_slug)
+                expected_signer = str(values.get("RELEASE_EXPECTED_SIGNER_SHA256", "")).replace(":", "").strip().lower()
+                if expected_signer and not re.fullmatch(r"[0-9a-f]{64}", expected_signer):
+                    raise ValueError("RELEASE_EXPECTED_SIGNER_SHA256 must be a SHA-256 certificate fingerprint with exactly 64 hexadecimal characters (colons are optional).")
+                trust = project_trust_status(
+                    self.server.config_root, state["slug"], values.get("GITHUB_REPO") or state["project_dir"],
+                    values.get("TARGET_BRANCH", "main"), state.get("build_head", ""), state["build_dir"],
+                )
+                if not trust.get("trusted"):
+                    raise ValueError("Project execution is not trusted for this branch, commit and working tree. Review and accept the project trust warning before running Gradle.")
+                if task == "release" and mode != "github" and state.get("signing_mode") == "local" and payload.get("signing_consent") is not True:
+                    raise ValueError("Explicit local Release signing consent is required. Gradle build logic can access the configured keystore and passwords.")
                 artifact_defaults = {"APK_RELATIVE_PATH": "app/build/outputs/apk/debug/app-debug.apk",
                     "RELEASE_APK_RELATIVE_PATH": "app/build/outputs/apk/release/app-release.apk",
                     "RELEASE_AAB_RELATIVE_PATH": "app/build/outputs/bundle/release/app-release.aab"}
@@ -2291,6 +3128,12 @@ class Handler(BaseHTTPRequestHandler):
                         "profile_slug": state["slug"], "profile_name": state["name"],
                         "branch": branch, "commit": state["build_commit"], "mode": mode, "task": task,
                         "github_repo": values.get("GITHUB_REPO", ""),
+                        "expected_package": values.get("ANDROID_PACKAGE", ""),
+                        "expected_signer_sha256": expected_signer,
+                        "bundletool_path": values.get("BUNDLETOOL_PATH", ""),
+                        "bundletool_sha256": values.get("BUNDLETOOL_SHA256", "").replace(":", "").lower(),
+                        "expected_version_name": values.get("ANDROID_VERSION_NAME", ""),
+                        "expected_version_code": values.get("ANDROID_VERSION_CODE", ""),
                         "artifact_candidates": [
                             {"label": "Debug APK", "relative_path": values.get("APK_RELATIVE_PATH", "app/build/outputs/apk/debug/app-debug.apk")},
                             {"label": "Release APK", "relative_path": values.get("RELEASE_APK_RELATIVE_PATH", "app/build/outputs/apk/release/app-release.apk")},
@@ -2311,6 +3154,13 @@ class Handler(BaseHTTPRequestHandler):
                         "profile_slug": state["slug"], "profile_name": state["name"],
                         "branch": branch, "commit": state["build_commit"], "mode": mode, "task": task,
                         "build_dir": state["build_dir"],
+                        "github_repo": values.get("GITHUB_REPO", ""),
+                        "expected_package": values.get("ANDROID_PACKAGE", ""),
+                        "expected_signer_sha256": expected_signer,
+                        "bundletool_path": values.get("BUNDLETOOL_PATH", ""),
+                        "bundletool_sha256": values.get("BUNDLETOOL_SHA256", "").replace(":", "").lower(),
+                        "expected_version_name": values.get("ANDROID_VERSION_NAME", ""),
+                        "expected_version_code": values.get("ANDROID_VERSION_CODE", ""),
                         "artifact_candidates": [
                             {"label": "Debug APK", "relative_path": values.get("APK_RELATIVE_PATH", "app/build/outputs/apk/debug/app-debug.apk")},
                             {"label": "Release APK", "relative_path": values.get("RELEASE_APK_RELATIVE_PATH", "app/build/outputs/apk/release/app-release.apk")},
@@ -2320,10 +3170,11 @@ class Handler(BaseHTTPRequestHandler):
                     job_id=self._start_job(
                         "local-build", "Local " + mode.title() + ": " + task, self._guard_worker,
                         (self._cli_worker, task, input_blob, True, mode), context=history_context,
-                        lock_scope="project", queue_if_busy=payload.get("queue_when_busy") is True)
+                        lock_scope="project", queue_if_busy=payload.get("queue_when_busy") is True,
+                        allow_duplicate=payload.get("allow_duplicate") is True)
                 self._json(202,{"job_id":job_id})
             except OperationBusyError as exc:
-                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": True, "blocker": exc.blocker})
+                self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": exc.can_queue, "blocker": exc.blocker})
             except (ValueError,OSError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)})
             return
         match=re.fullmatch(r"/api/jobs/([a-f0-9-]{36})/cancel",path)
@@ -2339,22 +3190,39 @@ class Handler(BaseHTTPRequestHandler):
             if process is not None:
                 try: os.killpg(process.pid,signal.SIGINT)
                 except (ProcessLookupError,PermissionError,OSError): pass
-                def escalate_cancel(proc, job_ref):
-                    # Give Gradle and its workers time to stop cleanly before escalating.
-                    for _ in range(32):
-                        if proc.poll() is not None: return
-                        time.sleep(0.25)
-                    with JOBS_LOCK:
-                        still_cancelling = JOBS.get(job_ref, {}).get("cancel_requested", False)
-                    if not still_cancelling or proc.poll() is not None: return
-                    try: os.killpg(proc.pid,signal.SIGTERM)
-                    except (ProcessLookupError,PermissionError,OSError): return
-                    for _ in range(12):
-                        if proc.poll() is not None: return
-                        time.sleep(0.25)
-                    try: os.killpg(proc.pid,signal.SIGKILL)
-                    except (ProcessLookupError,PermissionError,OSError): pass
-                threading.Thread(target=escalate_cancel,args=(process,job_id),daemon=True).start()
+                if action in ("backup-local", "backup-github", "restore-local", "restore-github"):
+                    def wait_for_backup_restore_shutdown(proc, job_ref):
+                        # Backup/restore handles SIGINT itself. In particular, a
+                        # restore may need substantial time to roll back its
+                        # journaled file transaction. Never force-kill it mid-rollback.
+                        while proc.poll() is None:
+                            with JOBS_LOCK:
+                                still_cancelling = JOBS.get(job_ref, {}).get("cancel_requested", False)
+                            if not still_cancelling:
+                                return
+                            time.sleep(0.5)
+                    threading.Thread(
+                        target=wait_for_backup_restore_shutdown,
+                        args=(process, job_id),
+                        daemon=True,
+                    ).start()
+                else:
+                    def escalate_cancel(proc, job_ref):
+                        # Give ordinary jobs time to stop cleanly before escalating.
+                        for _ in range(32):
+                            if proc.poll() is not None: return
+                            time.sleep(0.25)
+                        with JOBS_LOCK:
+                            still_cancelling = JOBS.get(job_ref, {}).get("cancel_requested", False)
+                        if not still_cancelling or proc.poll() is not None: return
+                        try: os.killpg(proc.pid,signal.SIGTERM)
+                        except (ProcessLookupError,PermissionError,OSError): return
+                        for _ in range(12):
+                            if proc.poll() is not None: return
+                            time.sleep(0.25)
+                        try: os.killpg(proc.pid,signal.SIGKILL)
+                        except (ProcessLookupError,PermissionError,OSError): pass
+                    threading.Thread(target=escalate_cancel,args=(process,job_id),daemon=True).start()
             if remote_run_id and action=="github-build" and github_repo:
                 threading.Thread(target=lambda:_run_capture(["gh","run","cancel",str(remote_run_id),"--repo",github_repo],timeout=20),daemon=True).start()
             self._json(202,{"cancel_requested":True}); return
@@ -2363,7 +3231,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError,UnicodeDecodeError,json.JSONDecodeError) as exc: self._json(400,{"error":str(exc)}); return
         action=payload.get("action"); inputs=payload.get("inputs",[])
         if action not in ALLOWED_ACTIONS: self._json(400,{"error":"Unsupported action"}); return
-        if not isinstance(inputs,list) or len(inputs)>16 or any(not isinstance(v,str) or len(v)>4096 or "\n" in v or "\r" in v for v in inputs):
+        if not isinstance(inputs,list) or len(inputs)>16 or any(not isinstance(v,str) or len(v)>16_384 or "\n" in v or "\r" in v for v in inputs):
             self._json(400,{"error":"Invalid action input"}); return
         if action in ("fileshare","copydebug","copyrelease") and inputs:
             self._json(400,{"error":"This Termux file operation does not accept input values."}); return
@@ -2391,26 +3259,50 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400,{"error":"Enter all three signing secret values."}); return
         if action=="signmode" and (len(inputs)!=1 or inputs[0] not in ("local","github","unsigned")):
             self._json(400,{"error":"Select a valid signing mode."}); return
+        if action in ("build", "validate", "release"):
+            try:
+                state, values, _ = self._profile_or_error(profile_slug)
+                trust = project_trust_status(
+                    self.server.config_root, state["slug"], values.get("GITHUB_REPO") or state["project_dir"],
+                    values.get("TARGET_BRANCH", "main"), state.get("build_head", ""), state["build_dir"],
+                )
+                if not trust.get("trusted"):
+                    self._json(428, {"error": "Project execution is not trusted for this branch, commit and working tree. Review and accept the project trust warning before running Gradle."}); return
+            except (ValueError, OSError) as exc:
+                self._json(400, {"error": str(exc)}); return
         if action=="profile" and (len(inputs)!=1 or not PROFILE_SLUG_RE.fullmatch(inputs[0])):
             self._json(400,{"error":"Select a valid project profile."}); return
         backup_repo_pattern = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
         backup_tag_pattern = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$")
         backup_actions = {"backup-local", "backup-github", "restore-local", "restore-github"}
-        if action == "backup-local" and (
-            len(inputs) not in (1, 2) or len(inputs[0]) < 12
-            or (len(inputs) == 2 and len(inputs[1]) > 2048)
-        ):
-            self._json(400, {"error":"Use an encryption passphrase of at least 12 characters and an optional shared-storage backup folder."}); return
-        if action == "backup-github" and (
-            len(inputs) not in (2, 3) or len(inputs[1]) < 12
-            or (inputs[0] and not backup_repo_pattern.fullmatch(inputs[0]))
-            or (len(inputs) == 3 and len(inputs[2]) > 2048)
-        ):
-            self._json(400, {"error":"Enter an optional GitHub owner/repository, an encryption passphrase of at least 12 characters and an optional shared-storage backup folder."}); return
+        if action == "backup-local":
+            valid_length = len(inputs) in (1, 2, 3)
+            valid_path = len(inputs) < 2 or len(inputs[1]) <= 2048
+            valid_preferences = True
+            if len(inputs) == 3:
+                try:
+                    preferences = json.loads(inputs[2])
+                    valid_preferences = len(inputs[2].encode("utf-8")) <= 16_384 and isinstance(preferences, dict) and preferences.get("version") == 1
+                except (json.JSONDecodeError, UnicodeError):
+                    valid_preferences = False
+            if not valid_length or len(inputs[0]) < 12 or not valid_path or not valid_preferences:
+                self._json(400, {"error":"Use a passphrase of at least 12 characters, an optional shared-storage folder and valid portable Studio preferences."}); return
+        if action == "backup-github":
+            valid_length = len(inputs) in (2, 3, 4)
+            valid_path = len(inputs) < 3 or len(inputs[2]) <= 2048
+            valid_preferences = True
+            if len(inputs) == 4:
+                try:
+                    preferences = json.loads(inputs[3])
+                    valid_preferences = len(inputs[3].encode("utf-8")) <= 16_384 and isinstance(preferences, dict) and preferences.get("version") == 1
+                except (json.JSONDecodeError, UnicodeError):
+                    valid_preferences = False
+            if not valid_length or len(inputs[1]) < 12 or (inputs[0] and not backup_repo_pattern.fullmatch(inputs[0])) or not valid_path or not valid_preferences:
+                self._json(400, {"error":"Enter a valid private repository, passphrase of at least 12 characters, optional folder and portable Studio preferences."}); return
         if action == "restore-local" and (
-            len(inputs) != 2 or len(inputs[1]) < 12
+            len(inputs) != 2 or not inputs[0].strip() or len(inputs[1]) < 12
         ):
-            self._json(400, {"error":"Choose a local snapshot (or leave it blank for latest) and enter its encryption passphrase."}); return
+            self._json(400, {"error":"Select a specific local snapshot from Saved backups (or enter its exact archive path) and enter its encryption passphrase."}); return
         if action == "restore-github" and (
             len(inputs) != 3 or len(inputs[2]) < 12
             or (inputs[0] and not backup_repo_pattern.fullmatch(inputs[0]))
@@ -2443,7 +3335,7 @@ class Handler(BaseHTTPRequestHandler):
                 queue_if_busy=payload.get("queue_when_busy") is True,
             )
         except OperationBusyError as exc:
-            self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": True, "blocker": exc.blocker})
+            self._json(409, {"error": str(exc), "code": "operation_busy", "can_queue": exc.can_queue, "blocker": exc.blocker})
             return
         self._json(202, {"job_id": job_id})
 
@@ -2471,6 +3363,8 @@ class Handler(BaseHTTPRequestHandler):
         env=os.environ.copy(); env["ANDROID_DEVCONSOLE_NONINTERACTIVE"]="1"
         env["ANDROID_DEVCONSOLE_CONFIRM"]="1" if confirmed else "0"
         env["ANDROID_DEVCONSOLE_GRADLE_MODE"]=network_mode
+        if action in ("backup-local", "backup-github", "restore-local", "restore-github"):
+            env["ANDROID_DEVCONSOLE_PROGRESS_PROTOCOL"] = "1"
         if action in ("build", "validate", "release"):
             # Some Termux SDK tools are static ET_EXEC binaries. The default
             # termux-exec system-linker interception rejects them with
@@ -2514,10 +3408,12 @@ class Handler(BaseHTTPRequestHandler):
                     for job in JOBS.values()
                 )
         try:
-            import_repository(
+            result = import_repository(
                 self.server.config_root, repository, emit=emit,
                 profile_lock=PROJECT_REGISTRY_LOCK, profile_is_busy=profile_is_busy,
             )
+            reset_project_trust(self.server.config_root, result["slug"])
+            emit("Project re-imported. Any previous execution trust was revoked; review the repository again before building.")
             return 0
         except Exception as exc:
             emit("Import failed: "+str(exc))

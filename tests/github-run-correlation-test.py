@@ -11,6 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "web"))
 import server  # noqa: E402
+import workflow_runs  # noqa: E402
 
 
 dispatch_at = datetime(2026, 11, 1, 10, 0, 0, tzinfo=timezone.utc)
@@ -40,20 +41,20 @@ unsafe_host = make_run(
 )
 matching = make_run("106", dispatch_at + timedelta(seconds=5))
 
-selected = server._match_dispatched_workflow_run(
+selected = workflow_runs.match_dispatched_workflow_run(
     [old_run, old_recent_run, wrong_event, wrong_branch, wrong_url_id, unsafe_host, matching],
     {"100"}, "main", dispatch_at,
 )
 assert selected is not None and selected["databaseId"] == "106", selected
 assert selected["url"] == "https://github.com/example/android-app/actions/runs/106"
 
-assert server._match_dispatched_workflow_run(
+assert workflow_runs.match_dispatched_workflow_run(
     [old_run, old_recent_run, wrong_event, wrong_branch], {"100"}, "main", dispatch_at
 ) is None
-assert server._match_dispatched_workflow_run(
+assert workflow_runs.match_dispatched_workflow_run(
     [matching], {"106"}, "main", dispatch_at
 ) is None
-assert server._safe_remote_run_url(
+assert workflow_runs.safe_remote_run_url(
     "https://github.com/example/android-app/actions/runs/106", "106"
 ) == "https://github.com/example/android-app/actions/runs/106"
 for unsafe in (
@@ -65,7 +66,7 @@ for unsafe in (
     "https://github.com/example/android-app/actions/runs/106?redirect=elsewhere",
     "https://[",
 ):
-    assert server._safe_remote_run_url(unsafe, "106") is None, unsafe
+    assert workflow_runs.safe_remote_run_url(unsafe, "106") is None, unsafe
 
 
 assert server._safe_artifact_relative_path("app/build/outputs/apk/release/app-release.apk")

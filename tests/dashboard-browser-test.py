@@ -375,6 +375,7 @@ def main():
     server.update_branch_error = ""
     server.update_source_branches = [
         {"name": "main", "sha": "a" * 40, "installed": True, "last_commit_at": "2026-11-04T08:15:00Z", "message": "Update Studio source picker"},
+        {"name": "security-hardening/phase-1-to-6", "sha": "c" * 40, "installed": False, "last_commit_at": "2026-11-07T08:15:00Z", "message": "Latest DevConsole update track"},
         {"name": "audit/studio-full-review-and-progressive-disclosure", "sha": "d" * 40, "installed": False, "last_commit_at": "2026-11-03T12:30:00Z", "message": "Complete full project audit"},
     ]
     server.update_branch_list_calls = 0
@@ -998,9 +999,48 @@ def main():
             expect(mobile.locator("#workspaceTools")).to_have_attribute("aria-label", "Back to build workflow")
             expect(mobile.locator("body")).to_have_attribute("data-app-view", "tools")
             tools_panel_style = mobile.locator("#utilities-content").evaluate(
-                "(node) => ({borderTopWidth:getComputedStyle(node).borderTopWidth, background:getComputedStyle(node).backgroundImage})"
+                """node => ({
+                    borderTopWidth: getComputedStyle(node).borderTopWidth,
+                    borderRadius: parseFloat(getComputedStyle(node).borderTopLeftRadius),
+                    backgroundImage: getComputedStyle(node).backgroundImage,
+                    backdropFilter: getComputedStyle(node).backdropFilter,
+                    beforeDisplay: getComputedStyle(node, "::before").display
+                })"""
             )
-            assert tools_panel_style["borderTopWidth"] == "5px", f"tools mode needs its distinct panel treatment: {tools_panel_style}"
+            assert tools_panel_style["borderTopWidth"] == "1px", f"Workspace Tools outer frame must use the same uniform border as other workflow screens: {tools_panel_style}"
+            assert tools_panel_style["borderRadius"] >= 20, f"Workspace Tools outer frame must remain rounded: {tools_panel_style}"
+            assert "linear-gradient" in tools_panel_style["backgroundImage"], f"Workspace Tools outer frame must retain its surface: {tools_panel_style}"
+            assert tools_panel_style["backdropFilter"] == "none", f"outer frame must not introduce a nested backdrop filter: {tools_panel_style}"
+            assert tools_panel_style["beforeDisplay"] == "none", f"Workspace Tools must render one outer border, not an extra inherited glass outline: {tools_panel_style}"
+            mode_bar_style = mobile.locator("#utilityModeBar").evaluate(
+                """node => ({
+                    backgroundColor: getComputedStyle(node).backgroundColor,
+                    borderTopWidth: getComputedStyle(node).borderTopWidth,
+                    borderRadius: parseFloat(getComputedStyle(node).borderTopLeftRadius),
+                    boxShadow: getComputedStyle(node).boxShadow
+                })"""
+            )
+            assert mode_bar_style["backgroundColor"] == "rgba(0, 0, 0, 0)", f"the inner mode bar must not create another background panel: {mode_bar_style}"
+            assert mode_bar_style["borderTopWidth"] == "0px", f"the inner mode bar must not draw a card border: {mode_bar_style}"
+            assert mode_bar_style["borderRadius"] == 0, f"the inner mode bar must not have a separate card shape: {mode_bar_style}"
+            assert mode_bar_style["boxShadow"] == "none", f"the inner mode bar must not add a separate card shadow: {mode_bar_style}"
+            utility_surface_filter = mobile.locator("#utilityHome .utility-option").first.evaluate(
+                "node => getComputedStyle(node).backdropFilter"
+            )
+            assert utility_surface_filter == "none", f"mobile utility cards must not stack backdrop filters: {utility_surface_filter}"
+            utility_surface_style = mobile.locator("#utilityHome .utility-option").first.evaluate(
+                """node => {
+                    const style = getComputedStyle(node);
+                    return {
+                        backgroundImage: style.backgroundImage,
+                        boxShadow: style.boxShadow,
+                        radius: parseFloat(style.borderTopLeftRadius)
+                    };
+                }"""
+            )
+            assert "linear-gradient" in utility_surface_style["backgroundImage"], f"utility cards must retain a layered surface: {utility_surface_style}"
+            assert utility_surface_style["boxShadow"] != "none", f"utility cards must retain visual depth: {utility_surface_style}"
+            assert utility_surface_style["radius"] >= 18, f"utility cards must retain rounded corners: {utility_surface_style}"
             mobile.locator("#toolsHeaderBack").click()
             expect(mobile.locator("#step1")).to_be_visible()
             expect(mobile.locator("body")).to_have_attribute("data-app-view", "workflow")
@@ -1335,6 +1375,22 @@ def main():
             expect(mobile.locator("#releaseSigningContext")).to_contain_text("configured as production")
             expect(mobile.locator("#createReleaseKeyDetails")).to_be_visible()
             expect(mobile.locator("#createReleaseKeyDetails summary")).to_be_visible()
+            workflow_corner_radii = mobile.evaluate(
+                """() => {
+                    const radius = selector => {
+                        const node = document.querySelector(selector);
+                        return node ? parseFloat(getComputedStyle(node).borderTopLeftRadius) : -1;
+                    };
+                    return {
+                        workspace: radius("#workspace-content"),
+                        java: radius("#jdkPanel"),
+                        releaseSigning: radius("#releaseSigningPanel")
+                    };
+                }"""
+            )
+            assert workflow_corner_radii["workspace"] >= 20, f"build workspace should retain rounded outer corners: {workflow_corner_radii}"
+            assert workflow_corner_radii["java"] >= 16, f"Java card should retain rounded corners: {workflow_corner_radii}"
+            assert workflow_corner_radii["releaseSigning"] >= 16, f"Release signing card should retain rounded corners: {workflow_corner_radii}"
             expect(mobile.locator("#saveReleaseKeyToDevice")).to_be_hidden()
             mobile.locator("#createReleaseKeyDetails summary").click()
             expect(mobile.locator("#newReleaseKeyPath")).to_be_visible()
@@ -1403,8 +1459,8 @@ def main():
             expect(mobile.locator("#resultHeading")).to_have_text("Build completed")
             expect(mobile.locator("#resultLogDetails")).not_to_have_attribute("open", "")
             expect(mobile.locator("#artifactOverviewStatus")).to_have_text("2 available")
-            expect(mobile.locator("#artifactOverview")).to_contain_text("2 artifacts from the latest successful build")
-            expect(mobile.locator("#resultSummary")).to_contain_text("2 artifacts are available")
+            expect(mobile.locator("#artifactOverview")).to_have_text("From the latest successful build.")
+            expect(mobile.locator("#resultSummary")).to_have_text("Available artifacts are listed below.")
             expect(mobile.locator("#artifactResultsCard .artifact-entry:visible")).to_have_count(2)
             expect(mobile.locator("#artifactLearnMore")).to_be_visible()
             expect(mobile.locator("#artifactLearnMore")).to_contain_text("Copy keeps the build output unchanged")
@@ -1736,32 +1792,176 @@ def main():
             assert desktop.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "desktop viewport overflows horizontally"
             assert desktop.locator(".stepmark").count() == 5
 
-            # Backup & Restore is intentionally progressive: essential safety first, technical detail on demand.
+            # Backup & Restore stays compact and exposes saved-backup management immediately.
             backup_page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1, has_touch=True)
+            saved_backup = {
+                "name": "termux-devconsole-20261115T100000Z.tar.gz.gpg",
+                "relative_path": "TermuxPortable/termux-devconsole-20261115T100000Z.tar.gz.gpg",
+                "size_bytes": 123456,
+                "created_at": "2026-11-15T10:00:00+00:00",
+                "checksum_present": True,
+            }
+            backup_state = {"deleted": False, "delete_payloads": []}
+
+            def list_backups(route):
+                items = [] if backup_state["deleted"] else [saved_backup]
+                route.fulfill(status=200, content_type="application/json", body=json.dumps({
+                    "items": items, "total_bytes": sum(item["size_bytes"] for item in items),
+                    "relative_folder": "TermuxPortable",
+                }))
+
+            def delete_backup(route):
+                backup_state["delete_payloads"].append(route.request.post_data_json)
+                backup_state["deleted"] = True
+                route.fulfill(status=200, content_type="application/json", body=json.dumps({"ok": True}))
+
+            backup_page.route("**/api/backups*", list_backups)
+            backup_page.route("**/api/backup/delete", delete_backup)
             backup_page.goto(base, wait_until="load")
             backup_page.locator("#workspaceTools").click()
             backup_page.locator("#openBackupTools").click()
             expect(backup_page.locator("#backupView")).to_be_visible()
-            expect(backup_page.locator(".backup-safety-note")).to_contain_text("Your backup is encrypted")
+            expect(backup_page.locator("#backupSnapshotList")).to_contain_text(saved_backup["name"])
+            expect(backup_page.locator("#backupSnapshotManager")).to_be_visible()
             expect(backup_page.locator(".backup-safety-note")).to_contain_text("passphrase")
-            expect(backup_page.locator("#backupCreateDetails")).to_have_attribute("open", "")
+            expect(backup_page.locator(".backup-inventory")).to_have_count(0)
+            expect(backup_page.locator("#toolchainDoctorDetails")).to_have_count(0)
+            create_backup = backup_page.locator("#backupCreateDetails")
+            expect(create_backup).not_to_have_attribute("open", "")
             expect(backup_page.locator("#backupRestoreDetails")).not_to_have_attribute("open", "")
-            expect(backup_page.locator("#backupDestinationPath")).to_be_visible()
-            expect(backup_page.locator("#backupPassphrase")).to_be_visible()
+            expect(backup_page.locator("#backupDestinationPath")).to_be_hidden()
+            backup_layers = backup_page.evaluate(
+                """() => ({
+                    shellFilter: getComputedStyle(document.querySelector("#utilities-content")).backdropFilter,
+                    safetyFilter: getComputedStyle(document.querySelector(".backup-safety-note")).backdropFilter,
+                    createCardFilter: getComputedStyle(document.querySelector("#backupCreateDetails")).backdropFilter,
+                    createCardShadow: getComputedStyle(document.querySelector("#backupCreateDetails")).boxShadow,
+                    safetyRadius: parseFloat(getComputedStyle(document.querySelector(".backup-safety-note")).borderTopLeftRadius),
+                    createCardRadius: parseFloat(getComputedStyle(document.querySelector("#backupCreateDetails")).borderTopLeftRadius),
+                    createCardBackground: getComputedStyle(document.querySelector("#backupCreateDetails")).backgroundImage
+                })"""
+            )
+            assert backup_layers["shellFilter"] == "none", f"backup view wrapper must not stack a glass layer: {backup_layers}"
+            assert backup_layers["safetyFilter"] == "none", f"backup safety notice must use a stable mobile surface: {backup_layers}"
+            assert backup_layers["createCardFilter"] == "none", f"backup card must use a stable mobile surface: {backup_layers}"
+            assert backup_layers["createCardShadow"] == "none", f"backup card shadow must not bleed across adjacent content: {backup_layers}"
+            assert backup_layers["safetyRadius"] >= 14, f"backup safety notice should remain rounded: {backup_layers}"
+            assert backup_layers["createCardRadius"] >= 16, f"backup create card should remain rounded: {backup_layers}"
+            assert "linear-gradient" in backup_layers["createCardBackground"], f"backup cards must retain layered surfaces: {backup_layers}"
+            expect(backup_page.locator("#backupPassphrase")).to_be_hidden()
             expect(backup_page.locator("#backupLocalPath")).to_be_hidden()
             assert backup_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "backup screen overflows on mobile"
             backup_page.screenshot(path=str(artifacts / "studio-backup-mobile.png"), full_page=True)
-            inventory = backup_page.locator(".backup-inventory")
-            expect(inventory).not_to_have_attribute("open", "")
-            inventory.locator("summary").click()
-            expect(inventory.locator(".backup-inventory-content")).to_be_visible()
+            backup_page.locator("#refreshBackupSnapshots").click()
+            expect(backup_page.locator("#backupSnapshotSummary")).to_contain_text("1 backup")
+            delete_button = backup_page.locator("#backupSnapshotList .backup-snapshot-delete")
+            expect(delete_button).to_be_visible()
+            delete_button.click()
+            expect(backup_page.locator("#confirmDialog")).to_be_visible()
+            backup_page.locator("#confirmAccept").click()
+            expect(backup_page.locator("#backupSnapshotList")).to_contain_text("No backups saved")
+            assert backup_state["delete_payloads"] == [{"folder": "", "name": saved_backup["name"]}], backup_state
+            create_backup.locator(":scope > summary.backup-flow-summary").click()
+            expect(create_backup).to_have_attribute("open", "")
+            expect(backup_page.locator("#backupDestinationPath")).to_be_visible()
+            expect(backup_page.locator("#backupPassphrase")).to_be_visible()
+            expect(backup_page.locator("#backupPassphraseConfirm")).to_be_visible()
+            create_backup.locator(":scope > summary.backup-flow-summary").click()
+            expect(create_backup).not_to_have_attribute("open", "")
+            expect(backup_page.locator("#backupDestinationPath")).to_be_hidden()
             restore_details = backup_page.locator("#backupRestoreDetails")
             restore_details.locator(":scope > summary.backup-flow-summary").click()
             expect(backup_page.locator("#backupLocalPath")).to_be_visible()
             expect(backup_page.locator("#backupRestorePassphrase")).to_be_visible()
-            expect(backup_page.locator("#toolchainDoctorDetails")).not_to_have_attribute("open", "")
-            backup_page.locator("#toolchainDoctorDetails summary").click()
-            expect(backup_page.locator("#doctorToolchainButton")).to_be_visible()
+
+            # A running backup exposes a Cancel control; the control requests
+            # cancellation for the exact job and disappears after terminal state.
+            backup_job_state = {
+                "action": "", "label": "", "job_id": "",
+                "cancel_requested": False, "cancel_posts": [],
+            }
+
+            def start_backup_action(route):
+                payload = route.request.post_data_json
+                backup_job_state["action"] = payload.get("action", "")
+                backup_job_state["job_id"] = (
+                    "11111111-1111-4111-8111-111111111111"
+                    if backup_job_state["action"] == "backup-local"
+                    else "22222222-2222-4222-8222-222222222222"
+                )
+                backup_job_state["label"] = (
+                    "Create encrypted local Termux snapshot"
+                    if backup_job_state["action"] == "backup-local"
+                    else "Restore encrypted local Termux snapshot"
+                )
+                backup_job_state["cancel_requested"] = False
+                route.fulfill(status=202, content_type="application/json", body=json.dumps({"job_id": backup_job_state["job_id"]}))
+
+            def backup_job_api(route):
+                path = route.request.url.split("?", 1)[0]
+                if path.endswith("/cancel"):
+                    backup_job_state["cancel_posts"].append(path)
+                    backup_job_state["cancel_requested"] = True
+                    route.fulfill(status=202, content_type="application/json", body=json.dumps({"cancel_requested": True}))
+                    return
+                if path.rstrip("/").endswith("/api/jobs"):
+                    route.fulfill(status=200, content_type="application/json", body=json.dumps({"jobs": []}))
+                    return
+                status = "cancelled" if backup_job_state["cancel_requested"] else "running"
+                route.fulfill(status=200, content_type="application/json", body=json.dumps({
+                    "job": {
+                        "id": backup_job_state["job_id"],
+                        "action": backup_job_state["action"] or "backup-local",
+                        "label": backup_job_state["label"],
+                        "status": status,
+                        "cancel_requested": backup_job_state["cancel_requested"],
+                        "current_task": "Creating encrypted backup",
+                        "elapsed_seconds": 1,
+                        "output": "BACKUP_TEST_RUNNING\\n",
+                        "tail": "BACKUP_TEST_RUNNING\\n",
+                        "finished_at": "2026-11-16T00:00:01+00:00" if status == "cancelled" else None,
+                    }
+                }))
+
+            backup_page.route("**/api/action*", start_backup_action)
+            backup_page.route("**/api/jobs*", backup_job_api)
+            create_backup.locator(":scope > summary.backup-flow-summary").click()
+            backup_page.locator("#backupPassphrase").fill("browser-test-backup-passphrase")
+            backup_page.locator("#backupPassphraseConfirm").fill("browser-test-backup-passphrase")
+            backup_page.locator("#backupLocalButton").click()
+            expect(backup_page.locator("#confirmDialog")).to_be_visible()
+            backup_page.locator("#confirmAccept").click()
+            expect(backup_page.locator("#operationCancel")).to_be_visible(timeout=5000)
+            expect(backup_page.locator("#operationCancel")).to_be_enabled()
+            backup_page.locator("#operationCancel").click()
+            expect(backup_page.locator("#confirmDialog")).to_be_visible()
+            expect(backup_page.locator("#confirmTitle")).to_have_text("Cancel backup?")
+            backup_page.locator("#confirmAccept").click()
+            expect(backup_page.locator("#operationStatus")).to_have_text("Cancelled", timeout=5000)
+            expect(backup_page.locator("#operationCancel")).to_be_hidden()
+            assert backup_job_state["cancel_posts"] == ["/api/jobs/11111111-1111-4111-8111-111111111111/cancel"], backup_job_state
+
+            # Restore uses the same operation dock and cancellation endpoint,
+            # but presents restore-specific confirmation and rollback language.
+            backup_page.locator("#backupLocalPath").fill(saved_backup["relative_path"])
+            backup_page.locator("#backupRestorePassphrase").fill("browser-test-backup-passphrase")
+            backup_page.locator("#restoreLocalButton").click()
+            expect(backup_page.locator("#confirmDialog")).to_be_visible()
+            backup_page.locator("#confirmAccept").click()
+            expect(backup_page.locator("#operationCancel")).to_be_visible(timeout=5000)
+            expect(backup_page.locator("#operationCancel")).to_be_enabled()
+            backup_page.locator("#operationCancel").click()
+            expect(backup_page.locator("#confirmDialog")).to_be_visible()
+            expect(backup_page.locator("#confirmTitle")).to_have_text("Cancel restore?")
+            expect(backup_page.locator("#confirmMessage")).to_contain_text("roll back the file transaction")
+            backup_page.locator("#confirmAccept").click()
+            expect(backup_page.locator("#operationStatus")).to_have_text("Cancelled", timeout=5000)
+            expect(backup_page.locator("#operationCancel")).to_be_hidden()
+            assert backup_job_state["cancel_posts"] == [
+                "/api/jobs/11111111-1111-4111-8111-111111111111/cancel",
+                "/api/jobs/22222222-2222-4222-8222-222222222222/cancel",
+            ], backup_job_state
+
             backup_page.set_viewport_size({"width": 1365, "height": 900})
             assert backup_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "backup screen overflows on desktop"
             backup_page.screenshot(path=str(artifacts / "studio-backup-desktop.png"), full_page=True)
@@ -1788,9 +1988,11 @@ def main():
             server.update_branch_error = ""
             branch_retry.locator("#checkUpdates").click()
             expect(retry_select).to_be_enabled(timeout=5000)
-            expect(retry_select).to_contain_text("main")
+            expect(retry_select).to_contain_text("security-hardening/phase-1-to-6")
             expect(branch_retry.locator("#updateBranchMeta")).to_contain_text("Last updated")
-            expect(branch_retry.locator("#updateText")).to_contain_text("up to date")
+            expect(branch_retry.locator("#updateText")).to_contain_text("update available")
+            expect(branch_retry.locator("#applyUpdate")).to_have_text("Update")
+            expect(branch_retry.locator("#applyUpdate")).to_be_visible()
             branch_retry.close()
 
             # The source branch picker changes DevConsole itself, not Step 2's project branch.
@@ -1798,23 +2000,31 @@ def main():
             source_switch.goto(base, wait_until="load")
             source_branch = source_switch.locator("#updateBranch")
             expect(source_switch.locator("#studioUpdates")).to_be_visible()
-            expect(source_branch).to_contain_text("main")
+            expect(source_branch).to_contain_text("security-hardening/phase-1-to-6")
             expect(source_switch.locator("#updateBranchMeta")).to_contain_text("Last updated")
+            expect(source_switch.locator("#updateText")).to_contain_text("update available")
+            expect(source_switch.locator("#applyUpdate")).to_have_text("Update")
+            assert server.last_checked_update_branch == "security-hardening/phase-1-to-6", (
+                "the first automatic update check must use the active DevConsole update track"
+            )
             source_manage = source_switch.locator("#studioUpdates .update-controls")
             expect(source_manage).not_to_have_attribute("open", "")
             expect(source_switch.locator("#checkUpdates")).to_be_visible()
             initial_branch_list_calls = server.update_branch_list_calls
             server.update_source_branches = [
                 {"name": "main", "sha": "a" * 40, "installed": True, "last_commit_at": "2026-11-06T08:15:00Z", "message": "Latest main commit"},
+                {"name": "security-hardening/phase-1-to-6", "sha": "c" * 40, "installed": False, "last_commit_at": "2026-11-07T08:15:00Z", "message": "Latest DevConsole update track"},
                 {"name": "audit/studio-full-review-and-progressive-disclosure", "sha": "d" * 40, "installed": False, "last_commit_at": "2026-11-05T12:30:00Z", "message": "Audit metadata refreshed after a new push"},
                 {"name": "feature/live-refresh", "sha": "e" * 40, "installed": False, "last_commit_at": "2026-11-07T09:45:00Z", "message": "New branch created after Studio loaded"},
             ]
             source_switch.locator("#checkUpdates").click()
-            expect(source_switch.locator("#updateBranch")).to_contain_text("main")
-            expect(source_switch.locator("#updateText")).to_contain_text("up to date")
-            expect(source_switch.locator("#updateBranchCount")).to_have_text("3 branches")
+            expect(source_switch.locator("#updateBranch")).to_contain_text("security-hardening/phase-1-to-6")
+            expect(source_switch.locator("#updateText")).to_contain_text("update available")
+            expect(source_switch.locator("#updateBranchCount")).to_have_text("4 branches")
             assert server.update_branch_list_calls > initial_branch_list_calls, "Check must request a fresh GitHub branch list"
-            assert server.last_checked_update_branch == "main", "Check must update-check the still-selected branch"
+            assert server.last_checked_update_branch == "security-hardening/phase-1-to-6", (
+                "Check must update-check the automatic track without a manual branch selection"
+            )
             source_manage.locator(":scope > summary").click()
             expect(source_manage).to_have_attribute("open", "")
             source_branch.click()

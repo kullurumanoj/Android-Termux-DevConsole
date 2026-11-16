@@ -72,4 +72,63 @@ with tempfile.TemporaryDirectory(prefix="devconsole-large-log-") as large_temp:
     public_output = server.Handler._public_job(large_job, include_output=True)["output"]
     assert public_output.startswith(server.LIVE_OUTPUT_TRUNCATION_MARKER)
 
+# The actual subprocess reader also routes high-volume child output through the bounded writer.
+with tempfile.TemporaryDirectory(prefix="devconsole-stream-log-") as stream_temp:
+    from types import SimpleNamespace
+    import subprocess
+    import sys
+    stream_root = Path(stream_temp)
+    stream_log = stream_root / "stream.log"
+    stream_job_id = str(uuid.uuid4())
+    server.JOBS[stream_job_id] = {
+        "id": stream_job_id, "action": "local-build", "label": "stream test",
+        "status": "queued", "started_at": server.now_iso(), "finished_at": None,
+        "exit_code": None, "current_task": "Queued", "last_output_at": server.now_iso(),
+        "cancel_requested": False, "process": None, "context": {}, "artifacts": [],
+        "log_file": str(stream_log), "output": __import__("collections").deque(maxlen=server.MAX_OUTPUT_LINES),
+        "output_bytes": 0, "output_truncated": False, "log_truncated": False,
+    }
+    handler = server.Handler.__new__(server.Handler)
+    handler.server = SimpleNamespace(state_root=stream_root)
+    code = handler._run_stream(
+        stream_job_id,
+        [sys.executable, "-c", "import sys; sys.stdout.write('A' * 6000000); sys.stdout.flush(); print('STREAM_TAIL_MARKER')"],
+        cwd=str(stream_root),
+    )
+    assert code == 0
+    assert stream_log.stat().st_size <= server.MAX_DURABLE_LOG_BYTES
+    streamed = stream_log.read_text(encoding="utf-8")
+    assert server.DURABLE_LOG_TRUNCATION_MARKER in streamed
+    assert "STREAM_TAIL_MARKER" in streamed
+    assert server.JOB_EXECUTOR._max_workers == server.MAX_JOB_WORKERS
+    server.JOBS.pop(stream_job_id, None)
+
+# Artifact provenance excludes stale files and detects same-path content changes.
+with tempfile.TemporaryDirectory(prefix="devconsole-artifact-provenance-") as artifact_temp:
+    root = Path(artifact_temp)
+    build = root / "build"
+    build.mkdir()
+    output = build / "app-release.apk"
+    output.write_bytes(b"old-release-output")
+    before = server._sha256_file(output)
+    context = {
+        "profile_slug": "fixture", "profile_name": "Fixture", "branch": "main",
+        "commit": "a" * 40, "mode": "online", "task": "release",
+        "github_repo": "owner/repo", "build_dir": str(build),
+        "artifact_candidates": [{"label": "Release APK", "relative_path": "app-release.apk"}],
+        "artifact_snapshot": [{"relative_path": "app-release.apk", "exists": True,
+                               "size_bytes": output.stat().st_size, "mtime_ns": output.stat().st_mtime_ns,
+                               "sha256": before}],
+        "build_started_at": server.now_iso(), "build_started_ns": __import__("time").time_ns(),
+    }
+    job = {"id": str(uuid.uuid4()), "action": "local-build", "context": context,
+           "started_at": server.now_iso(), "finished_at": server.now_iso()}
+    assert server._collect_job_artifacts(job) == []
+    output.write_bytes(b"new-debug-or-release-artifact")
+    changed = server._collect_job_artifacts(job)
+    assert len(changed) == 1
+    assert changed[0]["sha256"] == server._sha256_file(output)
+    assert changed[0]["job_id"] == job["id"]
+    assert changed[0]["provenance_state"] == "created_or_changed_by_this_job"
+
 print("Bounded history, log storage and live-output retention tests passed.")

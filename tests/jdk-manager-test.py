@@ -68,6 +68,40 @@ class ProjectJdkTests(unittest.TestCase):
             project = project_fixture(Path(temporary), "9.4.1")
             self.assertEqual(manager.inspect_project(str(project))["minimum_java"], 17)
 
+    def test_unknown_newer_agp_does_not_inherit_stale_jdk_requirements(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = project_fixture(Path(temporary), "8.8.0", "10.0.0")
+            info = manager.inspect_project(str(project))
+            self.assertEqual(info["agp_version"], "10.0.0")
+            self.assertEqual(info["agp_version_confidence"], "unknown")
+            self.assertEqual(info["minimum_java"], 8)
+            self.assertIsNone(info["agp_minimum_gradle"])
+            self.assertTrue(any("minimum JDK is unknown" in reason for reason in info["requirements"]))
+            self.assertTrue(info["agp_compatibility_unknown"])
+            java21 = fake_jdk(Path(temporary), 21)
+            with mock.patch.object(manager, "_candidate_roots", return_value=[java21]):
+                automatic = manager.resolve(str(project), "auto", "")
+                manual = manager.resolve(str(project), "custom", str(java21))
+            self.assertFalse(automatic["ok"])
+            self.assertIsNone(automatic["selected"])
+            self.assertTrue(manual["ok"], manual["error"])
+            self.assertIn("AGP compatibility remains unverified", manual["selected"]["reason"])
+
+    def test_conflicting_agp_static_declarations_are_not_resolved_by_highest_version(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            project = project_fixture(Path(temporary), "8.8.0", "9.2.1")
+            module = project / "feature"
+            module.mkdir()
+            (module / "build.gradle.kts").write_text(
+                'plugins { id("com.android.application") version "9.3.0" }\n',
+                encoding="utf-8",
+            )
+            info = manager.inspect_project(str(project))
+            self.assertIsNone(info["agp_version"])
+            self.assertEqual(info["agp_version_confidence"], "unknown")
+            self.assertTrue(info["agp_version_ambiguous"])
+            self.assertTrue(info["agp_compatibility_unknown"])
+
     def test_agp_gradle_and_toolchain_detection(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = project_fixture(Path(temporary), "9.4.1", "9.2.1")

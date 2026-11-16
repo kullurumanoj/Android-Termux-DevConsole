@@ -59,13 +59,57 @@ prompt_value() {
   printf '%s' "$result"
 }
 
+resolve_bounded_log_helper() {
+  local candidate script_dir install_state line source_root=""
+  local -a candidates=()
+  [[ -n "${WEB_SHARE_DIR:-}" ]] && candidates+=("$WEB_SHARE_DIR/tools/bounded_log.py")
+  [[ -n "${PREFIX:-}" ]] && candidates+=("$PREFIX/share/android-devconsole/web/tools/bounded_log.py")
+  [[ -n "${HOME:-}" ]] && candidates+=("$HOME/.local/share/android-devconsole/web/tools/bounded_log.py")
+
+  # Recover safely from a partially upgraded installation: install.sh records
+  # the source checkout, which contains the same bounded writer as this CLI.
+  # Parse the plain state file without sourcing or evaluating its contents.
+  install_state="$CONFIG_ROOT/install-state"
+  if [[ -f "$install_state" && ! -L "$install_state" ]]; then
+    while IFS= read -r line; do
+      case "$line" in
+        SOURCE_ROOT=*)
+          source_root="${line#SOURCE_ROOT=}"
+          break
+          ;;
+      esac
+    done < "$install_state"
+    if [[ "$source_root" == /* && -d "$source_root" ]]; then
+      candidates+=("$source_root/tools/bounded_log.py")
+    fi
+  fi
+
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+  candidates+=("$script_dir/../share/android-devconsole/web/tools/bounded_log.py")
+  candidates+=("$script_dir/../tools/bounded_log.py")
+  for candidate in "${candidates[@]}"; do
+    [[ -f "$candidate" && ! -L "$candidate" ]] || continue
+    printf '%s\n' "$candidate"
+    return 0
+  done
+  return 1
+}
+bounded_log_stream() {
+  local destination="$1" helper
+  helper="$(resolve_bounded_log_helper)" || {
+    printf 'DevConsole bounded log writer is missing; refusing an unbounded log fallback. Run install.sh again.\n' >&2
+    return 1
+  }
+  python3 "$helper" "$destination"
+}
+
 run_command() {
   local title="$1"; shift
-  local log_file="$LOG_DIR/$(date +%Y%m%d-%H%M%S)-$$-$RANDOM-$(printf '%s' "$title" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-').log"
+  local log_file="$LOG_DIR/$(date +%Y%m%d-%H%M%S)-$-$RANDOM-$(printf '%s' "$title" | tr '[:upper:] ' '[:lower:]-' | tr -cd 'a-z0-9-').log"
   say "$title"
   printf 'Log: %s\n\n' "$log_file"
   set +e
-  "$@" 2>&1 | tee "$log_file"
+  "$@" 2>&1 | bounded_log_stream "$log_file"
   local status=${PIPESTATUS[0]}
   set -e
   printf '\nExit code: %s\n' "$status"
@@ -108,6 +152,13 @@ RELEASE_AAB_RELATIVE_PATH="app/build/outputs/bundle/release/app-release.aab"
 RELEASE_APK_MIN_BYTES=""
 RELEASE_APK_REQUIRE_SIGNATURE=""
 RELEASE_APK_REQUIRE_METADATA=""
+RELEASE_EXPECTED_SIGNER_SHA256=""
+ANDROID_VERSION_NAME=""
+ANDROID_VERSION_CODE=""
+ANDROID_FLAVOR=""
+ANDROID_BUILD_TYPE=""
+BUNDLETOOL_PATH=""
+BUNDLETOOL_SHA256=""
 SIGNING_MODE="unsigned"
 LOCAL_SIGNING_KEYSTORE_PATH_ENV="LOCALVAULT_KEYSTORE_PATH"
 LOCAL_SIGNING_STORE_PASSWORD_ENV="LOCALVAULT_KEYSTORE_PASSWORD"
@@ -170,6 +221,13 @@ load_profile() {
   RELEASE_APK_MIN_BYTES=""
   RELEASE_APK_REQUIRE_SIGNATURE=""
   RELEASE_APK_REQUIRE_METADATA=""
+  RELEASE_EXPECTED_SIGNER_SHA256=""
+  ANDROID_VERSION_NAME=""
+  ANDROID_VERSION_CODE=""
+  ANDROID_FLAVOR=""
+  ANDROID_BUILD_TYPE=""
+  BUNDLETOOL_PATH=""
+  BUNDLETOOL_SHA256=""
   SIGNING_MODE="unsigned"
   LOCAL_SIGNING_KEYSTORE_PATH_ENV="LOCALVAULT_KEYSTORE_PATH"
   LOCAL_SIGNING_STORE_PASSWORD_ENV="LOCALVAULT_KEYSTORE_PASSWORD"
@@ -204,11 +262,31 @@ load_profile() {
   GRADLE_ARGS="${GRADLE_ARGS:---no-daemon}"
   APK_RELATIVE_PATH="${APK_RELATIVE_PATH:-app/build/outputs/apk/debug/app-debug.apk}"
   ANDROID_PACKAGE="${ANDROID_PACKAGE:-}"
+  ANDROID_VERSION_NAME="${ANDROID_VERSION_NAME:-}"
+  ANDROID_VERSION_CODE="${ANDROID_VERSION_CODE:-}"
+  ANDROID_FLAVOR="${ANDROID_FLAVOR:-}"
+  ANDROID_BUILD_TYPE="${ANDROID_BUILD_TYPE:-}"
   GRADLE_RELEASE_TASKS="${GRADLE_RELEASE_TASKS:-assembleRelease}"
   RELEASE_APK_RELATIVE_PATH="${RELEASE_APK_RELATIVE_PATH:-app/build/outputs/apk/release/app-release.apk}"
   RELEASE_AAB_RELATIVE_PATH="${RELEASE_AAB_RELATIVE_PATH:-app/build/outputs/bundle/release/app-release.aab}"
   RELEASE_APK_REQUIRE_SIGNATURE="${RELEASE_APK_REQUIRE_SIGNATURE:-false}"
   RELEASE_APK_REQUIRE_METADATA="${RELEASE_APK_REQUIRE_METADATA:-false}"
+  RELEASE_EXPECTED_SIGNER_SHA256="${RELEASE_EXPECTED_SIGNER_SHA256//:/}"
+  RELEASE_EXPECTED_SIGNER_SHA256="${RELEASE_EXPECTED_SIGNER_SHA256,,}"
+  if [[ -n "$RELEASE_EXPECTED_SIGNER_SHA256" && ! "$RELEASE_EXPECTED_SIGNER_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+    message "Invalid Release signer fingerprint" "RELEASE_EXPECTED_SIGNER_SHA256 must be exactly 64 hexadecimal SHA-256 characters (colons are optional). The profile was not accepted."
+    return 1
+  fi
+  BUNDLETOOL_SHA256="${BUNDLETOOL_SHA256//:/}"
+  BUNDLETOOL_SHA256="${BUNDLETOOL_SHA256,,}"
+  if [[ -n "$BUNDLETOOL_SHA256" && ! "$BUNDLETOOL_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+    message "Invalid Bundletool fingerprint" "BUNDLETOOL_SHA256 must be exactly 64 hexadecimal SHA-256 characters (colons are optional)."
+    return 1
+  fi
+  if [[ -n "$BUNDLETOOL_PATH" && ( "$BUNDLETOOL_PATH" != /* || ! -f "$BUNDLETOOL_PATH" || ! -x "$BUNDLETOOL_PATH" || -L "$BUNDLETOOL_PATH" ) ]]; then
+    message "Invalid Bundletool path" "BUNDLETOOL_PATH must be an executable, non-symlink file using an absolute path."
+    return 1
+  fi
   LOCAL_SIGNING_KEYSTORE_PATH_ENV="${LOCAL_SIGNING_KEYSTORE_PATH_ENV:-LOCALVAULT_KEYSTORE_PATH}"
   LOCAL_SIGNING_STORE_PASSWORD_ENV="${LOCAL_SIGNING_STORE_PASSWORD_ENV:-LOCALVAULT_KEYSTORE_PASSWORD}"
   LOCAL_SIGNING_KEY_ALIAS_ENV="${LOCAL_SIGNING_KEY_ALIAS_ENV:-LOCALVAULT_KEY_ALIAS}"
@@ -392,6 +470,59 @@ resolve_jdk_manager_helper() {
   return 1
 }
 
+resolve_project_security_helper() {
+  local script_dir candidate
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)" || return 1
+  candidate="$script_dir/../share/android-devconsole/web/project_security.py"
+  if [[ -f "$candidate" && ! -L "$candidate" ]]; then printf '%s\n' "$candidate"; return 0; fi
+  candidate="$script_dir/../web/project_security.py"
+  if [[ -f "$candidate" && ! -L "$candidate" ]]; then printf '%s\n' "$candidate"; return 0; fi
+  return 1
+}
+
+resolve_artifact_validation_helper() {
+  local script_dir candidate
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)" || return 1
+  candidate="$script_dir/../share/android-devconsole/web/tools/artifact_validation.py"
+  if [[ -f "$candidate" && ! -L "$candidate" ]]; then printf '%s\n' "$candidate"; return 0; fi
+  candidate="$script_dir/../tools/artifact_validation.py"
+  if [[ -f "$candidate" && ! -L "$candidate" ]]; then printf '%s\n' "$candidate"; return 0; fi
+  return 1
+}
+
+require_project_trust() {
+  ensure_profile || return 1
+  local helper slug commit repository status_json identity
+  helper="$(resolve_project_security_helper)" || {
+    message "Project trust component missing" "Update DevConsole and run bash install.sh. Project build code was not executed."
+    return 1
+  }
+  slug="$(basename "$PROFILE_FILE" .conf)"
+  commit="$(git -C "$BUILD_WORKTREE_DIR" rev-parse --verify HEAD 2>/dev/null || true)"
+  repository="${GITHUB_REPO:-$PROJECT_DIR}"
+  [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || {
+    message "Project is not prepared" "Prepare the selected branch before running Gradle."
+    return 1
+  }
+  local -a trust_args=(--config-root "$CONFIG_ROOT" --profile "$slug" --repo "$repository"
+    --branch "$TARGET_BRANCH" --commit "$commit" --project-dir "$BUILD_WORKTREE_DIR")
+  if python3 "$helper" status "${trust_args[@]}" >/dev/null 2>&1; then return 0; fi
+  status_json="$(python3 "$helper" status "${trust_args[@]}" --json 2>/dev/null || true)"
+  identity="$(printf '%s' "$status_json" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("identity",""))' 2>/dev/null || true)"
+  [[ "$identity" =~ ^[0-9a-f]{64}$ ]] || {
+    message "Project trust unavailable" "DevConsole could not compute a stable repository, branch, commit and working-tree identity. No imported code was executed."
+    return 1
+  }
+  confirm "Repository: $repository\nBranch: $TARGET_BRANCH\nCommit: $commit\n\nGradle build scripts, plugins, wrapper code and preparation scripts execute with the Termux app user's permissions. This is NOT a sandbox: imported code can read and change files available to Termux. DevConsole filters unrelated credentials from Gradle's environment, but same-user file access cannot be reliably blocked. Trust is reset when repository, branch, commit or tracked working-tree changes.\n\nTrust this exact project state and continue?" || {
+    message "Build not started" "Project execution trust was not granted. No Gradle code was executed."
+    return 1
+  }
+  python3 "$helper" accept "${trust_args[@]}" --identity "$identity" >/dev/null || {
+    message "Trust could not be saved" "The project changed during confirmation. Review its current branch and commit and retry."
+    return 1
+  }
+}
+
 run_gradle_with_project_jdk() {
   local project_dir="$1"; shift
   local helper
@@ -507,6 +638,7 @@ repair_stale_gradle_profile() {
 run_gradle_tasks() {
   local label="$1" raw_tasks="$2"; shift 2
   ensure_profile || return 1
+  require_project_trust || return 1
   if [[ ! -d "$BUILD_WORKTREE_DIR" ]] || ! git -C "$BUILD_WORKTREE_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     message "Build checkout not ready" "Run Sync latest code first."; return 1
   fi
@@ -533,7 +665,7 @@ run_gradle_tasks() {
     }
     say "Preparing project source: $GRADLE_PREPARE_SCRIPT ${prepare_args[*]}"
     set +e
-    (cd "$BUILD_WORKTREE_DIR" && sh "./$GRADLE_PREPARE_SCRIPT" "${prepare_args[@]}") 2>&1 | tee "$log_file"
+    (cd "$BUILD_WORKTREE_DIR" && env -i HOME="$HOME" PATH="$PATH" PREFIX="${PREFIX:-}" TMPDIR="${TMPDIR:-$HOME/.tmp}" TMP="${TMP:-$HOME/.tmp}" LANG="${LANG:-C.UTF-8}" LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" ANDROID_HOME="${ANDROID_HOME:-}" ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-}" JAVA_HOME="${JAVA_HOME:-}" GRADLE_USER_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}" sh "./$GRADLE_PREPARE_SCRIPT" "${prepare_args[@]}") 2>&1 | bounded_log_stream "$log_file"
     local prepare_status=${PIPESTATUS[0]}
     set -e
     if ((prepare_status != 0)); then
@@ -579,7 +711,7 @@ run_gradle_tasks() {
   distribution_command+=(-- "${tasks[@]}" "${args[@]}")
   local -a jdk_command=(python3 "$jdk_manager_helper" exec --project "$gradle_dir" --selection "$JDK_SELECTION" --jdk-home "$JDK_HOME" -- "${distribution_command[@]}")
   set +e
-  "${jdk_command[@]}" 2>&1 | tee -a "$log_file"
+  "${jdk_command[@]}" 2>&1 | bounded_log_stream "$log_file"
   local status=${PIPESTATUS[0]}
   set -e
   printf '\nGradle exit code: %s\n' "$status"
@@ -895,18 +1027,73 @@ PY
     fi
   fi
 
-  if [[ "$kind" == release && "$require_signature" == true ]]; then
-    local signer_tool
-    signer_tool="$(android_build_tool apksigner 2>/dev/null || true)"
-    [[ -n "$signer_tool" ]] || { printf 'Release APK rejected: apksigner is missing, so its production signature cannot be verified. Install Android SDK Build Tools.\n' >&2; return 1; }
-    "$signer_tool" verify --verbose "$apk" >/dev/null 2>&1 || { printf 'Release APK rejected: signature verification failed. Configure the intended release keystore and rebuild.\n' >&2; return 1; }
+  local validation_helper
+  validation_helper="$(resolve_artifact_validation_helper)" || {
+    printf 'APK validation failed: the shared DevConsole artifact validator is missing. Update DevConsole and run install.sh.\n' >&2
+    return 1
+  }
+  local -a validation_command=(python3 "$validation_helper" --kind apk --path "$apk" --allowed-root "$BUILD_WORKTREE_DIR")
+  if [[ "$kind" == release ]]; then
+    validation_command+=(--require-signature --require-metadata --require-release-tools)
+    if [[ -n "$RELEASE_EXPECTED_SIGNER_SHA256" ]]; then
+      validation_command+=(--expected-signer "$RELEASE_EXPECTED_SIGNER_SHA256")
+    fi
+  elif [[ "$require_signature" == true ]]; then
+    validation_command+=(--require-signature)
   fi
-  printf 'APK validation passed: %s (%s bytes)\n' "$apk" "$bytes"
+  if [[ -n "$ANDROID_PACKAGE" ]]; then
+    validation_command+=(--expected-package "$ANDROID_PACKAGE")
+    if [[ -n "$ANDROID_VERSION_NAME" ]]; then validation_command+=(--expected-version-name "$ANDROID_VERSION_NAME"); fi
+    if [[ -n "$ANDROID_VERSION_CODE" ]]; then validation_command+=(--expected-version-code "$ANDROID_VERSION_CODE"); fi
+  fi
+  if [[ -n "$BUNDLETOOL_PATH" ]]; then validation_command+=(--bundletool-path "$BUNDLETOOL_PATH"); fi
+  if [[ -n "$BUNDLETOOL_SHA256" ]]; then validation_command+=(--bundletool-sha256 "$BUNDLETOOL_SHA256"); fi
+  local validation_output
+  if ! validation_output="$("${validation_command[@]}" 2>&1)"; then
+    printf 'APK validation failed: %s\n' "$validation_output" >&2
+    return 1
+  fi
+  printf 'APK validation passed: %s (%s bytes); %s\n' "$apk" "$bytes" "$validation_output"
+}
+
+validate_release_aab_artifact() {
+  local aab="$1" relative="${1#"$BUILD_WORKTREE_DIR"/}" helper
+  artifact_is_within_build_worktree "$relative" || {
+    printf 'Release AAB rejected: configured artifact is missing, a symlink, or resolves outside the build worktree: %s\\n' "$aab" >&2
+    return 1
+  }
+  [[ -f "$aab" && -s "$aab" ]] || {
+    printf 'Release AAB rejected: file is missing or empty: %s\\n' "$aab" >&2
+    return 1
+  }
+  helper="$(resolve_artifact_validation_helper)" || {
+    printf 'Release AAB rejected: shared artifact validator is missing. Update DevConsole and run install.sh.\\n' >&2
+    return 1
+  }
+  local -a validation_command=(python3 "$helper" --kind aab --path "$aab"
+    --allowed-root "$BUILD_WORKTREE_DIR"
+    --require-signature --require-metadata --require-release-tools)
+  [[ -n "$RELEASE_EXPECTED_SIGNER_SHA256" ]] && validation_command+=(--expected-signer "$RELEASE_EXPECTED_SIGNER_SHA256")
+  [[ -n "$ANDROID_PACKAGE" ]] && validation_command+=(--expected-package "$ANDROID_PACKAGE")
+  [[ -n "$ANDROID_VERSION_NAME" ]] && validation_command+=(--expected-version-name "$ANDROID_VERSION_NAME")
+  [[ -n "$ANDROID_VERSION_CODE" ]] && validation_command+=(--expected-version-code "$ANDROID_VERSION_CODE")
+  [[ -n "$BUNDLETOOL_PATH" ]] && validation_command+=(--bundletool-path "$BUNDLETOOL_PATH")
+  [[ -n "$BUNDLETOOL_SHA256" ]] && validation_command+=(--bundletool-sha256 "$BUNDLETOOL_SHA256")
+  local output
+  if ! output="$("${validation_command[@]}" 2>&1)"; then
+    printf 'Release AAB validation failed: %s\\n' "$output" >&2
+    return 1
+  fi
+  printf 'Release AAB validation passed: %s\\n' "$output"
 }
 
 run_release_gradle() {
   local mode="$1"
   ensure_profile || return 1
+  require_project_trust || return 1
+  if [[ "$mode" == local ]]; then
+    confirm "The trusted Gradle project will have access to the local Release keystore and signing passwords for this operation. Build scripts and plugins can read this material. Continue only if you trust this exact repository, branch and commit." || return 1
+  fi
   if [[ ! -d "$BUILD_WORKTREE_DIR" ]] || ! git -C "$BUILD_WORKTREE_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     message "Build checkout not ready" "Run Sync latest code first."; return 1
   fi
@@ -955,6 +1142,22 @@ run_release_gradle() {
       return 1
     }
   fi
+  local distribution_helper gradle_user_home
+  distribution_helper="$(resolve_gradle_distribution_helper)" || {
+    message "Gradle distribution manager missing" "The verified Gradle distribution manager is required for Release. Update DevConsole and run bash install.sh."
+    return 1
+  }
+  command -v python3 >/dev/null 2>&1 || { message "Python 3 missing" "The verified Gradle distribution manager requires Python 3."; return 1; }
+  gradle_user_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+  [[ "$gradle_user_home" == /* ]] || gradle_user_home="$gradle_dir/$gradle_user_home"
+  local -a distribution_command=(python3 "$distribution_helper" run
+    --gradle-dir "$gradle_dir" --wrapper "$gradle_dir/gradlew"
+    --cache-root "$STATE_ROOT/gradle-distributions"
+    --gradle-user-home "$gradle_user_home" --require-official)
+  local arg
+  for arg in "${args[@]}"; do
+    if [[ "$arg" == "--offline" ]]; then distribution_command+=(--offline); break; fi
+  done
   set +e
   if [[ "$mode" == local ]]; then
     [[ -f "$LOCAL_KEYSTORE_PATH" && -r "$LOCAL_KEYSTORE_PATH" && -n "$LOCAL_KEY_ALIAS" ]] || {
@@ -972,16 +1175,22 @@ run_release_gradle() {
       export "$LOCAL_SIGNING_STORE_PASSWORD_ENV=$store_password"
       export "$LOCAL_SIGNING_KEY_ALIAS_ENV=$LOCAL_KEY_ALIAS"
       export "$LOCAL_SIGNING_KEY_PASSWORD_ENV=$key_password"
-      run_gradle_with_project_jdk "$gradle_dir" bash ./gradlew "${tasks[@]}" "${args[@]}"
-    ) 2>&1 | redact_stream "$store_password" "$key_password" | tee "$log_file"
+      distribution_command+=(--signing-env-name "$LOCAL_SIGNING_KEYSTORE_PATH_ENV"
+        --signing-env-name "$LOCAL_SIGNING_STORE_PASSWORD_ENV"
+        --signing-env-name "$LOCAL_SIGNING_KEY_ALIAS_ENV"
+        --signing-env-name "$LOCAL_SIGNING_KEY_PASSWORD_ENV"
+        -- "${tasks[@]}" "${args[@]}")
+      run_gradle_with_project_jdk "$gradle_dir" "${distribution_command[@]}"
+    ) 2>&1 | redact_stream "$store_password" "$key_password" | bounded_log_stream "$log_file"
     status=${PIPESTATUS[0]}
     unset store_password key_password
   else
     (
       cd "$gradle_dir"
       unset "${LOCAL_SIGNING_KEYSTORE_PATH_ENV}" "${LOCAL_SIGNING_STORE_PASSWORD_ENV}" "${LOCAL_SIGNING_KEY_ALIAS_ENV}" "${LOCAL_SIGNING_KEY_PASSWORD_ENV}"
-      run_gradle_with_project_jdk "$gradle_dir" bash ./gradlew "${tasks[@]}" "${args[@]}"
-    ) 2>&1 | tee "$log_file"
+      distribution_command+=(-- "${tasks[@]}" "${args[@]}")
+      run_gradle_with_project_jdk "$gradle_dir" "${distribution_command[@]}"
+    ) 2>&1 | bounded_log_stream "$log_file"
     status=${PIPESTATUS[0]}
   fi
   set -e
@@ -1004,6 +1213,15 @@ run_release_gradle() {
     # A locally signed Release must never pass validation without a verified signature.
     [[ "$mode" == local || "$RELEASE_APK_REQUIRE_SIGNATURE" == true ]] && verify_signing=true
     if ! validate_apk_artifact "$BUILD_WORKTREE_DIR/$RELEASE_APK_RELATIVE_PATH" release "$verify_signing"; then status=1; fi
+  fi
+  if ((status == 0)); then
+    local aab_path="$BUILD_WORKTREE_DIR/$RELEASE_AAB_RELATIVE_PATH" bundle_requested=false gradle_task
+    for gradle_task in "${tasks[@]}"; do
+      [[ "${gradle_task##*:}" == bundleRelease ]] && bundle_requested=true
+    done
+    if [[ -e "$aab_path" || -L "$aab_path" || "$bundle_requested" == true ]]; then
+      if ! validate_release_aab_artifact "$aab_path"; then status=1; fi
+    fi
   fi
   if ((status == 0)) && [[ "$clean_after_aapt2_setup" == true ]]; then
     rm -f -- "$aapt2_clean_marker"
@@ -1505,7 +1723,7 @@ Usage: android-devconsole [--web|--terminal|--web-stop|--help|--self-check]
        android-devconsole backup local|github
        android-devconsole restore local [snapshot-path]
        android-devconsole restore github [--repo owner/name] [--tag tag]
-       android-devconsole doctor --toolchain [--project PATH] [--build-test]
+       android-devconsole doctor --toolchain [--project PATH] [--build-test] [--repair-native-tools]
 
 Starts the mobile browser dashboard by default. Use --terminal for the legacy dialog menu.
 Profiles: $PROFILE_DIR/*.conf
@@ -1537,7 +1755,7 @@ base = sys.argv[1]
 try:
     with urllib.request.urlopen(base + "/api/health", timeout=2) as response:
         health = json.loads(response.read().decode("utf-8"))
-    required = {"project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk", "shared_storage_backup_locations"}
+    required = {"project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk", "shared_storage_backup_locations", "portable_studio_preferences", "measurable_backup_restore_progress"}
     if not required.issubset(set(health.get("capabilities", []))):
         raise SystemExit(1)
 
@@ -1675,34 +1893,34 @@ run_web_action() {
     copydebug) copy_apk_to_downloads debug ;;
     copyrelease) copy_apk_to_downloads release ;;
     backup-local)
-      local passphrase destination status
+      local passphrase destination studio_preferences status
+      local -a backup_args
       IFS= read -r passphrase || return 1
       IFS= read -r destination || destination=""
+      IFS= read -r studio_preferences || return 1
+      backup_args=(backup local --passphrase-stdin --studio-preferences-stdin)
+      [[ -n "$destination" ]] && backup_args+=(--path "$destination")
       set +e
-      if [[ -n "$destination" ]]; then
-        printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup local --path "$destination" --passphrase-stdin
-      else
-        printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup local --passphrase-stdin
-      fi
+      printf '%s\n%s\n' "$passphrase" "$studio_preferences" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" "${backup_args[@]}"
       status=${PIPESTATUS[1]}
       set -e
-      unset passphrase destination
+      unset passphrase destination studio_preferences backup_args
       return "$status"
       ;;
     backup-github)
-      local repo passphrase destination status
+      local repo passphrase destination studio_preferences status
+      local -a backup_args
       IFS= read -r repo || return 1
       IFS= read -r passphrase || return 1
       IFS= read -r destination || destination=""
+      IFS= read -r studio_preferences || return 1
+      backup_args=(backup github --repo "$repo" --passphrase-stdin --studio-preferences-stdin)
+      [[ -n "$destination" ]] && backup_args+=(--path "$destination")
       set +e
-      if [[ -n "$destination" ]]; then
-        printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup github --repo "$repo" --path "$destination" --passphrase-stdin
-      else
-        printf '%s\n' "$passphrase" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" backup github --repo "$repo" --passphrase-stdin
-      fi
+      printf '%s\n%s\n' "$passphrase" "$studio_preferences" | python3 "$WEB_SHARE_DIR/tools/termux_backup.py" "${backup_args[@]}"
       status=${PIPESTATUS[1]}
       set -e
-      unset passphrase destination
+      unset passphrase destination studio_preferences backup_args
       return "$status"
       ;;
     restore-local)

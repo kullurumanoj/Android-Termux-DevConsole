@@ -38,25 +38,29 @@ printf 'Repository: %s\n' "$ROOT"
 printf 'Network use: none required; GitHub Actions are not invoked.\n'
 
 run_check "Shell syntax" bash -c '
-  bash -n bin/android-devconsole install.sh tools/setup-aapt2-compat.sh \
-    tools/keystore-manager.sh tools/devconsole-local-checks.sh tests/keystore-manager-test.sh tests/smoke-test.sh \
-    tests/signing-integration-test.sh tests/gradle-network-mode-test.sh \
-    tests/gradle-profile-repair-test.sh tests/termux-device-setup-test.sh tests/aapt2-compat-test.sh
+  set -Eeuo pipefail
+  for script in bin/android-devconsole install.sh tools/*.sh tests/*.sh; do
+    [[ -f "$script" ]] || continue
+    bash -n "$script"
+  done
 '
 
-run_check "Python syntax" python3 -c '
+run_check "Python syntax for every maintained module and test" python3 -c '
 from pathlib import Path
-files = [
-    "web/server.py", "web/project_import.py", "web/update_support.py",
-    "tests/dashboard-test.py", "tests/dashboard-browser-test.py", "tests/studio-audit-regression-test.py",
-    "tests/project-import-test.py", "tests/operation-progress-test.py", "tests/update-test.py",
-    "tests/github-run-correlation-test.py", "tests/job-history-test.py",
-    "tools/gradle_distribution.py", "tools/jdk_manager.py", "tools/termux_backup.py",
-    "tests/backup-test.py", "tests/gradle-distribution-test.py", "tests/jdk-manager-test.py",
-]
-for name in files:
-    compile(Path(name).read_text(encoding="utf-8"), name, "exec")
+server_fragments = Path("web/server-src")
+for folder in ("web", "tools", "tests"):
+    for path in sorted(Path(folder).rglob("*.py")):
+        # These intentionally indented files are ordered class-body fragments;
+        # their assembled runtime bundle is compiled below instead.
+        if path.is_relative_to(server_fragments):
+            continue
+        compile(path.read_text(encoding="utf-8"), str(path), "exec")
+compile(Path("web/server.py").read_text(encoding="utf-8"), "web/server.py", "exec")
+wrapper = Path("tools/aapt2-compat")
+compile(wrapper.read_text(encoding="utf-8"), str(wrapper), "exec")
 '
+
+run_check "DevConsole CLI, server and Studio runtime bundles are current" python3 tests/studio-assets-bundle-test.py
 
 if command -v node >/dev/null 2>&1; then
   run_check "Dashboard JavaScript syntax" node --check web/studio.js
@@ -64,19 +68,26 @@ if command -v node >/dev/null 2>&1; then
 else
   skip_check "JavaScript syntax check (install Node.js locally with pkg install nodejs-lts)"
 fi
+run_check "Expected production signer pin and rotation audit tests" python3 tests/signer-policy-test.py
 run_check "Encrypted Termux backup/restore safety tests" python3 tests/backup-test.py
+run_check "Diagnostics export secret and path redaction tests" python3 tests/diagnostics-redaction-test.py
 run_check "AAPT2 compatibility wrapper" bash tests/aapt2-compat-test.sh
 run_check "Installer, dashboard startup/shutdown and signing-profile smoke tests" bash tests/smoke-test.sh
 run_check "Local signing safety integration" bash tests/signing-integration-test.sh
+run_check "Release wrapper and bounded-log source regressions" python3 tests/release-wrapper-source-test.py
 run_check "Keystore creation, replacement and device export safety" bash tests/keystore-manager-test.sh
 run_check "Gradle network-mode and nested-project tests" bash tests/gradle-network-mode-test.sh
 run_check "Legacy Gradle profile auto-repair" bash tests/gradle-profile-repair-test.sh
 run_check "Gradle distribution cache, offline, checksum, resume and failover tests" python3 tests/gradle-distribution-test.py
+run_check "APK/AAB validation state and signer-pinning tests" python3 tests/artifact-validation-test.py
+run_check "Bounded CLI streaming log writer" python3 tests/bounded-log-test.py
 run_check "Project-aware JDK compatibility, health and selection tests" python3 tests/jdk-manager-test.py
 run_check "Termux device setup and APK export tests" bash tests/termux-device-setup-test.sh
 run_check "Dashboard API and multi-project concurrency tests" python3 tests/dashboard-test.py
 run_check "Studio audit regressions (glass UI, workflow copy, signing cleanup and API boundary)" python3 tests/studio-audit-regression-test.py
 run_check "Offline project import and profile creation tests" python3 tests/project-import-test.py
+run_check "Project execution trust-state regression tests" python3 tests/project-security-test.py
+run_check "Offline reconnect backoff, visibility pause and manual retry tests" node tests/offline-backoff-test.js
 run_check "Persistent operation progress UI regression" python3 tests/operation-progress-test.py
 run_check "Updater safety tests" python3 tests/update-test.py
 run_check "Offline GitHub-run correlation unit tests" python3 tests/github-run-correlation-test.py

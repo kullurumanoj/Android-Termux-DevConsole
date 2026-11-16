@@ -80,7 +80,7 @@ Run `android-devconsole` or `android-devconsole --web`. DevConsole opens a touch
 
 ### Encrypted Termux backup and restore
 
-Open **Workspace tools → Backup & Restore** to manually create an encrypted local snapshot or upload the encrypted archive as a Release asset in a dedicated private GitHub repository. The Create Snapshot section lets you browse Android shared-storage folders or enter a custom folder path. Blank keeps the default `~/storage/shared/TermuxPortable`; custom locations must remain inside Android shared storage, never Termux private app data. GitHub backup stores its local encrypted copy in the same selected folder. Full backup is the default: projects/configuration/credentials, the complete installed Android SDK under `$PREFIX/opt/android-sdk` (including custom ARM64 tools and preserved original binaries), verified Gradle distribution ZIPs and extracted installations, package inventory and the selected JDK configuration are included. Disposable Gradle dependency caches, daemon state, build outputs and temporary files remain excluded. DevConsole estimates the backup size and checks free space before starting. Restore stages and validates the SDK before replacing an existing copy, rebases Termux PREFIX paths and runs an automatic toolchain doctor. The Termux app/add-on APKs, Android Studio and other Android applications are outside the archive.
+Open **Workspace tools → Backup & Restore** to manually create an encrypted local snapshot or upload the encrypted archive as a Release asset in a dedicated private GitHub repository. The Create Snapshot section lets you browse Android shared-storage folders or enter a custom folder path. Blank keeps the default `~/storage/shared/TermuxPortable`; custom locations must remain inside Android shared storage, never Termux private app data. GitHub backup stores its local encrypted copy in the same selected folder. Full backup is the default: projects/configuration/credentials, the complete installed Android SDK under `$PREFIX/opt/android-sdk` (including custom ARM64 tools and preserved original binaries), verified Gradle distribution ZIPs and extracted installations, package inventory and the selected JDK configuration are included. Disposable Gradle dependency caches, daemon state, build outputs and temporary files remain excluded. DevConsole estimates the backup size and checks free space before starting. Restore stages and validates the SDK before replacing an existing copy, rebases Termux PREFIX paths, installs Termux-native ARM64 replacements for incompatible SDK AAPT2/AIDL/zipalign executables, recovers the DevConsole source checkout from its saved branch when needed, reinstalls the launcher/dashboard, and runs the toolchain doctor. A valid saved GitHub CLI login is reused to clone the private DevConsole repository; when authentication is unavailable, the restore output gives the exact recovery steps. The Termux app/add-on APKs, Android Studio and other Android applications are outside the archive.
 
 Snapshots use GPG AES-256 and a SHA-256 checksum. GitHub uploads are refused unless the destination repository is confirmed private. Keep the encryption passphrase safe and separate: it is not stored or recoverable.
 
@@ -88,11 +88,11 @@ For the complete archive contents, limitations, portable restore sequence and ve
 
 ```bash
 termux-setup-storage
-pkg update && pkg install -y python gnupg
+pkg update && pkg upgrade -y && pkg install -y python gnupg
 python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local
 ```
 
-This does not depend on the cached dashboard or a fresh DevConsole clone. A GitHub-only recovery after loss of the phone's shared storage still requires `gh auth login` and a DevConsole clone before running `android-devconsole restore github`.
+The standalone helper restores the encrypted local snapshot without needing the dashboard or a pre-existing DevConsole clone. After the file/package restore, it repairs the Android SDK's native ARM64 tools, then uses the saved GitHub CLI login and recorded source branch to clone and install DevConsole when its checkout is missing. If the login is unavailable, it prints the authentication and clone steps. GitHub-only recovery after the shared-storage copy is lost still requires `gh auth login` before running `android-devconsole restore github`.
 
 ### Resilient Gradle distribution downloads
 

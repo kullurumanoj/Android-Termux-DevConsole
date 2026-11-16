@@ -163,9 +163,15 @@ stage_install_copy "$ROOT/web/manifest.webmanifest" "$SHARE_DIR/manifest.webmani
 stage_install_copy "$ROOT/web/app-icon.svg" "$SHARE_DIR/app-icon.svg" 644
 stage_install_copy "$ROOT/web/update_support.py" "$SHARE_DIR/update_support.py" 644
 stage_install_copy "$ROOT/web/project_import.py" "$SHARE_DIR/project_import.py" 644
+stage_install_copy "$ROOT/web/project_security.py" "$SHARE_DIR/project_security.py" 644
+stage_install_copy "$ROOT/web/signer_policy.py" "$SHARE_DIR/signer_policy.py" 644
+stage_install_copy "$ROOT/web/diagnostics_export.py" "$SHARE_DIR/diagnostics_export.py" 644
+stage_install_copy "$ROOT/web/workflow_runs.py" "$SHARE_DIR/workflow_runs.py" 644
 stage_install_copy "$ROOT/tools/aapt2-compat" "$SHARE_DIR/tools/aapt2-compat" 755
 stage_install_copy "$ROOT/tools/setup-aapt2-compat.sh" "$SHARE_DIR/tools/setup-aapt2-compat.sh" 755
 stage_install_copy "$ROOT/tools/gradle_distribution.py" "$SHARE_DIR/tools/gradle_distribution.py" 644
+stage_install_copy "$ROOT/tools/artifact_validation.py" "$SHARE_DIR/tools/artifact_validation.py" 644
+stage_install_copy "$ROOT/tools/bounded_log.py" "$SHARE_DIR/tools/bounded_log.py" 644
 stage_install_copy "$ROOT/tools/jdk_manager.py" "$SHARE_DIR/tools/jdk_manager.py" 644
 stage_install_copy "$ROOT/tools/termux_backup.py" "$SHARE_DIR/tools/termux_backup.py" 644
 stage_install_copy "$ROOT/tools/keystore-manager.sh" "$SHARE_DIR/tools/keystore-manager.sh" 700
@@ -178,6 +184,10 @@ for ((i=0; i<${#INSTALL_TARGETS[@]}; i++)); do
   mv -f -- "${INSTALL_STAGES[$i]}" "${INSTALL_TARGETS[$i]}"
   INSTALL_STAGES[$i]=""
 done
+if [[ ! -s "$SHARE_DIR/tools/bounded_log.py" || -L "$SHARE_DIR/tools/bounded_log.py" ]]; then
+  printf 'Installed bounded log writer is missing or unsafe: %s\n' "$SHARE_DIR/tools/bounded_log.py" >&2
+  exit 1
+fi
 INSTALL_TRANSACTION_ACTIVE=0
 
 if [[ ! -f "$PROFILE_DIR/localvault.conf" ]]; then

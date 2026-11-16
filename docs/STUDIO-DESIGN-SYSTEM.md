@@ -92,3 +92,10 @@ Capture or exercise Project, Branch, Prepare, Build, Result, Workspace Tools, De
 - Keep the final touch-target rule after responsive component rules so compact styles cannot shrink the clickable area below 44 CSS pixels.
 - Preserve legacy selector hooks while migrating component declarations into the unified product layer in focused, visually verified changes. Do not mechanically merge same-named selectors across media queries; their cascade and responsive order are behavior.
 - New component rules belong in the unified product layer. New responsive rules should be grouped by breakpoint, and reduced-motion rules should remain explicit.
+
+
+## Source and runtime bundle layout
+
+The CLI is maintained as ordered shell fragments under `bin/cli-src/`, the Python server as ordered source sections under `web/server-src/`, and dashboard CSS and JavaScript as ordered source fragments under `web/styles/` and `web/studio-src/`. The Python server is assembled into one module so its existing runtime globals, locks and HTTP handler contract remain unchanged; CSS/JavaScript are concatenated into their existing single-file runtime assets. The build tool produces the existing runtime outputs: `bin/android-devconsole`, `web/server.py`, `web/studio.css` and `web/studio.js`.
+
+Keep the generated bundles committed because the installer and self-updater intentionally retain their current single-file runtime contract. After changing source fragments, run `python3 tools/build-devconsole-assets.py --write`. Before committing, run `python3 tools/build-devconsole-assets.py --check` or the full `bash tools/devconsole-local-checks.sh` suite. The bundler preserves the CLI's executable mode and refuses symlinked or non-regular output paths. Do not hand-edit generated bundles.

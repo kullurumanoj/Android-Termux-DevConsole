@@ -20,10 +20,10 @@ git -C "$WORKTREE" config user.email "devconsole-test@example.invalid"
 printf 'test\n' > "$WORKTREE/README.md"
 git -C "$WORKTREE" add README.md
 git -C "$WORKTREE" commit -qm "Test build worktree"
-cat > "$WORKTREE/gradlew" <<'GRADLE'
+cat > "$WORKTREE/gradlew" <<GRADLE
 #!/usr/bin/env bash
 set -Eeuo pipefail
-printf '%s\n' "$@" > "$ARGS_FILE"
+printf '%s\n' "\$@" > "$TMP/args.txt"
 echo "BUILD_TASKS_RECEIVED"
 GRADLE
 chmod +x "$WORKTREE/gradlew"
@@ -44,15 +44,24 @@ PROFILE
 printf '%s\n' "$CONFIG/profiles/test.conf" > "$CONFIG/active-profile"
 
 run_build() {
-  local mode="$1"
+  local mode="$1" status=0
   : > "$TMP/args.txt"
   ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
   ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
   ANDROID_DEVCONSOLE_NONINTERACTIVE=1 \
+  ANDROID_DEVCONSOLE_CONFIRM=1 \
   ANDROID_DEVCONSOLE_GRADLE_MODE="$mode" \
-  ARGS_FILE="$TMP/args.txt" \
-    bash "$ROOT/bin/android-devconsole" --web-action build > "$TMP/$mode.log" 2>&1
-  grep -q '^assembleDebug$' "$TMP/args.txt"
+    bash "$ROOT/bin/android-devconsole" --web-action build > "$TMP/$mode.log" 2>&1 || status=$?
+  if ((status != 0)); then
+    printf 'FAIL: %s Gradle network-mode build exited with status %s. Captured output follows:\n' "$mode" "$status" >&2
+    cat "$TMP/$mode.log" >&2
+    return "$status"
+  fi
+  if ! grep -q '^assembleDebug$' "$TMP/args.txt"; then
+    printf 'FAIL: %s Gradle invocation did not receive assembleDebug. Captured arguments and output follow:\n' "$mode" >&2
+    cat "$TMP/args.txt" "$TMP/$mode.log" >&2
+    return 1
+  fi
 }
 
 run_build offline
@@ -70,24 +79,24 @@ if grep -qx -- '--offline' "$TMP/args.txt"; then
   exit 1
 fi
 
-printf 'PASS: Local Offline adds one --offline flag; Local Online removes a profile-provided --offline flag.\\n'
+printf 'PASS: Local Offline adds one --offline flag; Local Online removes a profile-provided --offline flag.\n'
 
 
 # Archive-backed imports may keep Gradle in a nested directory and run a
 # preparation helper only inside the isolated build worktree.
-cat > "$WORKTREE/prepare.sh" <<'PREPARE'
+cat > "$WORKTREE/prepare.sh" <<PREPARE
 #!/usr/bin/env sh
 set -eu
-[ "$#" -gt 0 ] && [ "$1" = "--extract-only" ]
-mkdir -p "$WORKTREE/.build-source/PodLink"
-cat > "$WORKTREE/.build-source/PodLink/gradlew" <<'GRADLE'
+[ "\$#" -gt 0 ] && [ "\$1" = "--extract-only" ]
+mkdir -p ".build-source/PodLink"
+cat > ".build-source/PodLink/gradlew" <<'GRADLE'
 #!/usr/bin/env bash
 set -Eeuo pipefail
-printf '%s\n' "$@" > "$ARGS_FILE"
-printf '%s\n' "$PWD" > "$GRADLE_CWD_FILE"
+printf '%s\n' "\$@" > "$TMP/args.txt"
+printf '%s\n' "\$PWD" > "$TMP/gradle-cwd.txt"
 echo "NESTED_GRADLE_RECEIVED"
 GRADLE
-chmod +x "$WORKTREE/.build-source/PodLink/gradlew"
+chmod +x ".build-source/PodLink/gradlew"
 PREPARE
 chmod +x "$WORKTREE/prepare.sh"
 cat > "$CONFIG/profiles/test.conf" <<PROFILE
@@ -112,13 +121,32 @@ printf '%s\n' "$CONFIG/profiles/test.conf" > "$CONFIG/active-profile"
 ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
 ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
 ANDROID_DEVCONSOLE_NONINTERACTIVE=1 \
+ANDROID_DEVCONSOLE_CONFIRM=1 \
 ANDROID_DEVCONSOLE_GRADLE_MODE="online" \
-ARGS_FILE="$TMP/args.txt" \
-WORKTREE="$WORKTREE" \
-GRADLE_CWD_FILE="$TMP/gradle-cwd.txt" \
-  bash "$ROOT/bin/android-devconsole" --web-action build > "$TMP/nested.log" 2>&1
-grep -q 'Preparing project source: prepare.sh --extract-only' "$TMP/nested.log"
-grep -q 'NESTED_GRADLE_RECEIVED' "$TMP/nested.log"
-grep -q '^:app:assembleDebug$' "$TMP/args.txt"
-[[ "$(cat "$TMP/gradle-cwd.txt")" == "$WORKTREE/.build-source/PodLink" ]]
+  bash "$ROOT/bin/android-devconsole" --web-action build > "$TMP/nested.log" 2>&1 || {
+    printf 'FAIL: nested Gradle build did not complete. Captured output follows:\n' >&2
+    cat "$TMP/nested.log" >&2
+    exit 1
+  }
+if ! grep -q 'Preparing project source: prepare.sh --extract-only' "$TMP/nested.log"; then
+  printf 'FAIL: nested project preparation did not run as configured. Captured output follows:\n' >&2
+  cat "$TMP/nested.log" >&2
+  exit 1
+fi
+if ! grep -q 'NESTED_GRADLE_RECEIVED' "$TMP/nested.log"; then
+  printf 'FAIL: the nested Gradle wrapper was not executed. Captured output follows:\n' >&2
+  cat "$TMP/nested.log" >&2
+  exit 1
+fi
+if ! grep -q '^:app:assembleDebug$' "$TMP/args.txt"; then
+  printf 'FAIL: the nested Gradle wrapper did not receive :app:assembleDebug. Captured arguments follow:\n' >&2
+  cat "$TMP/args.txt" >&2
+  exit 1
+fi
+actual_gradle_cwd="$(cat "$TMP/gradle-cwd.txt" 2>/dev/null || true)"
+if [[ "$actual_gradle_cwd" != "$WORKTREE/.build-source/PodLink" ]]; then
+  printf 'FAIL: nested Gradle ran from the wrong directory. Expected: %s Actual: %s\n' "$WORKTREE/.build-source/PodLink" "$actual_gradle_cwd" >&2
+  cat "$TMP/nested.log" >&2
+  exit 1
+fi
 printf 'PASS: nested Gradle roots are prepared and built from the isolated worktree.\n'
