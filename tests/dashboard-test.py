@@ -221,7 +221,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         "  package.writestr('AndroidManifest.xml', b'dashboard-test-binary-manifest')\n"
         "  package.writestr('classes.dex', b'dex\\n035\\x00test-fixture')\n"
         " print('BUILD_DONE')\n"
-        "elif action in ('backup-local', 'backup-github', 'restore-local', 'restore-github'): print('BACKUP_RESTORE_JOB_STARTED', flush=True); time.sleep(20); print('BACKUP_RESTORE_JOB_FINISHED')\n"
+        "elif action in ('backup-local', 'backup-github', 'restore-local', 'restore-github'):\n"
+        " print('BACKUP_RESTORE_JOB_STARTED', flush=True)\n"
+        " if 'dashboard-cancel-test-passphrase' in data: time.sleep(20)\n"
+        " print('BACKUP_RESTORE_JOB_FINISHED')\n"
+        " print('ACTION_' + action.upper())\n"
         "elif action == 'validate': print('LONG_JOB_STARTED', flush=True); time.sleep(20); print('LONG_JOB_FINISHED')\n"
         "else: print('ACTION_' + action.upper())\n",
         encoding="utf-8",
