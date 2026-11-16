@@ -74,8 +74,23 @@ for removed in ("projectLearnMore", "syncLearnMore", "modeLearnMore", "buildLear
 for visible in ("branchLearnMore", "releaseLearnMore", "artifactLearnMore", "deviceLearnMore", "historyLearnMore"):
     if '<aside class="inline-guidance" id="' + visible + '"' not in HTML:
         raise SystemExit("Expected visible inline guidance: " + visible)
-if 'createElement("details")' in APP:
-    raise SystemExit("Generated history/project accordions should use the cleaner inline controls.")
+intentional_project_disclosures = (
+    (
+        'const technicalDetails=document.createElement("details");technicalDetails.className="technical-details project-technical-details";',
+        '"Detected project details"',
+    ),
+    (
+        'const metadataEditor=document.createElement("details");metadataEditor.className="project-metadata-editor";',
+        '"Project metadata · manual overrides"',
+    ),
+)
+for creation, summary in intentional_project_disclosures:
+    if RUNTIME.count(creation) != 1 or summary not in RUNTIME:
+        raise SystemExit("Missing intentional project-level disclosure: " + summary.strip('"'))
+if RUNTIME.count('createElement("details")') != len(intentional_project_disclosures):
+    raise SystemExit("Only the two named project-level disclosures may be generated dynamically; history/project list controls must remain inline.")
+if 'createElement("details")' in HTML:
+    raise SystemExit("Static dashboard disclosures should remain authored in the HTML.")
 if 'id="operationDetailsToggle"' not in HTML or '"View output"' not in APP:
     raise SystemExit("The operation panel must expose one clear output control.")
 if 'class="progress-activity operation-rail" id="operationActivity"' not in HTML:
