@@ -119,8 +119,10 @@ if 'class="notice hidden" id="modeNote"' not in HTML or '$("modeNote").classList
     raise SystemExit("Online/offline dependency guidance should be hidden for GitHub Actions.")
 if 'id="branchCurrent"' in HTML:
     raise SystemExit("The active branch row should be the sole Current target indicator.")
-if 'classList.toggle("hidden",status==="completed"&&purpose!=="studio-update")' not in APP:
-    raise SystemExit("Completed operations should not render a duplicate task sentence.")
+if 'classList.toggle("hidden",status==="completed"&&purpose!=="studio-update"&&!isBackup)' not in RUNTIME:
+    raise SystemExit("Completed non-backup operations should hide the duplicate task sentence.")
+if 'isBackup?"Operation completed successfully":""' not in RUNTIME:
+    raise SystemExit("Completed backup operations must retain their explicit completion message.")
 if 'id="startBuild" type="button" disabled aria-disabled="true"' not in HTML:
     raise SystemExit("Start build must begin disabled until readiness has been established.")
 if "function renderBuildAvailability()" not in RUNTIME:
