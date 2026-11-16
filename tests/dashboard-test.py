@@ -230,26 +230,49 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
     # server's validation/download contract, not real APK cryptography.
     fake_android_tools = tmp / "fake-android-tools"
     fake_android_tools.mkdir()
+    fake_tool_shebang = "#!" + sys.executable + "\n"
     fake_tools = {
         "zipalign": (
-            "#!/usr/bin/env python3\n"
-            "raise SystemExit(0)\n"
+            fake_tool_shebang
+            + "raise SystemExit(0)\n"
         ),
         "apksigner": (
-            "#!/usr/bin/env python3\n"
-            "print('Signer #1 certificate SHA-256 digest: ' + 'a' * 64)\n"
-            "raise SystemExit(0)\n"
+            fake_tool_shebang
+            + "print('Signer #1 certificate SHA-256 digest: ' + 'a' * 64)\n"
+            + "raise SystemExit(0)\n"
         ),
         "aapt": (
-            "#!/usr/bin/env python3\n"
-            "print(\"package: name='org.example.manualapp' versionCode='20401' versionName='2.4.1'\")\n"
-            "raise SystemExit(0)\n"
+            fake_tool_shebang
+            + "print(\"package: name='org.example.manualapp' versionCode='20401' versionName='2.4.1'\")\n"
+            + "raise SystemExit(0)\n"
         ),
     }
     for tool_name, tool_source in fake_tools.items():
         tool_path = fake_android_tools / tool_name
         tool_path.write_text(tool_source, encoding="utf-8")
         tool_path.chmod(0o755)
+
+    # Execute each shim now so a broken interpreter path or script is reported
+    # here, rather than surfacing later as an opaque artifact-download 409.
+    fake_tool_probes = {
+        "zipalign": ["-c", "-v", "4", "fixture.apk"],
+        "apksigner": ["verify", "--verbose", "--print-certs", "fixture.apk"],
+        "aapt": ["dump", "badging", "fixture.apk"],
+    }
+    for tool_name, arguments in fake_tool_probes.items():
+        probe = subprocess.run(
+            [str(fake_android_tools / tool_name), *arguments],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=5, check=False,
+        )
+        assert probe.returncode == 0, (
+            f"fake Android validator tool {tool_name!r} could not execute: "
+            f"{probe.stderr or probe.stdout}"
+        )
+        if tool_name == "apksigner":
+            assert "certificate SHA-256 digest" in probe.stdout
+        elif tool_name == "aapt":
+            assert "org.example.manualapp" in probe.stdout
 
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -825,11 +848,22 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         build_record = next((item for item in history if item["id"] == build_job_id), None)
         assert build_record is not None and build_record["status"] == "completed"
         assert build_record["branch"] == "feature/workspace-test" and build_record["mode"] == "offline"
-        assert any(
-            item["filename"] == "app-debug.apk"
-            and item["size_bytes"] == debug_artifact.stat().st_size
-            and item["validation_state"] in ("signature_valid", "fully_validated")
-            for item in build_record["artifacts"]
+        validated_debug_artifact = next(
+            (
+                item for item in build_record["artifacts"]
+                if item.get("filename") == "app-debug.apk"
+                and item.get("size_bytes") == debug_artifact.stat().st_size
+            ),
+            None,
+        )
+        assert validated_debug_artifact is not None, (
+            "the newly created debug APK was not recorded with its actual size; "
+            f"artifact records={json.dumps(build_record['artifacts'], sort_keys=True)}"
+        )
+        assert validated_debug_artifact.get("validation_state") in ("signature_valid", "fully_validated"), (
+            "the debug APK did not pass the deterministic test validator; "
+            f"validation={json.dumps(validated_debug_artifact.get('validation', {}), sort_keys=True)}, "
+            f"state={validated_debug_artifact.get('validation_state')!r}"
         )
         artifact_request = urllib.request.Request(
             base + "/api/history/" + build_job_id + "/artifacts/0",
