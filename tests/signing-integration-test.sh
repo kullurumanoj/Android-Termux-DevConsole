@@ -296,6 +296,8 @@ cmp -s "$TMP/downloaded-test.jks" "$PRIVATE_COPY"
 [[ "$(stat -c '%a' "$PRIVATE_COPY")" == 600 ]]
 [[ "$(stat -c '%a' "$CONFIG/signing/signing-test.conf")" == 600 ]]
 grep -q 'SIGNING_ENV_OK' "$TMP/state/logs"/*-release-gradle.log
+grep -q 'Project wrapper requests gradle-9.5.0 (bin)' "$TMP/state/logs"/*-release-gradle.log
+grep -q 'Reusing SHA-256-verified persistent cache' "$TMP/state/logs"/*-release-gradle.log
 grep -q '\[REDACTED\]' "$TMP/state/logs"/*-release-gradle.log
 grep -q 'UNSIGNED_ENV_OK' "$TMP/state/logs"/*-release-gradle.log
 [[ -s "$TMP/apksigner-verifications" ]] || {
