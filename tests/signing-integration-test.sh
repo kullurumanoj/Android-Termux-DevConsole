@@ -40,6 +40,14 @@ keytool -genkeypair -noprompt -storetype JKS -alias devconsole-test -keyalg RSA 
   -keystore "$TMP/downloaded-test.jks" -storepass test-store-pass -keypass test-key-pass \
   -dname 'CN=DevConsole Test' -validity 2 >/dev/null 2>&1
 
+# Unsigned mode must not receive the configured local signing secrets. The AAB
+# validator nevertheless requires a JAR-signed bundle in every mode, so the fake
+# project uses this separate disposable key as its own test-only bundle signing
+# configuration. This does not exercise or persist DevConsole local credentials.
+keytool -genkeypair -noprompt -storetype JKS -alias devconsole-unsigned-test -keyalg RSA -keysize 2048 \
+  -keystore "$TMP/unsigned-aab-test.jks" -storepass unsigned-aab-pass -keypass unsigned-aab-pass \
+  -dname 'CN=DevConsole Unsigned Fixture' -validity 3650 >/dev/null 2>&1
+
 for repo_dir in "$TMP/repo" "$TMP/worktree"; do
   git -C "$repo_dir" init -q
   git -C "$repo_dir" -c user.name=DevConsole -c user.email=devconsole@example.invalid \
@@ -74,24 +82,36 @@ unsigned = Path("app/build/outputs/bundle/release/app-release-unsigned.aab")
 with ZipFile(unsigned, "w") as package:
     package.writestr("BundleConfig.pb", b"test bundle config")
     package.writestr("base/manifest/AndroidManifest.xml", b'<manifest package="com.example.signingtest"/>')
+import subprocess
+import sys
 if os.environ.get("LOCALVAULT_KEYSTORE_PATH"):
-    import subprocess
-    import sys
-    result = subprocess.run([
-        "jarsigner", "-keystore", os.environ["LOCALVAULT_KEYSTORE_PATH"],
-        "-storepass", os.environ["LOCALVAULT_KEYSTORE_PASSWORD"],
-        "-keypass", os.environ["LOCALVAULT_KEY_PASSWORD"],
-        "-signedjar", "app/build/outputs/bundle/release/app-release.aab",
-        str(unsigned), os.environ["LOCALVAULT_KEY_ALIAS"],
-    ], check=False, capture_output=True, text=True)
-    if result.returncode:
-        if result.stdout:
-            print(result.stdout, end="")
-        if result.stderr:
-            print(result.stderr, file=sys.stderr, end="")
-        raise SystemExit(result.returncode)
+    # Local mode must use the exact keystore credentials provided by DevConsole.
+    signing_keystore = os.environ["LOCALVAULT_KEYSTORE_PATH"]
+    signing_store_password = os.environ["LOCALVAULT_KEYSTORE_PASSWORD"]
+    signing_key_password = os.environ["LOCALVAULT_KEY_PASSWORD"]
+    signing_alias = os.environ["LOCALVAULT_KEY_ALIAS"]
 else:
-    unsigned.rename("app/build/outputs/bundle/release/app-release.aab")
+    # Unsigned mode proves DevConsole did not inject local secrets. The fake
+    # project still signs its AAB with its independent, disposable test key
+    # because the production AAB validator requires a valid JAR signature.
+    signing_keystore = str(Path.home() / "unsigned-aab-test.jks")
+    signing_store_password = "unsigned-aab-pass"
+    signing_key_password = "unsigned-aab-pass"
+    signing_alias = "devconsole-unsigned-test"
+
+result = subprocess.run([
+    "jarsigner", "-keystore", signing_keystore,
+    "-storepass", signing_store_password,
+    "-keypass", signing_key_password,
+    "-signedjar", "app/build/outputs/bundle/release/app-release.aab",
+    str(unsigned), signing_alias,
+], check=False, capture_output=True, text=True)
+if result.returncode:
+    if result.stdout:
+        print(result.stdout, end="")
+    if result.stderr:
+        print(result.stderr, file=sys.stderr, end="")
+    raise SystemExit(result.returncode)
 unsigned.unlink(missing_ok=True)
 PY
 GRADLE
