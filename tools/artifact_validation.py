@@ -301,7 +301,9 @@ def validate(path: Path, kind: str, expected_signer: str = "",
                 result["checks"]["bundletool"] = "failed"
                 result["errors"].append(("bundletool validation failed: " + (validation.stderr or validation.stdout))[:1000])
                 invalid = True
-        elif require_release_tools:
+        elif require_release_tools and result["checks"]["bundletool"] != "digest_mismatch":
+            # A present tool with the wrong pinned digest is invalid, not missing.
+            # Do not overwrite the more specific digest-mismatch result.
             required_missing.append("bundletool")
             result["checks"]["bundletool"] = "not_verified"
 
