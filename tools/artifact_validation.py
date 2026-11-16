@@ -101,11 +101,47 @@ def fingerprint(text: str) -> str:
     return ""
 
 
+def resolve_artifact_path(path: Path, allowed_root: str = "") -> tuple[Path, str]:
+    """Resolve an artifact safely, optionally allowing symlinks contained in a trusted root."""
+    supplied = path.expanduser()
+    if not allowed_root:
+        if not supplied.is_file() or supplied.is_symlink():
+            return supplied, "Artifact is missing, empty, non-regular or a symbolic link."
+        return supplied, ""
+
+    try:
+        # Check both the caller-supplied path and its final target. The first
+        # check prevents an external alias from pointing back into the root;
+        # the second prevents an in-root symlink (including a parent directory
+        # symlink) from escaping to a file elsewhere on the device.
+        root_input = Path(os.path.abspath(os.path.expanduser(allowed_root)))
+        candidate_input = Path(os.path.abspath(os.path.expanduser(str(supplied))))
+        try:
+            candidate_input.relative_to(root_input)
+        except ValueError:
+            return supplied, "Artifact path is outside the allowed build root."
+
+        root = root_input.resolve(strict=True)
+        resolved = candidate_input.resolve(strict=True)
+        try:
+            resolved.relative_to(root)
+        except ValueError:
+            return supplied, "Artifact symlink resolves outside the allowed build root."
+        if not root.is_dir():
+            return supplied, "Allowed artifact root is not a directory."
+        if not resolved.is_file():
+            return supplied, "Artifact target is not a regular file."
+        return resolved, ""
+    except (OSError, RuntimeError, ValueError) as exc:
+        return supplied, f"Artifact path could not be resolved safely: {exc}"
+
+
 def validate(path: Path, kind: str, expected_signer: str = "",
              expected_package: str = "", require_signature: bool = False,
              require_metadata: bool = False, require_release_tools: bool = False,
              bundletool_path: str = "", bundletool_sha256: str = "",
-             expected_version_name: str = "", expected_version_code: str = "") -> dict:
+             expected_version_name: str = "", expected_version_code: str = "",
+             allowed_root: str = "") -> dict:
     result = {
         "artifact": path.name, "kind": kind, "state": "incomplete_validation",
         "sha256": "", "size_bytes": 0, "package_id": "", "version_code": "",
@@ -118,9 +154,14 @@ def validate(path: Path, kind: str, expected_signer: str = "",
         },
         "missing_tools": [], "errors": [], "warnings": [],
     }
-    if not path.is_file() or path.is_symlink() or path.stat().st_size <= 0:
+    path, path_error = resolve_artifact_path(path, allowed_root)
+    if path_error:
         result["state"] = "invalid"
-        result["errors"].append("Artifact is missing, empty, non-regular or a symbolic link.")
+        result["errors"].append(path_error)
+        return result
+    if path.stat().st_size <= 0:
+        result["state"] = "invalid"
+        result["errors"].append("Artifact is empty.")
         return result
     result["size_bytes"] = path.stat().st_size
     with path.open("rb") as stream:
@@ -366,13 +407,18 @@ def main() -> int:
     parser.add_argument("--bundletool-sha256", default="")
     parser.add_argument("--expected-version-name", default="")
     parser.add_argument("--expected-version-code", default="")
+    parser.add_argument(
+        "--allowed-root", default="",
+        help="Allow artifact symlinks only when their resolved target stays inside this directory.",
+    )
     args = parser.parse_args()
     try:
         result = validate(Path(args.path), args.kind, args.expected_signer,
                           args.expected_package, args.require_signature,
                           args.require_metadata, args.require_release_tools,
                           args.bundletool_path, args.bundletool_sha256,
-                          args.expected_version_name, args.expected_version_code)
+                          args.expected_version_name, args.expected_version_code,
+                          args.allowed_root)
     except (OSError, subprocess.TimeoutExpired) as exc:
         print(json.dumps({"state": "incomplete_validation", "error": str(exc)}))
         return 2
