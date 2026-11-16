@@ -178,8 +178,10 @@ if "function recordClientDiagnostic(" not in RUNTIME or "async function flushCli
     raise SystemExit("Browser lifecycle, connection and JavaScript errors must be buffered for later diagnostics upload.")
 if 'path == "/api/client-diagnostics"' not in SERVER or 'def _send_diagnostics_bundle(self)' not in SERVER:
     raise SystemExit("The server must persist browser diagnostics and export a complete diagnostics bundle.")
-if 'id="downloadDiagnostics"' not in HTML or "async function downloadDiagnostics()" not in RUNTIME:
-    raise SystemExit("Build history must provide a one-tap download of server, browser and build logs.")
+if 'id="downloadDiagnostics"' not in HTML or 'async function downloadDiagnostics(triggerButton=$("downloadDiagnostics"))' not in RUNTIME:
+    raise SystemExit("Build history must provide the diagnostics download control and its optional button-aware handler.")
+if '$("downloadDiagnostics").onclick=()=>downloadDiagnostics().catch' not in RUNTIME:
+    raise SystemExit("Build history diagnostics must be wired to the one-tap download handler.")
 if "pendingBuildScreenRestore" not in RUNTIME or 'recordClientDiagnostic("build-screen-restored"' not in RUNTIME:
     raise SystemExit("A tab disconnected during a build must return to that build screen after reconnection.")
 if 'if(restored&&lastJobPurpose==="build"&&rememberedBuildJob())' not in RUNTIME:
