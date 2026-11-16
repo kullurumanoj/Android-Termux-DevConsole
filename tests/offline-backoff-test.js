@@ -30,7 +30,7 @@ assert.ok(html.includes("devconsole.backupLocation.v1"),"offline recovery reads 
 assert.ok(html.includes("pkg install -y git gh"),"offline fallback installs Git and GitHub CLI only for private source checkout recovery");
 assert.ok(html.includes("Termux ARM64 tools"),"recovery guide explains native SDK tool repair");
 assert.ok(html.includes("saved branch instead of switching to"),"manual recovery preserves the original DevConsole branch");
-assert.ok(html.includes('id="update-command">pkg install -y git gh'),"offline page provides a branch-aware private checkout fallback");
+assert.ok(html.includes('id="update-command">set -e\npkg install -y git gh'),"offline page provides a fail-fast, branch-aware private checkout fallback");
 assert.ok(html.includes('data-copy-feedback="recovery-restore-feedback"'),"restore command has its own copy feedback target");
 assert.ok(html.includes('doctor --toolchain'),"recovery guide includes the post-restore toolchain check");
 assert.ok(html.includes("RESTORE-AFTER-TERMUX-REINSTALL.txt"),"custom backup locations point to their portable recovery note");
