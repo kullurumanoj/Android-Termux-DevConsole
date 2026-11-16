@@ -108,6 +108,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
     run(["git", "config", "user.name", "DevConsole Test"], cwd=source)
     run(["git", "config", "user.email", "devconsole-test@example.invalid"], cwd=source)
     (source / "README.md").write_text("main source checkout\n", encoding="utf-8")
+    # Model the ignored Gradle output tree. Trust deliberately fingerprints arbitrary
+    # untracked files, but must remain stable when Gradle creates app/build outputs.
+    (source / ".gitignore").write_text("**/build/\n.gradle/\n.kotlin/\n", encoding="utf-8")
     (source / "gradlew").write_text("#!/usr/bin/env sh\nexit 0\n", encoding="utf-8")
     (source / "gradlew").chmod(0o755)
     wrapper_dir = source / "gradle" / "wrapper"
@@ -928,6 +931,13 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert selftest_result["status"] == "completed"
         assert "DEVCONSOLE_SELFTEST_ACTION" in selftest_result["output"]
 
+        # Build outputs must not invalidate consent for unchanged project source.
+        current_test_trust = request(base, token, "/api/trust?profile=test")
+        assert current_test_trust.get("trusted") is True, (
+            "Gradle-generated files unexpectedly invalidated project trust: "
+            f"{current_test_trust.get('reason', current_test_trust)}"
+        )
+
         # Every independent fixture must have its own prepared worktree and explicit
         # trust consent; a capacity test must reach admission, not fail at trust.
         for profile_slug in ("parallel", "parallel3", "parallel4", "parallel5", "parallel6"):
@@ -936,9 +946,15 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         # The default limit admits five distinct project jobs, serializes a given
         # project, and rejects a sixth job until capacity becomes available.
         job_ids = []
-        job_id = request(base, token, "/api/build?profile=test", {
-            "task": "validate", "mode": "online", "branch": "feature/workspace-test", "inputs": []
-        }, "POST")["job_id"]
+        try:
+            job_id = request(base, token, "/api/build?profile=test", {
+                "task": "validate", "mode": "online", "branch": "feature/workspace-test", "inputs": []
+            }, "POST")["job_id"]
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")
+            raise AssertionError(
+                f"first project job was rejected: HTTP {exc.code}: {detail}"
+            ) from exc
         job_ids.append(("test", job_id))
         deadline = time.time() + 5
         while time.time() < deadline:
