@@ -232,7 +232,8 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn('lastJobId=jobId;lastJobPurpose="build";lastBuildJobId=jobId;', poll_loop)
         self.assertIn('if(purpose==="build")lastLog=job.output||lastLog;', self.jobs)
         self.assertIn('if(purpose==="build")lastLog=job.output||lastLog;', self.js)
-        self.assertIn("result.job&&(result.job.tail||result.job.output)", self.backup)
+        self.assertIn('job=(await api("/api/jobs/"+encodeURIComponent(jobId))).job;', self.backup)
+        self.assertIn('updateOperation(job,"backup");', self.backup)
         self.assertIn("if(serverReportsActive)pollJob(jobId,\"build\")", self.js)
         self.assertIn('}else pollJob(jobId,"build")', self.js)
 
