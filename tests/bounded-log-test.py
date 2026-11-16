@@ -33,7 +33,11 @@ class BoundedLogTests(unittest.TestCase):
                 time.sleep(0.02)
             self.assertLessEqual(destination.stat().st_size, bounded.MAX_LOG_BYTES)
             process.stdin.close()
-            self.assertEqual(process.wait(timeout=10), 0)
+            # Drain and close stderr so a writer-side OSError is visible in
+            # the assertion instead of being hidden behind exit status 2.
+            process.stdin = None
+            _stdout, stderr = process.communicate(timeout=10)
+            self.assertEqual(process.returncode, 0, stderr.decode("utf-8", errors="replace"))
             saved = destination.read_bytes()
             self.assertLessEqual(len(saved), bounded.MAX_LOG_BYTES)
             self.assertTrue(saved.startswith(bounded.TRUNCATION_MARKER))
