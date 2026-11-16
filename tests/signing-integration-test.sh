@@ -373,7 +373,8 @@ ln -s "$TMP/external-release" "$release_dir"
 if printf '%s\n' 'test-store-pass' 'test-key-pass' | \
   HOME="$TMP" ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
   DEVCONSOLE_APKSIGNER_LOG="$TMP/apksigner-verifications" PATH="$TMP/bin:$PATH" \
-  ANDROID_DEVCONSOLE_NONINTERACTIVE=1 bash "$ROOT/bin/android-devconsole" --web-action release > "$TMP/web-release-symlink-output" 2>&1; then
+  ANDROID_DEVCONSOLE_NONINTERACTIVE=1 ANDROID_DEVCONSOLE_CONFIRM=1 \
+  bash "$ROOT/bin/android-devconsole" --web-action release > "$TMP/web-release-symlink-output" 2>&1; then
   echo "Expected Release build to refuse an APK path through a symlinked parent." >&2
   exit 1
 fi
