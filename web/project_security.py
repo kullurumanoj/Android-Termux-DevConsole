@@ -190,11 +190,11 @@ def _untracked_content_fingerprint(project: Path) -> str:
     # ignored files. Some Gradle projects have no .gitignore rule for app/build;
     # those outputs must not revoke consent after a successful build.
     visible_paths = [
-        item for item in visible.stdout.split(b"\\0")
+        item for item in visible.stdout.split(b"\0")
         if item and not is_generated_output(item)
     ]
     ignored_paths = [
-        item for item in ignored.stdout.split(b"\\0")
+        item for item in ignored.stdout.split(b"\0")
         if item and not is_generated_output(item)
     ]
     paths = sorted(set(visible_paths + ignored_paths))
