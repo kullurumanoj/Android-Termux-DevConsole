@@ -112,7 +112,7 @@ class UpdateSupportTests(unittest.TestCase):
         git_commit_payload = {
             "sha": SHA,
             "committer": {"date": "2026-11-16T12:00:00Z"},
-            "message": "Release candidate\\nAdditional details",
+            "message": "Release candidate\nAdditional details",
             "html_url": "https://github.com/example/repo/commit/" + SHA,
         }
         with patch.object(
@@ -145,7 +145,7 @@ class UpdateSupportTests(unittest.TestCase):
         payload = {
             "sha": SHA,
             "committer": {"date": "2026-11-16T12:00:00Z"},
-            "message": "Branch summary\\nNot part of the short label",
+            "message": "Branch summary\nNot part of the short label",
             "html_url": "https://github.com/example/repo/commit/" + SHA,
         }
         with patch.object(updater, "_request", return_value=json_bytes(payload)) as request:
