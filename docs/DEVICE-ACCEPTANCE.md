@@ -24,6 +24,7 @@ Use this checklist before calling a DevConsole Studio release production-verifie
 - [ ] Confirm the pre-uninstall section explains how to create a full local backup in **Workspace tools → Backup & Restore**, select/default the shared-storage folder, and wait for successful completion.
 - [ ] Confirm the verification command fails safely when the folder, archive, checksum or helper is missing; when present, every encrypted archive checksum reports `OK`, `bash -n restore.sh` succeeds, and the command prints `PASS`.
 - [ ] Confirm the legacy command for older backups uses the saved `termux_backup.py` helper without requiring a DevConsole clone first.
+- [ ] Confirm the portable restore bootstrap detects when `gpg --version` fails even though `command -v gpg` succeeds, runs `pkg update -y` and `pkg upgrade -y`, then verifies GnuPG can start before attempting decryption.
 - [ ] Start Termux and run `android-devconsole --web`; confirm the dashboard becomes reachable again.
 - [ ] Confirm the cached recovery page is visually unmistakable as an outage page: the red/orange **OFFLINE · DEVCONSOLE UNAVAILABLE** banner is visible and does not resemble the normal glass workflow dashboard.
 - [ ] Confirm offline recovery does not display stale build logs, job status, profile data or API responses.

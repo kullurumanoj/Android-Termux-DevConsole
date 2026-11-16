@@ -136,7 +136,7 @@ bash "$BACKUP_DIR/restore.sh"</pre>
       <li><strong>Select the backup and enter its passphrase.</strong> If several snapshots are present, Termux displays a numbered list with dates and sizes. Select the backup you want, then enter the exact passphrase used when you created it. This is not your GitHub password.</li>
       <li><strong>Wait for the restore report.</strong> Keep Termux open while it restores your files and toolchain, reinstalls available packages, repairs Android SDK ARM64 tools, attempts to reinstall DevConsole from your saved source branch, and runs the toolchain doctor. Read the final report instead of assuming extraction alone means the toolchain is ready.</li>
      </ol>
-     <p><strong>Does this need internet?</strong> The bootstrap installs Python and GnuPG only when either tool is missing. It contacts the Termux package mirror only for those prerequisites; it does not run a full <code>pkg upgrade</code>. Once Python and GnuPG are available, restoring the local encrypted archive does not require a DevConsole clone or a GitHub request. The later DevConsole source-checkout recovery may need GitHub access.</p>
+     <p><strong>Does this need internet?</strong> The bootstrap checks that GnuPG can actually start. When Python/GnuPG is missing or GnuPG reports a shared-library error such as an outdated libgcrypt, it updates the full Termux rolling package set with <code>pkg upgrade -y</code> before attempting decryption. This needs a working Termux package mirror. Once GnuPG works, restoring the local encrypted archive does not require a DevConsole clone or a GitHub request. The later DevConsole source-checkout recovery may need GitHub access.</p>
      <p><strong>What is restored?</strong> The snapshot includes your Termux home (projects and Git history), configuration, saved SSH/GitHub credentials and signing keystores, the installed Android SDK, and reusable Gradle distributions. <strong>What is not restored?</strong> The Termux app and add-ons must be installed separately from the same trusted source/signing identity. Gradle dependency caches, build outputs/APKs/AABs, and npm/pip caches are excluded, so some project dependencies may need to be downloaded or rebuilt. Saved Termux packages are reinstalled from current repositories where available; exact historical package versions are not guaranteed.</p>
      <p><strong>After restore:</strong> close and reopen Termux so the restored shell settings load. If the report says the DevConsole checkout could not be recovered, follow the GitHub login/clone instructions printed in Termux. Once the launcher exists, start Studio with:</p>
      <div class="recovery-command">
@@ -152,6 +152,7 @@ bash "$BACKUP_DIR/restore.sh"</pre>
        <div class="command-heading"><strong>Restore an older backup</strong><button class="copy-btn" type="button" data-copy-target="recovery-legacy-command" data-copy-feedback="recovery-legacy-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
        <pre id="recovery-legacy-command">BACKUP_DIR="$HOME/storage/shared/TermuxPortable"
 pkg update -y
+pkg upgrade -y
 pkg install -y python gnupg
 python "$BACKUP_DIR/termux_backup.py" restore local "$BACKUP_DIR"</pre>
        <div class="copy-feedback" id="recovery-legacy-feedback" role="status" aria-live="polite"></div>

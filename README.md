@@ -99,6 +99,7 @@ For an older backup without `restore.sh`, use the saved Python helper after inst
 
 ```bash
 pkg update -y
+pkg upgrade -y
 pkg install -y python gnupg
 python "$HOME/storage/shared/TermuxPortable/termux_backup.py" restore local "$HOME/storage/shared/TermuxPortable"
 ```

@@ -985,11 +985,21 @@ if ! command -v pkg >/dev/null 2>&1; then
   exit 1
 fi
 
-# Only contact package mirrors when a required bootstrap tool is missing.
-# A full pkg upgrade is intentionally avoided during recovery.
+# Termux is a rolling release: do not leave GnuPG linked against an older
+# libgcrypt after installing/updating only part of the package set. Check that
+# GnuPG can actually start; command -v alone does not detect a shared-library
+# ABI mismatch such as "libgcrypt is too old".
+needs_package_repair=false
 if ! command -v python >/dev/null 2>&1 || ! command -v gpg >/dev/null 2>&1; then
+  needs_package_repair=true
+elif ! gpg --version >/dev/null 2>&1; then
+  echo "GnuPG is installed but cannot start. Repairing the Termux package set..."
+  needs_package_repair=true
+fi
+
+if [[ "$needs_package_repair" == true ]]; then
   if ! pkg update -y; then
-    echo "The configured Termux mirror failed. Choose a working mirror and retry."
+    echo "The configured Termux mirror failed. Choose a working official main mirror and retry."
     if ! command -v termux-change-repo >/dev/null 2>&1; then
       echo "termux-change-repo is unavailable. Check your Termux installation and network."
       exit 1
@@ -1000,14 +1010,26 @@ if ! command -v python >/dev/null 2>&1 || ! command -v gpg >/dev/null 2>&1; then
       exit 1
     }
   fi
+  echo "Updating the complete Termux rolling package set to keep GnuPG and libgcrypt compatible..."
+  pkg upgrade -y || {
+    echo "The Termux package upgrade failed. Fix the mirror/network, then rerun: bash \"$0\""
+    exit 1
+  }
   pkg install -y python gnupg || {
     echo "Could not install Python and GnuPG. Fix the selected Termux mirror/network and rerun this script."
     exit 1
   }
 fi
+
 command -v python >/dev/null 2>&1 || { echo "Python was not installed successfully."; exit 1; }
 command -v gpg >/dev/null 2>&1 || { echo "GnuPG was not installed successfully."; exit 1; }
+gpg --version >/dev/null 2>&1 || {
+  echo "GnuPG still cannot start after the Termux package repair. Run termux-change-repo, select a current official main mirror, then run pkg update && pkg upgrade -y and retry."
+  exit 1
+}
 
+echo "GnuPG runtime check passed:"
+gpg --version | head -n 2
 echo "Starting the local restore. When several backups exist, choose one from the numbered list."
 exec python "$SCRIPT_DIR/termux_backup.py" restore local "$SCRIPT_DIR"
 """
@@ -1029,9 +1051,11 @@ restore utility and a shell bootstrap. The helper files contain no credentials.
    Grant Android shared-storage permission when prompted.
 3. Start the self-bootstrapping restore:
      {shell_command}
-   The shell helper installs Python and GnuPG only when missing. It refreshes
-   package indexes only when installation is needed (without a full upgrade)
-   and offers termux-change-repo if the configured mirror fails. You do not
+   The shell helper checks that GnuPG actually starts, not merely that its
+   executable exists. If Python/GnuPG is missing or GnuPG reports a shared
+   library error such as an old libgcrypt, it refreshes package indexes and
+   runs a full pkg upgrade to keep Termux's rolling packages compatible.
+   It offers termux-change-repo if the configured mirror fails. You do not
    need to install Python or GnuPG manually first.
 4. If multiple encrypted backups are present, choose the intended snapshot
    from the numbered list showing its date, size and checksum availability.

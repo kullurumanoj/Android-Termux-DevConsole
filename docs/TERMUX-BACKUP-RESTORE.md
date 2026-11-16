@@ -150,7 +150,7 @@ After reinstalling Termux from the **same distribution source/signing identity**
 
     termux-setup-storage
 
-3. Run the shell bootstrap copied beside the backup. It installs Python and GnuPG only when missing, contacts the package mirror only when installation is needed, offers termux-change-repo if the configured mirror fails, and then starts the restore utility. It deliberately does not run a full pkg upgrade during recovery:
+3. Run the shell bootstrap copied beside the backup. It checks that GnuPG can actually start, not merely that the executable exists. If Python/GnuPG is missing or GnuPG fails to load a required shared library (for example, libgcrypt is too old), it refreshes package indexes and runs a full pkg upgrade to keep Termux's rolling packages compatible. If the configured mirror fails, it offers termux-change-repo and retries:
 
     bash "$HOME/storage/shared/TermuxPortable/restore.sh"
 
