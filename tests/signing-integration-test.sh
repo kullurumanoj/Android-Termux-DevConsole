@@ -172,6 +172,27 @@ cp "$TMP/profile.conf" "$CONFIG/profiles/signing-test.conf"
 chmod 600 "$CONFIG/profiles/signing-test.conf"
 printf '%s\n' "$CONFIG/profiles/signing-test.conf" > "$CONFIG/active-profile"
 
+# Grant the test project explicit consent before exercising local Release signing.
+# This uses DevConsole's real trust helper and exact repository/branch/commit/tree
+# identity; it does not bypass the production trust gate.
+TRUST_HELPER="$ROOT/web/project_security.py"
+TRUST_COMMIT="$(git -C "$TMP/worktree" rev-parse HEAD)"
+TRUST_ARGS=(
+  --config-root "$CONFIG"
+  --profile signing-test
+  --repo example/SigningTest
+  --branch main
+  --commit "$TRUST_COMMIT"
+  --project-dir "$TMP/worktree"
+)
+TRUST_STATUS="$(python3 "$TRUST_HELPER" status "${TRUST_ARGS[@]}" --json)"
+TRUST_IDENTITY="$(printf '%s' "$TRUST_STATUS" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("identity", ""))')"
+[[ "$TRUST_IDENTITY" =~ ^[0-9a-f]{64}$ ]]
+python3 "$TRUST_HELPER" accept "${TRUST_ARGS[@]}" --identity "$TRUST_IDENTITY" >/dev/null
+python3 "$TRUST_HELPER" status "${TRUST_ARGS[@]}" --json | \
+  python3 -c 'import json,sys; assert json.load(sys.stdin).get("trusted") is True'
+
+
 # Drive the real menu: configure local keystore, select Local mode, run Release,
 # write four GitHub environment secrets, choose GitHub mode, then dispatch.
 # Fallback messages and main-menu pauses consume the blank "continue" lines.
@@ -187,6 +208,7 @@ test-store-pass
 
 
 4
+y
 test-store-pass
 test-key-pass
 
@@ -262,7 +284,8 @@ printf '%s\n' 'test-store-pass' 'test-key-pass' | \
   HOME="$TMP" ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
   DEVCONSOLE_APKSIGNER_LOG="$TMP/apksigner-verifications" \
   PATH="$TMP/bin:$PATH" \
-  ANDROID_DEVCONSOLE_NONINTERACTIVE=1 bash "$ROOT/bin/android-devconsole" --web-action release > "$TMP/web-release-output" 2>&1
+  ANDROID_DEVCONSOLE_NONINTERACTIVE=1 ANDROID_DEVCONSOLE_CONFIRM=1 \
+  bash "$ROOT/bin/android-devconsole" --web-action release > "$TMP/web-release-output" 2>&1
 grep -q 'Release build succeeded' "$TMP/web-release-output"
 grep -q '\[REDACTED\]' "$TMP/state/logs"/*-release-gradle.log
 
