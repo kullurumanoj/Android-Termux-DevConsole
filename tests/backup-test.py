@@ -969,6 +969,34 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
         (sdk / "packages.xml").write_text("<packages />\n", encoding="utf-8")
         return sdk
 
+    def test_sdkmanager_java_environment_derives_valid_home_from_java_executable(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            java_home = root / "lib" / "jvm" / "java-21-openjdk"
+            java_bin = java_home / "bin" / "java"
+            java_bin.parent.mkdir(parents=True)
+            java_bin.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            java_bin.chmod(0o755)
+            termux_bin = root / "bin"
+            termux_bin.mkdir()
+            java_link = termux_bin / "java"
+            java_link.symlink_to(java_bin)
+
+            with patch.dict(backup.os.environ, {"JAVA_HOME": "/old/invalid/jdk", "PATH": str(termux_bin)}):
+                environment = backup.sdkmanager_java_environment(str(java_link))
+
+            self.assertEqual(environment["JAVA_HOME"], str(java_home))
+            self.assertTrue(environment["PATH"].startswith(str(java_home / "bin") + os.pathsep))
+
+    def test_sdkmanager_java_environment_leaves_unknown_java_layout_unchanged(self):
+        with tempfile.TemporaryDirectory() as temp:
+            java = Path(temp) / "custom-java"
+            java.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            java.chmod(0o755)
+            with patch.dict(backup.os.environ, {"JAVA_HOME": "", "PATH": "/usr/bin"}):
+                environment = backup.sdkmanager_java_environment(str(java))
+            self.assertEqual(environment.get("JAVA_HOME", ""), "")
+
     def test_full_archive_includes_sdk_native_tools_and_gradle_distributions(self):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as temp:

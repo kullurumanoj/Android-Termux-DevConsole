@@ -2464,6 +2464,13 @@ def restore_java_selection(manifest: dict) -> bool:
             for name, old_path in old_paths.items():
                 capture([alternatives, "--set", name, old_path])
             say("update-alternatives could not select the complete saved JDK; using the verified JAVA_HOME/PATH selection instead.")
+    if not java_home or not java_home.is_dir():
+        try:
+            resolved_java = java_path.resolve(strict=True)
+            inferred_home = resolved_java.parent.parent if resolved_java.name == "java" and resolved_java.parent.name == "bin" else None
+            java_home = inferred_home if inferred_home and (inferred_home / "bin" / "java").is_file() else None
+        except (OSError, RuntimeError):
+            java_home = None
     if java_home and java_home.is_dir():
         os.environ["JAVA_HOME"] = str(java_home)
     else:
@@ -2510,6 +2517,18 @@ def restore_environment_configuration(manifest: dict, java_restored: bool = Fals
                     )
         java_record = development.get("java", {})
         java_home = resolve_portable_path(java_record.get("java_home") if isinstance(java_record, dict) else None)
+        if java_restored and (not java_home or not java_home.is_dir()):
+            saved_java = resolve_portable_path(java_record.get("java_path") if isinstance(java_record, dict) else None)
+            try:
+                resolved_java = saved_java.resolve(strict=True) if saved_java else None
+                inferred_home = (
+                    resolved_java.parent.parent
+                    if resolved_java and resolved_java.name == "java" and resolved_java.parent.name == "bin"
+                    else None
+                )
+                java_home = inferred_home if inferred_home and (inferred_home / "bin" / "java").is_file() else None
+            except (OSError, RuntimeError):
+                java_home = None
         if java_restored and java_home and java_home.is_dir():
             lines.append("export JAVA_HOME=" + shlex.quote(str(java_home)))
             lines.append('if [ -d "$JAVA_HOME/bin" ]; then PATH="$JAVA_HOME/bin:$PATH"; fi')
@@ -2595,10 +2614,17 @@ def _tool_result(label: str, ok: bool, detail: str = "", severity: str = "fail")
     return ok or severity == "warn"
 
 
-def _run_tool(label: str, command: list[str], timeout: int = 45, cwd: Path | None = None) -> bool:
+def _run_tool(
+    label: str,
+    command: list[str],
+    timeout: int = 45,
+    cwd: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> bool:
     try:
-        result = subprocess.run(command, cwd=str(cwd) if cwd else None, text=True, encoding="utf-8",
-                                errors="replace", stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        result = subprocess.run(command, cwd=str(cwd) if cwd else None, env=env,
+                                text=True, encoding="utf-8", errors="replace",
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 timeout=timeout, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
         _tool_result(label, False, str(exc))
@@ -2871,6 +2897,31 @@ def ensure_termux_native_build_tools() -> None:
     if run_live(["pkg", "install", "-y", *missing], timeout=900) != 0:
         say("Could not install all Termux-native Android build tools. SDK host binaries were not overwritten.")
 
+def sdkmanager_java_environment(java_executable: str) -> dict[str, str]:
+    """Return an environment with JAVA_HOME derived from a verified Java binary.
+
+    The SDK Manager shell launcher otherwise falls back to an external
+    "which java" lookup when JAVA_HOME is unset. Python can resolve Java on
+    PATH even when that helper command is absent.
+    """
+    environment = os.environ.copy()
+    try:
+        java_path = Path(java_executable).resolve(strict=True)
+    except (OSError, RuntimeError):
+        return environment
+
+    if java_path.name != "java" or java_path.parent.name != "bin":
+        return environment
+    java_home = java_path.parent.parent
+    java_in_home = java_home / "bin" / "java"
+    if not java_home.is_dir() or not java_in_home.is_file() or not os.access(java_in_home, os.X_OK):
+        return environment
+
+    environment["JAVA_HOME"] = str(java_home)
+    environment["PATH"] = str(java_home / "bin") + os.pathsep + environment.get("PATH", "")
+    return environment
+
+
 def doctor_toolchain(project: str | None = None, build_test: bool = False) -> int:
     say("Android DevConsole toolchain verification")
     failures = 0
@@ -2947,8 +2998,12 @@ def doctor_toolchain(project: str | None = None, build_test: bool = False) -> in
         sdkmanager = sdk / "cmdline-tools" / "latest" / "bin" / "sdkmanager"
         if not sdkmanager.is_file() and sdkmanager_candidates:
             sdkmanager = sdkmanager_candidates[-1]
-        if sdkmanager.is_file() and _run_tool("SDK Manager execution", [str(sdkmanager), "--version"], timeout=90):
-            pass
+        sdkmanager_env = sdkmanager_java_environment(java) if java else os.environ.copy()
+        sdkmanager_java_home = sdkmanager_env.get("JAVA_HOME", "")
+        if sdkmanager.is_file() and _run_tool(
+            "SDK Manager execution", [str(sdkmanager), "--version"], timeout=90, env=sdkmanager_env
+        ):
+            _tool_result("SDK Manager JAVA_HOME", bool(sdkmanager_java_home), sdkmanager_java_home or "not resolved")
         else:
             _tool_result("SDK Manager execution", False, "cmdline-tools/*/bin/sdkmanager missing or failed")
             failures += 1
