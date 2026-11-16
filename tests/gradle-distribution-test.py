@@ -152,12 +152,11 @@ class GradleDistributionTests(unittest.TestCase):
             checksum = hashlib.sha256(archive_bytes).hexdigest()
             (archive_dir / (FILENAME + ".sha256")).write_text(checksum + "\n", encoding="ascii")
             user_home = root / "gradle-user-home"
-            capture = root / "gradle-args.txt"
+            capture = gradle_dir / "gradle-test-args.txt"
 
             result = run_helper(
                 gradle_dir, wrapper, cache_root, user_home,
                 ":app:assembleDebug", "--offline", offline=True,
-                env={"GRADLE_ARGS_CAPTURE": str(capture)},
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("Reusing SHA-256-verified persistent cache", result.stdout)
@@ -179,16 +178,53 @@ class GradleDistributionTests(unittest.TestCase):
             # A second project with the same distribution must reuse the same
             # verified ZIP and extraction, without requiring a native wrapper cache.
             second_gradle_dir, second_wrapper = create_project(root / "second-project")
-            second_capture = root / "second-project-args.txt"
+            second_capture = second_gradle_dir / "gradle-test-args.txt"
             second = run_helper(
                 second_gradle_dir, second_wrapper, cache_root, root / "second-gradle-user-home",
                 ":app:tasks", offline=True,
-                env={"GRADLE_ARGS_CAPTURE": str(second_capture)},
             )
             self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
             self.assertIn("Reusing SHA-256-verified persistent cache", second.stdout)
             self.assertIn(str(install_dir), second.stdout)
             self.assertEqual(second_capture.read_text(encoding="utf-8").splitlines(), [":app:tasks"])
+
+    def test_online_fetches_official_checksum_when_no_profile_pin_or_cache_sidecar(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            gradle_dir, wrapper = create_project(root)
+            archive_bytes = make_distribution_zip()
+            checksum = hashlib.sha256(archive_bytes).hexdigest()
+            args = __import__("argparse").Namespace(
+                gradle_dir=str(gradle_dir),
+                wrapper=str(wrapper),
+                cache_root=str(root / "cache"),
+                gradle_user_home=str(root / "gradle-user-home"),
+                offline=False,
+                gradle_args=[":app:tasks"],
+                require_official=False,
+                signing_env_name=[],
+            )
+
+            def fake_download(original_url, filename, archive, checksum_file, expected):
+                self.assertEqual(expected, checksum)
+                partial = archive.with_name(archive.name + ".part")
+                partial.write_bytes(archive_bytes)
+                manager._promote_download(partial, archive, checksum_file, expected)
+
+            with mock.patch.object(manager, "fetch_official_checksum", return_value=checksum) as fetch, \
+                 mock.patch.object(manager, "download_distribution", side_effect=fake_download):
+                result = manager.run(args)
+
+            self.assertEqual(result, 0)
+            fetch.assert_called_once_with(DISTRIBUTION_URL, FILENAME)
+            self.assertEqual(
+                (gradle_dir / "gradle-test-args.txt").read_text(encoding="utf-8").splitlines(),
+                [":app:tasks"],
+            )
+            self.assertEqual(
+                (root / "cache" / "distributions" / (FILENAME + ".sha256")).read_text(encoding="ascii").strip(),
+                checksum,
+            )
 
     def test_offline_without_any_cache_fails_before_starting_project_wrapper(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -245,13 +281,14 @@ class GradleDistributionTests(unittest.TestCase):
             archive_dir.mkdir(parents=True)
             (archive_dir / FILENAME).write_bytes(archive_bytes)
             (archive_dir / (FILENAME + ".sha256")).write_text("0" * 64 + "\n", encoding="ascii")
+            capture = gradle_dir / "gradle-test-args.txt"
             result = run_helper(
                 gradle_dir, wrapper, root / "cache", root / "gradle-user-home",
                 ":app:assembleDebug", offline=True,
-                env={"GRADLE_ARGS_CAPTURE": str(root / "pinned-args.txt")},
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("SHA-256-verified persistent cache", result.stdout)
+            self.assertEqual(capture.read_text(encoding="utf-8").splitlines(), [":app:assembleDebug"])
 
     def test_unverified_native_gradle_wrapper_cache_is_rejected_offline(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -278,11 +315,10 @@ class GradleDistributionTests(unittest.TestCase):
             marker.touch()
             native = manager.native_wrapper_distribution(props, DISTRIBUTION_URL, user_home, gradle_dir, FILENAME)
             self.assertEqual(native, (gradle_home, zip_file, marker))
-            capture = root / "native-args.txt"
+            capture = gradle_dir / "gradle-test-args.txt"
             result = run_helper(
                 gradle_dir, wrapper, root / "cache", user_home,
                 ":app:tasks", offline=True,
-                env={"GRADLE_ARGS_CAPTURE": str(capture)},
             )
             self.assertEqual(result.returncode, 86, result.stdout + result.stderr)
             self.assertIn("Wrapper .ok marker or extracted directory is not proof", result.stderr)
@@ -314,11 +350,10 @@ class GradleDistributionTests(unittest.TestCase):
             marker.parent.mkdir(parents=True, exist_ok=True)
             zip_file.write_bytes(archive_bytes)
             marker.touch()
-            capture = root / "verified-native-args.txt"
+            capture = gradle_dir / "gradle-test-args.txt"
             result = run_helper(
                 gradle_dir, wrapper, root / "cache", user_home,
                 ":app:tasks", offline=True,
-                env={"GRADLE_ARGS_CAPTURE": str(capture)},
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("Reusing the native Wrapper ZIP only after SHA-256 verification", result.stdout)
