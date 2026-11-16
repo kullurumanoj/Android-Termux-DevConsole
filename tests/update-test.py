@@ -100,6 +100,63 @@ class UpdateSupportTests(unittest.TestCase):
                 {"UPDATE_BRANCH": "main", "INSTALLED_SHA": "", "SOURCE_ROOT": ""},
             )
 
+    def test_latest_commit_uses_lightweight_branch_and_git_commit_endpoints(self):
+        branch = "release/stable"
+        branch_payload = {
+            "name": branch,
+            "commit": {
+                "sha": SHA,
+                "html_url": "https://github.com/example/repo/commit/" + SHA,
+            },
+        }
+        git_commit_payload = {
+            "sha": SHA,
+            "committer": {"date": "2026-11-16T12:00:00Z"},
+            "message": "Release candidate\\nAdditional details",
+            "html_url": "https://github.com/example/repo/commit/" + SHA,
+        }
+        with patch.object(
+            updater,
+            "_request",
+            side_effect=[json_bytes(branch_payload), json_bytes(git_commit_payload)],
+        ) as request:
+            result = updater._latest_commit(branch)
+
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(
+            request.call_args_list[0].args,
+            (updater.API_ROOT + "/branches/release%2Fstable", 64 * 1024),
+        )
+        self.assertEqual(
+            request.call_args_list[1].args,
+            (updater.API_ROOT + "/git/commits/" + SHA, 256 * 1024),
+        )
+        self.assertEqual(
+            result,
+            {
+                "sha": SHA,
+                "date": "2026-11-16T12:00:00Z",
+                "message": "Release candidate",
+                "url": "https://github.com/example/repo/commit/" + SHA,
+            },
+        )
+
+    def test_branch_commit_metadata_uses_lightweight_git_commit_endpoint(self):
+        payload = {
+            "sha": SHA,
+            "committer": {"date": "2026-11-16T12:00:00Z"},
+            "message": "Branch summary\\nNot part of the short label",
+            "html_url": "https://github.com/example/repo/commit/" + SHA,
+        }
+        with patch.object(updater, "_request", return_value=json_bytes(payload)) as request:
+            result = updater._commit_metadata(SHA)
+
+        request.assert_called_once_with(
+            updater.API_ROOT + "/git/commits/" + SHA,
+            256 * 1024,
+        )
+        self.assertEqual(result, ("2026-11-16T12:00:00Z", "Branch summary"))
+
     def test_check_for_updates_compares_source_commits(self):
         with tempfile.TemporaryDirectory() as temp:
             state = Path(temp) / "install-state"
