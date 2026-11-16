@@ -16,7 +16,9 @@ def stream_bounded(destination: Path) -> int:
     if destination.is_symlink():
         raise OSError("Refusing to write a log through a symbolic link.")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
+    # The bounded-tail rollover seeks backward and reads the retained tail
+    # before writing the new chunk, so this descriptor must be read/write.
+    flags = os.O_RDWR | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
     descriptor = os.open(destination, flags, 0o600)
     os.chmod(destination, 0o600)
     log_failed = False
