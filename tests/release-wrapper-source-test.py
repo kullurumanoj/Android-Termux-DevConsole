@@ -21,7 +21,7 @@ class ReleaseWrapperSourceTests(unittest.TestCase):
     def test_bounded_logger_resolver_returns_clean_existing_path(self):
         source = BOOTSTRAP.read_text(encoding="utf-8")
         start = source.index("resolve_bounded_log_helper() {")
-        end = source.index("\\nbounded_log_stream() {", start)
+        end = source.index("\nbounded_log_stream() {", start)
         resolver = source[start:end]
         self.assertIn('printf \'%s\\n\' "$candidate"', resolver)
         self.assertNotIn('printf \'%s\\\\n\' "$candidate"', resolver)
@@ -32,7 +32,7 @@ class ReleaseWrapperSourceTests(unittest.TestCase):
     def test_bounded_logger_resolver_uses_recorded_source_checkout_as_recovery(self):
         source = BOOTSTRAP.read_text(encoding="utf-8")
         start = source.index("resolve_bounded_log_helper() {")
-        end = source.index("\\nbounded_log_stream() {", start)
+        end = source.index("\nbounded_log_stream() {", start)
         resolver = source[start:end]
         self.assertIn('install_state="$CONFIG_ROOT/install-state"', resolver)
         self.assertIn('source_root=""', resolver)
