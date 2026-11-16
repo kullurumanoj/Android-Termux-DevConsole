@@ -108,9 +108,6 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
     run(["git", "config", "user.name", "DevConsole Test"], cwd=source)
     run(["git", "config", "user.email", "devconsole-test@example.invalid"], cwd=source)
     (source / "README.md").write_text("main source checkout\n", encoding="utf-8")
-    # Model the ignored Gradle output tree. Trust deliberately fingerprints arbitrary
-    # untracked files, but must remain stable when Gradle creates app/build outputs.
-    (source / ".gitignore").write_text("**/build/\n.gradle/\n.kotlin/\n", encoding="utf-8")
     (source / "gradlew").write_text("#!/usr/bin/env sh\nexit 0\n", encoding="utf-8")
     (source / "gradlew").chmod(0o755)
     wrapper_dir = source / "gradle" / "wrapper"
