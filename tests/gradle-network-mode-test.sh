@@ -132,8 +132,25 @@ GRADLE_CWD_FILE="$TMP/gradle-cwd.txt" \
     cat "$TMP/nested.log" >&2
     exit 1
   }
-grep -q 'Preparing project source: prepare.sh --extract-only' "$TMP/nested.log"
-grep -q 'NESTED_GRADLE_RECEIVED' "$TMP/nested.log"
-grep -q '^:app:assembleDebug$' "$TMP/args.txt"
-[[ "$(cat "$TMP/gradle-cwd.txt")" == "$WORKTREE/.build-source/PodLink" ]]
+if ! grep -q 'Preparing project source: prepare.sh --extract-only' "$TMP/nested.log"; then
+  printf 'FAIL: nested project preparation did not run as configured. Captured output follows:\\n' >&2
+  cat "$TMP/nested.log" >&2
+  exit 1
+fi
+if ! grep -q 'NESTED_GRADLE_RECEIVED' "$TMP/nested.log"; then
+  printf 'FAIL: the nested Gradle wrapper was not executed. Captured output follows:\\n' >&2
+  cat "$TMP/nested.log" >&2
+  exit 1
+fi
+if ! grep -q '^:app:assembleDebug "$TMP/args.txt"; then
+  printf 'FAIL: the nested Gradle wrapper did not receive :app:assembleDebug. Captured arguments follow:\\n' >&2
+  cat "$TMP/args.txt" >&2
+  exit 1
+fi
+actual_gradle_cwd="$(cat "$TMP/gradle-cwd.txt" 2>/dev/null || true)"
+if [[ "$actual_gradle_cwd" != "$WORKTREE/.build-source/PodLink" ]]; then
+  printf 'FAIL: nested Gradle ran from the wrong directory. Expected: %s Actual: %s\\n' "$WORKTREE/.build-source/PodLink" "$actual_gradle_cwd" >&2
+  cat "$TMP/nested.log" >&2
+  exit 1
+fi
 printf 'PASS: nested Gradle roots are prepared and built from the isolated worktree.\n'
