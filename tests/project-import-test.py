@@ -68,19 +68,19 @@ class ProjectImportTests(unittest.TestCase):
                     app = dest / "app"
                     app.mkdir()
                     (app / "build.gradle.kts").write_text(
-                        'plugins { id("com.android.application") }\n'
-                        'android { namespace = "com.betawatch.app"\n'
-                        'defaultConfig { applicationId = "com.betawatch.app"\n'
-                        'versionName = "1.4.2"\n'
-                        'versionCode = 10402 }\n'
-                        'productFlavors {\n'
-                        ' free { dimension = "tier" }\n'
-                        ' paid { dimension = "tier" }\n'
-                        '}\n'
-                        'buildTypes {\n'
-                        ' debug {}\n'
-                        ' release {}\n'
-                        '} }\n'
+                        'plugins { id("com.android.application") }\\n'
+                        'android { namespace = "com.betawatch.app"\\n'
+                        'defaultConfig { applicationId = "com.betawatch.app"\\n'
+                        'versionName = "1.4.2"\\n'
+                        'versionCode = 10402 }\\n'
+                        'productFlavors {\\n'
+                        ' free { dimension = "tier" }\\n'
+                        ' paid { dimension = "tier" }\\n'
+                        '}\\n'
+                        'buildTypes {\\n'
+                        ' debug {}\\n'
+                        ' release {}\\n'
+                        '} }\\n'
                     )
                 elif repo.endswith("/PodLink"):
                     (dest / "build.sh").write_text(
