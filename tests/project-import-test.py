@@ -157,7 +157,7 @@ class ProjectImportTests(unittest.TestCase):
         progress = []
         result = importer.import_repository(self.config, "kullurumanoj/BetaWatch", emit=progress.append)
         self.assertTrue(any("Receiving objects:" in line for line in progress), progress)
-        self.assertTrue(any("Android project detected" in line for line in progress), progress)
+        self.assertTrue(any("Static project estimate: module app " in line for line in progress), progress)
         profile = self.config / "profiles" / "betawatch.conf"
         content = profile.read_text(encoding="utf-8")
         self.assertEqual(result["name"], "Beta Watch")
