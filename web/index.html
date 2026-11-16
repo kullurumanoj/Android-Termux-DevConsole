@@ -320,7 +320,17 @@
  <section class="utility-view hidden" id="backupView">
   <div class="kicker">Backups</div><h1 class="heading" tabindex="-1">Backup &amp; Restore</h1>
   <p class="lead">Create, restore or delete encrypted backups.</p>
-  <div class="notice warn backup-safety-note"><strong>Keep your backup passphrase safe.</strong> It cannot be recovered. Backups contain private project and signing data.</div>
+  <div class="notice warn backup-safety-note">
+   <strong>Keep your backup passphrase safe.</strong> It cannot be recovered. Backups contain private project and signing data.
+   <details class="backup-inventory">
+    <summary>See what is included and excluded</summary>
+    <div class="backup-inventory-content">
+     <p><strong>Included:</strong> project files and Git history, shell and application configuration, GitHub CLI authentication, SSH keys and signing keystores; Termux configuration and package inventory; Android SDK platforms, Build Tools, Command-line Tools, licenses, package metadata and custom ARM64 tools; verified Gradle distributions; Java/Javac selection; and Studio theme, project, branch, build-task, navigation and backup-folder preferences.</p>
+     <p><strong>Excluded:</strong> Gradle dependency and transform caches, daemon state, Android/Gradle build outputs and APK/AAB files, node_modules, npm/pip caches, Python bytecode and test caches, temporary files, incomplete downloads, and apt package lists, archives and dpkg state.</p>
+     <p><strong>Protection:</strong> the archive is encrypted locally with GPG AES-256. Each encrypted archive has a SHA-256 checksum; the passphrase is not saved in profiles or logs. GitHub copies are uploaded only to a confirmed private repository.</p>
+    </div>
+   </details>
+  </div>
   <details class="card backup-flow-card" id="backupCreateDetails" aria-labelledby="backupCreateHeading">
    <summary class="backup-flow-summary">
     <span class="backup-flow-icon"><svg class="icon large" aria-hidden="true"><use href="#i-backup"></use></svg></span>
