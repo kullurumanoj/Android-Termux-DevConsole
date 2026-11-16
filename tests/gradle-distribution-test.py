@@ -363,7 +363,8 @@ class GradleDistributionTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("Reusing the native Wrapper ZIP only after SHA-256 verification", result.stdout)
             self.assertIn("SHA-256-verified persistent cache", result.stdout)
-            self.assertIn("NATIVE_GRADLE_EXECUTED", result.stdout)
+            self.assertIn("FAKE_GRADLE_EXECUTED", result.stdout)
+            self.assertNotIn("NATIVE_GRADLE_EXECUTED", result.stdout)
             self.assertEqual(capture.read_text(encoding="utf-8").strip(), ":app:tasks")
             self.assertTrue((root / "cache" / "installed" / f"{VERSION_DIR}-bin-{checksum[:16]}" / ".devconsole-sha256").is_file())
 
