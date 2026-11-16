@@ -131,23 +131,35 @@ def read_install_state(state_path: Path) -> dict[str, str]:
     return values
 
 
-def _commit_metadata(commit_sha: str) -> tuple[str, str]:
-    """Fetch full metadata for a branch tip because /branches omits commit details."""
+def _git_commit_metadata(commit_sha: str) -> tuple[str, str, str]:
+    """Read commit metadata without downloading the changed-file diff."""
+    raw = _request(f"{API_ROOT}/git/commits/{commit_sha}", 256 * 1024)
     try:
-        raw = _request(f"{API_ROOT}/commits/{commit_sha}", 256 * 1024)
         payload = json.loads(raw.decode("utf-8"))
-    except UpdateError:
-        return "", ""
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise UpdateError("GitHub returned unreadable branch commit metadata.") from exc
-    commit = payload.get("commit", {}) if isinstance(payload, dict) else {}
-    if not isinstance(commit, dict):
-        return "", ""
-    committer = commit.get("committer", {})
+    if not isinstance(payload, dict):
+        raise UpdateError("GitHub returned invalid branch commit metadata.")
+    committer = payload.get("committer", {})
     date = committer.get("date", "") if isinstance(committer, dict) else ""
-    message = commit.get("message", "")
+    message = payload.get("message", "")
     first_line = message.splitlines()[0][:120] if isinstance(message, str) and message.splitlines() else ""
-    return (date if isinstance(date, str) else "", first_line)
+    html_url = payload.get("html_url", "")
+    return (
+        date if isinstance(date, str) else "",
+        first_line,
+        html_url if isinstance(html_url, str) else "",
+    )
+
+
+def _commit_metadata(commit_sha: str) -> tuple[str, str]:
+    """Fetch lightweight Git commit metadata for a branch-list entry."""
+    try:
+        date, message, _url = _git_commit_metadata(commit_sha)
+    except UpdateError:
+        # Keep the branch picker usable when GitHub cannot supply optional labels.
+        return "", ""
+    return date, message
 
 def list_source_branches(state_path: Path) -> dict:
     """List private repository branches without exposing the GitHub credential."""
@@ -200,22 +212,22 @@ def list_source_branches(state_path: Path) -> dict:
 
 
 def _latest_commit(branch: str) -> dict:
+    """Resolve a branch tip, then fetch its compact Git object metadata."""
     encoded_branch = urllib.parse.quote(branch, safe="")
-    raw = _request(f"{API_ROOT}/commits/{encoded_branch}", 256 * 1024)
+    raw = _request(f"{API_ROOT}/branches/{encoded_branch}", 64 * 1024)
     try:
         payload = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise UpdateError("GitHub returned an unreadable update response.") from exc
-    sha = payload.get("sha", "")
+    branch_commit = payload.get("commit", {}) if isinstance(payload, dict) else {}
+    sha = branch_commit.get("sha", "") if isinstance(branch_commit, dict) else ""
     if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise UpdateError("GitHub did not return a valid source commit.")
-    commit = payload.get("commit", {})
-    return {
-        "sha": sha,
-        "date": (commit.get("committer") or {}).get("date", ""),
-        "message": (commit.get("message") or "").splitlines()[0][:120],
-        "url": payload.get("html_url", ""),
-    }
+    date, message, url = _git_commit_metadata(sha)
+    if not url and isinstance(branch_commit, dict):
+        branch_url = branch_commit.get("html_url", "")
+        url = branch_url if isinstance(branch_url, str) else ""
+    return {"sha": sha, "date": date, "message": message, "url": url}
 
 
 def check_for_updates(state_path: Path, branch: str | None = None) -> dict:
