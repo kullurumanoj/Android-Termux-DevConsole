@@ -565,10 +565,22 @@ def _snapshot_job_artifacts(job: dict) -> None:
             current["context"] = _safe_job_context(context)
 
 
+def _artifact_validator_path() -> Path | None:
+    """Find the bundled validator in either source-checkout or installed layout."""
+    candidates = (
+        ROOT / "tools" / "artifact_validation.py",
+        ROOT.parent / "tools" / "artifact_validation.py",
+    )
+    for candidate in candidates:
+        if candidate.is_file() and not candidate.is_symlink():
+            return candidate
+    return None
+
+
 def _validate_job_artifact(path: Path, label: str, context: dict) -> dict:
     """Run the shared APK/AAB validator; missing validation tooling stays explicit."""
-    helper = ROOT / "tools" / "artifact_validation.py"
-    if not helper.is_file() or helper.is_symlink():
+    helper = _artifact_validator_path()
+    if helper is None:
         return {"state": "incomplete_validation", "errors": ["The DevConsole artifact validator is missing."]}
     kind = "aab" if label == "Release AAB" or path.suffix.lower() == ".aab" else "apk"
     release_artifact = label in ("Release APK", "Release AAB")
