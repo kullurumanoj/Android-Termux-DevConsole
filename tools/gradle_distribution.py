@@ -679,6 +679,11 @@ def run(args: argparse.Namespace) -> int:
                     actual = cached_archive(archive, checksum_file, expected)
             if actual is None:
                 download_distribution(original_url, filename, archive, checksum_file, expected)
+            else:
+                # The archive matched the freshly obtained official digest;
+                # replace a stale sidecar so future offline builds can reuse it.
+                atomic_write(checksum_file, expected + "\n")
+                log(f"Reusing SHA-256-verified persistent cache: {archive}.")
         else:
             if not checksum_file.exists():
                 atomic_write(checksum_file, expected + "\n")
