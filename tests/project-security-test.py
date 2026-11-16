@@ -114,6 +114,35 @@ class ProjectTrustTests(unittest.TestCase):
         self.assertFalse(self.status()["trusted"])
 
 
+    def test_unignored_generated_build_output_does_not_invalidate_trust(self):
+        initial = self.status()
+        self.accept(initial["identity"])
+
+        generated = self.project / "app" / "build" / "outputs" / "apk" / "debug" / "app-debug.apk"
+        generated.parent.mkdir(parents=True, exist_ok=True)
+        generated.write_bytes(b"generated apk output")
+
+        # This fixture intentionally has no .gitignore rule for app/build.
+        unignored = subprocess.run(
+            ["git", "-C", str(self.project), "check-ignore", "-q", str(generated)],
+            check=False,
+        )
+        self.assertNotEqual(unignored.returncode, 0, "the generated build output must be unignored")
+
+        self.assertTrue(
+            self.status()["trusted"],
+            "unignored Gradle build output must not revoke consent for unchanged project source",
+        )
+
+        generated.write_bytes(b"replaced generated apk output")
+        extra = self.project / "app" / "build" / "outputs" / "apk" / "debug" / "second.apk"
+        extra.write_bytes(b"another generated artifact")
+        self.assertTrue(
+            self.status()["trusted"],
+            "repeated unignored build outputs must not force users to grant trust again",
+        )
+
+
     def test_ignored_generated_build_and_cache_output_does_not_invalidate_trust(self):
         ignore_file = self.project / ".gitignore"
         ignore_file.write_text(
