@@ -185,7 +185,12 @@ TRUST_ARGS=(
   --commit "$TRUST_COMMIT"
   --project-dir "$TMP/worktree"
 )
+set +e
 TRUST_STATUS="$(python3 "$TRUST_HELPER" status "${TRUST_ARGS[@]}" --json)"
+trust_status_exit=$?
+set -e
+# Status 3 means the fixture is not trusted yet, which is expected before acceptance.
+[[ "$trust_status_exit" -eq 3 ]]
 TRUST_IDENTITY="$(printf '%s' "$TRUST_STATUS" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("identity", ""))')"
 [[ "$TRUST_IDENTITY" =~ ^[0-9a-f]{64}$ ]]
 python3 "$TRUST_HELPER" accept "${TRUST_ARGS[@]}" --identity "$TRUST_IDENTITY" >/dev/null
