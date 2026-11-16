@@ -44,15 +44,25 @@ PROFILE
 printf '%s\n' "$CONFIG/profiles/test.conf" > "$CONFIG/active-profile"
 
 run_build() {
-  local mode="$1"
+  local mode="$1" status=0
   : > "$TMP/args.txt"
   ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
   ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
   ANDROID_DEVCONSOLE_NONINTERACTIVE=1 \
+  ANDROID_DEVCONSOLE_CONFIRM=1 \
   ANDROID_DEVCONSOLE_GRADLE_MODE="$mode" \
   ARGS_FILE="$TMP/args.txt" \
-    bash "$ROOT/bin/android-devconsole" --web-action build > "$TMP/$mode.log" 2>&1
-  grep -q '^assembleDebug$' "$TMP/args.txt"
+    bash "$ROOT/bin/android-devconsole" --web-action build > "$TMP/$mode.log" 2>&1 || status=$?
+  if ((status != 0)); then
+    printf 'FAIL: %s Gradle network-mode build exited with status %s. Captured output follows:\\n' "$mode" "$status" >&2
+    cat "$TMP/$mode.log" >&2
+    return "$status"
+  fi
+  if ! grep -q '^assembleDebug$' "$TMP/args.txt"; then
+    printf 'FAIL: %s Gradle invocation did not receive assembleDebug. Captured arguments and output follow:\\n' "$mode" >&2
+    cat "$TMP/args.txt" "$TMP/$mode.log" >&2
+    return 1
+  fi
 }
 
 run_build offline
@@ -112,11 +122,16 @@ printf '%s\n' "$CONFIG/profiles/test.conf" > "$CONFIG/active-profile"
 ANDROID_DEVCONSOLE_CONFIG_ROOT="$CONFIG" \
 ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
 ANDROID_DEVCONSOLE_NONINTERACTIVE=1 \
+ANDROID_DEVCONSOLE_CONFIRM=1 \
 ANDROID_DEVCONSOLE_GRADLE_MODE="online" \
 ARGS_FILE="$TMP/args.txt" \
 WORKTREE="$WORKTREE" \
 GRADLE_CWD_FILE="$TMP/gradle-cwd.txt" \
-  bash "$ROOT/bin/android-devconsole" --web-action build > "$TMP/nested.log" 2>&1
+  bash "$ROOT/bin/android-devconsole" --web-action build > "$TMP/nested.log" 2>&1 || {
+    printf 'FAIL: nested Gradle build did not complete. Captured output follows:\\n' >&2
+    cat "$TMP/nested.log" >&2
+    exit 1
+  }
 grep -q 'Preparing project source: prepare.sh --extract-only' "$TMP/nested.log"
 grep -q 'NESTED_GRADLE_RECEIVED' "$TMP/nested.log"
 grep -q '^:app:assembleDebug$' "$TMP/args.txt"
