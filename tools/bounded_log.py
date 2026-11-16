@@ -50,13 +50,10 @@ def stream_bounded(destination: Path) -> int:
                     tail = (previous_tail + chunk)[-tail_capacity:]
                     log.seek(0)
                     log.truncate()
-                    if not truncated:
-                        log.write(TRUNCATION_MARKER)
-                        truncated = True
-                    else:
-                        # Later rollovers must retain the marker prefix rather
-                        # than overwriting it with the newest tail.
-                        log.seek(len(TRUNCATION_MARKER))
+                    # Truncation clears the old marker too, so rewrite it on
+                    # every rollover before writing the retained tail.
+                    log.write(TRUNCATION_MARKER)
+                    truncated = True
                     log.write(tail)
                 else:
                     log.seek(0, os.SEEK_END)
