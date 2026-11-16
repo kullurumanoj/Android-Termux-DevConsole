@@ -190,7 +190,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
     fake_cli = tmp / "fake-cli"
     fake_cli.write_text(
         "#!/usr/bin/env python3\n"
-        "import os, shlex, sys, time\n"
+        "import os, shlex, sys, time, zipfile\n"
         "from pathlib import Path\n"
         "action=sys.argv[2] if len(sys.argv)>2 else ''\n"
         "data=sys.stdin.read()\n"
@@ -214,7 +214,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         " if not build_dir: raise SystemExit('test fixture could not resolve the build worktree')\n"
         " artifact=Path(build_dir)/'app/build/outputs/apk/debug/app-debug.apk'\n"
         " artifact.parent.mkdir(parents=True, exist_ok=True)\n"
-        " artifact.write_bytes(b'dashboard-test-apk')\n"
+        " with zipfile.ZipFile(artifact, 'w', zipfile.ZIP_STORED) as package:\n"
+        "  package.writestr('AndroidManifest.xml', b'dashboard-test-binary-manifest')\n"
+        "  package.writestr('classes.dex', b'dex\\n035\\x00test-fixture')\n"
         " print('BUILD_DONE')\n"
         "elif action in ('backup-local', 'backup-github', 'restore-local', 'restore-github'): print('BACKUP_RESTORE_JOB_STARTED', flush=True); time.sleep(20); print('BACKUP_RESTORE_JOB_FINISHED')\n"
         "elif action == 'validate': print('LONG_JOB_STARTED', flush=True); time.sleep(20); print('LONG_JOB_FINISHED')\n"
@@ -222,6 +224,32 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         encoding="utf-8",
     )
     fake_cli.chmod(0o755)
+
+    # Keep artifact-download tests deterministic even when the host has a
+    # partial or incompatible Android SDK installed. These stubs exercise the
+    # server's validation/download contract, not real APK cryptography.
+    fake_android_tools = tmp / "fake-android-tools"
+    fake_android_tools.mkdir()
+    fake_tools = {
+        "zipalign": (
+            "#!/usr/bin/env python3\\n"
+            "raise SystemExit(0)\\n"
+        ),
+        "apksigner": (
+            "#!/usr/bin/env python3\\n"
+            "print('Signer #1 certificate SHA-256 digest: ' + 'a' * 64)\\n"
+            "raise SystemExit(0)\\n"
+        ),
+        "aapt": (
+            "#!/usr/bin/env python3\\n"
+            "print(\"package: name='org.example.manualapp' versionCode='20401' versionName='2.4.1'\")\\n"
+            "raise SystemExit(0)\\n"
+        ),
+    }
+    for tool_name, tool_source in fake_tools.items():
+        tool_path = fake_android_tools / tool_name
+        tool_path.write_text(tool_source, encoding="utf-8")
+        tool_path.chmod(0o755)
 
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -233,6 +261,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         **os.environ,
         "HOME": str(termux_home),
         "DASHBOARD_TEST_CONFIG_ROOT": str(config),
+        "PATH": str(fake_android_tools) + os.pathsep + os.environ.get("PATH", ""),
     }
     server = subprocess.Popen(
         [sys.executable, str(ROOT / "web" / "server.py"), "--cli", str(fake_cli),
@@ -796,15 +825,21 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         build_record = next((item for item in history if item["id"] == build_job_id), None)
         assert build_record is not None and build_record["status"] == "completed"
         assert build_record["branch"] == "feature/workspace-test" and build_record["mode"] == "offline"
-        assert any(item["filename"] == "app-debug.apk" and item["size_bytes"] == len(b"dashboard-test-apk")
-                   for item in build_record["artifacts"])
+        assert any(
+            item["filename"] == "app-debug.apk"
+            and item["size_bytes"] == debug_artifact.stat().st_size
+            and item["validation_state"] in ("signature_valid", "fully_validated")
+            for item in build_record["artifacts"]
+        )
         artifact_request = urllib.request.Request(
             base + "/api/history/" + build_job_id + "/artifacts/0",
             headers={"X-DevConsole-Token": token},
         )
         with urllib.request.urlopen(artifact_request, timeout=3) as artifact_response:
             assert artifact_response.headers.get("Content-Disposition", "").endswith('filename="app-debug.apk"')
-            assert artifact_response.read() == b"dashboard-test-apk"
+            downloaded_artifact = artifact_response.read()
+            assert downloaded_artifact == debug_artifact.read_bytes()
+            assert zipfile.is_zipfile(io.BytesIO(downloaded_artifact))
         history_index = state / "job-history.json"
         assert history_index.is_file() and history_index.stat().st_mode & 0o777 == 0o600
         saved_history = history_index.read_text(encoding="utf-8")
