@@ -129,6 +129,14 @@ class ProjectTrustTests(unittest.TestCase):
         )
         self.assertNotEqual(unignored.returncode, 0, "the generated build output must be unignored")
 
+        # The status portion of the trust fingerprint must not re-introduce
+        # generated untracked paths after the content scanner has filtered them.
+        status = subprocess.run(
+            ["git", "-C", str(self.project), "status", "--porcelain=v1", "--untracked-files=no"],
+            check=True, capture_output=True, text=True,
+        )
+        self.assertNotIn("app/build", status.stdout)
+
         self.assertTrue(
             self.status()["trusted"],
             "unignored Gradle build output must not revoke consent for unchanged project source",
