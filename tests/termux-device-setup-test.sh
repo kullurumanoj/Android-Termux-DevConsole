@@ -36,11 +36,11 @@ exit 0
 STUB
 cat > "$FAKE_BIN/apksigner" <<'STUB'
 #!/usr/bin/env bash
-printf '%s\\n' 'Verifies' 'Signer #1 certificate SHA-256 digest: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+printf '%s\n' 'Verifies' 'Signer #1 certificate SHA-256 digest: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 STUB
 cat > "$FAKE_BIN/aapt" <<'STUB'
 #!/usr/bin/env bash
-printf '%s\\n' "package: name='com.example.copytest' versionCode='1' versionName='1.0'"
+printf '%s\n' "package: name='com.example.copytest' versionCode='1' versionName='1.0'"
 STUB
 chmod 755 "$FAKE_BIN/zipalign" "$FAKE_BIN/apksigner" "$FAKE_BIN/aapt"
 
