@@ -14,6 +14,9 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+assert (ROOT / "tools" / "artifact_validation.py").is_file(), (
+    "dashboard test requires the repository's shared APK/AAB validator"
+)
 
 def run(command, cwd=None, env=None):
     return subprocess.run(command, cwd=cwd, env=env, check=True, capture_output=True, text=True)
