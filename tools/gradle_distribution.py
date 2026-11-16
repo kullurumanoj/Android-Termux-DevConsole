@@ -685,7 +685,7 @@ def run(args: argparse.Namespace) -> int:
                 atomic_write(checksum_file, expected + "\n")
                 log(f"Reusing SHA-256-verified persistent cache: {archive}.")
         else:
-            if not checksum_file.exists():
+            if sidecar_checksum != expected:
                 atomic_write(checksum_file, expected + "\n")
             log(f"Reusing SHA-256-verified persistent cache: {archive}.")
 
