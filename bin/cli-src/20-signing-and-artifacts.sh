@@ -305,7 +305,7 @@ PY
     printf 'APK validation failed: the shared DevConsole artifact validator is missing. Update DevConsole and run install.sh.\n' >&2
     return 1
   }
-  local -a validation_command=(python3 "$validation_helper" --kind apk --path "$apk")
+  local -a validation_command=(python3 "$validation_helper" --kind apk --path "$apk" --allowed-root "$BUILD_WORKTREE_DIR")
   if [[ "$kind" == release ]]; then
     validation_command+=(--require-signature --require-metadata --require-release-tools)
     if [[ -n "$RELEASE_EXPECTED_SIGNER_SHA256" ]]; then
@@ -344,6 +344,7 @@ validate_release_aab_artifact() {
     return 1
   }
   local -a validation_command=(python3 "$helper" --kind aab --path "$aab"
+    --allowed-root "$BUILD_WORKTREE_DIR"
     --require-signature --require-metadata --require-release-tools)
   [[ -n "$RELEASE_EXPECTED_SIGNER_SHA256" ]] && validation_command+=(--expected-signer "$RELEASE_EXPECTED_SIGNER_SHA256")
   [[ -n "$ANDROID_PACKAGE" ]] && validation_command+=(--expected-package "$ANDROID_PACKAGE")
