@@ -23,6 +23,67 @@ class ArtifactValidationTests(unittest.TestCase):
             archive.writestr("AndroidManifest.xml", b"binary-manifest")
             archive.writestr("classes.dex", b"dex")
 
+    def test_internal_symlink_is_validated_against_target_inside_allowed_root(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = root / "release.apk"
+            alias = root / "release-alias.apk"
+            self.make_apk(target)
+            alias.symlink_to(target.name)
+
+            with mock.patch.object(validator, "find_tool", return_value=None):
+                result = validator.validate(alias, "apk", allowed_root=str(root))
+
+            self.assertEqual(result["checks"]["zip_integrity"], "passed")
+            self.assertEqual(result["state"], "structurally_valid")
+            self.assertEqual(result["artifact"], alias.name)
+
+    def test_symlink_without_allowed_root_remains_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = root / "release.apk"
+            alias = root / "release-alias.apk"
+            self.make_apk(target)
+            alias.symlink_to(target.name)
+
+            result = validator.validate(alias, "apk")
+
+            self.assertEqual(result["state"], "invalid")
+            self.assertIn("symbolic link", result["errors"][0])
+
+    def test_symlink_resolving_outside_allowed_root_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "worktree"
+            external = Path(temp) / "external"
+            root.mkdir()
+            external.mkdir()
+            target = external / "release.apk"
+            alias = root / "release-alias.apk"
+            self.make_apk(target)
+            alias.symlink_to(target)
+
+            result = validator.validate(alias, "apk", allowed_root=str(root))
+
+            self.assertEqual(result["state"], "invalid")
+            self.assertIn("resolves outside the allowed build root", result["errors"][0])
+
+    def test_symlinked_parent_resolving_outside_allowed_root_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "worktree"
+            external = Path(temp) / "external"
+            root.mkdir()
+            external.mkdir()
+            target = external / "release.apk"
+            self.make_apk(target)
+            (root / "external-dir").symlink_to(external, target_is_directory=True)
+
+            result = validator.validate(
+                root / "external-dir" / "release.apk", "apk", allowed_root=str(root)
+            )
+
+            self.assertEqual(result["state"], "invalid")
+            self.assertIn("resolves outside the allowed build root", result["errors"][0])
+
     def test_expected_metadata_without_aapt_is_incomplete_not_verified(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "sample.apk"
