@@ -76,13 +76,20 @@ with ZipFile(unsigned, "w") as package:
     package.writestr("base/manifest/AndroidManifest.xml", b'<manifest package="com.example.signingtest"/>')
 if os.environ.get("LOCALVAULT_KEYSTORE_PATH"):
     import subprocess
-    subprocess.run([
+    import sys
+    result = subprocess.run([
         "jarsigner", "-keystore", os.environ["LOCALVAULT_KEYSTORE_PATH"],
         "-storepass", os.environ["LOCALVAULT_KEYSTORE_PASSWORD"],
         "-keypass", os.environ["LOCALVAULT_KEY_PASSWORD"],
         "-signedjar", "app/build/outputs/bundle/release/app-release.aab",
         str(unsigned), os.environ["LOCALVAULT_KEY_ALIAS"],
-    ], check=True, capture_output=True)
+    ], check=False, capture_output=True, text=True)
+    if result.returncode:
+        if result.stdout:
+            print(result.stdout, end="")
+        if result.stderr:
+            print(result.stderr, file=sys.stderr, end="")
+        raise SystemExit(result.returncode)
 else:
     unsigned.rename("app/build/outputs/bundle/release/app-release.aab")
 unsigned.unlink(missing_ok=True)
