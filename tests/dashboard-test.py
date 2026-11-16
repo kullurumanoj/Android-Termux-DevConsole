@@ -42,6 +42,19 @@ def wait_job(base, token, job_id, timeout=12):
         time.sleep(0.1)
     raise AssertionError("job did not finish: " + job_id)
 
+def wait_for_job_artifacts(base, token, job_id, timeout=10):
+    """Wait until completed-build artifact collection has published its result."""
+    deadline = time.time() + timeout
+    latest = None
+    while time.time() < deadline:
+        latest = request(base, token, "/api/jobs/" + job_id)["job"]
+        if latest.get("artifacts"):
+            return latest
+        if latest.get("status") in ("failed", "cancelled"):
+            return latest
+        time.sleep(0.1)
+    return latest
+
 def accept_project_trust(base, token, profile_slug):
     """Grant the same explicit project-execution consent required by the dashboard."""
     trust_path = "/api/trust?profile=" + profile_slug
@@ -177,7 +190,8 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
     fake_cli = tmp / "fake-cli"
     fake_cli.write_text(
         "#!/usr/bin/env python3\n"
-        "import os, sys, time\n"
+        "import os, shlex, sys, time\n"
+        "from pathlib import Path\n"
         "action=sys.argv[2] if len(sys.argv)>2 else ''\n"
         "data=sys.stdin.read()\n"
         "print('PROFILE_SLUG='+os.environ.get('ANDROID_DEVCONSOLE_PROFILE_SLUG','missing'), flush=True)\n"
@@ -187,7 +201,21 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         "if action == 'selftest': print('DEVCONSOLE_SELFTEST_ACTION')\n"
         "if action == 'status': print('DASHBOARD_ACTION_OK')\n"
         "elif action == 'sync': print('STDIN_SECRET_RECEIVED' if data == 'TEST_SECRET\\n' else 'STDIN_MISMATCH')\n"
-        "elif action == 'build': print('GRADLE_MODE='+os.environ.get('ANDROID_DEVCONSOLE_GRADLE_MODE','missing'), flush=True); print('TERMUX_EXEC_MODE='+os.environ.get('TERMUX_EXEC__SYSTEM_LINKER_EXEC__MODE','missing'), flush=True); print('BUILD_DONE')\n"
+        "elif action == 'build':\n"
+        " print('GRADLE_MODE='+os.environ.get('ANDROID_DEVCONSOLE_GRADLE_MODE','missing'), flush=True)\n"
+        " print('TERMUX_EXEC_MODE='+os.environ.get('TERMUX_EXEC__SYSTEM_LINKER_EXEC__MODE','missing'), flush=True)\n"
+        " config_root=Path(os.environ['DASHBOARD_TEST_CONFIG_ROOT'])\n"
+        " profile_path=config_root/'profiles'/(os.environ['ANDROID_DEVCONSOLE_PROFILE_SLUG']+'.conf')\n"
+        " build_dir=''\n"
+        " for config_line in profile_path.read_text(encoding='utf-8').splitlines():\n"
+        "  if config_line.startswith('BUILD_WORKTREE_DIR='):\n"
+        "   build_dir=shlex.split(config_line.split('=',1)[1])[0]\n"
+        "   break\n"
+        " if not build_dir: raise SystemExit('test fixture could not resolve the build worktree')\n"
+        " artifact=Path(build_dir)/'app/build/outputs/apk/debug/app-debug.apk'\n"
+        " artifact.parent.mkdir(parents=True, exist_ok=True)\n"
+        " artifact.write_bytes(b'dashboard-test-apk')\n"
+        " print('BUILD_DONE')\n"
         "elif action in ('backup-local', 'backup-github', 'restore-local', 'restore-github'): print('BACKUP_RESTORE_JOB_STARTED', flush=True); time.sleep(20); print('BACKUP_RESTORE_JOB_FINISHED')\n"
         "elif action == 'validate': print('LONG_JOB_STARTED', flush=True); time.sleep(20); print('LONG_JOB_FINISHED')\n"
         "else: print('ACTION_' + action.upper())\n",
@@ -201,7 +229,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
 
     termux_home = tmp / "termux-home"
     termux_home.mkdir()
-    server_env = {**os.environ, "HOME": str(termux_home)}
+    server_env = {
+        **os.environ,
+        "HOME": str(termux_home),
+        "DASHBOARD_TEST_CONFIG_ROOT": str(config),
+    }
     server = subprocess.Popen(
         [sys.executable, str(ROOT / "web" / "server.py"), "--cli", str(fake_cli),
          "--config-root", str(config), "--state-root", str(state), "--host", "127.0.0.1", "--port", str(port)],
@@ -713,8 +745,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert parsed_sync_at.tzinfo is not None and profile_state["last_sync_at"].endswith("+00:00"), profile_state["last_sync_at"]
         assert Path(profile_state["build_dir"]).is_dir()
         debug_artifact = Path(profile_state["build_dir"]) / "app/build/outputs/apk/debug/app-debug.apk"
-        debug_artifact.parent.mkdir(parents=True, exist_ok=True)
-        debug_artifact.write_bytes(b"dashboard-test-apk")
+        assert not debug_artifact.exists(), (
+            "artifact provenance fixture must start without a pre-existing APK"
+        )
         assert run(["git", "branch", "--show-current"], cwd=source).stdout.strip() == "main"
         assert run(["git", "rev-parse", "HEAD"], cwd=source).stdout.strip() == main_sha
 
@@ -752,6 +785,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         build_job_id = job_id
         job = wait_job(base, token, job_id)
         assert job["status"] == "completed" and "GRADLE_MODE=offline" in job["output"]
+        job = wait_for_job_artifacts(base, token, job_id)
+        assert job.get("artifacts"), (
+            "completed build did not publish its newly created APK; "
+            f"job status={job.get('status')!r}, output={job.get('output', '')!r}"
+        )
         assert "TERMUX_EXEC_MODE=disable" in job["output"]
         assert "ACTION_COPYDEBUG" in job["output"]
         history = request(base, token, "/api/history")["jobs"]
