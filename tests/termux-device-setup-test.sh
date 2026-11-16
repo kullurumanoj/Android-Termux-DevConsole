@@ -26,6 +26,24 @@ printf 'reloaded\n' > "$HOME/reload-sentinel"
 STUB
 chmod 755 "$FAKE_BIN/termux-open" "$FAKE_BIN/termux-reload-settings"
 
+# The APKs below are ZIP-level fixtures for copy/version naming tests, not real
+# Android packages. Stub SDK tools so host/Termux-installed validators cannot
+# turn these fixture files into environment-dependent failures. Full APK
+# structure, signature and metadata validation is covered by artifact-validation-test.py.
+cat > "$FAKE_BIN/zipalign" <<'STUB'
+#!/usr/bin/env bash
+exit 0
+STUB
+cat > "$FAKE_BIN/apksigner" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\\n' 'Verifies' 'Signer #1 certificate SHA-256 digest: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+STUB
+cat > "$FAKE_BIN/aapt" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\\n' "package: name='com.example.copytest' versionCode='1' versionName='1.0'"
+STUB
+chmod 755 "$FAKE_BIN/zipalign" "$FAKE_BIN/apksigner" "$FAKE_BIN/aapt"
+
 run_setup() {
   local confirm_value=1
   if [[ $# -gt 0 ]]; then confirm_value="$1"; fi
