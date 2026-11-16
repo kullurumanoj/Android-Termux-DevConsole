@@ -47,6 +47,29 @@ ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
 def build_gradle_environment(signing_env_names: list[str] | None = None) -> dict[str, str]:
     """Return a minimal Gradle environment; signing vars require explicit opt-in."""
     result = {key: value for key, value in os.environ.items() if key in GRADLE_ENV_ALLOWLIST}
+
+    # A restored Termux SDK lives at $PREFIX/opt/android-sdk. Do not rely on
+    # .bashrc having been sourced by a Termux shortcut / non-interactive launch:
+    # the Gradle child environment is intentionally sanitized and only receives
+    # variables present in this parent process.
+    android_home = result.get("ANDROID_HOME", "").strip()
+    android_sdk_root = result.get("ANDROID_SDK_ROOT", "").strip()
+    if not android_home and not android_sdk_root:
+        prefix = result.get("PREFIX", "")
+        if prefix:
+            default_sdk = Path(prefix) / "opt" / "android-sdk"
+            if default_sdk.is_dir():
+                android_home = str(default_sdk)
+                android_sdk_root = str(default_sdk)
+    elif not android_home:
+        android_home = android_sdk_root
+    elif not android_sdk_root:
+        android_sdk_root = android_home
+    if android_home:
+        result["ANDROID_HOME"] = android_home
+    if android_sdk_root:
+        result["ANDROID_SDK_ROOT"] = android_sdk_root
+
     for name in signing_env_names or []:
         if not isinstance(name, str) or not ENV_NAME_RE.fullmatch(name):
             raise DistributionError("An explicitly allowed signing environment-variable name is invalid.")

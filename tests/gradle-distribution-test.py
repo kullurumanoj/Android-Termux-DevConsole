@@ -475,6 +475,36 @@ class GradleDistributionTests(unittest.TestCase):
             self.assertEqual(approved["LOCALVAULT_KEYSTORE_PASSWORD"], "signing-secret")
             self.assertEqual(approved["LOCALVAULT_KEYSTORE_PATH"], "/private/key.jks")
 
+    def test_gradle_environment_defaults_to_restored_termux_sdk_when_unset(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            prefix = Path(temporary) / "prefix"
+            sdk = prefix / "opt" / "android-sdk"
+            (sdk / "platforms" / "android-36").mkdir(parents=True)
+            with mock.patch.dict(os.environ, {
+                "HOME": str(Path(temporary) / "home"),
+                "PATH": "/termux/bin",
+                "PREFIX": str(prefix),
+            }, clear=True):
+                environment = manager.build_gradle_environment()
+            self.assertEqual(environment["ANDROID_HOME"], str(sdk))
+            self.assertEqual(environment["ANDROID_SDK_ROOT"], str(sdk))
+
+    def test_gradle_environment_preserves_explicit_sdk_paths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            prefix = Path(temporary) / "prefix"
+            (prefix / "opt" / "android-sdk").mkdir(parents=True)
+            custom_sdk = Path(temporary) / "custom-sdk"
+            custom_sdk.mkdir()
+            with mock.patch.dict(os.environ, {
+                "HOME": str(Path(temporary) / "home"),
+                "PATH": "/termux/bin",
+                "PREFIX": str(prefix),
+                "ANDROID_SDK_ROOT": str(custom_sdk),
+            }, clear=True):
+                environment = manager.build_gradle_environment()
+            self.assertEqual(environment["ANDROID_SDK_ROOT"], str(custom_sdk))
+            self.assertEqual(environment["ANDROID_HOME"], str(custom_sdk))
+
     def test_strict_release_rejects_custom_gradle_distribution(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

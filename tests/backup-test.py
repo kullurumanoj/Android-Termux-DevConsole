@@ -969,6 +969,31 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
         (sdk / "packages.xml").write_text("<packages />\n", encoding="utf-8")
         return sdk
 
+    def test_doctor_resolves_missing_android_sdk_environment_from_prefix(self):
+        with tempfile.TemporaryDirectory() as temp:
+            sdk = Path(temp) / "prefix" / "opt" / "android-sdk"
+            sdk.mkdir(parents=True)
+            with patch.dict(backup.os.environ, {"ANDROID_HOME": "", "ANDROID_SDK_ROOT": ""}, clear=False):
+                backup.os.environ.pop("ANDROID_HOME", None)
+                backup.os.environ.pop("ANDROID_SDK_ROOT", None)
+                ok, detail = backup.ensure_android_sdk_environment(sdk)
+            self.assertTrue(ok)
+            self.assertEqual(detail, str(sdk.resolve()))
+            self.assertEqual(backup.os.environ["ANDROID_HOME"], str(sdk.resolve()))
+            self.assertEqual(backup.os.environ["ANDROID_SDK_ROOT"], str(sdk.resolve()))
+
+    def test_doctor_rejects_explicit_wrong_android_sdk_environment(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sdk = root / "prefix" / "opt" / "android-sdk"
+            sdk.mkdir(parents=True)
+            wrong = root / "other-sdk"
+            wrong.mkdir()
+            with patch.dict(backup.os.environ, {"ANDROID_HOME": str(wrong), "ANDROID_SDK_ROOT": str(sdk)}):
+                ok, detail = backup.ensure_android_sdk_environment(sdk)
+            self.assertFalse(ok)
+            self.assertIn("ANDROID_HOME", detail)
+
     def test_sdkmanager_java_environment_derives_valid_home_from_java_executable(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

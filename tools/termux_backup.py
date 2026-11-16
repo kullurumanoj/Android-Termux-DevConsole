@@ -2922,6 +2922,30 @@ def sdkmanager_java_environment(java_executable: str) -> dict[str, str]:
     return environment
 
 
+def ensure_android_sdk_environment(sdk: Path) -> tuple[bool, str]:
+    """Resolve missing Android SDK environment variables to the standard Termux SDK."""
+    if not sdk.is_dir():
+        return False, str(sdk)
+    resolved_sdk = sdk.resolve(strict=False)
+    android_home = os.environ.get("ANDROID_HOME", "").strip()
+    android_sdk_root = os.environ.get("ANDROID_SDK_ROOT", "").strip()
+
+    for name, value in (("ANDROID_HOME", android_home), ("ANDROID_SDK_ROOT", android_sdk_root)):
+        if value and Path(value).expanduser().resolve(strict=False) != resolved_sdk:
+            return False, name + " does not resolve to the current PREFIX SDK"
+
+    if not android_home and not android_sdk_root:
+        android_home = android_sdk_root = str(resolved_sdk)
+    elif not android_home:
+        android_home = android_sdk_root
+    elif not android_sdk_root:
+        android_sdk_root = android_home
+
+    os.environ["ANDROID_HOME"] = android_home
+    os.environ["ANDROID_SDK_ROOT"] = android_sdk_root
+    return True, str(resolved_sdk)
+
+
 def doctor_toolchain(project: str | None = None, build_test: bool = False) -> int:
     say("Android DevConsole toolchain verification")
     failures = 0
@@ -2939,12 +2963,9 @@ def doctor_toolchain(project: str | None = None, build_test: bool = False) -> in
         failures += 1
 
     sdk = PREFIX / "opt" / "android-sdk"
-    sdk_env_ok = not any(
-        os.environ.get(name) and Path(os.environ[name]).resolve(strict=False) != sdk.resolve(strict=False)
-        for name in ("ANDROID_HOME", "ANDROID_SDK_ROOT")
-    )
+    sdk_env_ok, sdk_env_detail = ensure_android_sdk_environment(sdk)
     sdk_ok = sdk.is_dir()
-    if not _tool_result("Android SDK root", sdk_ok and sdk_env_ok, str(sdk) if sdk_env_ok else "ANDROID_HOME/ANDROID_SDK_ROOT does not resolve to the current PREFIX SDK"):
+    if not _tool_result("Android SDK root", sdk_ok and sdk_env_ok, sdk_env_detail):
         failures += 1
     if sdk_ok:
         platforms = sorted((p.name for p in (sdk / "platforms").iterdir() if p.is_dir())) if (sdk / "platforms").is_dir() else []
