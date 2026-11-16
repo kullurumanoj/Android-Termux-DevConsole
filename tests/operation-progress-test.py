@@ -140,8 +140,17 @@ if "sessionStorage.setItem(buildJobStorageKey(),jobId)" not in resume_storage:
     raise SystemExit("Build job IDs must remain in per-tab sessionStorage.")
 if "localStorage" in resume_storage:
     raise SystemExit("Project selection and build-job pointers must not leak across tabs.")
-if 'const listing=await api("/api/jobs")' in RUNTIME or 'api("/api/jobs")' in RUNTIME:
-    raise SystemExit("A tab must never discover or attach to another tab's active jobs.")
+restore_function = RUNTIME[RUNTIME.index("async function restoreBuildProgress"):RUNTIME.index("function updateJobUi")]
+if 'api("/api/jobs")' in restore_function:
+    raise SystemExit("Build recovery must not enumerate server-wide jobs owned by other tabs.")
+if 'api("/api/jobs/"+rememberedId)' not in restore_function or "rememberedBuildJob()" not in restore_function:
+    raise SystemExit("Build recovery must fetch only the job ID remembered by this tab.")
+backup_restore_function = RUNTIME[
+    RUNTIME.index("async function restoreBackupProgress"):
+    RUNTIME.index("let backupFolderRelative", RUNTIME.index("async function restoreBackupProgress"))
+]
+if 'const history=await api("/api/jobs")' not in backup_restore_function or 'filter(item=>BACKUP_ACTIONS.has(item.action)' not in backup_restore_function:
+    raise SystemExit("Server-wide job discovery must remain limited to backup and restore operations.")
 if 'window.addEventListener("storage"' in RUNTIME:
     raise SystemExit("Build recovery must not react to another tab's storage changes.")
 if 'rememberBuildJob(started.job_id);\n   recordClientDiagnostic("build-start"' not in RUNTIME or 'showStep(4,false);' not in RUNTIME:
@@ -156,7 +165,6 @@ if 'const NAVIGATION_STORAGE_KEY="devconsole.navigationState.v1"' not in RUNTIME
     raise SystemExit("Workflow and utility navigation must persist in this tab's sessionStorage.")
 if 'rememberedTabNavigation()' not in RUNTIME or 'showStep(navigation.step,false,false)' not in RUNTIME:
     raise SystemExit("A restored tab must return to its own last screen instead of always opening Build.")
-restore_function = RUNTIME[RUNTIME.index("async function restoreBuildProgress"):RUNTIME.index("function updateJobUi")]
 if "showStep(4,false)" in restore_function:
     raise SystemExit("Restoring a build ID must not redirect a tab that was on Home or another screen.")
 if 'const serverReportsActive=jobData.status==="queued"||jobData.status==="running";' not in restore_function:
