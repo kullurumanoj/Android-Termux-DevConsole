@@ -1108,9 +1108,6 @@ input::placeholder{color:var(--dc-muted);opacity:.82}
 .history-name{font-size:12px;font-weight:850}.history-meta{font-size:10.5px;color:var(--dc-muted)}.history-status{font-size:10px;font-weight:850}
 .settings summary{min-height:46px;font-size:12px;font-weight:800}
 .backup-safety-note{padding:11px 13px;margin:10px 0;font-size:12px;line-height:1.5}
-.backup-inventory{margin-top:8px;border-top:1px solid color-mix(in srgb,currentColor 20%,transparent);padding-top:8px}
-.backup-inventory>summary{font-size:11px;font-weight:850;cursor:pointer;list-style:none}.backup-inventory>summary::-webkit-details-marker{display:none}
-.backup-inventory-content p{margin:7px 0 0;font-size:11px;line-height:1.5}
 .backup-flow-card{padding:0;overflow:visible}.backup-flow-card[open]{border-color:var(--dc-line-strong)}
 .backup-flow-summary{display:flex;align-items:center;gap:12px;min-height:72px;padding:13px 15px;list-style:none;cursor:pointer}
 .backup-flow-summary::-webkit-details-marker{display:none}
