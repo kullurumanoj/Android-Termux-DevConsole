@@ -301,7 +301,7 @@ def _untracked_content_fingerprint(project: Path) -> str:
 def working_tree_fingerprint(project_dir: str | Path) -> str:
     """Fingerprint tracked edits plus untracked file contents and symlink targets."""
     project = Path(project_dir).expanduser()
-    status = _git(project, "status", "--porcelain=v1", "--untracked-files=all")
+    status = _git(project, "status", "--porcelain=v1", "--untracked-files=no")
     diff = _git(project, "diff", "--binary", "HEAD", "--")
     staged = _git(project, "diff", "--cached", "--binary", "--")
     untracked = _untracked_content_fingerprint(project)
