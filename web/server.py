@@ -774,6 +774,7 @@ def _job_index_record(job: dict) -> dict:
         "finished_at": job.get("finished_at"),
         "exit_code": job.get("exit_code"),
         "current_task": str(job.get("current_task", ""))[:160],
+        "current_task_started_at": job.get("current_task_started_at"),
         "last_output_at": job.get("last_output_at"),
         "remote_run_id": job.get("remote_run_id"),
         "remote_run_url": _safe_remote_run_url(job.get("remote_run_url"), job.get("remote_run_id")),
@@ -907,6 +908,7 @@ def _restore_job_index(state_root: Path) -> None:
             "output_truncated": output_truncated,
             "log_truncated": False,
             "current_task": current_task,
+            "current_task_started_at": record.get("current_task_started_at") if isinstance(record.get("current_task_started_at"), str) else (record.get("last_output_at") if isinstance(record.get("last_output_at"), str) else None),
             "last_output_at": record.get("last_output_at") if isinstance(record.get("last_output_at"), str) else None,
             "cancel_requested": False,
             "process": None,
@@ -1530,10 +1532,16 @@ def _publish_job_output(job: dict, text: str) -> None:
         job["last_output_at"] = now_iso()
         last = text.rstrip()
         task_match = re.search(r"> Task ([^\s]+)", last)
-        if task_match: job["current_task"] = task_match.group(1)
-        elif last.startswith("> Configure project"): job["current_task"] = "Configure project"
-        elif last.startswith("FAILURE:"): job["current_task"] = "Build failed"
-        elif last.startswith("BUILD SUCCESSFUL"): job["current_task"] = "Finishing build"
+        task_name = (
+            task_match.group(1) if task_match else
+            "Configure project" if last.startswith("> Configure project") else
+            "Build failed" if last.startswith("FAILURE:") else
+            "Finishing build" if last.startswith("BUILD SUCCESSFUL") else
+            None
+        )
+        if task_name and task_name != job.get("current_task"):
+            job["current_task"] = task_name
+            job["current_task_started_at"] = now_iso()
 
 
 def _append_job(job: dict, log, text: str) -> None:
@@ -1646,6 +1654,7 @@ class Handler(BaseHTTPRequestHandler):
             "output": deque(maxlen=MAX_OUTPUT_LINES), "output_bytes": 0,
             "output_truncated": False, "log_truncated": False,
             "current_task": "Queued", "last_output_at": now_iso(),
+            "current_task_started_at": now_iso(),
             "cancel_requested": False, "process": None, "remote_run_id": None,
             "remote_run_url": None, "context": _safe_job_context(context or {}),
             "artifacts": [], "lock_scope": lock_scope, "lock_key": lock_key,
@@ -1848,7 +1857,7 @@ class Handler(BaseHTTPRequestHandler):
     @staticmethod
     def _public_job(job: dict, include_output: bool = False) -> dict:
         data = {key: job.get(key) for key in ("id","action","label","status","started_at","finished_at",
-               "exit_code","log_file","current_task","last_output_at","cancel_requested","remote_run_id",
+               "exit_code","log_file","current_task","current_task_started_at","last_output_at","cancel_requested","remote_run_id",
                "lock_scope","queue_reason","blocked_by_label")}
         data["remote_run_url"] = _safe_remote_run_url(
             job.get("remote_run_url"), data.get("remote_run_id")
@@ -1881,14 +1890,19 @@ class Handler(BaseHTTPRequestHandler):
                 return 130
             job["status"] = "running"
             job["current_task"] = command[0] if command else "Starting"
+            job["current_task_started_at"] = now_iso()
         _persist_job_index(self.server.state_root)
         with open(job["log_file"], "a", encoding="utf-8") as log:
             os.chmod(job["log_file"], 0o600)
+            # Keep Gradle's stdout/stderr attached directly to the durable private
+            # log. The dashboard only tails this file; a stalled or disconnected
+            # reader can never back-pressure the Gradle process or lose its output.
+            start_offset = os.fstat(log.fileno()).st_size
             proc = subprocess.Popen(
                 command, cwd=cwd, env=env,
                 stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=False, bufsize=64 * 1024, start_new_session=True,
+                stdout=log, stderr=subprocess.STDOUT,
+                text=False, bufsize=0, start_new_session=True,
             )
             with JOBS_LOCK:
                 job["process"] = proc
@@ -1901,19 +1915,18 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     proc.stdin.close()
                     input_text = None
-            if proc.stdout is None:
-                raise RuntimeError("Child process output stream was not available.")
-            try:
+            # Read only newly appended lines. The process writes to its own file
+            # descriptor, so this reader is independent of the process's output.
+            with open(job["log_file"], "rb") as reader:
+                reader.seek(start_offset)
                 while True:
-                    chunk = proc.stdout.read1(64 * 1024)
-                    if chunk:
-                        _append_job(job, log, chunk.decode("utf-8", errors="replace"))
+                    line = reader.readline()
+                    if line:
+                        _publish_job_output(job, line.decode("utf-8", errors="replace"))
                         continue
                     if proc.poll() is not None:
                         break
                     time.sleep(0.05)
-            finally:
-                proc.stdout.close()
             code = proc.wait()
             _trim_job_log(job)
         with JOBS_LOCK:
