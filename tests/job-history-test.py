@@ -103,6 +103,29 @@ with tempfile.TemporaryDirectory(prefix="devconsole-stream-log-") as stream_temp
     assert server.JOB_EXECUTOR._max_workers == server.MAX_JOB_WORKERS
     server.JOBS.pop(stream_job_id, None)
 
+# The dashboard exposes a per-task start timestamp and resets it when Gradle moves on.
+task_job = {
+    "id": str(uuid.uuid4()), "action": "local-build", "label": "task timing",
+    "status": "running", "started_at": server.now_iso(), "finished_at": None,
+    "exit_code": None, "current_task": "Resolving dependencies",
+    "current_task_started_at": "2000-01-01T00:00:00+00:00",
+    "last_output_at": server.now_iso(), "remote_run_id": None,
+    "remote_run_url": None, "context": {}, "artifacts": [],
+    "log_file": "/tmp/devconsole-task-timing.log",
+    "output": __import__("collections").deque(maxlen=server.MAX_OUTPUT_LINES),
+    "output_bytes": 0, "output_truncated": False,
+}
+with tempfile.TemporaryDirectory(prefix="devconsole-task-timing-") as task_temp:
+    task_job["log_file"] = str(Path(task_temp) / "task.log")
+    with open(task_job["log_file"], "w+", encoding="utf-8") as task_log:
+        server._append_job(task_job, task_log, "> Task :app:compileDebugKotlin")
+    assert task_job["current_task"] == ":app:compileDebugKotlin"
+    assert task_job["current_task_started_at"] != "2000-01-01T00:00:00+00:00"
+    public_task = server.Handler._public_job(task_job, include_output=True)
+    assert public_task["current_task_started_at"] == task_job["current_task_started_at"]
+    indexed_task = server._job_index_record(task_job)
+    assert indexed_task["current_task_started_at"] == task_job["current_task_started_at"]
+
 # Artifact provenance excludes stale files and detects same-path content changes.
 with tempfile.TemporaryDirectory(prefix="devconsole-artifact-provenance-") as artifact_temp:
     root = Path(artifact_temp)
