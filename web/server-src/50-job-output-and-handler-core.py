@@ -56,7 +56,7 @@ def _publish_job_output(job: dict, text: str) -> None:
         job["output_bytes"] = output_bytes + live_size
         job["last_output_at"] = now_iso()
         last = text.rstrip()
-        task_match = re.search(r"> Task ([^\\s]+)", last)
+        task_match = re.search(r"> Task ([^\s]+)", last)
         task_name = (
             task_match.group(1) if task_match else
             "Configure project" if last.startswith("> Configure project") else
@@ -178,7 +178,8 @@ class Handler(BaseHTTPRequestHandler):
             "log_file": str(log_dir / f"dashboard-{job_id}.log"),
             "output": deque(maxlen=MAX_OUTPUT_LINES), "output_bytes": 0,
             "output_truncated": False, "log_truncated": False,
-            "current_task": "Queued", "last_output_at": now_iso(),\n            "current_task_started_at": now_iso(),
+            "current_task": "Queued", "last_output_at": now_iso(),
+            "current_task_started_at": now_iso(),
             "cancel_requested": False, "process": None, "remote_run_id": None,
             "remote_run_url": None, "context": _safe_job_context(context or {}),
             "artifacts": [], "lock_scope": lock_scope, "lock_key": lock_key,
@@ -413,7 +414,8 @@ class Handler(BaseHTTPRequestHandler):
             if job["cancel_requested"]:
                 return 130
             job["status"] = "running"
-            job["current_task"] = command[0] if command else "Starting"\n            job["current_task_started_at"] = now_iso()
+            job["current_task"] = command[0] if command else "Starting"
+            job["current_task_started_at"] = now_iso()
         _persist_job_index(self.server.state_root)
         with open(job["log_file"], "a", encoding="utf-8") as log:
             os.chmod(job["log_file"], 0o600)
