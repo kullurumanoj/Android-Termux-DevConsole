@@ -411,11 +411,15 @@ class Handler(BaseHTTPRequestHandler):
         _persist_job_index(self.server.state_root)
         with open(job["log_file"], "a", encoding="utf-8") as log:
             os.chmod(job["log_file"], 0o600)
+            # Keep Gradle's stdout/stderr attached directly to the durable private
+            # log. The dashboard only tails this file; a stalled or disconnected
+            # reader can never back-pressure the Gradle process or lose its output.
+            start_offset = os.fstat(log.fileno()).st_size
             proc = subprocess.Popen(
                 command, cwd=cwd, env=env,
                 stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=False, bufsize=64 * 1024, start_new_session=True,
+                stdout=log, stderr=subprocess.STDOUT,
+                text=False, bufsize=0, start_new_session=True,
             )
             with JOBS_LOCK:
                 job["process"] = proc
@@ -428,19 +432,18 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     proc.stdin.close()
                     input_text = None
-            if proc.stdout is None:
-                raise RuntimeError("Child process output stream was not available.")
-            try:
+            # Read only newly appended lines. The process writes to its own file
+            # descriptor, so this reader is independent of the process's output.
+            with open(job["log_file"], "rb") as reader:
+                reader.seek(start_offset)
                 while True:
-                    chunk = proc.stdout.read1(64 * 1024)
-                    if chunk:
-                        _append_job(job, log, chunk.decode("utf-8", errors="replace"))
+                    line = reader.readline()
+                    if line:
+                        _publish_job_output(job, line.decode("utf-8", errors="replace"))
                         continue
                     if proc.poll() is not None:
                         break
                     time.sleep(0.05)
-            finally:
-                proc.stdout.close()
             code = proc.wait()
             _trim_job_log(job)
         with JOBS_LOCK:
