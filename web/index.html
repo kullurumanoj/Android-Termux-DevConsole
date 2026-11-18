@@ -130,7 +130,7 @@
 <section class="step-panel hidden" id="step3">
  <div class="kicker">Step 3 of 5 · Prepare</div><h1 class="heading">Prepare your project</h1>
  <p class="lead">Prepare an isolated working copy from the selected branch.</p>
- <div class="card"><div class="row"><div><div class="card-title" id="syncBranch">Selected branch</div><p class="card-copy" id="syncProject">Project</p></div><span class="pill" id="syncState">Not prepared</span></div>
+ <div class="card"><div class="row"><div><div class="card-title" id="syncBranch">Selected branch</div><p class="card-copy" id="syncProject">Project</p><p class="branch-meta" id="syncBranchUpdated">Last updated timestamp unavailable</p></div><span class="pill" id="syncState">Not prepared</span></div>
   <div class="stats sync-stats hidden" id="syncStats"><div class="stat"><span>Source version</span><strong id="sourceHead">—</strong></div><div class="stat"><span>Build version</span><strong id="worktreeHead">—</strong></div><div class="stat"><span>Last successful sync</span><time id="syncTimestamp">Never synced</time></div></div>
   <span class="hidden" id="sourceHeadFull">Not available</span><span class="hidden" id="worktreeHeadFull">Not available</span>
  </div>
@@ -253,7 +253,7 @@
  <div class="progress hidden" id="progressPanel" aria-live="off">
   <div class="row"><div class="progress-title" id="progressTitle">Queued</div><span class="pill" id="progressStatus" role="status" aria-live="polite" aria-atomic="true">Queued</span></div>
   <div class="progress-activity" id="progressActivity" data-state="queued" aria-hidden="true"><span></span></div>
-  <div class="stats"><div class="stat"><span>Current task</span><strong id="currentTask">Queued</strong></div><div class="stat"><span>Elapsed</span><strong id="elapsed">00:00</strong></div></div>
+  <div class="stats"><div class="stat"><span>Current task</span><strong id="currentTask">Queued</strong><small class="task-elapsed" id="currentTaskElapsed">Waiting for task output</small></div><div class="stat"><span>Elapsed</span><strong id="elapsed">00:00</strong></div></div>
    <div class="hidden"><span id="lastOutput">—</span><span id="exitCode">—</span></div>
   <p class="hint" id="quietNotice"></p><details class="learn-more diagnostic-disclosure" id="liveLogDetails"><summary><span>Live build output</span><span class="diagnostic-meta" id="liveLogMeta">Open to inspect task output</span></summary><div class="learn-content"><pre class="log" id="buildLog" aria-live="off"><span class="empty">Waiting for build output…</span></pre></div></details>
   <div class="actions"><button class="btn danger small" id="cancelBuild">Cancel safely</button><button class="btn secondary small" id="copyLiveLog"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy log</button><button class="btn secondary small" id="exportBuildDiagnostics" type="button">Export diagnostics</button></div>
