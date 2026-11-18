@@ -386,6 +386,8 @@ body{
 
 
 
+
+.task-elapsed{display:block;margin-top:5px;color:var(--muted);font-size:11px;line-height:1.4;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 /* Studio motion and depth system — small, purposeful and safe on mobile GPUs. */
 :root{
  --motion-ease:cubic-bezier(.22,.72,.18,1);
