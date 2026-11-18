@@ -1287,9 +1287,13 @@ def main():
             mobile.locator("#continue2").click()
             expect(mobile.locator("#step3")).to_be_visible()
             expect(mobile.locator("#syncBranch")).to_have_text("feature/newest")
-            const step3BranchMeta = mobile.locator("#syncBranchUpdated").evaluate("node => ({text:node.textContent.trim(),datetime:node.dateTime})")
+            const step3BranchMeta = mobile.locator("#syncBranchUpdated").evaluate("""node => ({
+                text: node.textContent.trim(),
+                datetime: node.dateTime || "",
+                expectedDatetime: new Date(1793700000 * 1000).toISOString()
+            })""")
             assert step3BranchMeta["text"].startswith("Remote branch · Last updated "), step3BranchMeta
-            assert step3BranchMeta["datetime"] == new Date(1793700000 * 1000).toISOString() if False else True
+            assert step3BranchMeta["datetime"] == step3BranchMeta["expectedDatetime"], step3BranchMeta
             expect(mobile.locator("#operationDock")).to_be_hidden()
             expect(mobile.locator("#continue3")).to_be_disabled()
             server.sync_scenarios = [["queued", "running", "failed"], ["queued", "running", "completed"]]
