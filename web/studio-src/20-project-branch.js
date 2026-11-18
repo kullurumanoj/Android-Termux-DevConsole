@@ -288,7 +288,7 @@
   try{
    const job=await runJobRequest("/api/branches/fetch",{},"branch-fetch");
    if(job.status!=="completed")throw new Error((job.output||"Branch fetch failed.").slice(-1200));
-   await loadBranches(true);
+   await loadBranches(true,true);
    branchFetchRequired=false;branchFetchMessage="";branchFetchCompletedAt=Date.now();saveBranchWorkflowState();
   }catch(error){
    branchFetchMessage=error.message;
@@ -300,7 +300,7 @@
    else $("branchFetchDetails").classList.add("hidden");
   }
  }
- async function loadBranches(reload){
+ async function loadBranches(reload,preferLatest=false){
   if(!profile)return;
   try{
    const data=await api("/api/branches");
@@ -308,9 +308,11 @@
     const byCommitTime=Number(b.last_commit_at||0)-Number(a.last_commit_at||0);
     return byCommitTime||a.name.localeCompare(b.name,undefined,{sensitivity:"base"});
    });
-   if(!branchSelectionManual||!branches.some(b=>b.name===selectedBranch)){
+   if(preferLatest||!branchSelectionManual||!branches.some(b=>b.name===selectedBranch)){
     branchSelectionManual=false;
-    selectedBranch=branches.some(b=>b.name===profile.branch)?profile.branch:(branches[0]?.name||"");
+    selectedBranch=preferLatest
+     ?(branches.find(b=>b.remote)?.name||branches[0]?.name||"")
+     :(branches.some(b=>b.name===profile.branch)?profile.branch:(branches[0]?.name||""));
     saveBranchWorkflowState();
    }
    $("branchSelect").value=selectedBranch;
