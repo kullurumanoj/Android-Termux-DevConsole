@@ -1292,7 +1292,7 @@ def main():
                 datetime: node.dateTime || "",
                 expectedDatetime: new Date(1793700000 * 1000).toISOString()
             })""")
-            assert step3_branch_meta["text"].startswith("Remote branch · Last updated "), step3BranchMeta
+            assert step3_branch_meta["text"].startswith("Remote branch · Last updated "), step3_branch_meta
             assert step3_branch_meta["datetime"] == step3_branch_meta["expectedDatetime"], step3_branch_meta
             expect(mobile.locator("#operationDock")).to_be_hidden()
             expect(mobile.locator("#continue3")).to_be_disabled()
