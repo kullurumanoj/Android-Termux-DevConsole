@@ -325,7 +325,28 @@
    $("branchNotice").textContent="";$("branchNotice").classList.add("hidden");
   }catch(e){$("branchList").textContent=e.message;$("branchNotice").textContent="Unable to read branches. Verify this project is a Git checkout.";$("branchNotice").classList.remove("hidden");if(reload)throw e;}
  }
+ function renderSelectedBranchSummary(){
+  const selected=branches.find(item=>item.name===selectedBranch);
+  const branchTitle=$("syncBranch"),projectTitle=$("syncProject"),updated=$("syncBranchUpdated");
+  if(branchTitle)branchTitle.textContent=selectedBranch||"Select a branch";
+  if(projectTitle)projectTitle.textContent=profile&&profile.name?profile.name:"Project";
+  if(!updated)return;
+  if(!selected){
+   updated.textContent="Last updated timestamp unavailable";
+   updated.removeAttribute("datetime");updated.removeAttribute("title");return;
+  }
+  const timestamp=branchCommitDate(selected.last_commit_at);
+  updated.textContent=(selected.remote?"Remote branch":"Local only")+" · "+branchUpdatedLabel(selected.last_commit_at);
+  if(timestamp){
+   updated.dateTime=timestamp.toISOString();
+   updated.title="Commit timestamp (UTC): "+timestamp.toISOString();
+  }else{
+   updated.removeAttribute("datetime");
+   updated.removeAttribute("title");
+  }
+ }
  function renderBranches(){
+  renderSelectedBranchSummary();
   const title=$("branchRefreshTitle"),copy=title&&title.parentElement?title.parentElement.querySelector(".card-copy"):null;
   if(title&&copy){
    if(branchFetchInProgress){title.textContent="Refreshing remote branches…";copy.textContent="Fetching the latest remote branches. Continue is unavailable until the refresh succeeds."}
