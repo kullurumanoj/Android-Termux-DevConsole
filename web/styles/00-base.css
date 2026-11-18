@@ -386,3 +386,5 @@ body{
 
 
 
+
+.task-elapsed{display:block;margin-top:5px;color:var(--muted);font-size:11px;line-height:1.4;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
