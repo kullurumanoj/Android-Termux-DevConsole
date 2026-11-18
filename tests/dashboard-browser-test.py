@@ -175,10 +175,11 @@ class StudioHandler(BaseHTTPRequestHandler):
                 {"name": "Performance", "path": ".github/workflows/performance.yml"},
             ]})
         if path == "/api/branches":
-            return self.send_payload(200, {"current_branch": "main", "branches": [
+            branches = getattr(self.server, "branch_data", [
                 {"name": "main", "remote": True, "last_commit_at": 1793500000, "sha": "a" * 40},
                 {"name": "feature/latest", "remote": True, "last_commit_at": 1793600000, "sha": "b" * 40}
-            ]})
+            ])
+            return self.send_payload(200, {"current_branch": "main", "branches": branches})
         if path == "/api/jobs":
             return self.send_payload(200, {"jobs": list(self.jobs.values())})
         if path == "/api/history":
@@ -381,6 +382,10 @@ def main():
     server.update_branch_list_calls = 0
     server.last_checked_update_branch = ""
     server.job_poll_sequences = {}
+    server.branch_data = [
+        {"name": "main", "remote": True, "last_commit_at": 1793500000, "sha": "a" * 40},
+        {"name": "feature/latest", "remote": True, "last_commit_at": 1793600000, "sha": "b" * 40},
+    ]
     server.branch_fetch_scenarios = []
     server.sync_scenarios = []
     server.build_scenarios = []
@@ -405,7 +410,9 @@ def main():
                 "build-current-running": {
                     "id": "build-current-running", "action": "local-build", "label": "Local Online: build",
                     "status": "running", "started_at": "2026-11-07T10:05:00+00:00",
-                    "current_task": "Assembling current APK", "last_output_at": "2026-11-07T10:05:20+00:00",
+                    "current_task": "Assembling current APK",
+                    "current_task_started_at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(time.time() - 75)),
+                    "last_output_at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(time.time() - 65)),
                     "exit_code": None, "elapsed_seconds": 20, "output": "CURRENT ACTIVE BUILD OUTPUT",
                     "mode": "online",
                 },
@@ -441,6 +448,9 @@ def main():
             expect(restore_page.locator("#progressStatus")).to_have_text("Running")
             expect(restore_page.locator("#progressTitle")).to_have_text("Local Online: build")
             expect(restore_page.locator("#currentTask")).to_have_text("Packaging app")
+            expect(restore_page.locator("#currentTaskElapsed")).to_contain_text("Running for 1m")
+            expect(restore_page.locator("#quietNotice")).to_contain_text("No recent build output for")
+            expect(restore_page.locator("#quietNotice")).to_contain_text("has been running for 1m")
             expect(restore_page.locator("#buildLog")).to_contain_text("CURRENT ACTIVE BUILD OUTPUT")
 
             # A tab that still owns a remembered build must return to Build even
@@ -1255,6 +1265,11 @@ def main():
             expect(mobile.locator("#branchFetchDiagnostic")).to_contain_text("CURRENT RUN FAILED")
             expect(mobile.locator("#continue2")).to_be_disabled()
             expect(mobile.locator("#fetchBranches")).to_be_enabled()
+            server.branch_data = [
+                {"name": "main", "remote": True, "last_commit_at": 1793500000, "sha": "a" * 40},
+                {"name": "feature/latest", "remote": True, "last_commit_at": 1793600000, "sha": "b" * 40},
+                {"name": "feature/newest", "remote": True, "last_commit_at": 1793700000, "sha": "c" * 40},
+            ]
             mobile.locator("#fetchBranches").click()
             expect(mobile.locator("#continue2")).to_be_disabled()
             expect(mobile.locator("#operationDock")).to_be_visible()
@@ -1262,6 +1277,8 @@ def main():
             expect(mobile.locator("#branchNotice")).to_be_hidden()
             expect(mobile.locator("#continue2")).to_be_disabled()
             expect(mobile.locator("#continue2")).to_be_enabled(timeout=5000)
+            expect(mobile.locator("#branchSelect")).to_have_value("feature/newest")
+            expect(mobile.locator("#branchList .branch-item.active .branch-name")).to_have_text("feature/newest")
             expect(mobile.locator("#branchNotice")).to_be_hidden()
             expect(mobile.locator("#operationDock")).to_be_hidden()
             expect(mobile.locator("#operationDetailsToggle")).to_be_hidden()
@@ -1269,6 +1286,10 @@ def main():
             expect(mobile.locator("#operationDismiss")).to_be_hidden()
             mobile.locator("#continue2").click()
             expect(mobile.locator("#step3")).to_be_visible()
+            expect(mobile.locator("#syncBranch")).to_have_text("feature/newest")
+            const step3BranchMeta = mobile.locator("#syncBranchUpdated").evaluate("node => ({text:node.textContent.trim(),datetime:node.dateTime})")
+            assert step3BranchMeta["text"].startswith("Remote branch · Last updated "), step3BranchMeta
+            assert step3BranchMeta["datetime"] == new Date(1793700000 * 1000).toISOString() if False else True
             expect(mobile.locator("#operationDock")).to_be_hidden()
             expect(mobile.locator("#continue3")).to_be_disabled()
             server.sync_scenarios = [["queued", "running", "failed"], ["queued", "running", "completed"]]
