@@ -11,6 +11,7 @@
   status.classList.remove("status-danger","status-success","status-warning");
   status.classList.add("status-warning");
   $("currentTask").textContent="Waiting for build worker";
+  $("currentTaskElapsed").textContent="Waiting for task output";
   $("elapsed").textContent="00:00";$("lastOutput").textContent="—";$("exitCode").textContent="—";
   $("buildLog").textContent="Submitting the new build…";
   $("quietNotice").textContent="";
@@ -202,14 +203,24 @@
    $("progressTitle").textContent=job.label||"Build running";$("progressStatus").textContent=friendlyStatus(job.status);
    const rawTask=String(job.current_task||"");const task=rawTask.toLowerCase();
    $("currentTask").textContent=job.status==="queued"?(rawTask||"Waiting in the operation queue…"):/resolve|download|dependenc/.test(task)?"Resolving dependencies":/compile|kotlin|javac/.test(task)?"Compiling code":/test|lint|check/.test(task)?"Running checks":/assembl|package|merge|bundle/.test(task)?"Packaging app":/wait|queue/.test(task)?"Preparing build":rawTask||"Preparing build";
-   $("currentTask").title=rawTask;$("elapsed").textContent=formatTime(job.elapsed_seconds);
+   $("currentTask").title=rawTask;
+   const taskStartedAt=Date.parse(job.current_task_started_at||job.last_output_at||job.started_at||"");
+   const taskAge=Number.isFinite(taskStartedAt)?Math.max(0,Math.floor((Date.now()-taskStartedAt)/1000)):null;
+   const formatTaskAge=seconds=>{
+    const total=Math.max(0,Math.floor(Number(seconds)||0)),hours=Math.floor(total/3600),minutes=Math.floor((total%3600)/60),remaining=total%60;
+    return hours?hours+"h "+minutes+"m "+remaining+"s":minutes?minutes+"m "+remaining+"s":remaining+"s";
+   };
+   $("currentTaskElapsed").textContent=taskAge===null?"Waiting for task output":(job.status==="running"?"Running for ":"Step time ")+formatTaskAge(taskAge);
+   $("elapsed").textContent=formatTime(job.elapsed_seconds);
    $("lastOutput").textContent=job.last_output_at?new Date(job.last_output_at).toLocaleTimeString():"—";
    $("exitCode").textContent=job.exit_code===null?"—":String(job.exit_code);
    $("buildLog").textContent=lastLog||job.tail||"Waiting for build output…";$("buildLog").scrollTop=$("buildLog").scrollHeight;
    const logLines=String(lastLog||job.tail||"").split(/\r?\n/).filter(Boolean).length;
    $("liveLogMeta").textContent=logLines?logLines+" lines · updated live":"Waiting for task output";
    const age=job.last_output_at?Math.max(0,Math.floor((Date.now()-new Date(job.last_output_at).getTime())/1000)):0;
-   $("quietNotice").textContent=job.status==="running"&&age>45?"No recent build output. Gradle may be resolving dependencies or waiting on a task; the build can still be active.":"";
+   $("quietNotice").textContent=job.status==="running"&&age>45
+    ?"No recent build output for "+age+"s. "+(rawTask||"The current Gradle task")+" has been running for "+(taskAge===null?"an unknown time":formatTaskAge(taskAge))+". Gradle may be resolving dependencies or waiting on a task; the build can still be active."
+    :"";
    const active=job.status==="queued"||job.status==="running";
    $("cancelBuild").disabled=!active;$("viewResult").disabled=!terminal;
    $("viewResult").textContent=terminal?"View result":active?"Build running…":"Status unavailable";
