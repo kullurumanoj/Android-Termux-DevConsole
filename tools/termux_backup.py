@@ -64,6 +64,7 @@ EXCLUDED_GRADLE_PATHS = {
 }
 EXCLUDED_HOME_PREFIXES = {
     (".local", "state", "android-devconsole", "logs"),
+    (".local", "state", "android-devconsole", "signing-credentials"),
     (".local", "share", "pip", "cache"),
     (".local", "state", "android-devconsole", "restore-transactions"),
     ("tmp",),
@@ -733,6 +734,9 @@ def collect_manifest(packages: list[str], include_dev_environment: bool = True) 
             "Android/Gradle build output directories named build",
             "node_modules, npm/pip caches and Python bytecode caches",
             "DevConsole operation log files",
+        ],
+        "excluded_sensitive_data": [
+            "Remembered DevConsole Release-signing passwords; re-enter them after restoring on a device",
         ],
         "included_user_data": [
             "Termux HOME, projects and Git history",

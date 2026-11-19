@@ -164,3 +164,165 @@ def _safe_job_context(value: object) -> dict:
     return safe
 
 
+
+
+SIGNING_CREDENTIALS_DIRECTORY = "signing-credentials"
+SIGNING_CREDENTIALS_MAX_BYTES = 64 * 1024
+
+
+def _signing_credentials_path(state_root: Path, profile_slug: str) -> Path:
+    if not isinstance(profile_slug, str) or not PROFILE_SLUG_RE.fullmatch(profile_slug):
+        raise ValueError("Select a valid project before managing remembered signing passwords.")
+    return Path(state_root) / SIGNING_CREDENTIALS_DIRECTORY / (profile_slug + ".json")
+
+
+def _signing_keystore_identity(values: dict[str, str]) -> tuple[str, str]:
+    """Bind remembered passwords to the exact configured keystore bytes and alias."""
+    raw_path = values.get("LOCAL_KEYSTORE_PATH", "")
+    alias = values.get("LOCAL_KEY_ALIAS", "").strip()
+    if not raw_path or not alias:
+        raise ValueError("Configure the local Release keystore before remembering its passwords.")
+    keystore = Path(_expand_path(raw_path))
+    if keystore.is_symlink() or not keystore.is_file():
+        raise ValueError("The configured local Release keystore is missing or unsafe. Reconfigure it before remembering passwords.")
+    try:
+        size = keystore.stat().st_size
+    except OSError as exc:
+        raise ValueError("The configured local Release keystore cannot be read.") from exc
+    if size <= 0 or size > MAX_KEYSTORE_BYTES:
+        raise ValueError("The configured local Release keystore has an invalid size.")
+    digest = hashlib.sha256()
+    try:
+        with keystore.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError as exc:
+        raise ValueError("The configured local Release keystore cannot be read.") from exc
+    return digest.hexdigest(), alias
+
+
+def _write_signing_credentials(
+    state_root: Path, profile_slug: str, values: dict[str, str],
+    store_password: str, key_password: str,
+) -> None:
+    """Opt-in device-local storage; never write credentials into project profiles."""
+    if (not isinstance(store_password, str) or not store_password or len(store_password) > 4096
+            or not isinstance(key_password, str) or not key_password or len(key_password) > 4096):
+        raise ValueError("Both Release signing passwords must be non-empty and no longer than 4096 characters.")
+    keystore_sha256, key_alias = _signing_keystore_identity(values)
+    root = Path(state_root)
+    directory = root / SIGNING_CREDENTIALS_DIRECTORY
+    target = _signing_credentials_path(root, profile_slug)
+    if root.is_symlink() or directory.is_symlink() or target.is_symlink():
+        raise OSError("Refusing to save signing passwords through a symbolic link.")
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(root, 0o700)
+    directory.mkdir(mode=0o700, exist_ok=True)
+    os.chmod(directory, 0o700)
+    if target.exists() and not target.is_file():
+        raise OSError("The remembered signing-password file is not a regular file.")
+    payload = {
+        "version": 1,
+        "profile_slug": profile_slug,
+        "keystore_sha256": keystore_sha256,
+        "key_alias": key_alias,
+        "store_password": store_password,
+        "key_password": key_password,
+    }
+    temporary = directory / (".credential-" + uuid.uuid4().hex + ".tmp")
+    descriptor = None
+    try:
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            descriptor = None
+            stream.write(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, target)
+        os.chmod(target, 0o600)
+    except Exception:
+        if descriptor is not None:
+            os.close(descriptor)
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def _read_signing_credentials(
+    state_root: Path, profile_slug: str, values: dict[str, str],
+) -> dict[str, str] | None:
+    """Return secrets only to the build handler after confirming the signing identity."""
+    root = Path(state_root)
+    if root.is_symlink():
+        return None
+    path = _signing_credentials_path(root, profile_slug)
+    directory = path.parent
+    if directory.is_symlink() or path.is_symlink() or not path.is_file():
+        return None
+    try:
+        if path.stat().st_size > SIGNING_CREDENTIALS_MAX_BYTES:
+            _delete_signing_credentials(state_root, profile_slug)
+            return None
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        _delete_signing_credentials(state_root, profile_slug)
+        return None
+    if (not isinstance(payload, dict) or payload.get("version") != 1
+            or payload.get("profile_slug") != profile_slug
+            or not isinstance(payload.get("store_password"), str) or not payload["store_password"]
+            or len(payload["store_password"]) > 4096
+            or not isinstance(payload.get("key_password"), str) or not payload["key_password"]
+            or len(payload["key_password"]) > 4096):
+        _delete_signing_credentials(state_root, profile_slug)
+        return None
+    try:
+        current_sha256, current_alias = _signing_keystore_identity(values)
+    except ValueError:
+        _delete_signing_credentials(state_root, profile_slug)
+        return None
+    if payload.get("keystore_sha256") != current_sha256 or payload.get("key_alias") != current_alias:
+        _delete_signing_credentials(state_root, profile_slug)
+        return None
+    return {
+        "store_password": payload["store_password"],
+        "key_password": payload["key_password"],
+    }
+
+
+def _has_signing_credentials(state_root: Path, profile_slug: str) -> bool:
+    """Expose availability only; never return a password or inspect secret contents for the UI."""
+    try:
+        root = Path(state_root)
+        if root.is_symlink():
+            return False
+        path = _signing_credentials_path(root, profile_slug)
+        if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
+            return False
+        if path.stat().st_size > SIGNING_CREDENTIALS_MAX_BYTES:
+            return False
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        return (
+            isinstance(payload, dict) and payload.get("version") == 1
+            and payload.get("profile_slug") == profile_slug
+            and isinstance(payload.get("store_password"), str) and bool(payload["store_password"])
+            and isinstance(payload.get("key_password"), str) and bool(payload["key_password"])
+        )
+    except (OSError, UnicodeError, ValueError, json.JSONDecodeError):
+        return False
+
+
+def _delete_signing_credentials(state_root: Path, profile_slug: str) -> bool:
+    root = Path(state_root)
+    if root.is_symlink():
+        raise OSError("Refusing to remove remembered signing passwords through a symbolic link.")
+    path = _signing_credentials_path(root, profile_slug)
+    if path.parent.is_symlink() or path.is_symlink():
+        raise OSError("Refusing to remove remembered signing passwords through a symbolic link.")
+    try:
+        path.unlink()
+        return True
+    except FileNotFoundError:
+        return False

@@ -1,6 +1,32 @@
     def do_POST(self):
         path=urlparse(self.path).path
         if not self._authorized(): self._json(403,{"error":"Local dashboard authorization failed. Reload the page."}); return
+        if path == "/api/signing-credentials/forget":
+            try:
+                payload = self._body_json(4096)
+                if payload != {}:
+                    raise ValueError("This action does not accept input values.")
+                profile_slug = self._requested_profile_slug()
+                state, _values, _profile_path = self._profile_or_error(profile_slug)
+                slug = state["slug"]
+                with JOB_START_LOCK:
+                    with JOBS_LOCK:
+                        active_release = next((
+                            job for job in JOBS.values()
+                            if job.get("action") == "local-build"
+                            and job.get("status") in ("queued", "running")
+                            and _safe_job_context(job.get("context", {})).get("profile_slug") == slug
+                            and _safe_job_context(job.get("context", {})).get("task") == "release"
+                        ), None)
+                    if active_release:
+                        raise OperationBusyError("A local Release build is active. Forget saved signing passwords after it finishes.")
+                    removed = _delete_signing_credentials(self.server.state_root, slug)
+                self._json(200, {"removed": removed})
+            except OperationBusyError as exc:
+                self._json(409, {"error": str(exc)})
+            except (ValueError, OSError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
         if path == "/api/backup/delete":
             try:
                 payload = self._body_json(4096)
@@ -346,6 +372,7 @@
                                 f"{label} is still {blocker['status']}. Finish the conflicting operation before removing this project.",
                                 self._public_blocker(blocker),
                             )
+                        _delete_signing_credentials(self.server.state_root, slug)
                         result = _remove_project_profile(self.server.config_root, slug)
                 self._json(200, {
                     "removed": True,
@@ -478,13 +505,18 @@
             return
         if path=="/api/build":
             try:
-                payload=self._body_json(8192); task=payload.get("task","build"); mode=payload.get("mode","online")
+                payload=self._body_json(32 * 1024); task=payload.get("task","build"); mode=payload.get("mode","online")
                 branch=payload.get("branch",""); workflow=payload.get("workflow",""); inputs=payload.get("inputs",[])
                 if task not in ("build","validate","release"): raise ValueError("Choose a valid build task.")
                 if mode not in ("offline","online","github"): raise ValueError("Choose Local Offline, Local Online or GitHub Actions.")
                 if not isinstance(inputs,list) or len(inputs)>3 or any(not isinstance(v,str) or len(v)>4096 or "\n" in v or "\r" in v for v in inputs):
                     raise ValueError("Invalid build input.")
                 state,values,_=self._profile_or_error(profile_slug)
+                remember_signing_credentials = payload.get("remember_signing_credentials") is True
+                if remember_signing_credentials and not (
+                    task == "release" and mode != "github" and state.get("signing_mode") == "local"
+                ):
+                    raise ValueError("Remembered passwords are available only for local Release signing.")
                 expected_signer = str(values.get("RELEASE_EXPECTED_SIGNER_SHA256", "")).replace(":", "").strip().lower()
                 if expected_signer and not re.fullmatch(r"[0-9a-f]{64}", expected_signer):
                     raise ValueError("RELEASE_EXPECTED_SIGNER_SHA256 must be a SHA-256 certificate fingerprint with exactly 64 hexadecimal characters (colons are optional).")
@@ -534,9 +566,23 @@
                         context=history_context, lock_scope="project",
                         queue_if_busy=payload.get("queue_when_busy") is True)
                 else:
-                    if task=="release" and state["signing_mode"]=="local" and len(inputs)!=2:
-                        raise ValueError("Enter both release signing passwords in the secure prompt.")
-                    if task!="release": inputs=[]
+                    if task == "release" and state["signing_mode"] == "local":
+                        if len(inputs) == 0:
+                            saved_credentials = _read_signing_credentials(self.server.state_root, state["slug"], values)
+                            if not saved_credentials:
+                                raise ValueError("No usable remembered signing passwords were found for this keystore. Enter both passwords again.")
+                            inputs = [saved_credentials["store_password"], saved_credentials["key_password"]]
+                        elif len(inputs) == 2:
+                            if remember_signing_credentials:
+                                _write_signing_credentials(
+                                    self.server.state_root, state["slug"], values, inputs[0], inputs[1]
+                                )
+                            else:
+                                _delete_signing_credentials(self.server.state_root, state["slug"])
+                        else:
+                            raise ValueError("Enter both Release signing passwords or choose the saved passwords.")
+                    elif task != "release":
+                        inputs = []
                     input_blob="".join(value+"\n" for value in inputs)
                     history_context = {
                         "profile_slug": state["slug"], "profile_name": state["name"],
@@ -709,6 +755,8 @@
             except ValueError as exc:
                 self._json(400, {"error": str(exc)}); return
             context = {"profile_slug": state["slug"], "profile_name": state["name"]}
+            if action in ("localkey", "createkey"):
+                _delete_signing_credentials(self.server.state_root, state["slug"])
         if action in ("backup-local", "backup-github", "restore-local", "restore-github", "profile", "selftest"):
             lock_scope, lock_key = "global", ""
         elif action in ("fileshare", "doctor-toolchain"):

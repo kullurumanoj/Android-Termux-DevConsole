@@ -11,7 +11,8 @@
                                   "local_backup_management", "project_aware_jdk",
                                  "jdk_manager_self_repair", "termux_jdk_auto_install",
                                  "shared_storage_backup_locations", "portable_studio_preferences",
-                                 "measurable_backup_restore_progress", "operation_scoped_locking",
+                                 "measurable_backup_restore_progress", "remembered_local_signing_credentials",
+                                 "operation_scoped_locking",
                                  "queued_job_admission", "client_diagnostics", "diagnostics_bundle"],
                 "active_project_jobs": active_jobs,
             }); return
@@ -159,6 +160,7 @@
             state = _profile_state(self.server.config_root, profile_slug)
             if profile_slug and not state["slug"]:
                 self._json(404, {"error": "The selected project profile no longer exists."}); return
+            state["remembered_signing_credentials"] = bool(state.get("slug")) and _has_signing_credentials(self.server.state_root, state["slug"])
             self._json(200,{"profile":state,"port":self.server.server_port}); return
         if path=="/api/jdk":
             try:

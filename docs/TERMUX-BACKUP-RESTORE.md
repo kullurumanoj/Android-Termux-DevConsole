@@ -7,7 +7,7 @@ DevConsole provides manual, encrypted, portable snapshots of the Termux workspac
 The default full snapshot includes:
 
 - Termux HOME: projects, Git repositories and history, scripts, shell configuration, virtual environments, profiles and user configuration.
-- GitHub CLI configuration, SSH configuration and private keys, and DevConsole signing keystores/configuration stored in HOME.
+- GitHub CLI configuration, SSH configuration and private keys, and DevConsole signing keystores/configuration stored in HOME. Remembered Release-signing passwords are deliberately excluded; they are not carried to a fresh Termux installation or another device.
 - DevConsole Studio preferences: theme, selected project, saved branch choices, per-project Debug/Release preference, last workspace screen and preferred backup folder.
 - Manual Termux package inventory and a recorded package/version inventory. Fresh Termux package-manager databases are never copied.
 - Termux configuration under $PREFIX/etc, including repository configuration, while apt package lists, archives and dpkg state remain excluded.

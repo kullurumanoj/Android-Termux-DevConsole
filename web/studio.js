@@ -1696,7 +1696,7 @@ function formatBytes(bytes){
   renderProject();
   return accepted;
  }
- async function startBuild(inputs){
+ async function startBuild(inputs,rememberSigningCredentials=false){
   if(buildSubmitting||(activeJob&&!jobDone))return null;
   if(hasStartedBuild()&&!buildRetryRequested)throw new Error("This workflow has already started. Use Build Again to retry the same configuration.");
   buildRetryRequested=false;
@@ -1736,8 +1736,11 @@ function formatBytes(bytes){
    $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
    try{
     if(task==="build"||task==="release"){lastBuildTask=task;saveBuildPreference(selectedProfileSlug,task);}
-    const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[],signing_consent:!!localSigningConsent},"build");
+    const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[],signing_consent:!!localSigningConsent,remember_signing_credentials:!!rememberSigningCredentials},"build");
     if(job.status==="missing")return job;
+    if(task==="release"&&executionMode!=="github"&&profile){
+     profile.remembered_signing_credentials=!(inputs&&inputs.length===2&&!rememberSigningCredentials);
+    }
     $("progressTitle").textContent=job.status==="completed"?"Build completed":job.status==="cancelled"?"Build cancelled":job.status==="failed"?"Build failed":"Build ended · "+job.status;
     $("viewResult").disabled=false;return job;
    }catch(error){
@@ -2973,16 +2976,61 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    }catch(error){feedback.textContent=error.message;notify(error.message,"error");}
    finally{button.disabled=false;}
   };
+  function setReleaseSigningPasswordMode(){
+   const useSaved=$("useSavedSigning").checked;
+   $("releasePasswordFields").classList.toggle("hidden",useSaved);
+   $("releaseStore").disabled=useSaved;$("releaseKey").disabled=useSaved;
+   $("releaseStore").required=!useSaved;$("releaseKey").required=!useSaved;
+  }
+  function openReleaseSigningDialog(){
+   const hasSaved=!!(profile&&profile.remembered_signing_credentials);
+   $("savedSigningNotice").classList.toggle("hidden",!hasSaved);
+   $("useSavedSigningRow").classList.toggle("hidden",!hasSaved);
+   $("useSavedSigning").checked=hasSaved;
+   $("rememberSigning").checked=false;
+   $("releaseStore").value="";$("releaseKey").value="";
+   $("forgetSavedSigning").classList.toggle("hidden",!hasSaved);
+   setReleaseSigningPasswordMode();
+   $("releaseDialog").showModal();
+  }
+  $("useSavedSigning").onchange=setReleaseSigningPasswordMode;
+  $("releaseDialog").addEventListener("close",()=>{
+   $("releaseStore").value="";$("releaseKey").value="";
+  });
+  $("forgetSavedSigning").onclick=async()=>{
+   const button=$("forgetSavedSigning");button.disabled=true;
+   try{
+    await api("/api/signing-credentials/forget",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({})});
+    if(profile)profile.remembered_signing_credentials=false;
+    $("savedSigningNotice").classList.add("hidden");
+    $("useSavedSigningRow").classList.add("hidden");$("useSavedSigning").checked=false;
+    $("forgetSavedSigning").classList.add("hidden");$("rememberSigning").checked=false;
+    setReleaseSigningPasswordMode();
+    notify("Saved signing passwords forgotten on this device.","success");
+   }catch(error){notify(error.message,"error");}
+   finally{button.disabled=false;}
+  };
   $("createReleaseKey").onclick=()=>createNewReleaseKeystore().catch(e=>{$("createReleaseKeyFeedback").textContent=e.message;notify(e.message,"error");});
   $("saveReleaseKeyToDevice").onclick=()=>exportReleaseKeystore().catch(e=>notify(e.message,"error"));
   $("useLocalReleaseSigning").onclick=()=>enableLocalReleaseSigning().catch(e=>notify(e.message));
   $("replaceReleaseKey").onclick=()=>{editingReleaseKey=true;renderReleaseSigning();};
   $("syncSource").onclick=async()=>{try{await prepareSource();}catch(e){$("syncFeedback").textContent=e.message;notify(e.message);}};
-  $("startBuild").onclick=async()=>{if($("buildKind").value==="release"&&profile.signing_mode==="local"){$("releaseDialog").showModal();return;}try{await startBuild([]);}catch(e){notify(e.message);}};
+  $("startBuild").onclick=async()=>{if($("buildKind").value==="release"&&profile.signing_mode==="local"){openReleaseSigningDialog();return;}try{await startBuild([]);}catch(e){notify(e.message);}};
   $("releaseForm").onsubmit=async event=>{
-   event.preventDefault();const store=$("releaseStore").value,key=$("releaseKey").value;
+   event.preventDefault();
+   const useSaved=$("useSavedSigningRow").classList.contains("hidden")?false:$("useSavedSigning").checked;
+   const store=$("releaseStore").value,key=$("releaseKey").value;
+   const remember=!useSaved&&$("rememberSigning").checked;
+   const inputs=useSaved?[]:[store,key];
    $("releaseDialog").close();$("releaseStore").value="";$("releaseKey").value="";
-   try{await startBuild([store,key]);}catch(e){notify(e.message);}
+   try{await startBuild(inputs,remember);}catch(e){
+    if(useSaved&&e.message.includes("No usable remembered signing passwords")){
+     if(profile)profile.remembered_signing_credentials=false;
+     notify("The saved passwords no longer match this keystore. Enter them again.","warning");
+     openReleaseSigningDialog();return;
+    }
+    notify(e.message);
+   }
   };
   $("cancelRelease").onclick=()=>$("releaseDialog").close();$("cancelBuild").onclick=cancelBuild;
   $("copyLiveLog").onclick=()=>{lastLog=$("buildLog").textContent;copyLogs().catch(e=>notify(e.message));};

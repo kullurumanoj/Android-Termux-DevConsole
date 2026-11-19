@@ -312,6 +312,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
                     "jdk_manager_self_repair", "termux_jdk_auto_install",
                     "operation_scoped_locking", "queued_job_admission",
                     "client_diagnostics", "diagnostics_bundle",
+                    "remembered_local_signing_credentials",
                 }.issubset(set(health_payload["capabilities"]))
                 break
             except Exception:

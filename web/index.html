@@ -529,9 +529,15 @@
 </dialog>
 <dialog class="modal confirm-modal" id="confirmDialog" aria-labelledby="confirmTitle"><form method="dialog"><div class="confirm-eyebrow">Confirm action</div><h3 id="confirmTitle">Continue?</h3><p id="confirmMessage"></p><div class="modal-actions"><button value="cancel" class="btn secondary">Cancel</button><button id="confirmAccept" value="confirm" class="btn green">Continue</button></div></form></dialog>
 <dialog class="modal" id="releaseDialog" aria-labelledby="releaseDialogTitle" aria-describedby="releaseDialogDescription"><form id="releaseForm">
- <h3 id="releaseDialogTitle">Release signing passwords</h3><p id="releaseDialogDescription">These are passed to the local Termux process through standard input and are not saved in a profile or log.</p>
- <label class="section-label" for="releaseStore">Keystore password</label><input class="field" id="releaseStore" type="password" autocomplete="new-password" required>
- <label class="section-label" for="releaseKey">Private-key password</label><input class="field" id="releaseKey" type="password" autocomplete="new-password" required>
+ <h3 id="releaseDialogTitle">Release signing passwords</h3><p id="releaseDialogDescription">Passwords are passed to Termux for this build. Saving them is optional and applies only to this project on this phone.</p>
+ <div class="notice ok hidden" id="savedSigningNotice">Passwords are saved for this project on this phone. They are read only by Termux and are never sent back to the browser.</div>
+ <label class="check-row hidden" id="useSavedSigningRow"><input id="useSavedSigning" type="checkbox"><span><strong>Use saved passwords</strong><small>Use the credentials stored for this project's current keystore.</small></span></label>
+ <div id="releasePasswordFields">
+  <label class="section-label" for="releaseStore">Keystore password</label><input class="field" id="releaseStore" type="password" autocomplete="current-password" required>
+  <label class="section-label" for="releaseKey">Private-key password</label><input class="field" id="releaseKey" type="password" autocomplete="current-password" required>
+  <label class="check-row" id="rememberSigningRow"><input id="rememberSigning" type="checkbox"><span><strong>Remember these passwords on this phone</strong><small>Stored in Termux app-private storage with file permissions. They are not separately encrypted and are excluded from backups. Anyone with root access or access to your unlocked Termux data may be able to read them.</small></span></label>
+ </div>
+ <div class="modal-actions"><button type="button" class="btn ghost small hidden" id="forgetSavedSigning">Forget saved passwords</button></div>
  <div class="modal-actions"><button type="button" class="btn secondary" id="cancelRelease">Cancel</button><button type="submit" class="btn green">Continue</button></div>
 </form></dialog>
 <script src="/studio.js" defer></script>
