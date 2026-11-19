@@ -2984,7 +2984,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   }
   function openReleaseSigningDialog(){
    const hasSaved=!!(profile&&profile.remembered_signing_credentials);
-   $("releaseSavedNotice").classList.toggle("hidden",!hasSaved);
+   $("savedSigningNotice").classList.toggle("hidden",!hasSaved);
    $("useSavedSigningRow").classList.toggle("hidden",!hasSaved);
    $("useSavedSigning").checked=hasSaved;
    $("rememberSigning").checked=false;
@@ -3002,7 +3002,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
    try{
     await api("/api/signing-credentials/forget",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({})});
     if(profile)profile.remembered_signing_credentials=false;
-    $("releaseSavedNotice").classList.add("hidden");
+    $("savedSigningNotice").classList.add("hidden");
     $("useSavedSigningRow").classList.add("hidden");$("useSavedSigning").checked=false;
     $("forgetSavedSigning").classList.add("hidden");$("rememberSigning").checked=false;
     setReleaseSigningPasswordMode();
