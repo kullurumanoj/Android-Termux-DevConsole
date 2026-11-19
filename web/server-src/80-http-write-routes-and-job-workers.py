@@ -3,6 +3,9 @@
         if not self._authorized(): self._json(403,{"error":"Local dashboard authorization failed. Reload the page."}); return
         if path == "/api/signing-credentials/forget":
             try:
+                payload = self._body_json(4096)
+                if payload != {}:
+                    raise ValueError("This action does not accept input values.")
                 profile_slug = self._requested_profile_slug()
                 state, _values, _profile_path = self._profile_or_error(profile_slug)
                 slug = state["slug"]
@@ -502,7 +505,7 @@
             return
         if path=="/api/build":
             try:
-                payload=self._body_json(8192); task=payload.get("task","build"); mode=payload.get("mode","online")
+                payload=self._body_json(32 * 1024); task=payload.get("task","build"); mode=payload.get("mode","online")
                 branch=payload.get("branch",""); workflow=payload.get("workflow",""); inputs=payload.get("inputs",[])
                 if task not in ("build","validate","release"): raise ValueError("Choose a valid build task.")
                 if mode not in ("offline","online","github"): raise ValueError("Choose Local Offline, Local Online or GitHub Actions.")
