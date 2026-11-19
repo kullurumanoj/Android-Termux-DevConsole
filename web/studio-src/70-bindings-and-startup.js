@@ -113,6 +113,9 @@
    $("releaseDialog").showModal();
   }
   $("useSavedSigning").onchange=setReleaseSigningPasswordMode;
+  $("releaseDialog").addEventListener("close",()=>{
+   $("releaseStore").value="";$("releaseKey").value="";
+  });
   $("forgetSavedSigning").onclick=async()=>{
    const button=$("forgetSavedSigning");button.disabled=true;
    try{
