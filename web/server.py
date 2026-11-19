@@ -516,6 +516,159 @@ def _safe_job_context(value: object) -> dict:
     return safe
 
 
+
+
+SIGNING_CREDENTIALS_DIRECTORY = "signing-credentials"
+SIGNING_CREDENTIALS_MAX_BYTES = 64 * 1024
+
+
+def _signing_credentials_path(state_root: Path, profile_slug: str) -> Path:
+    if not isinstance(profile_slug, str) or not PROFILE_SLUG_RE.fullmatch(profile_slug):
+        raise ValueError("Select a valid project before managing remembered signing passwords.")
+    return Path(state_root) / SIGNING_CREDENTIALS_DIRECTORY / (profile_slug + ".json")
+
+
+def _signing_keystore_identity(values: dict[str, str]) -> tuple[str, str]:
+    """Bind remembered passwords to the exact configured keystore bytes and alias."""
+    raw_path = values.get("LOCAL_KEYSTORE_PATH", "")
+    alias = values.get("LOCAL_KEY_ALIAS", "").strip()
+    if not raw_path or not alias:
+        raise ValueError("Configure the local Release keystore before remembering its passwords.")
+    keystore = Path(_expand_path(raw_path))
+    if keystore.is_symlink() or not keystore.is_file():
+        raise ValueError("The configured local Release keystore is missing or unsafe. Reconfigure it before remembering passwords.")
+    try:
+        size = keystore.stat().st_size
+    except OSError as exc:
+        raise ValueError("The configured local Release keystore cannot be read.") from exc
+    if size <= 0 or size > MAX_KEYSTORE_BYTES:
+        raise ValueError("The configured local Release keystore has an invalid size.")
+    digest = hashlib.sha256()
+    try:
+        with keystore.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError as exc:
+        raise ValueError("The configured local Release keystore cannot be read.") from exc
+    return digest.hexdigest(), alias
+
+
+def _write_signing_credentials(
+    state_root: Path, profile_slug: str, values: dict[str, str],
+    store_password: str, key_password: str,
+) -> None:
+    """Opt-in device-local storage; never write credentials into project profiles."""
+    if (not isinstance(store_password, str) or not store_password or len(store_password) > 4096
+            or not isinstance(key_password, str) or not key_password or len(key_password) > 4096):
+        raise ValueError("Both Release signing passwords must be non-empty and no longer than 4096 characters.")
+    keystore_sha256, key_alias = _signing_keystore_identity(values)
+    root = Path(state_root)
+    directory = root / SIGNING_CREDENTIALS_DIRECTORY
+    target = _signing_credentials_path(root, profile_slug)
+    if root.is_symlink() or directory.is_symlink() or target.is_symlink():
+        raise OSError("Refusing to save signing passwords through a symbolic link.")
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(root, 0o700)
+    directory.mkdir(mode=0o700, exist_ok=True)
+    os.chmod(directory, 0o700)
+    if target.exists() and not target.is_file():
+        raise OSError("The remembered signing-password file is not a regular file.")
+    payload = {
+        "version": 1,
+        "profile_slug": profile_slug,
+        "keystore_sha256": keystore_sha256,
+        "key_alias": key_alias,
+        "store_password": store_password,
+        "key_password": key_password,
+    }
+    temporary = directory / (".credential-" + uuid.uuid4().hex + ".tmp")
+    descriptor = None
+    try:
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            descriptor = None
+            stream.write(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, target)
+        os.chmod(target, 0o600)
+    except Exception:
+        if descriptor is not None:
+            os.close(descriptor)
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def _read_signing_credentials(
+    state_root: Path, profile_slug: str, values: dict[str, str],
+) -> dict[str, str] | None:
+    """Return secrets only to the build handler after confirming the signing identity."""
+    path = _signing_credentials_path(state_root, profile_slug)
+    directory = path.parent
+    if directory.is_symlink() or path.is_symlink() or not path.is_file():
+        return None
+    try:
+        if path.stat().st_size > SIGNING_CREDENTIALS_MAX_BYTES:
+            _delete_signing_credentials(state_root, profile_slug)
+            return None
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        _delete_signing_credentials(state_root, profile_slug)
+        return None
+    if (not isinstance(payload, dict) or payload.get("version") != 1
+            or payload.get("profile_slug") != profile_slug
+            or not isinstance(payload.get("store_password"), str) or not payload["store_password"]
+            or len(payload["store_password"]) > 4096
+            or not isinstance(payload.get("key_password"), str) or not payload["key_password"]
+            or len(payload["key_password"]) > 4096):
+        _delete_signing_credentials(state_root, profile_slug)
+        return None
+    try:
+        current_sha256, current_alias = _signing_keystore_identity(values)
+    except ValueError:
+        _delete_signing_credentials(state_root, profile_slug)
+        return None
+    if payload.get("keystore_sha256") != current_sha256 or payload.get("key_alias") != current_alias:
+        _delete_signing_credentials(state_root, profile_slug)
+        return None
+    return {
+        "store_password": payload["store_password"],
+        "key_password": payload["key_password"],
+    }
+
+
+def _has_signing_credentials(state_root: Path, profile_slug: str) -> bool:
+    """Expose availability only; never return a password or inspect secret contents for the UI."""
+    try:
+        path = _signing_credentials_path(state_root, profile_slug)
+        if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
+            return False
+        if path.stat().st_size > SIGNING_CREDENTIALS_MAX_BYTES:
+            return False
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        return (
+            isinstance(payload, dict) and payload.get("version") == 1
+            and payload.get("profile_slug") == profile_slug
+            and isinstance(payload.get("store_password"), str) and bool(payload["store_password"])
+            and isinstance(payload.get("key_password"), str) and bool(payload["key_password"])
+        )
+    except (OSError, UnicodeError, ValueError, json.JSONDecodeError):
+        return False
+
+
+def _delete_signing_credentials(state_root: Path, profile_slug: str) -> bool:
+    path = _signing_credentials_path(state_root, profile_slug)
+    if path.parent.is_symlink() or path.is_symlink():
+        raise OSError("Refusing to remove remembered signing passwords through a symbolic link.")
+    try:
+        path.unlink()
+        return True
+    except FileNotFoundError:
+        return False
 def _safe_artifact_relative_path(value: object) -> bool:
     """Accept only relative output paths contained by the selected build worktree."""
     if not isinstance(value, str) or not value or len(value) > 300 or "\\" in value or "\x00" in value:
@@ -2186,7 +2339,8 @@ class Handler(BaseHTTPRequestHandler):
                                   "local_backup_management", "project_aware_jdk",
                                  "jdk_manager_self_repair", "termux_jdk_auto_install",
                                  "shared_storage_backup_locations", "portable_studio_preferences",
-                                 "measurable_backup_restore_progress", "operation_scoped_locking",
+                                 "measurable_backup_restore_progress", "remembered_local_signing_credentials",
+                                 "operation_scoped_locking",
                                  "queued_job_admission", "client_diagnostics", "diagnostics_bundle"],
                 "active_project_jobs": active_jobs,
             }); return
@@ -2334,6 +2488,7 @@ class Handler(BaseHTTPRequestHandler):
             state = _profile_state(self.server.config_root, profile_slug)
             if profile_slug and not state["slug"]:
                 self._json(404, {"error": "The selected project profile no longer exists."}); return
+            state["remembered_signing_credentials"] = bool(state.get("slug")) and _has_signing_credentials(self.server.state_root, state["slug"])
             self._json(200,{"profile":state,"port":self.server.server_port}); return
         if path=="/api/jdk":
             try:
@@ -2613,6 +2768,29 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path=urlparse(self.path).path
         if not self._authorized(): self._json(403,{"error":"Local dashboard authorization failed. Reload the page."}); return
+        if path == "/api/signing-credentials/forget":
+            try:
+                profile_slug = self._requested_profile_slug()
+                state, _values, _profile_path = self._profile_or_error(profile_slug)
+                slug = state["slug"]
+                with JOB_START_LOCK:
+                    with JOBS_LOCK:
+                        active_release = next((
+                            job for job in JOBS.values()
+                            if job.get("action") == "local-build"
+                            and job.get("status") in ("queued", "running")
+                            and _safe_job_context(job.get("context", {})).get("profile_slug") == slug
+                            and _safe_job_context(job.get("context", {})).get("task") == "release"
+                        ), None)
+                    if active_release:
+                        raise OperationBusyError("A local Release build is active. Forget saved signing passwords after it finishes.")
+                    removed = _delete_signing_credentials(self.server.state_root, slug)
+                self._json(200, {"removed": removed})
+            except OperationBusyError as exc:
+                self._json(409, {"error": str(exc)})
+            except (ValueError, OSError) as exc:
+                self._json(400, {"error": str(exc)})
+            return
         if path == "/api/backup/delete":
             try:
                 payload = self._body_json(4096)
@@ -2958,6 +3136,7 @@ class Handler(BaseHTTPRequestHandler):
                                 f"{label} is still {blocker['status']}. Finish the conflicting operation before removing this project.",
                                 self._public_blocker(blocker),
                             )
+                        _delete_signing_credentials(self.server.state_root, slug)
                         result = _remove_project_profile(self.server.config_root, slug)
                 self._json(200, {
                     "removed": True,
@@ -3097,6 +3276,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(inputs,list) or len(inputs)>3 or any(not isinstance(v,str) or len(v)>4096 or "\n" in v or "\r" in v for v in inputs):
                     raise ValueError("Invalid build input.")
                 state,values,_=self._profile_or_error(profile_slug)
+                remember_signing_credentials = payload.get("remember_signing_credentials") is True
+                if remember_signing_credentials and not (
+                    task == "release" and mode != "github" and state.get("signing_mode") == "local"
+                ):
+                    raise ValueError("Remembered passwords are available only for local Release signing.")
                 expected_signer = str(values.get("RELEASE_EXPECTED_SIGNER_SHA256", "")).replace(":", "").strip().lower()
                 if expected_signer and not re.fullmatch(r"[0-9a-f]{64}", expected_signer):
                     raise ValueError("RELEASE_EXPECTED_SIGNER_SHA256 must be a SHA-256 certificate fingerprint with exactly 64 hexadecimal characters (colons are optional).")
@@ -3146,9 +3330,23 @@ class Handler(BaseHTTPRequestHandler):
                         context=history_context, lock_scope="project",
                         queue_if_busy=payload.get("queue_when_busy") is True)
                 else:
-                    if task=="release" and state["signing_mode"]=="local" and len(inputs)!=2:
-                        raise ValueError("Enter both release signing passwords in the secure prompt.")
-                    if task!="release": inputs=[]
+                    if task == "release" and state["signing_mode"] == "local":
+                        if len(inputs) == 0:
+                            saved_credentials = _read_signing_credentials(self.server.state_root, state["slug"], values)
+                            if not saved_credentials:
+                                raise ValueError("No usable remembered signing passwords were found for this keystore. Enter both passwords again.")
+                            inputs = [saved_credentials["store_password"], saved_credentials["key_password"]]
+                        elif len(inputs) == 2:
+                            if remember_signing_credentials:
+                                _write_signing_credentials(
+                                    self.server.state_root, state["slug"], values, inputs[0], inputs[1]
+                                )
+                            else:
+                                _delete_signing_credentials(self.server.state_root, state["slug"])
+                        else:
+                            raise ValueError("Enter both Release signing passwords or choose the saved passwords.")
+                    elif task != "release":
+                        inputs = []
                     input_blob="".join(value+"\n" for value in inputs)
                     history_context = {
                         "profile_slug": state["slug"], "profile_name": state["name"],
@@ -3321,6 +3519,8 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 self._json(400, {"error": str(exc)}); return
             context = {"profile_slug": state["slug"], "profile_name": state["name"]}
+            if action in ("localkey", "createkey"):
+                _delete_signing_credentials(self.server.state_root, state["slug"])
         if action in ("backup-local", "backup-github", "restore-local", "restore-github", "profile", "selftest"):
             lock_scope, lock_key = "global", ""
         elif action in ("fileshare", "doctor-toolchain"):
