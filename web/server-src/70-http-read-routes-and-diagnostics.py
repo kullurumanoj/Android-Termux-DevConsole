@@ -159,6 +159,7 @@
             state = _profile_state(self.server.config_root, profile_slug)
             if profile_slug and not state["slug"]:
                 self._json(404, {"error": "The selected project profile no longer exists."}); return
+            state["remembered_signing_credentials"] = bool(state.get("slug")) and _has_signing_credentials(self.server.state_root, state["slug"])
             self._json(200,{"profile":state,"port":self.server.server_port}); return
         if path=="/api/jdk":
             try:
