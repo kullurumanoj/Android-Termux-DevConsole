@@ -167,7 +167,7 @@ def _safe_job_context(value: object) -> dict:
 
 
 SIGNING_CREDENTIALS_DIRECTORY = "signing-credentials"
-SIGNING_CREDENTIALS_MAX_BYTES = 16 * 1024
+SIGNING_CREDENTIALS_MAX_BYTES = 64 * 1024
 
 
 def _signing_credentials_path(state_root: Path, profile_slug: str) -> Path:
@@ -235,7 +235,7 @@ def _write_signing_credentials(
         descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
             descriptor = None
-            stream.write(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\\n")
+            stream.write(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n")
             stream.flush()
             os.fsync(stream.fileno())
         os.chmod(temporary, 0o600)
