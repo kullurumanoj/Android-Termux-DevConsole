@@ -139,7 +139,14 @@
    const remember=!useSaved&&$("rememberSigning").checked;
    const inputs=useSaved?[]:[store,key];
    $("releaseDialog").close();$("releaseStore").value="";$("releaseKey").value="";
-   try{await startBuild(inputs,remember);}catch(e){notify(e.message);}
+   try{await startBuild(inputs,remember);}catch(e){
+    if(useSaved&&e.message.includes("No usable remembered signing passwords")){
+     if(profile)profile.remembered_signing_credentials=false;
+     notify("The saved passwords no longer match this keystore. Enter them again.","warning");
+     openReleaseSigningDialog();return;
+    }
+    notify(e.message);
+   }
   };
   $("cancelRelease").onclick=()=>$("releaseDialog").close();$("cancelBuild").onclick=cancelBuild;
   $("copyLiveLog").onclick=()=>{lastLog=$("buildLog").textContent;copyLogs().catch(e=>notify(e.message));};
