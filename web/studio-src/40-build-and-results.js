@@ -139,7 +139,7 @@
   renderProject();
   return accepted;
  }
- async function startBuild(inputs){
+ async function startBuild(inputs,rememberSigningCredentials=false){
   if(buildSubmitting||(activeJob&&!jobDone))return null;
   if(hasStartedBuild()&&!buildRetryRequested)throw new Error("This workflow has already started. Use Build Again to retry the same configuration.");
   buildRetryRequested=false;
@@ -179,8 +179,11 @@
    $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
    try{
     if(task==="build"||task==="release"){lastBuildTask=task;saveBuildPreference(selectedProfileSlug,task);}
-    const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[],signing_consent:!!localSigningConsent},"build");
+    const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[],signing_consent:!!localSigningConsent,remember_signing_credentials:!!rememberSigningCredentials},"build");
     if(job.status==="missing")return job;
+    if(task==="release"&&executionMode!=="github"&&profile){
+     profile.remembered_signing_credentials=!(inputs&&inputs.length===2&&!rememberSigningCredentials);
+    }
     $("progressTitle").textContent=job.status==="completed"?"Build completed":job.status==="cancelled"?"Build cancelled":job.status==="failed"?"Build failed":"Build ended · "+job.status;
     $("viewResult").disabled=false;return job;
    }catch(error){
