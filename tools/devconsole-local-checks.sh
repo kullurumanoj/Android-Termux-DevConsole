@@ -70,6 +70,7 @@ else
 fi
 run_check "Expected production signer pin and rotation audit tests" python3 tests/signer-policy-test.py
 run_check "Encrypted Termux backup/restore safety tests" python3 tests/backup-test.py
+run_check "Remembered local Release-signing credential storage tests" python3 tests/signing-credentials-test.py
 run_check "Diagnostics export secret and path redaction tests" python3 tests/diagnostics-redaction-test.py
 run_check "AAPT2 compatibility wrapper" bash tests/aapt2-compat-test.sh
 run_check "Installer, dashboard startup/shutdown and signing-profile smoke tests" bash tests/smoke-test.sh
