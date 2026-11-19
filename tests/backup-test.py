@@ -39,6 +39,13 @@ def add_required_snapshot_metadata(tar):
 
 
 class BackupTreeTests(unittest.TestCase):
+    def test_remembered_signing_password_vault_is_excluded_from_backups(self):
+        relative = (
+            ".local", "state", "android-devconsole",
+            "signing-credentials", "example-project.json",
+        )
+        self.assertTrue(backup.excluded_home_path(relative))
+
     def test_add_tree_summarizes_nonportable_entries_and_continues(self):
         from unittest.mock import patch
 
