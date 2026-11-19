@@ -63,6 +63,19 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertRegex(handler, r"finally\s*\{[^}]*\$\(\"ghStorePassword\"\)\.value=\"\";[^}]*\$\(\"ghKeyPassword\"\)\.value=\"\";")
         self.assertIn('catch(e){notify(e.message);}', handler)
 
+    def test_remembered_release_passwords_are_opt_in_and_device_scoped(self):
+        self.assertIn('id="rememberSigning"', self.html)
+        self.assertIn('id="useSavedSigning"', self.html)
+        self.assertIn('id="forgetSavedSigning"', self.html)
+        self.assertIn("remember_signing_credentials:!!rememberSigningCredentials", self.js)
+        self.assertIn('if path == "/api/signing-credentials/forget":', self.server)
+        self.assertIn("def _write_signing_credentials(", self.server)
+        self.assertIn("def _read_signing_credentials(", self.server)
+        self.assertIn('state["remembered_signing_credentials"]', self.server)
+        self.assertIn("SIGNING_CREDENTIALS_DIRECTORY = \"signing-credentials\"", self.server)
+        self.assertNotIn('localStorage.setItem("releaseStore"', self.js)
+        self.assertIn("not separately encrypted", self.html)
+
     def test_each_top_level_panel_uses_only_one_outer_outline(self):
         import re
         shells = re.findall(r'<main class="panel(?: hidden)?" id="([^"]+)"', self.html)
