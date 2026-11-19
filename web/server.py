@@ -607,7 +607,10 @@ def _read_signing_credentials(
     state_root: Path, profile_slug: str, values: dict[str, str],
 ) -> dict[str, str] | None:
     """Return secrets only to the build handler after confirming the signing identity."""
-    path = _signing_credentials_path(state_root, profile_slug)
+    root = Path(state_root)
+    if root.is_symlink():
+        return None
+    path = _signing_credentials_path(root, profile_slug)
     directory = path.parent
     if directory.is_symlink() or path.is_symlink() or not path.is_file():
         return None
@@ -644,7 +647,10 @@ def _read_signing_credentials(
 def _has_signing_credentials(state_root: Path, profile_slug: str) -> bool:
     """Expose availability only; never return a password or inspect secret contents for the UI."""
     try:
-        path = _signing_credentials_path(state_root, profile_slug)
+        root = Path(state_root)
+        if root.is_symlink():
+            return False
+        path = _signing_credentials_path(root, profile_slug)
         if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
             return False
         if path.stat().st_size > SIGNING_CREDENTIALS_MAX_BYTES:
@@ -661,7 +667,10 @@ def _has_signing_credentials(state_root: Path, profile_slug: str) -> bool:
 
 
 def _delete_signing_credentials(state_root: Path, profile_slug: str) -> bool:
-    path = _signing_credentials_path(state_root, profile_slug)
+    root = Path(state_root)
+    if root.is_symlink():
+        raise OSError("Refusing to remove remembered signing passwords through a symbolic link.")
+    path = _signing_credentials_path(root, profile_slug)
     if path.parent.is_symlink() or path.is_symlink():
         raise OSError("Refusing to remove remembered signing passwords through a symbolic link.")
     try:
