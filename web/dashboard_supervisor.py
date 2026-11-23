@@ -227,12 +227,18 @@ def _health_probe(host: str, port: int) -> tuple[bool, str]:
 
 
 def _signal_name(return_code: int) -> str | None:
-    if return_code >= 0:
+    if return_code < 0:
+        signal_number = -return_code
+    elif 128 < return_code < 128 + getattr(signal, "NSIG", 65):
+        # The HTTP server deliberately logs SIGTERM/SIGINT and exits with
+        # 128+signal so its finally block can close the listening socket.
+        signal_number = return_code - 128
+    else:
         return None
     try:
-        return signal.Signals(-return_code).name
+        return signal.Signals(signal_number).name
     except ValueError:
-        return f"SIG{-return_code}"
+        return f"SIG{signal_number}"
 
 
 def _on_signal(received_signal: int, _frame: object) -> None:
