@@ -212,24 +212,24 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   if(store.length<6)throw new Error("Use a password with at least 6 characters.");
   if(store!==storeConfirm)throw new Error("The password confirmation does not match.");
   const replacementWarning=editingReleaseKey
-   ?"This changes the active signing key for "+(profile&&profile.name?profile.name:"this project profile")+" only. Other DevConsole project profiles and their keystores are not changed. The previous keystore file is retained. APKs signed with the new key normally cannot update installations signed with the previous key."
-   :"This creates a separate signing identity for "+(profile&&profile.name?profile.name:"this project profile")+". Other project profiles and their keystores are not changed. A different key normally cannot update an app installed with another key.";
-  if(!await confirmAction(replacementWarning+" The new keystore will be created at "+path+". Continue only if this is the correct app/profile and, for an existing app, your Play App Signing/key-rotation setup supports it.","Create new signing key",editingReleaseKey?"Use new key for this project":"Generate key"))return;
+   ?"Changes the signing key for this project only. The old key file is kept, but apps signed with the new key normally cannot update installations signed with the old key."
+   :"Creates a new signing identity for this project only. It normally cannot update an app signed with another key.";
+  if(!await confirmAction(replacementWarning+" Continue?","Create new signing key",editingReleaseKey?"Use new key for this project":"Generate key"))return;
   const button=$("createReleaseKey");button.disabled=true;
-  $("createReleaseKeyFeedback").textContent="Generating and validating the keystore at the selected private Termux path…";
+  $("createReleaseKeyFeedback").textContent="Creating signing key…";
   try{
    const inputs=[path,alias,validityDays,first,last,unit,organization,city,state,country,store,key,...(editingReleaseKey?["replace"]:[])];
    await startAction("createkey",inputs,"Creating new release signing key");
    $("releaseKeyAlias").value=alias;editingReleaseKey=false;
    renderExecution();
-   $("createReleaseKeyFeedback").textContent="New keystore created and validated at "+path+". Passwords were not retained.";
+   $("createReleaseKeyFeedback").textContent="New signing key saved. Passwords were not retained.";
   }finally{
    $("newReleaseStorePassword").value="";$("newReleaseStorePasswordConfirm").value="";
    button.disabled=false;
   }
  }
  async function exportReleaseKeystore(){
-  if(!await confirmAction("Copy the signing key file to Android shared storage? This is a direct keystore copy, not an additionally encrypted backup archive. The private-key entry remains protected by the keystore password, but shared storage may be accessible to other apps. For safer long-term protection, use encrypted Backup & Restore.","Export signing key","Copy key"))return;
+  if(!await confirmAction("This copies your signing key to shared storage without extra encryption. Other apps may be able to access it. Continue?","Export signing key","Copy key"))return;
   await settingsAction("exportkey",[]);
   notify("Signing key copied to Android storage. Keep that copy private.","success");
  }
