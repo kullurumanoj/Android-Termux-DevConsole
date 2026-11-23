@@ -331,6 +331,7 @@
  let githubRepositories=[],githubImportLoading=false;
  let jdkInspection=null,jdkLastLoadedSlug="",jdkLoading=false,jdkInstalling=false,jdkRepairing=false,jdkManagerMissing=false,buildSubmitting=false;
  const PROJECT_STORAGE_KEY="devconsole.selectedProjectSlug";
+ const LAST_RUN_PROJECT_STORAGE_KEY="devconsole.lastRunProjectSlug.v1";
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
  const LAST_RESULT_SCREEN_STORAGE_KEY="devconsole.lastBuildResultScreen.v1";
  const BRANCH_WORKFLOW_STORAGE_KEY="devconsole.branchWorkflowState.v1";
@@ -338,6 +339,20 @@
  let connectionLost=false,pendingBuildScreenRestore=false,diagnosticsFlushInProgress=false;
  const CLIENT_DIAGNOSTICS_PREFIX="devconsole.clientDiagnostics.v1.";
  try{selectedProfileSlug=sessionStorage.getItem(PROJECT_STORAGE_KEY)||"";}catch(_){}
+ if(!selectedProfileSlug)selectedProfileSlug=rememberedLastRunProject();
+ function rememberedLastRunProject(){
+  try{return localStorage.getItem(LAST_RUN_PROJECT_STORAGE_KEY)||"";}catch(_){return "";}
+ }
+ function rememberLastRunProject(slug=selectedProfileSlug){
+  if(!slug)return;
+  try{localStorage.setItem(LAST_RUN_PROJECT_STORAGE_KEY,slug);}catch(_){}
+ }
+ function forgetLastRunProject(slug=""){
+  try{
+   const saved=localStorage.getItem(LAST_RUN_PROJECT_STORAGE_KEY)||"";
+   if(!slug||saved===slug)localStorage.removeItem(LAST_RUN_PROJECT_STORAGE_KEY);
+  }catch(_){}
+ }
  function clientDiagnosticsStorageKey(){return CLIENT_DIAGNOSTICS_PREFIX+browserTabId;}
  function readClientDiagnostics(){try{const value=JSON.parse(localStorage.getItem(clientDiagnosticsStorageKey())||"[]");return Array.isArray(value)?value.slice(-60):[];}catch(_){return [];}}
  function hasUnresolvedClientDisconnect(){
@@ -414,7 +429,7 @@
     if(key===PROJECT_STORAGE_KEY||key===NAVIGATION_STORAGE_KEY||key.startsWith(BUILD_JOB_STORAGE_KEY+"."))sessionStorage.removeItem(key);
    }
   }catch(_){}
-  selectedProfileSlug="";
+  selectedProfileSlug=rememberedLastRunProject();
   activeStep=1;
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";jobDone=false;lastBuildStatus="";
   lastBuildArtifacts=[];lastBuildRemoteUrl="";lastBuildJobId="";
@@ -742,7 +757,7 @@ function formatBytes(bytes){
   try{data=await api("/api/state");}
   catch(error){
    if(expectedSlug!==selectedProfileSlug)return profile;
-   if(expectedSlug&&error.status===404){setSelectedProject("");expectedSlug="";data=await api("/api/state");}
+   if(expectedSlug&&error.status===404){forgetLastRunProject(expectedSlug);setSelectedProject("");expectedSlug="";data=await api("/api/state");}
    else throw error;
   }
   // Ignore an earlier response when a different project was selected while it was loading.
@@ -783,6 +798,7 @@ function formatBytes(bytes){
   try{
    const result=await api("/api/projects/remove",{method:"POST",body:JSON.stringify({slug})});
    try{sessionStorage.removeItem(BUILD_JOB_STORAGE_KEY+"."+slug);}catch(_){}
+   forgetLastRunProject(slug);
    if(selectedProfileSlug===slug){
     setSelectedProject("");
     activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";jobDone=false;lastBuildStatus="";
@@ -1119,6 +1135,7 @@ function formatBytes(bytes){
   catch(error){if(purpose==="build")buildFailure(error.message);else operationFailure(error.message,false,purpose);throw error;}
   if(purpose==="build"){
    activeJob=started.job_id;lastJobId=started.job_id;lastJobPurpose="build";lastLog="";
+   if(started.job_id)rememberLastRunProject(selectedProfileSlug);
   }
   if(purpose==="build"){
    rememberBuildJob(started.job_id);
@@ -1236,6 +1253,7 @@ function formatBytes(bytes){
    forgetBuildJob();lastJobId="";return false;
   }
   const jobId=rememberedId;
+  rememberLastRunProject(selectedProfileSlug);
   const serverReportsActive=jobData.status==="queued"||jobData.status==="running";
   activeJob=serverReportsActive?jobId:null;
   lastJobId=jobId;lastJobPurpose="build";lastBuildJobId=jobId;lastLog=jobData.output||"";lastBuildStatus=jobData.status;
