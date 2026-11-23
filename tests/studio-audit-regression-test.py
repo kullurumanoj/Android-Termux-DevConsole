@@ -127,15 +127,23 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn(':root button.btn.btn,:root button:not(.btn),:root summary,:root [role="button"],:root a.btn,:root .guide-toc a{min-height:44px}', self.css)
         self.assertIn(".iconbtn,.branch-picker-trigger,.studio-select-trigger{min-width:44px;min-height:44px}", self.css)
 
-    def test_quick_guide_is_short_and_advanced_details_are_collapsed(self):
+    def test_user_facing_copy_stays_concise_without_hiding_logs(self):
         start = self.html.index('id="guideView"')
         end = self.html.index('id="deviceChecksView"', start)
         guide = self.html[start:end]
         for stage in ("Project", "Branch", "Prepare", "Build", "Result"):
             self.assertIn(f"<strong>{stage}:", guide)
-        self.assertIn('<details class="guide-advanced">', guide)
-        self.assertNotIn("GRADLE_VALIDATE_TASKS", guide.split("<details", 1)[0])
+        self.assertNotIn("guide-advanced", guide)
+        self.assertNotIn("GRADLE_VALIDATE_TASKS", guide)
         self.assertNotIn("Validity (years)", guide)
+        self.assertNotIn("signing-choice-copy", self.html)
+        self.assertNotIn('id="artifactLearnMore"', self.html)
+        self.assertNotIn('id="releaseLearnMore"', self.html)
+        self.assertIn('id="liveLogDetails"', self.html)
+        self.assertIn('id="resultLogDetails"', self.html)
+        self.assertIn('id="buildLog"', self.html)
+        self.assertIn("Use the original key to update an installed app.", self.html)
+        self.assertIn("Stored in Termux. Not separately encrypted or included in backups.", self.html)
 
     def test_security_headers_and_unrestricted_dashboard_bootstrap(self):
         self.assertIn('self.send_header("X-Frame-Options", "DENY")', self.server)
