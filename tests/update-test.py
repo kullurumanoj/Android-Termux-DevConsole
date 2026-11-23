@@ -16,6 +16,7 @@ SHA = "a" * 40
 FILES = {
     "bin/android-devconsole": b"#!/usr/bin/env bash\nset -e\necho updated\n",
     "web/server.py": b"APP_VERSION = 'updated'\n",
+    "web/dashboard_supervisor.py": b"SUPERVISOR_VALID = True\n",
     "web/project_import.py": b"PROJECT_IMPORT_VALID = True\n",
     "web/project_security.py": b"PROJECT_SECURITY_VALID = True\n",
     "web/signer_policy.py": b"SIGNER_POLICY_VALID = True\n",
@@ -300,6 +301,7 @@ class UpdateSupportTests(unittest.TestCase):
             cli = root / "bin" / "android-devconsole"
             web = root / "share" / "web"
             server = web / "server.py"
+            dashboard_supervisor = web / "dashboard_supervisor.py"
             html = web / "index.html"
             update = web / "update_support.py"
             state = root / "config" / "install-state"
@@ -385,6 +387,7 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertFalse((web / "tools" / "jdk_manager.py").exists())
             self.assertFalse((web / "tools" / "termux_backup.py").exists())
             self.assertFalse((web / "tools" / "keystore-manager.sh").exists())
+            self.assertFalse((web / "dashboard_supervisor.py").exists())
             self.assertIn("INSTALLED_SHA=" + "b" * 40, state.read_text())
 
     def test_apply_update_validates_and_installs_files(self):
@@ -434,6 +437,8 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(result["commit_sha"], SHA)
             self.assertEqual(cli.read_bytes(), FILES["bin/android-devconsole"])
             self.assertEqual(server.read_bytes(), FILES["web/server.py"])
+            self.assertEqual(dashboard_supervisor.read_bytes(), FILES["web/dashboard_supervisor.py"])
+            self.assertEqual(dashboard_supervisor.stat().st_mode & 0o777, 0o644)
             self.assertEqual(html.read_bytes(), FILES["web/index.html"])
             self.assertEqual(studio_css.read_bytes(), FILES["web/studio.css"])
             self.assertEqual(studio_js.read_bytes(), FILES["web/studio.js"])
