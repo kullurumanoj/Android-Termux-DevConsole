@@ -202,7 +202,7 @@ server.server_close()
         )
         # Extract the port encoded in the fake server source.
         port_marker = "HTTPServer(('127.0.0.1', "
-        port = int(self.server.read_text(encoding="utf-8").split(port_marker, 1)[1].split(")", 1)[0])
+        port = int(self.server.read_text(encoding="utf-8").split(port_marker, 1)[1].split(",", 1)[0])
         process = self.launch(port, supervisor_script=self.fast_supervisor)
         try:
             self.wait_for(
