@@ -1752,20 +1752,18 @@ import sys
 import urllib.request
 
 base = sys.argv[1]
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 try:
-    with urllib.request.urlopen(base + "/api/health", timeout=2) as response:
+    with opener.open(base + "/api/health", timeout=2) as response:
         health = json.loads(response.read().decode("utf-8"))
-    required = {"project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk", "shared_storage_backup_locations", "portable_studio_preferences", "measurable_backup_restore_progress", "remembered_local_signing_credentials"}
+    required = {"project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk", "shared_storage_backup_locations", "portable_studio_preferences", "measurable_backup_restore_progress", "remembered_local_signing_credentials", "server_supervision_diagnostics"}
     if not required.issubset(set(health.get("capabilities", []))):
         raise SystemExit(1)
-
-    # API health alone is not enough: HTML without either split asset leaves
-    # all workflow panels visible and the dashboard controls inert.
     for path, expected_type in (
         ("/studio.css", "text/css"),
         ("/studio.js", "application/javascript"),
     ):
-        with urllib.request.urlopen(base + path, timeout=3) as response:
+        with opener.open(base + path, timeout=3) as response:
             if response.status != 200 or response.headers.get_content_type() != expected_type:
                 raise SystemExit(1)
             if not response.read(1):
@@ -1775,12 +1773,52 @@ except Exception:
 PY
 }
 
+dashboard_api_healthy() {
+  local url="$1"
+  python3 - "$url" <<'PY' >/dev/null 2>&1
+import json
+import sys
+import urllib.request
+
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+try:
+    with opener.open(sys.argv[1] + "/api/health", timeout=2) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    if not isinstance(payload, dict) or payload.get("ok") is not True:
+        raise SystemExit(1)
+except Exception:
+    raise SystemExit(1)
+PY
+}
+
+open_web_dashboard_url() {
+  local url="http://127.0.0.1:8765"
+  printf 'Opening DevConsole dashboard: %s\n' "$url"
+  if command -v termux-open-url >/dev/null 2>&1; then
+    termux-open-url "$url" >/dev/null 2>&1 || true
+  elif command -v am >/dev/null 2>&1; then
+    am start -a android.intent.action.VIEW -d "$url" >/dev/null 2>&1 || true
+  else
+    printf 'Open this address in your Android browser: %s\n' "$url"
+  fi
+}
+
 start_web_dashboard() {
-  local web_dir="${PREFIX:-/data/data/com.termux/files/usr}/share/android-devconsole/web"
-  local server="$web_dir/server.py" pid_file="$STATE_ROOT/dashboard.pid" server_log="$LOG_DIR/dashboard-server.log"
-  local url="http://127.0.0.1:8765" pid="" attempt cmd
+  local prefix="${PREFIX:-/data/data/com.termux/files/usr}"
+  local web_dir="$prefix/share/android-devconsole/web"
+  local server="$web_dir/server.py"
+  local supervisor="$web_dir/dashboard_supervisor.py"
+  local pid_file="$STATE_ROOT/dashboard.pid"
+  local supervisor_pid_file="$STATE_ROOT/dashboard-supervisor.pid"
+  local supervisor_log="$LOG_DIR/dashboard-supervisor.log"
+  local url="http://127.0.0.1:8765"
+  local pid="" supervisor_pid="" cmd="" attempt
   command -v python3 >/dev/null 2>&1 || { printf 'Python 3 is required. Install it with: pkg install python\n'; return 1; }
   [[ -f "$server" ]] || { printf 'Dashboard files not found at %s. Run the updated install.sh first.\n' "$web_dir"; return 1; }
+  [[ -s "$supervisor" ]] || {
+    printf 'Dashboard supervisor is missing: %s\nRun the updated install.sh, then restart DevConsole.\n' "$supervisor" >&2
+    return 1
+  }
   for asset in index.html studio.css studio.js; do
     if [[ ! -s "$web_dir/$asset" ]]; then
       printf 'Required dashboard asset is missing or empty: %s/%s\n' "$web_dir" "$asset" >&2
@@ -1788,61 +1826,141 @@ start_web_dashboard() {
       return 1
     fi
   done
+
+  if [[ -f "$supervisor_pid_file" ]]; then
+    supervisor_pid="$(cat "$supervisor_pid_file" 2>/dev/null || true)"
+    if [[ "$supervisor_pid" =~ ^[0-9]+$ ]] && kill -0 "$supervisor_pid" 2>/dev/null; then
+      cmd="$(ps -p "$supervisor_pid" -o args= 2>/dev/null || true)"
+      if [[ "$cmd" == *"dashboard_supervisor.py"* ]]; then
+        if dashboard_api_compatible "$url"; then
+          pid="$(cat "$pid_file" 2>/dev/null || true)"
+          [[ -n "$pid" ]] || pid="unknown"
+          printf 'DevConsole dashboard is already monitored (supervisor PID %s, server PID %s).\n' "$supervisor_pid" "$pid"
+          open_web_dashboard_url
+          return 0
+        fi
+        printf 'The dashboard supervisor is alive, but the HTTP health check is failing.\n'
+        printf 'It is collecting process and thread diagnostics. Do not start a second server.\n'
+        printf 'Lifecycle log: %s/dashboard-lifecycle.log\nSupervisor log: %s\n' "$LOG_DIR" "$supervisor_log"
+        return 1
+      fi
+    fi
+  fi
+
   if [[ -f "$pid_file" ]]; then
     pid="$(cat "$pid_file" 2>/dev/null || true)"
     if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
-      if dashboard_api_compatible "$url"; then
-        :
-      else
-        cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
-        if [[ "$cmd" == *"$server"* ]]; then
-          printf 'The running DevConsole server does not expose the complete dashboard API and UI assets.\n'
-          printf 'For safety, it was not stopped automatically because a build may be active.\n'
-          printf 'From your source checkout, run bash install.sh, then after active jobs finish run:\n  android-devconsole --web-stop\n  android-devconsole --web\n'
-          return 1
+      cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+      if [[ "$cmd" == *"$server"* ]]; then
+        if dashboard_api_compatible "$url"; then
+          printf 'DevConsole is online, but this server was started without the lifecycle supervisor.\n'
+          printf 'After active builds finish, run android-devconsole --web-stop and then android-devconsole --web to enable monitoring.\n'
+          open_web_dashboard_url
+          return 0
+        elif dashboard_api_healthy "$url"; then
+          printf 'DevConsole is online, but this is an older or incomplete dashboard runtime.\n'
+          printf 'After active builds finish, run android-devconsole --web-stop and then android-devconsole --web to load the supervised runtime.\n'
+          open_web_dashboard_url
+          return 0
         fi
-        printf 'Port 8765 is responding with an incompatible API, but its process could not be matched safely to DevConsole.\n'
-        printf 'No process was stopped. Check the process using port 8765 before restarting DevConsole.\n'
+        printf 'The DevConsole server process is alive but its HTTP health check is failing.\n'
+        printf 'For safety, it was not stopped automatically because a build may be active.\n'
+        printf 'Inspect %s/dashboard-runtime.log and %s/dashboard-lifecycle.log before restarting.\n' "$LOG_DIR" "$LOG_DIR"
         return 1
       fi
-    else
-      pid=""
     fi
   fi
-  if [[ -z "$pid" ]]; then
-    nohup python3 "$server" --cli "$BIN_DIR/android-devconsole" --config-root "$CONFIG_ROOT" --state-root "$STATE_ROOT" --host 127.0.0.1 --port 8765 >> "$server_log" 2>&1 &
-    pid=$!
-    printf '%s\n' "$pid" > "$pid_file"
-    chmod 600 "$pid_file" "$server_log" 2>/dev/null || true
-    for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
-      if dashboard_api_compatible "$url"; then break; fi
-      sleep 0.25
-    done
-  fi
+
+  nohup python3 -u "$supervisor" \
+    --server "$server" \
+    --cli "$BIN_DIR/android-devconsole" \
+    --config-root "$CONFIG_ROOT" \
+    --state-root "$STATE_ROOT" \
+    --server-pid-file "$pid_file" \
+    --supervisor-pid-file "$supervisor_pid_file" \
+    --host 127.0.0.1 --port 8765 >> "$supervisor_log" 2>&1 &
+  supervisor_pid=$!
+  chmod 600 "$supervisor_log" 2>/dev/null || true
+
+  for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40; do
+    if dashboard_api_compatible "$url"; then break; fi
+    kill -0 "$supervisor_pid" 2>/dev/null || break
+    sleep 0.25
+  done
   if ! dashboard_api_compatible "$url"; then
-    printf 'Could not start a compatible DevConsole dashboard server. Check: %s\n' "$server_log"
+    if kill -0 "$supervisor_pid" 2>/dev/null; then
+      printf 'The dashboard supervisor is running, but the server did not become healthy.\n'
+    else
+      printf 'The dashboard supervisor exited before the server became healthy.\n'
+    fi
+    printf 'Inspect these files:\n  %s\n  %s/dashboard-lifecycle.log\n  %s/dashboard-server.log\n' "$supervisor_log" "$LOG_DIR" "$LOG_DIR"
     return 1
   fi
-  printf 'Opening DevConsole dashboard: %s\n' "$url"
-  if command -v termux-open-url >/dev/null 2>&1; then termux-open-url "$url" >/dev/null 2>&1 || true
-  elif command -v am >/dev/null 2>&1; then am start -a android.intent.action.VIEW -d "$url" >/dev/null 2>&1 || true
-  else printf 'Open this address in your Android browser: %s\n' "$url"; fi
+  pid="$(cat "$pid_file" 2>/dev/null || true)"
+  [[ -n "$pid" ]] || pid="unknown"
+  printf 'Dashboard monitoring active (supervisor PID %s, server PID %s).\n' "$supervisor_pid" "$pid"
+  open_web_dashboard_url
 }
+
+wait_dashboard_process_exit() {
+  local pid="$1" attempt status
+  for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70; do
+    kill -0 "$pid" 2>/dev/null || return 0
+    status="$(ps -p "$pid" -o stat= 2>/dev/null | tr -d '[:space:]' || true)"
+    [[ "$status" == Z* || -z "$status" ]] && return 0
+    sleep 0.2
+  done
+  kill -0 "$pid" 2>/dev/null || return 0
+  status="$(ps -p "$pid" -o stat= 2>/dev/null | tr -d '[:space:]' || true)"
+  [[ "$status" == Z* || -z "$status" ]]
+}
+
 stop_web_dashboard() {
-  local pid_file="$STATE_ROOT/dashboard.pid" pid cmd
-  [[ -f "$pid_file" ]] || { printf 'Dashboard is not running.\n'; return 0; }
+  local supervisor_pid_file="$STATE_ROOT/dashboard-supervisor.pid"
+  local pid_file="$STATE_ROOT/dashboard.pid"
+  local pid cmd
+  if [[ -f "$supervisor_pid_file" ]]; then
+    pid="$(cat "$supervisor_pid_file" 2>/dev/null || true)"
+    if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
+      cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+      if [[ "$cmd" == *"dashboard_supervisor.py"* ]]; then
+        kill -TERM "$pid" 2>/dev/null || true
+        if ! wait_dashboard_process_exit "$pid"; then
+          printf 'Dashboard supervisor did not stop cleanly. Check %s/dashboard-lifecycle.log\n' "$LOG_DIR" >&2
+          return 1
+        fi
+        rm -f "$supervisor_pid_file" "$pid_file"
+        printf 'Stopped monitored DevConsole dashboard (supervisor PID %s).\n' "$pid"
+        return 0
+      fi
+    fi
+  fi
+
+  # Compatibility with older installs and orphaned workers whose supervisor
+  # was killed together with the Termux process tree.
+  [[ -f "$pid_file" ]] || {
+    rm -f "$supervisor_pid_file"
+    printf 'Dashboard is not running.\n'
+    return 0
+  }
   pid="$(cat "$pid_file" 2>/dev/null || true)"
   if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
     cmd="$(ps -p "$pid" -o args= 2>/dev/null || true)"
-    if [[ "$cmd" == *"android-devconsole/web/server.py"* || "$cmd" == *"share/android-devconsole/web/server.py"* ]]; then
-      kill "$pid" 2>/dev/null || true
-      printf 'Stopped local dashboard (PID %s).\n' "$pid"
+    if [[ "$cmd" == *"android-devconsole/web/server.py"* || "$cmd" == *"share/android-devconsole/web/server.py"* || "$cmd" == *"/server.py"* ]]; then
+      kill -TERM "$pid" 2>/dev/null || true
+      if ! wait_dashboard_process_exit "$pid"; then
+        printf 'Dashboard worker did not stop cleanly. Check %s/dashboard-runtime.log\n' "$LOG_DIR" >&2
+        return 1
+      fi
+      printf 'Stopped local dashboard worker (PID %s). No active supervisor was available.\n' "$pid"
     else
       printf 'PID file did not match a DevConsole dashboard process; left it untouched.\n'
       return 1
     fi
-  else printf 'Dashboard process is not running.\n'; fi
-  rm -f "$pid_file"
+  else
+    printf 'Dashboard process is not running.\n'
+  fi
+  rm -f "$pid_file" "$supervisor_pid_file"
 }
 
 run_web_action() {

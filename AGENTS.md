@@ -34,3 +34,12 @@ Review local command output and test reports. Never wait for or rely on a GitHub
 ## General repository guidance
 
 Keep shared CLI, server and dashboard behavior generic across project profiles. Do not commit keystores, passwords, private signing data, personal checkout paths, build outputs, Gradle caches or logs. Preserve the existing Git safety rules and add local regression coverage for behavior changes.
+
+
+## Product UI copy
+
+- Write for the person using the app, not the developer maintaining it.
+- Prefer a clear label and, only when needed, one short helper sentence. Do not add a paragraph to every option or repeat the same explanation elsewhere.
+- Keep only material security, signing, backup and data-loss warnings, written in plain language at the point of action.
+- Do not move removed explanations into new accordions, disclosures or collapsed panels. Keep long command references in the documentation instead.
+- Keep build and operation logs available for troubleshooting, but do not present raw technical output as routine option guidance or progress copy.

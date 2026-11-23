@@ -26,7 +26,7 @@
   try{data=await api("/api/state");}
   catch(error){
    if(expectedSlug!==selectedProfileSlug)return profile;
-   if(expectedSlug&&error.status===404){setSelectedProject("");expectedSlug="";data=await api("/api/state");}
+   if(expectedSlug&&error.status===404){forgetLastRunProject(expectedSlug);setSelectedProject("");expectedSlug="";data=await api("/api/state");}
    else throw error;
   }
   // Ignore an earlier response when a different project was selected while it was loading.
@@ -67,6 +67,7 @@
   try{
    const result=await api("/api/projects/remove",{method:"POST",body:JSON.stringify({slug})});
    try{sessionStorage.removeItem(BUILD_JOB_STORAGE_KEY+"."+slug);}catch(_){}
+   forgetLastRunProject(slug);
    if(selectedProfileSlug===slug){
     setSelectedProject("");
     activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";jobDone=false;lastBuildStatus="";

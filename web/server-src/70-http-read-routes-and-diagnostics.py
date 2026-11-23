@@ -13,7 +13,7 @@
                                  "shared_storage_backup_locations", "portable_studio_preferences",
                                  "measurable_backup_restore_progress", "remembered_local_signing_credentials",
                                  "operation_scoped_locking",
-                                 "queued_job_admission", "client_diagnostics", "diagnostics_bundle"],
+                                 "queued_job_admission", "client_diagnostics", "diagnostics_bundle", "server_supervision_diagnostics"] + (["on_demand_thread_dump"] if THREAD_DUMP_SIGNAL_READY else []),
                 "active_project_jobs": active_jobs,
             }); return
         if path=="/":
@@ -313,7 +313,7 @@
         if log_dir.is_symlink():
             raise OSError("Refusing to read diagnostics through a symlinked log directory.")
         log_dir.mkdir(parents=True, exist_ok=True)
-        priority = ["dashboard-server.log", "dashboard-runtime.log", "dashboard-client.log"]
+        priority = ["dashboard-lifecycle.log", "dashboard-lifecycle-previous.log", "dashboard-supervisor.log", "dashboard-faults.log", "dashboard-server.log", "dashboard-runtime.log", "dashboard-client.log"]
         candidates = []
         seen = set()
         for name in priority:
@@ -402,6 +402,14 @@
                 "Each included log is limited to its most recent 512 KiB and redacted before packaging.",
             ],
         }
+        supervisor_state_path = self.server.state_root / "dashboard-supervisor-state.json"
+        if supervisor_state_path.is_file() and not supervisor_state_path.is_symlink():
+            try:
+                supervisor_state = json.loads(supervisor_state_path.read_text(encoding="utf-8"))
+                if isinstance(supervisor_state, dict):
+                    metadata["server_supervision"] = _redact_diagnostic_json(supervisor_state)
+            except (OSError, UnicodeError, json.JSONDecodeError):
+                metadata["server_supervision"] = {"available": False}
         payload = io.BytesIO()
         with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.writestr("diagnostics.json", json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")

@@ -221,6 +221,7 @@ MAX_DIAGNOSTIC_FILE_BYTES = 512 * 1024
 MAX_DIAGNOSTIC_FILES = 40
 
 RUNTIME_FAULT_STREAM = None
+THREAD_DUMP_SIGNAL_READY = False
 DEFAULT_MAX_CONCURRENT_PROJECT_JOBS = 5
 MIN_MAX_CONCURRENT_PROJECT_JOBS = 1
 MAX_MAX_CONCURRENT_PROJECT_JOBS = 10
@@ -2350,7 +2351,7 @@ class Handler(BaseHTTPRequestHandler):
                                  "shared_storage_backup_locations", "portable_studio_preferences",
                                  "measurable_backup_restore_progress", "remembered_local_signing_credentials",
                                  "operation_scoped_locking",
-                                 "queued_job_admission", "client_diagnostics", "diagnostics_bundle"],
+                                 "queued_job_admission", "client_diagnostics", "diagnostics_bundle", "server_supervision_diagnostics"] + (["on_demand_thread_dump"] if THREAD_DUMP_SIGNAL_READY else []),
                 "active_project_jobs": active_jobs,
             }); return
         if path=="/":
@@ -2650,7 +2651,7 @@ class Handler(BaseHTTPRequestHandler):
         if log_dir.is_symlink():
             raise OSError("Refusing to read diagnostics through a symlinked log directory.")
         log_dir.mkdir(parents=True, exist_ok=True)
-        priority = ["dashboard-server.log", "dashboard-runtime.log", "dashboard-client.log"]
+        priority = ["dashboard-lifecycle.log", "dashboard-lifecycle-previous.log", "dashboard-supervisor.log", "dashboard-faults.log", "dashboard-server.log", "dashboard-runtime.log", "dashboard-client.log"]
         candidates = []
         seen = set()
         for name in priority:
@@ -2739,6 +2740,14 @@ class Handler(BaseHTTPRequestHandler):
                 "Each included log is limited to its most recent 512 KiB and redacted before packaging.",
             ],
         }
+        supervisor_state_path = self.server.state_root / "dashboard-supervisor-state.json"
+        if supervisor_state_path.is_file() and not supervisor_state_path.is_symlink():
+            try:
+                supervisor_state = json.loads(supervisor_state_path.read_text(encoding="utf-8"))
+                if isinstance(supervisor_state, dict):
+                    metadata["server_supervision"] = _redact_diagnostic_json(supervisor_state)
+            except (OSError, UnicodeError, json.JSONDecodeError):
+                metadata["server_supervision"] = {"available": False}
         payload = io.BytesIO()
         with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.writestr("diagnostics.json", json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
@@ -3656,7 +3665,8 @@ class Handler(BaseHTTPRequestHandler):
 
 def _configure_runtime_diagnostics(state_root: Path) -> None:
     """Capture server crashes, uncaught worker exceptions and termination signals."""
-    global RUNTIME_FAULT_STREAM
+    global RUNTIME_FAULT_STREAM, THREAD_DUMP_SIGNAL_READY
+    THREAD_DUMP_SIGNAL_READY = False
     log_dir = state_root / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     os.chmod(state_root, 0o700); os.chmod(log_dir, 0o700)
@@ -3677,8 +3687,18 @@ def _configure_runtime_diagnostics(state_root: Path) -> None:
             logging.error("Uncaught exception in thread %s", args.thread.name if args.thread else "unknown",
                           exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
         threading.excepthook = thread_uncaught
-    RUNTIME_FAULT_STREAM = runtime_log.open("a", encoding="utf-8")
+    fault_log = log_dir / "dashboard-faults.log"
+    RUNTIME_FAULT_STREAM = fault_log.open("ab", buffering=0)
+    os.chmod(fault_log, 0o600)
     faulthandler.enable(file=RUNTIME_FAULT_STREAM, all_threads=True)
+    if hasattr(signal, "SIGUSR1"):
+        try:
+            faulthandler.register(signal.SIGUSR1, file=RUNTIME_FAULT_STREAM,
+                                  all_threads=True, chain=False)
+            THREAD_DUMP_SIGNAL_READY = True
+            logging.info("Thread-stack snapshots are enabled on SIGUSR1.")
+        except (OSError, RuntimeError, ValueError) as exc:
+            logging.warning("Could not enable on-demand thread-stack snapshots: %s", type(exc).__name__)
     for signum in (signal.SIGTERM, signal.SIGINT):
         def log_termination(received_signal, _frame):
             logging.warning("DevConsole server received signal %s; shutting down.", received_signal)

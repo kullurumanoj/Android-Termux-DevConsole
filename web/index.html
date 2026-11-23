@@ -95,28 +95,28 @@
    <summary>Project actions</summary>
    <div class="project-management-content">
     <button class="btn danger small" id="removeProject" type="button">Remove project</button>
-    <p>Unregisters this project from DevConsole. Your source files, build outputs and keystore files stay on the phone.</p>
+    <p>Removes it from DevConsole only. Your files stay on the phone.</p>
    </div>
   </details>
  </div>
  <p class="hint" id="removeProjectFeedback" role="status" aria-live="polite"></p>
  <div class="card hidden" id="githubImportPanel">
-  <div class="row"><div><div class="card-title">GitHub repositories</div><p class="card-copy">Private repositories are included. Matching local Git checkouts and profiles are reused; unrelated folders are preserved.</p></div><button class="btn secondary small" id="refreshGitHubRepos" type="button">Refresh</button></div>
+  <div class="row"><div><div class="card-title">GitHub repositories</div><p class="card-copy">Private repos supported. Existing checkouts are reused.</p></div><button class="btn secondary small" id="refreshGitHubRepos" type="button">Refresh</button></div>
   <label class="section-label" for="githubImportSearch">Search repositories</label><input class="field" id="githubImportSearch" type="search" placeholder="Search by repository name or description" autocomplete="off">
   <div class="branch-list" id="githubRepoList" aria-live="polite"><p class="hint">Open this panel to load repositories from GitHub.</p></div>
   <p class="hint" id="githubImportFeedback" role="status">Connects through your authenticated GitHub CLI session in Termux.</p>
  </div>
  <div class="card" id="projectSummary"><div class="card-title">Project details</div><p class="card-copy">Loading your local Termux configuration.</p></div>
  
- <div class="notice project-safety-note"><svg class="icon small" aria-hidden="true"><use href="#i-shield"></use></svg><span><strong>Your original project stays safe.</strong> Builds use a separate working copy and do not switch or reset your source folder.</span></div>
+ <div class="notice project-safety-note"><svg class="icon small" aria-hidden="true"><use href="#i-shield"></use></svg><span><strong>Your original project stays untouched.</strong> Builds use a separate copy.</span></div>
  
  <div class="navrow"><span class="pill"><span class="dot"></span> Local workspace</span><button class="btn" id="continue1">Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step2">
  <div class="kicker">Step 2 of 5 · Branch</div><h1 class="heading">Choose a branch</h1>
- <p class="lead">Choose the branch you want to build.</p>
+ <p class="lead">Choose the branch to build.</p>
  <div class="card branch-refresh-card" role="group" aria-labelledby="branchRefreshTitle">
-  <div class="branch-refresh-copy"><strong id="branchRefreshTitle">First, refresh your branches</strong><p class="card-copy">Fetch the latest remote branches for this project. Continue unlocks after the refresh succeeds.</p></div>
+  <div class="branch-refresh-copy"><strong id="branchRefreshTitle">First, refresh your branches</strong><p class="card-copy">Fetch the latest remote branches. Requires internet.</p></div>
   <button class="btn block" id="fetchBranches" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Refresh branches</button>
  </div>
  <label class="section-label" for="branchSelect">Find a branch</label>
@@ -124,12 +124,11 @@
  <div class="branch-list" id="branchList"><div class="card-copy">Loading branches…</div></div>
  <div class="notice hidden" id="branchNotice" aria-live="polite"></div>
   <div class="diagnostic-panel hidden" id="branchFetchDetails"><div class="diagnostic-log-head"><div class="diagnostic-label">Fetch output</div><button class="btn ghost small" id="copyBranchFetchLog" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy log</button></div><pre class="log" id="branchFetchDiagnostic">No fetch details.</pre></div>
- <aside class="inline-guidance" id="branchLearnMore"><div class="inline-guidance-copy"><p>Remote and local branches are listed together. Fetching them needs internet, even in Offline build mode.</p></div></aside>
  <div class="navrow"><button class="btn secondary" data-back="1">Back</button><button class="btn" id="continue2" disabled>Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step3">
  <div class="kicker">Step 3 of 5 · Prepare</div><h1 class="heading">Prepare your project</h1>
- <p class="lead">Prepare an isolated working copy from the selected branch.</p>
+ <p class="lead">Prepare a safe copy of the selected branch.</p>
  <div class="card"><div class="row"><div><div class="card-title" id="syncBranch">Selected branch</div><p class="card-copy" id="syncProject">Project</p></div><span class="pill" id="syncState">Not prepared</span></div>
   <div class="stats sync-stats hidden" id="syncStats"><div class="stat"><span>Source version</span><strong id="sourceHead">—</strong></div><div class="stat"><span>Build version</span><strong id="worktreeHead">—</strong></div><div class="stat"><span>Last successful sync</span><time id="syncTimestamp">Never synced</time></div></div>
   <span class="hidden" id="sourceHeadFull">Not available</span><span class="hidden" id="worktreeHeadFull">Not available</span>
@@ -140,18 +139,18 @@
 </section>
 <section class="step-panel hidden" id="step4">
  <div class="kicker">Step 4 of 5 · Build</div><h1 class="heading">Build your app</h1>
- <p class="lead">Choose where the build runs, then select what you want DevConsole to create.</p>
+ <p class="lead">Choose where to build and what to create.</p>
   <div class="mode-grid">
   <label class="mode-choice" id="modeOffline"><input type="radio" name="executionMode" value="offline"><span><strong>On this phone · Offline</strong><small>Uses dependencies already downloaded</small></span></label>
   <label class="mode-choice selected" id="modeOnline"><input type="radio" name="executionMode" value="online" checked><span><strong>On this phone · Online</strong><small>Can download missing dependencies</small></span></label>
   <label class="mode-choice" id="modeGithub"><input type="radio" name="executionMode" value="github"><span><strong>GitHub Actions</strong><small>Builds remotely on GitHub</small></span></label>
  </div>
- <div class="notice hidden" id="modeNote" role="note">Online builds can download missing Gradle dependencies. Offline builds use what is already on this phone.</div>
+ <div class="notice hidden" id="modeNote" role="note">Online can download missing dependencies. Offline uses cached dependencies.</div>
  <section class="card jdk-panel" id="jdkPanel">
   <div class="jdk-heading">
    <div class="jdk-heading-copy">
     <div class="card-title">Java</div>
-    <p class="card-copy">DevConsole chooses a compatible version for this project automatically.</p>
+    <p class="card-copy">Java is selected automatically.</p>
    </div>
    <span class="pill jdk-status" id="jdkStatus">Not checked</span>
   </div>
@@ -168,10 +167,7 @@
       <select id="jdkHomeSelect"><option value="">Choose a compatible JDK</option></select>
      </div>
     </div>
-    <details class="technical-disclosure jdk-technical">
-     <summary>Compatibility details</summary>
-     <div class="jdk-details" id="jdkDetails" role="status" aria-live="polite">Java compatibility will be checked when this step opens.</div>
-    </details>
+    <div class="jdk-details hidden" id="jdkDetails" role="status" aria-live="polite"></div>
     <div class="jdk-actions">
      <button class="btn secondary hidden" id="repairJdkManager" type="button">Repair Java tools</button>
      <button class="btn hidden" id="installCompatibleJdk" type="button">Install Java version</button>
@@ -179,37 +175,36 @@
     </div>
    </div>
   </details>
-  <p class="jdk-feedback" id="jdkFeedback" role="status" aria-live="polite">Java compatibility will be checked when this step opens.</p>
+  <p class="jdk-feedback" id="jdkFeedback" role="status" aria-live="polite">Checking Java compatibility…</p>
  </section>
  
- <div id="workflowPanel" class="card hidden"><label class="section-label" for="workflowSelect">GitHub Actions workflow</label><select id="workflowSelect"><option value="">Loading workflows…</option></select><div class="workflow-file-inline"><span>Workflow file</span><code class="technical-value" id="workflowFilePath">Select a workflow to see its file path.</code></div><p class="hint" id="workflowHint">GitHub CLI must be installed and authenticated in Termux.</p><button class="btn secondary small" id="reloadWorkflows">Refresh workflows</button></div>
+ <div id="workflowPanel" class="card hidden"><label class="section-label" for="workflowSelect">GitHub Actions workflow</label><select id="workflowSelect"><option value="">Loading workflows…</option></select><div class="workflow-file-inline hidden" aria-hidden="true"><code class="technical-value" id="workflowFilePath"></code></div><p class="hint" id="workflowHint">Connect GitHub CLI in Termux for remote builds.</p><button class="btn secondary small" id="reloadWorkflows">Refresh workflows</button></div>
  
  <label class="section-label" for="buildKind">What do you want to build?</label>
  <select id="buildKind"><option value="build">Debug APK</option><option value="validate">Validation (tests, lint and build)</option><option value="release">Release APK · signed</option></select>
- <label class="check-row" id="projectValidationOption"><input id="runProjectValidation" type="checkbox"><span><strong>Run extra checks before building</strong><small id="projectValidationHelp">Runs configured checks before the build. The build stops if a check fails.</small></span></label>
+ <label class="check-row" id="projectValidationOption"><input id="runProjectValidation" type="checkbox"><span><strong>Run extra checks before building</strong><small id="projectValidationHelp">Runs this project’s checks before building.</small></span></label>
  <details class="card hidden release-signing-panel" id="releaseSigningPanel">
   <summary class="release-signing-summary"><span class="release-signing-summary-title">Release signing</span><span class="pill" id="releaseSigningStatus">Setup required</span></summary>
   <div class="release-signing-content">
-  <p class="card-copy">Use the same production key as the app installed on this phone.</p>
-  <p class="hint" id="releaseSigningContext">A signed Release APK is required to update an existing release installation.</p>
+  
+  <p class="hint" id="releaseSigningContext">Needed for signed Release builds.</p>
   <div id="releaseSigningForm">
-   <p class="section-label">How do you want to set up release signing?</p>
+   <p class="section-label">Choose a signing key</p>
    <div class="signing-choice-grid" role="group" aria-label="Keystore setup method">
-    <button class="signing-choice selected" id="chooseExistingKeystore" type="button" aria-pressed="true"><span class="signing-choice-title">Use existing keystore</span><span class="signing-choice-copy">I already have a .jks, .keystore or .p12 file</span></button>
-    <button class="signing-choice" id="chooseNewKeystore" type="button" aria-pressed="false"><span class="signing-choice-title">Create new keystore</span><span class="signing-choice-copy">Generate a signing identity for a new app</span></button>
+    <button class="signing-choice selected" id="chooseExistingKeystore" type="button" aria-pressed="true"><span class="signing-choice-title">Use existing keystore</span></button>
+    <button class="signing-choice" id="chooseNewKeystore" type="button" aria-pressed="false"><span class="signing-choice-title">Create new keystore</span></button>
    </div>
    <div id="existingReleaseKeyOptions" class="signing-options">
-    <div class="notice warn" id="releaseSigningNotice">For an app already installed, select its original production keystore. A different key normally cannot update it.</div>
+    <div class="notice warn" id="releaseSigningNotice">Use the original key to update an installed app.</div>
     <label class="section-label" for="releaseKeystoreFile">Production keystore (.jks, .keystore, .p12, .pfx)</label><input class="field" id="releaseKeystoreFile" type="file" accept=".jks,.keystore,.p12,.pfx">
     <label class="section-label" for="releaseKeyAlias">Key alias</label><input id="releaseKeyAlias" type="text" placeholder="Alias inside the keystore" autocomplete="off">
     <label class="section-label" for="releaseKeystorePassword">Keystore password</label><input id="releaseKeystorePassword" type="password" autocomplete="new-password" placeholder="Used once to validate; never saved">
     <button class="btn block" id="configureReleaseKey">Validate &amp; save existing release key</button>
     <p class="hint" id="releaseSigningFeedback">No keystore configured yet.</p>
-    <aside class="inline-guidance" id="releaseLearnMore"><div class="inline-guidance-copy"><p>The keystore is copied to private Termux storage; the original stays untouched. Passwords are requested only when building and are never saved.</p></div></aside>
    </div>
    <div id="newReleaseKeyOptions" class="signing-options hidden">
-    <div class="notice warn">A new key has a different signing identity. It normally cannot update an app installed with another key. Use this only for a new app, or when your Play App Signing/key-rotation setup explicitly supports it.</div>
-    <label class="section-label" for="newReleaseKeyPath">Keystore file path</label><input class="field" id="newReleaseKeyPath" value="~/keys/release-key.jks" autocomplete="off" spellcheck="false" placeholder="~/keys/my-release-key.jks"><p class="hint">Stored in private Termux storage. Missing folders are created; existing files are never overwritten.</p>
+    <div class="notice warn">New keys are for new apps. They cannot normally update existing apps.</div>
+    <label class="section-label" for="newReleaseKeyPath">Keystore file path</label><input class="field" id="newReleaseKeyPath" value="~/keys/release-key.jks" autocomplete="off" spellcheck="false" placeholder="~/keys/my-release-key.jks"><p class="hint">Saved in private storage. Existing files are never overwritten.</p>
     <label class="section-label" for="newReleaseKeyAlias">Key alias</label><input class="field" id="newReleaseKeyAlias" value="release" autocomplete="off">
     <label class="section-label" for="newReleaseKeyValidity">Validity (years)</label><input class="field" id="newReleaseKeyValidity" type="number" min="1" max="100" value="25" inputmode="numeric">
     <div class="jdk-settings-grid signing-certificate-grid">
@@ -223,32 +218,31 @@
     </div>
     <label class="section-label" for="newReleaseStorePassword">Password</label><input class="field" id="newReleaseStorePassword" type="password" autocomplete="new-password" placeholder="At least 6 characters">
     <label class="section-label" for="newReleaseStorePasswordConfirm">Confirm password</label><input class="field" id="newReleaseStorePasswordConfirm" type="password" autocomplete="new-password" placeholder="Re-enter password">
-    <p class="hint">This password protects both the keystore and its signing key.</p>
     <button class="btn block" id="createReleaseKey" type="button">Generate &amp; save new key</button>
-    <p class="hint" id="createReleaseKeyFeedback" role="status" aria-live="polite">The new keystore is created at the selected path inside private Termux storage and validated before activation.</p>
+    <p class="hint" id="createReleaseKeyFeedback" role="status" aria-live="polite"></p>
    </div>
   </div>
   <div id="releaseSigningReady" class="hidden">
-   <div class="notice ok" id="releaseSigningReadyNote">Your production keystore is configured.</div>
+   <div class="notice ok" id="releaseSigningReadyNote">Production key ready.</div>
    <div class="actions"><button class="btn secondary small" id="useLocalReleaseSigning">Use this key for Release builds</button><button class="btn ghost small" id="saveReleaseKeyToDevice">Save a copy to Android storage</button><button class="btn ghost small" id="replaceReleaseKey">Replace keystore</button></div>
-   <p class="hint">Device export is a direct keystore file copy, not an additionally encrypted archive. The private-key entry remains protected by its keystore password; encrypted Backup &amp; Restore is safer for long-term protection.</p>
+   <p class="hint">Shared-storage copies are not encrypted. Keep them private.</p>
   </div>
    <details class="signer-pin-panel technical-disclosure" id="signerPinPanel">
    <summary class="signer-pin-summary"><span>Publisher verification</span><span class="pill" id="signerPinStatus">No publisher pin</span></summary>
    <div class="signer-pin-content">
     <div class="card-title" id="signerPinHeading">Expected production signer</div>
-    <p class="card-copy">Optionally save the certificate fingerprint you expect to sign production Release APKs/AABs.</p>
+    <p class="card-copy">Check Release builds against your expected certificate.</p>
     <label class="section-label" for="expectedSignerFingerprint">Certificate SHA-256 fingerprint</label>
     <input class="field" id="expectedSignerFingerprint" type="text" maxlength="95" autocomplete="off" spellcheck="false" placeholder="64 hexadecimal characters (colons optional)">
     <div class="actions"><button class="btn secondary small" id="saveExpectedSigner" type="button">Save expected signer</button></div>
-    <p class="hint" id="signerPinFeedback" role="status" aria-live="polite">Without a pin, DevConsole can check signature validity but cannot confirm the expected production publisher.</p>
+    <p class="hint" id="signerPinFeedback" role="status" aria-live="polite">Publisher identity is not checked until you add a fingerprint.</p>
     <details class="signer-rotation-history"><summary>Key-rotation history</summary><ol id="signerRotationHistory"><li>No signer pin changes recorded.</li></ol></details>
    </div>
   </details>
   </div>
  </details>
  
- <div class="card"><div class="row"><div><div class="card-title" id="executionTitle">On this phone · Online · Debug APK</div><p class="card-copy" id="executionSub">Builds a separate working copy on this phone.</p></div><span class="pill" id="executionBranch">Branch: —</span></div></div>
+ <div class="card"><div class="row"><div><div class="card-title" id="executionTitle">On this phone · Online · Debug APK</div><p class="card-copy" id="executionSub">Uses a separate copy on this phone.</p></div><span class="pill" id="executionBranch">Branch: —</span></div></div>
  <button class="btn block green" id="startBuild" type="button" disabled aria-disabled="true" title="Wait for project JDK compatibility detection."><svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>Start build</button>
  <div class="progress hidden" id="progressPanel" aria-live="off">
   <div class="row"><div class="progress-title" id="progressTitle">Queued</div><span class="pill" id="progressStatus" role="status" aria-live="polite" aria-atomic="true">Queued</span></div>
@@ -266,23 +260,22 @@
   <div class="stats"><div class="stat"><span>Elapsed</span><strong id="resultElapsed">—</strong></div><div class="stat"><span>Branch</span><strong id="resultBranch">—</strong></div><div class="stat"><span>Commit</span><strong id="resultCommit">—</strong></div></div>
   <div class="hidden"><span id="resultExit">—</span><span id="resultCommitFull">Not available</span></div>
  </div>
- <div class="card" id="artifactResultsCard"><div class="row"><div class="card-title">Build artifacts</div><span class="pill" id="artifactOverviewStatus">Not built</span></div><p class="card-copy" id="artifactOverview">Artifacts produced by the latest successful build appear here.</p>
-  <aside class="inline-guidance" id="artifactLearnMore"><div class="inline-guidance-copy"><p>Copy keeps the build output unchanged. Android asks you to confirm installation; a different signing certificate cannot update an installed app.</p></div></aside>
+ <div class="card" id="artifactResultsCard"><div class="row"><div class="card-title">Build artifacts</div><span class="pill" id="artifactOverviewStatus">Not built</span></div><p class="card-copy" id="artifactOverview">Artifacts from your latest successful build.</p>
   <div class="card-title" id="artifactPrimaryLabel">Available artifacts</div>
   <div class="artifact-grid" id="artifactPrimaryGrid">
    <section class="artifact-entry" id="debugArtifactCard"><div class="artifact-heading"><span class="artifact-icon"><svg class="icon large" aria-hidden="true"><use href="#i-package"></use></svg></span><div class="artifact-heading-copy"><div class="card-title">Debug APK</div><p class="artifact-meta" id="debugArtifactMeta">Not built yet</p></div><span class="pill status-result-warning" id="debugArtifactStatus">Not built</span></div>
     <div class="actions artifact-actions"><button class="btn secondary small" id="installDebug"><svg class="icon small" aria-hidden="true"><use href="#i-package"></use></svg>Install</button><button class="btn secondary small" id="copyDebug"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Copy to Downloads</button></div>
-    <p class="artifact-action-hint missing" id="debugCopyHint" role="status" aria-live="polite">Build a Debug APK to enable these actions.</p>
+    <p class="artifact-action-hint missing" id="debugCopyHint" role="status" aria-live="polite">Build first to enable actions.</p>
     <details class="artifact-path-detail hidden" id="debugArtifactDetails"><summary>Technical details · Build output</summary><div class="artifact-path-content"><div class="artifact-path-heading"><span class="artifact-detail-label">Debug APK path</span><button class="btn ghost small" id="copyDebugPath" type="button">Copy path</button></div><code class="artifact-path" id="debugPath">Not configured</code></div></details>
    </section>
    <section class="artifact-entry" id="releaseArtifactCard"><div class="artifact-heading"><span class="artifact-icon"><svg class="icon large" aria-hidden="true"><use href="#i-package"></use></svg></span><div class="artifact-heading-copy"><div class="card-title">Release APK</div><p class="artifact-meta" id="releaseArtifactMeta">Not built yet</p></div><span class="pill status-result-warning" id="releaseArtifactStatus">Not built</span></div>
     <div class="actions artifact-actions"><button class="btn secondary small" id="installRelease" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-package"></use></svg>Install</button><button class="btn secondary small" id="copyRelease" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Copy to Downloads</button></div>
-    <p class="artifact-action-hint missing" id="releaseCopyHint" role="status" aria-live="polite">Build a Release APK to enable these actions.</p>
+    <p class="artifact-action-hint missing" id="releaseCopyHint" role="status" aria-live="polite">Build first to enable actions.</p>
     <details class="artifact-path-detail hidden" id="releaseArtifactDetails"><summary>Technical details · Build output</summary><div class="artifact-path-content"><div class="artifact-path-heading"><span class="artifact-detail-label">Release APK path</span><button class="btn ghost small" id="copyReleasePath" type="button">Copy path</button></div><code class="artifact-path" id="releasePath">Not configured</code></div></details>
    </section>
    <section class="artifact-entry hidden" id="aabArtifactCard"><div class="artifact-heading"><span class="artifact-icon"><svg class="icon large" aria-hidden="true"><use href="#i-package"></use></svg></span><div class="artifact-heading-copy"><div class="card-title">Release AAB</div><p class="artifact-meta" id="aabArtifactMeta">Not built yet</p></div><span class="pill status-result-warning" id="aabArtifactStatus">Not built</span></div>
     <div class="actions artifact-actions"><button class="btn secondary small" id="downloadAab" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Download AAB</button></div>
-    <p class="artifact-action-hint missing" id="aabCopyHint" role="status" aria-live="polite">Build a Release AAB to enable download.</p>
+    <p class="artifact-action-hint missing" id="aabCopyHint" role="status" aria-live="polite">Build first to enable download.</p>
     <details class="artifact-path-detail hidden" id="aabArtifactDetails"><summary>Technical details · Build output</summary><div class="artifact-path-content"><div class="artifact-path-heading"><span class="artifact-detail-label">Release AAB path</span><button class="btn ghost small" id="copyAabPath" type="button">Copy path</button></div><code class="artifact-path" id="aabPath">Not configured</code></div></details>
    </section>
   </div>
@@ -290,7 +283,7 @@
   <div class="notice hidden" id="installFeedback" role="status" aria-live="polite"></div>
   <div class="diagnostic-panel hidden" id="installDiagnostics"><div class="diagnostic-log-head"><div class="diagnostic-label">Transfer output</div><button class="btn ghost small" id="copyInstallLog" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy log</button></div><pre class="log" id="installLog" aria-live="polite">No installer action yet.</pre></div>
  </div>
- <div class="card hidden" id="githubResultCard"><div class="card-title">GitHub Actions build</div><p class="card-copy">This build ran remotely. Open the matching workflow run to review its result and download uploaded artifacts.</p><a class="btn secondary small" id="githubResultUrl" href="#" target="_blank" rel="noopener noreferrer">Open matching workflow run</a></div>
+ <div class="card hidden" id="githubResultCard"><div class="card-title">GitHub Actions build</div><p class="card-copy">Built on GitHub. Open the run to view results and artifacts.</p><a class="btn secondary small" id="githubResultUrl" href="#" target="_blank" rel="noopener noreferrer">Open matching workflow run</a></div>
  <div class="card"><div class="row"><div class="card-title">Build diagnostics</div><span class="pill" id="resultLogState">Saved locally</span></div>
   <details class="learn-more diagnostic-disclosure" id="resultLogDetails"><summary><span>Full build log</span><span class="diagnostic-meta" id="resultLogMeta">Available for troubleshooting</span></summary><div class="learn-content"><pre class="log" id="resultLog"><span class="empty">No logs for this operation.</span></pre></div></details>
   <div class="actions"><button class="btn secondary small" id="copyResultLog"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy logs</button><button class="btn secondary small" id="shareResultLog"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Share / download logs</button><button class="btn secondary small" id="exportResultDiagnostics" type="button">Export diagnostics</button></div>
@@ -306,25 +299,25 @@
  </div>
  <section class="utility-view" id="utilityHome">
   <div class="kicker">Overview</div><h1 class="heading" tabindex="-1">Workspace tools</h1>
-  <p class="lead">Manage your projects, backups, build history and device settings.</p>
+  <p class="lead">Projects, backups, build history and settings.</p>
   <div class="utility-options">
-   <button class="utility-option" id="openGuideTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-book-open"></use></svg></span><span><strong>How to use Studio</strong><small>Step-by-step help for projects, branches, builds, signing and APK installation.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
-   <button class="utility-option" id="openDeviceTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-shield"></use></svg></span><span><strong>Device readiness</strong><small>See whether this phone is ready to build and install apps.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
-   <button class="utility-option" id="openHistoryTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-history"></use></svg></span><span><strong>Recent builds</strong><small>Find past builds, download artifacts and revisit saved logs.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
-   <button class="utility-option" id="openAdvancedTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-sliders"></use></svg></span><span><strong>Advanced settings</strong><small>Configure optional GitHub signing and connection settings.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
-   <button class="utility-option" id="openBackupTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-backup"></use></svg></span><span><strong>Backup &amp; Restore</strong><small>Create, restore or delete encrypted backups of your Termux environment.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
-   <button class="utility-option" id="runDevConsoleTests" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-terminal"></use></svg></span><span><strong>DevConsole verification</strong><small>Run the full local DevConsole self-test suite, separate from Android project tests.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
+   <button class="utility-option" id="openGuideTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-book-open"></use></svg></span><span><strong>How to use Studio</strong><small>Quick start guide.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
+   <button class="utility-option" id="openDeviceTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-shield"></use></svg></span><span><strong>Device readiness</strong><small>Check this phone.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
+   <button class="utility-option" id="openHistoryTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-history"></use></svg></span><span><strong>Recent builds</strong><small>Past builds and logs.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
+   <button class="utility-option" id="openAdvancedTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-sliders"></use></svg></span><span><strong>Advanced settings</strong><small>GitHub and concurrency settings.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
+   <button class="utility-option" id="openBackupTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-backup"></use></svg></span><span><strong>Backup &amp; Restore</strong><small>Save or restore your Termux data.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
+   <button class="utility-option" id="runDevConsoleTests" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-terminal"></use></svg></span><span><strong>DevConsole verification</strong><small>Run local checks.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
   </div>
   <div class="navrow"><button class="btn secondary" id="returnToWorkflow">Back to workflow</button></div>
  </section>
  <section class="utility-view hidden" id="backupView">
   <div class="kicker">Backups</div><h1 class="heading" tabindex="-1">Backup &amp; Restore</h1>
   <p class="lead">Create, restore or delete encrypted backups.</p>
-  <div class="notice warn backup-safety-note"><strong>Keep your backup passphrase safe.</strong> It cannot be recovered. Backups contain private project and signing data.</div>
+  <div class="notice warn backup-safety-note"><strong>Keep your passphrase safe.</strong> It cannot be recovered. Backups include private data.</div>
   <details class="card backup-flow-card" id="backupCreateDetails" aria-labelledby="backupCreateHeading">
    <summary class="backup-flow-summary">
     <span class="backup-flow-icon"><svg class="icon large" aria-hidden="true"><use href="#i-backup"></use></svg></span>
-    <span class="backup-flow-title"><strong id="backupCreateHeading">Create a backup</strong><small>Save locally or to private GitHub</small></span>
+    <span class="backup-flow-title"><strong id="backupCreateHeading">Create a backup</strong><small>Save on your phone or GitHub</small></span>
     <span class="backup-flow-chevron" aria-hidden="true">›</span>
    </summary>
    <div class="backup-flow-body">
@@ -351,7 +344,7 @@
   <details class="card backup-flow-card" id="backupRestoreDetails" aria-labelledby="backupRestoreHeading">
    <summary class="backup-flow-summary">
     <span class="backup-flow-icon backup-restore-icon"><svg class="icon large" aria-hidden="true"><use href="#i-refresh"></use></svg></span>
-    <span class="backup-flow-title"><strong id="backupRestoreHeading">Restore a backup</strong><small>Restore from local storage or GitHub</small></span>
+    <span class="backup-flow-title"><strong id="backupRestoreHeading">Restore a backup</strong><small>Restore from phone or GitHub</small></span>
     <span class="backup-flow-chevron" aria-hidden="true">›</span>
    </summary>
    <div class="backup-flow-body">
@@ -383,100 +376,90 @@
  </section>
  <section class="utility-view hidden" id="guideView">
    <div class="kicker">Help</div><h1 class="heading" tabindex="-1">How to use Studio</h1>
-   <p class="lead">A short guide to choosing a project, preparing a safe build copy and getting your APK.</p>
-   <div class="notice"><strong>Safety first:</strong> Studio builds from a separate working copy. It does not switch, reset or clean your original project checkout.</div>
+   <p class="lead">Build and install your APK in five steps.</p>
+   <div class="notice"><strong>Safe by default:</strong> Builds use a separate copy. Your original project stays untouched.</div>
    <nav class="guide-toc" aria-label="Guide contents"><a href="#guide-workflow">Five steps</a><a href="#guide-signing">Release signing</a><a href="#guide-results">Your APK</a><a href="#guide-tools">Other tools</a><a href="#guide-troubleshoot">Troubleshooting</a></nav>
    <section class="card guide-section" id="guide-workflow"><h2>1. The five steps</h2>
     <ol class="guide-quick-steps">
-     <li><strong>Project:</strong> choose the Android project you want to build.</li>
-     <li><strong>Branch:</strong> Search your available local and remote branches, then choose the version to build. <strong>Refresh branches</strong> fetches remote updates and needs internet.</li>
-     <li><strong>Prepare:</strong> tap <strong>Prepare build copy</strong>. Studio prepares an isolated worktree and leaves your original checkout untouched.</li>
-     <li><strong>Build:</strong> choose On this phone or GitHub Actions, then Debug APK, Validation or signed Release APK. Studio only shows the settings needed for the selected build.</li>
-     <li><strong>Result:</strong> check the build status and available artifacts. Copy the APK to Downloads or hand it to Android's installer.</li>
+     <li><strong>Project:</strong> Choose your app.</li>
+     <li><strong>Branch:</strong> Refresh, then choose a branch.</li>
+     <li><strong>Prepare:</strong> Create a safe build copy.</li>
+     <li><strong>Build:</strong> Choose Debug, Validation or signed Release.</li>
+     <li><strong>Result:</strong> Install or copy your APK.</li>
     </ol>
-    <p class="guide-endnote">If preparation finds a dirty or unsafe worktree, Studio preserves it rather than discarding changes. Review the selected branch and commit before building.</p>
+    <p class="guide-endnote">Uncommitted changes in your original project are preserved.</p>
    </section>
    <section class="card guide-section" id="guide-signing"><h2>2. Release signing</h2>
-    <p>For an app already installed, use the same production signing key. Select <strong>Release APK</strong>, choose the existing keystore, enter its alias and password, then validate it. Passwords are requested for the operation and are not saved in project profiles.</p>
-    <div class="notice warn">A different signing key normally cannot update an existing installation. Do not create a new key for an existing app unless your Play App Signing/key-rotation setup explicitly supports it.</div>
-    <details class="guide-advanced"><summary>Advanced signing and GitHub Actions details</summary><div class="guide-advanced-content">
-     <p>For local signing, DevConsole copies the selected keystore into private Termux storage and validates it with <code>keytool</code>; the original file is not changed. New keys are for new apps or explicitly supported key rotation. Existing files are not overwritten.</p>
-     <p>A shared-storage keystore export is a direct file copy, not an additionally encrypted archive. Shared storage may be accessible to other apps; encrypted Backup &amp; Restore is safer.</p>
-     <p>For GitHub Actions Release builds, use the profile's configured <code>GITHUB_RELEASE_REF</code>, matching workflow environment and secret names. Dispatch acceptance is not build success: check the matching Actions run. Uploading signing secrets is optional and requires a locally validated key plus authenticated GitHub CLI.</p>
-    </div></details>
+    <p>To update an installed app, use its original signing key.</p>
+    <div class="notice warn">New keys are for new apps. They cannot normally update existing apps.</div>
    </section>
    <section class="card guide-section" id="guide-results"><h2>3. Get and install your APK</h2>
-    <ul><li>Use the Result screen's copy action to place an available APK in Android Downloads.</li><li>Use <strong>Open Installer</strong> when available, or open the APK from Downloads.</li><li>Android may ask you to allow installs from the app used to open the APK and will ask you to confirm installation.</li><li>A successful installer hand-off does not prove installation completed. Check Android's result.</li></ul>
-    <details class="guide-advanced"><summary>Build history, logs and running jobs</summary><div class="guide-advanced-content">
-     <p>Build History retains recent local and GitHub build records. GitHub entries link to the matching Actions run; remote artifacts remain on GitHub. Copy or share logs when reporting a failure. A failed build does not replace the last successful result.</p>
-     <p>Refreshing or reopening Studio reconnects to an existing job; it does not restart it. Only one conflicting operation is admitted at a time. Use <strong>Cancel</strong> to request cancellation, then inspect the final job status.</p>
-    </div></details>
+    <ul><li>Copy the APK to Downloads, or choose Install.</li><li>Confirm the installation in Android.</li></ul>
    </section>
    <section class="card guide-section" id="guide-tools"><h2>4. Workspace tools</h2>
-    <p><strong>Pre-build checks</strong> shows which optional tools and Android permissions are ready. <strong>DevConsole verification</strong> runs the local source-check suite; it is separate from validating an Android project.</p>
-    <p><strong>Backup &amp; Restore</strong> creates an encrypted backup. Keep the archive and standalone restore utility safe before uninstalling Termux. The restore process and full toolchain recovery instructions are in the <a href="https://github.com/kullurumanoj/Android-Termux-DevConsole/blob/main/docs/USAGE-GUIDE.md" target="_blank" rel="noopener noreferrer">complete usage guide</a>.</p>
-    <details class="guide-advanced"><summary>Advanced tools and verification notes</summary><div class="guide-advanced-content">
-     <p>Project Validation runs the Android project's profile-configured Gradle test, lint and packaging tasks before a Debug or Release build when enabled. DevConsole verification runs <code>tools/devconsole-local-checks.sh</code> against the DevConsole checkout; it does not invoke GitHub Actions. Browser checks run only when Playwright and Chromium are installed.</p>
-     <p>Pre-build checks may include Java, keytool, GitHub CLI, SSH, Termux file sharing and Downloads readiness. Enabling APK hand-off changes Termux <code>allow-external-apps</code> only after confirmation; review the security implications first.</p>
-     <p>Full backup includes Termux configuration, projects and selected toolchain material; caches, build outputs and temporary data are excluded. The archive is encrypted with GPG AES-256. See the complete usage guide for exact restore commands and prerequisites.</p>
-    </div></details>
+    <p><strong>Pre-build checks</strong> show whether required tools are ready.</p>
+    <p><strong>Backup &amp; Restore</strong> protects your Termux data. Keep the backup and passphrase safe. See the <a href="https://github.com/kullurumanoj/Android-Termux-DevConsole/blob/main/docs/USAGE-GUIDE.md" target="_blank" rel="noopener noreferrer">full guide</a> for recovery steps.</p>
    </section>
    <section class="card guide-section" id="guide-troubleshoot"><h2>5. Quick troubleshooting</h2>
-    <ul><li><strong>Project or branch missing:</strong> refresh the list and check the project profile or internet connection.</li><li><strong>Prepare cannot continue:</strong> inspect the worktree state and preserve uncommitted changes.</li><li><strong>Local build cannot start:</strong> open Pre-build checks and confirm a compatible Java version is ready.</li><li><strong>Release is unavailable:</strong> validate the existing production key or check the configured GitHub Release branch.</li><li><strong>APK copy fails:</strong> run <code>termux-setup-storage</code> in Termux, grant Android permission, then Recheck.</li><li><strong>Dashboard is stopped:</strong> open Termux and run <code>android-devconsole --web</code>.</li></ul>
-    <p class="guide-endnote">For command-line options, profile variables, backup recovery and the full device-acceptance checklist, use the <a href="https://github.com/kullurumanoj/Android-Termux-DevConsole/blob/main/docs/USAGE-GUIDE.md" target="_blank" rel="noopener noreferrer">complete usage guide</a>.</p>
+    <ul>
+     <li><strong>Project or branch missing:</strong> Refresh the list.</li>
+     <li><strong>Local build will not start:</strong> Check Java in Pre-build checks.</li>
+     <li><strong>APK copy fails:</strong> Enable Downloads access.</li>
+     <li><strong>Dashboard offline:</strong> Run <code>android-devconsole --web</code> in Termux. Use Recent builds → Download diagnostics if it happens again.</li>
+    </ul>
+    <p class="guide-endnote">More commands and recovery steps are in the <a href="https://github.com/kullurumanoj/Android-Termux-DevConsole/blob/main/docs/USAGE-GUIDE.md" target="_blank" rel="noopener noreferrer">full guide</a>.</p>
    </section>
    <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
   </section>
-
 <section class="utility-view hidden" id="deviceChecksView">
   <div class="kicker">Setup</div><h1 class="heading" tabindex="-1">Pre-build checks</h1>
-  <p class="lead">Check which local and optional tools are ready.</p>
+  <p class="lead">Check that this phone is ready to build and install.</p>
   <section class="card" id="deviceSetupCard">
   <div class="row"><div><div class="card-title">Device readiness</div><p class="card-copy" id="deviceSetupSummary">Checking Termux tools and permissions…</p></div><button class="btn secondary small" id="refreshDeviceReadiness">Recheck</button></div>
   <div class="stats">
-   <div class="stat"><span>Direct installer hand-off · optional</span><strong id="deviceTermuxOpen">Checking…</strong></div>
-   <div class="stat"><span>Termux file sharing</span><strong id="deviceFileSharing">Checking…</strong></div>
-   <div class="stat"><span>Java runtime · local builds</span><strong id="deviceJava">Checking…</strong></div>
-   <div class="stat"><span>Keytool · local signing</span><strong id="deviceKeytool">Checking…</strong></div>
-   <div class="stat"><span>GitHub CLI · remote builds</span><strong id="deviceGh">Checking…</strong></div>
-   <div class="stat"><span>SSH · optional remote auth</span><strong id="deviceSsh">Checking…</strong></div>
+   <div class="stat"><span>Installer hand-off</span><strong id="deviceTermuxOpen">Checking…</strong></div>
+   <div class="stat"><span>Downloads access</span><strong id="deviceFileSharing">Checking…</strong></div>
+   <div class="stat"><span>Java</span><strong id="deviceJava">Checking…</strong></div>
+   <div class="stat"><span>Signing tools</span><strong id="deviceKeytool">Checking…</strong></div>
+   <div class="stat"><span>GitHub CLI</span><strong id="deviceGh">Checking…</strong></div>
+   <div class="stat"><span>SSH</span><strong id="deviceSsh">Checking…</strong></div>
     <div class="stat"><span>Android Downloads</span><strong id="deviceDownloads">Checking…</strong></div>
   </div>
   <div class="actions"><button class="btn secondary small" id="enableTermuxFileSharing">Enable APK hand-off</button></div>
-  <p class="hint" id="deviceSetupFeedback">This check only reads local tool availability and the Termux setting.</p>
-   <div class="notice warn">APK hand-off is optional and security-sensitive. Enable it only when you trust apps that have Termux RUN_COMMAND permission. Android may also require its separate Install unknown apps approval.</div>
-  <aside class="inline-guidance" id="deviceLearnMore"><div class="inline-guidance-copy"><p>To enable Downloads, run <code>termux-setup-storage</code> in Termux and grant permission.</p></div></aside>
+  <p class="hint" id="deviceSetupFeedback">Checks this phone’s tools and permissions.</p>
+   <div class="notice warn">Only enable this for apps you trust. It lets them run Termux commands. Android may also ask permission to install unknown apps.</div>
+  <aside class="inline-guidance" id="deviceLearnMore"><div class="inline-guidance-copy"><p>To enable Downloads, run <code>termux-setup-storage</code> in Termux.</p></div></aside>
  </section>
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
  </section>
  <section class="utility-view hidden" id="historyView">
   <div class="kicker">Activity</div><h1 class="heading" tabindex="-1">Build history</h1>
-  <p class="lead">Review build outcomes, artifacts and saved logs.</p>
+  <p class="lead">Builds, APKs and logs.</p>
   <section class="history-panel" aria-labelledby="historyHeading">
-  <div class="row"><div><h2 class="history-heading" id="historyHeading"><svg class="icon" aria-hidden="true"><use href="#i-history"></use></svg> Recent builds</h2><div class="history-subtitle">Up to 60 recent builds across all projects.</div></div>
+  <div class="row"><div><h2 class="history-heading" id="historyHeading"><svg class="icon" aria-hidden="true"><use href="#i-history"></use></svg> Recent builds</h2><div class="history-subtitle">Last 60 builds across projects.</div></div>
    <div class="history-controls"><button class="btn secondary small" id="refreshHistory"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Refresh</button><button class="btn secondary small" id="downloadDiagnostics" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-download"></use></svg>Download diagnostics</button><button class="btn ghost small" id="clearHistory"><svg class="icon small" aria-hidden="true"><use href="#i-trash"></use></svg>Clear history</button></div>
   </div>
-  <aside class="inline-guidance" id="historyLearnMore"><div class="inline-guidance-copy"><p>Clear history removes build records and their matching logs only; APK/AAB files and other operation logs are kept.</p></div></aside>
+  <aside class="inline-guidance" id="historyLearnMore"><div class="inline-guidance-copy"><p>Clears build records and logs. APKs stay.</p></div></aside>
   <div class="history-list" id="historyList" aria-live="polite" aria-relevant="additions text"><div class="history-empty">Loading build history…</div></div>
  </section>
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
  </section>
  <section class="utility-view hidden" id="advancedView">
   <div class="kicker">Configuration</div><h1 class="heading" tabindex="-1">Advanced settings</h1>
-  <p class="lead">Configure project concurrency and optional GitHub signing and SSH tools.</p>
+  <p class="lead">Optional workspace settings.</p>
   <div class="setting-block card" id="concurrencySettings">
    <div class="card-title">Parallel project jobs</div>
-   <p class="card-copy">Choose how many different projects DevConsole may build or process at the same time. The default is five. Each individual project is still limited to one active operation.</p>
+   <p class="card-copy">Set how many projects can run at once. Default: 5.</p>
    <label class="section-label" for="maxConcurrentJobs">Maximum simultaneous project jobs (1–10)</label>
    <input class="field" id="maxConcurrentJobs" type="number" min="1" max="10" step="1" inputmode="numeric" value="5">
    <div class="actions"><button class="btn secondary" id="saveConcurrencySettings" type="button">Save concurrency limit</button></div>
    <p class="hint" id="concurrencyFeedback" role="status" aria-live="polite">Loading saved settings…</p>
-   <p class="hint">A higher limit can use more RAM, CPU and battery. Lowering the limit does not cancel jobs already running; it affects new jobs.</p>
+   <p class="hint">Higher limits use more memory and battery. Active jobs continue.</p>
   </div>
   <details class="settings" id="settings">
    <summary>GitHub secrets and SSH</summary>
    <div class="settings-body">
-  <div class="setting-block"><div class="card-title">GitHub signing secrets</div><p class="card-copy">Requires a validated local keystore and GitHub CLI authentication. Secret values are streamed to gh through standard input.</p>
+  <div class="setting-block"><div class="card-title">GitHub signing secrets</div><p class="card-copy">Requires a validated keystore and GitHub CLI.</p>
    <label class="section-label" for="ghStorePassword">Keystore password</label><input id="ghStorePassword" type="password" autocomplete="new-password" placeholder="Not saved">
    <label class="section-label" for="ghAlias">Key alias</label><input id="ghAlias" type="text" placeholder="Key alias">
    <label class="section-label" for="ghKeyPassword">Private-key password</label><input id="ghKeyPassword" type="password" autocomplete="new-password" placeholder="Not saved">
@@ -484,14 +467,14 @@
   </div>
   <div class="setting-block"><div class="card-title">Connectivity and SSH</div><div class="actions">
    <button class="btn secondary small" id="testSsh">Test GitHub SSH</button><button class="btn amber small" id="switchSsh">Change source remote to SSH</button><button class="btn secondary small" id="checkGithubRuns">Check release workflow</button></div>
-   <p class="hint">Advanced SSH setup remains available from the Termux command <code>android-devconsole --terminal</code>.</p>
+   
   </div>
  </div>
   </details>
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
  </section>
 </main>
-<p class="footer">Local only · 127.0.0.1 · No Wi-Fi exposure<br>Keep private keys and keystore passwords secret.</p>
+<p class="footer">Runs locally on this phone. Keep signing keys private.</p>
 </div>
 
 <section class="operation-dock hidden" id="operationDock" data-state="queued" aria-label="Current operation status" aria-busy="true">
@@ -516,7 +499,7 @@
 <div class="toast-region" id="toastRegion" role="region" aria-label="Notifications" aria-live="polite" aria-atomic="false"></div>
 <dialog class="modal backup-folder-dialog" id="backupFolderDialog" aria-labelledby="backupFolderTitle">
  <h3 id="backupFolderTitle">Choose a backup folder</h3>
- <p class="card-copy">Browse folders in Android shared storage. Hidden folders and symbolic links are not shown.</p>
+ <p class="card-copy">Choose a folder in shared storage.</p>
  <div class="backup-folder-location">
   <span id="backupFolderCurrentPath">Loading shared storage…</span>
   <button class="btn ghost small" id="backupFolderUp" type="button" disabled>Up one level</button>
@@ -529,13 +512,13 @@
 </dialog>
 <dialog class="modal confirm-modal" id="confirmDialog" aria-labelledby="confirmTitle"><form method="dialog"><div class="confirm-eyebrow">Confirm action</div><h3 id="confirmTitle">Continue?</h3><p id="confirmMessage"></p><div class="modal-actions"><button value="cancel" class="btn secondary">Cancel</button><button id="confirmAccept" value="confirm" class="btn green">Continue</button></div></form></dialog>
 <dialog class="modal" id="releaseDialog" aria-labelledby="releaseDialogTitle" aria-describedby="releaseDialogDescription"><form id="releaseForm">
- <h3 id="releaseDialogTitle">Release signing passwords</h3><p id="releaseDialogDescription">Passwords are passed to Termux for this build. Saving them is optional and applies only to this project on this phone.</p>
- <div class="notice ok hidden" id="savedSigningNotice">Passwords are saved for this project on this phone. They are read only by Termux and are never sent back to the browser.</div>
- <label class="check-row hidden" id="useSavedSigningRow"><input id="useSavedSigning" type="checkbox"><span><strong>Use saved passwords</strong><small>Use the credentials stored for this project's current keystore.</small></span></label>
+ <h3 id="releaseDialogTitle">Release signing passwords</h3><p id="releaseDialogDescription">Passwords are used for this build only.</p>
+ <div class="notice ok hidden" id="savedSigningNotice">Saved on this phone. Used only by Termux.</div>
+ <label class="check-row hidden" id="useSavedSigningRow"><input id="useSavedSigning" type="checkbox"><span><strong>Use saved passwords</strong><small>Use the saved credentials for this keystore.</small></span></label>
  <div id="releasePasswordFields">
   <label class="section-label" for="releaseStore">Keystore password</label><input class="field" id="releaseStore" type="password" autocomplete="current-password" required>
   <label class="section-label" for="releaseKey">Private-key password</label><input class="field" id="releaseKey" type="password" autocomplete="current-password" required>
-  <label class="check-row" id="rememberSigningRow"><input id="rememberSigning" type="checkbox"><span><strong>Remember these passwords on this phone</strong><small>Stored in Termux app-private storage with file permissions. They are not separately encrypted and are excluded from backups. Anyone with root access or access to your unlocked Termux data may be able to read them.</small></span></label>
+  <label class="check-row" id="rememberSigningRow"><input id="rememberSigning" type="checkbox"><span><strong>Remember these passwords on this phone</strong><small>Stored in Termux. Not separately encrypted or included in backups.</small></span></label>
  </div>
  <div class="modal-actions"><button type="button" class="btn ghost small hidden" id="forgetSavedSigning">Forget saved passwords</button></div>
  <div class="modal-actions"><button type="button" class="btn secondary" id="cancelRelease">Cancel</button><button type="submit" class="btn green">Continue</button></div>

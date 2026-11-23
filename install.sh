@@ -154,6 +154,7 @@ state_content="$(printf 'UPDATE_BRANCH=%s\nINSTALLED_SHA=%s\nSOURCE_ROOT=%s\n' "
 
 stage_install_copy "$ROOT/bin/android-devconsole" "$BIN_DIR/android-devconsole" 755
 stage_install_copy "$ROOT/web/server.py" "$SHARE_DIR/server.py" 644
+stage_install_copy "$ROOT/web/dashboard_supervisor.py" "$SHARE_DIR/dashboard_supervisor.py" 644
 stage_install_copy "$ROOT/web/index.html" "$SHARE_DIR/index.html" 644
 stage_install_copy "$ROOT/web/studio.css" "$SHARE_DIR/studio.css" 644
 stage_install_copy "$ROOT/web/studio.js" "$SHARE_DIR/studio.js" 644

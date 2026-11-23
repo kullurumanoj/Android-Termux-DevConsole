@@ -15,6 +15,9 @@
 - Write local build-worker output directly to its private durable log file while Studio tails that file for live progress. A lost browser connection or stopped dashboard reader no longer closes the Gradle output pipe.
 - Always return a tab with a remembered build ID to its Build screen on reload or foreground resume, even if its saved navigation was Home or Workspace tools; new and duplicated tabs remain isolated.
 - Add server signal/exception logging and regression coverage for diagnostics ingestion, bundle export and Build-screen restoration after reconnection.
+- Run the dashboard under a separate local supervisor that records heartbeats, process/memory snapshots, HTTP health degradation/recovery, exact child exit codes/signals and stale-session recovery.
+- Capture on-demand all-thread Python stack snapshots when the server process remains alive but its health endpoint stops responding; include lifecycle journal and supervisor state in the redacted diagnostics ZIP.
+- Install and preserve the supervisor through both the normal installer and the self-updater, with local regression coverage for clean shutdown, non-zero exits, SIGKILL, and interrupted previous sessions.
 
 ## Unreleased — Resource-scoped operation scheduling and GitHub import concurrency
 

@@ -1,6 +1,7 @@
 def _configure_runtime_diagnostics(state_root: Path) -> None:
     """Capture server crashes, uncaught worker exceptions and termination signals."""
-    global RUNTIME_FAULT_STREAM
+    global RUNTIME_FAULT_STREAM, THREAD_DUMP_SIGNAL_READY
+    THREAD_DUMP_SIGNAL_READY = False
     log_dir = state_root / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     os.chmod(state_root, 0o700); os.chmod(log_dir, 0o700)
@@ -21,8 +22,18 @@ def _configure_runtime_diagnostics(state_root: Path) -> None:
             logging.error("Uncaught exception in thread %s", args.thread.name if args.thread else "unknown",
                           exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
         threading.excepthook = thread_uncaught
-    RUNTIME_FAULT_STREAM = runtime_log.open("a", encoding="utf-8")
+    fault_log = log_dir / "dashboard-faults.log"
+    RUNTIME_FAULT_STREAM = fault_log.open("ab", buffering=0)
+    os.chmod(fault_log, 0o600)
     faulthandler.enable(file=RUNTIME_FAULT_STREAM, all_threads=True)
+    if hasattr(signal, "SIGUSR1"):
+        try:
+            faulthandler.register(signal.SIGUSR1, file=RUNTIME_FAULT_STREAM,
+                                  all_threads=True, chain=False)
+            THREAD_DUMP_SIGNAL_READY = True
+            logging.info("Thread-stack snapshots are enabled on SIGUSR1.")
+        except (OSError, RuntimeError, ValueError) as exc:
+            logging.warning("Could not enable on-demand thread-stack snapshots: %s", type(exc).__name__)
     for signum in (signal.SIGTERM, signal.SIGINT):
         def log_termination(received_signal, _frame):
             logging.warning("DevConsole server received signal %s; shutting down.", received_signal)

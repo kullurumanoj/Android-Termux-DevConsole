@@ -20,7 +20,7 @@ REPOSITORY = "kullurumanoj/Android-Termux-DevConsole"
 API_ROOT = f"https://api.github.com/repos/{REPOSITORY}"
 MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
 MAX_FILE_BYTES = 2 * 1024 * 1024
-REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/project_import.py", "web/project_security.py", "web/signer_policy.py", "web/diagnostics_export.py", "web/workflow_runs.py", "web/index.html", "web/studio.css", "web/studio.js", "web/offline.html", "web/sw.js", "web/update_support.py", "web/manifest.webmanifest", "web/app-icon.svg", "tools/gradle_distribution.py", "tools/jdk_manager.py", "tools/termux_backup.py", "tools/keystore-manager.sh")
+REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/dashboard_supervisor.py", "web/project_import.py", "web/project_security.py", "web/signer_policy.py", "web/diagnostics_export.py", "web/workflow_runs.py", "web/index.html", "web/studio.css", "web/studio.js", "web/offline.html", "web/sw.js", "web/update_support.py", "web/manifest.webmanifest", "web/app-icon.svg", "tools/gradle_distribution.py", "tools/jdk_manager.py", "tools/termux_backup.py", "tools/keystore-manager.sh")
 
 
 class UpdateError(RuntimeError):
@@ -334,6 +334,7 @@ def apply_update(
     try:
         cli_text = files["bin/android-devconsole"].decode("utf-8")
         server_text = files["web/server.py"].decode("utf-8")
+        supervisor_text = files["web/dashboard_supervisor.py"].decode("utf-8")
         project_import_text = files["web/project_import.py"].decode("utf-8")
         project_security_text = files["web/project_security.py"].decode("utf-8")
         signer_policy_text = files["web/signer_policy.py"].decode("utf-8")
@@ -359,6 +360,7 @@ def apply_update(
         subprocess.run(["bash", "-n"], input=cli_text, text=True, check=True, capture_output=True, timeout=10)
         subprocess.run(["bash", "-n"], input=keystore_manager_text, text=True, check=True, capture_output=True, timeout=10)
         compile(server_text, str(server_path), "exec")
+        compile(supervisor_text, "dashboard_supervisor.py", "exec")
         compile(project_import_text, "project_import.py", "exec")
         compile(project_security_text, "project_security.py", "exec")
         compile(signer_policy_text, "signer_policy.py", "exec")
@@ -398,6 +400,7 @@ def apply_update(
     targets = {
         cli_path: files["bin/android-devconsole"],
         server_path: files["web/server.py"],
+        server_path.with_name("dashboard_supervisor.py"): files["web/dashboard_supervisor.py"],
         server_path.with_name("project_import.py"): files["web/project_import.py"],
         server_path.with_name("project_security.py"): files["web/project_security.py"],
         server_path.with_name("signer_policy.py"): files["web/signer_policy.py"],

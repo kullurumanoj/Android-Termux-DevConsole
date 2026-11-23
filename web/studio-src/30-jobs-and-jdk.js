@@ -52,6 +52,7 @@
   catch(error){if(purpose==="build")buildFailure(error.message);else operationFailure(error.message,false,purpose);throw error;}
   if(purpose==="build"){
    activeJob=started.job_id;lastJobId=started.job_id;lastJobPurpose="build";lastLog="";
+   if(started.job_id)rememberLastRunProject(selectedProfileSlug);
   }
   if(purpose==="build"){
    rememberBuildJob(started.job_id);
@@ -169,6 +170,7 @@
    forgetBuildJob();lastJobId="";return false;
   }
   const jobId=rememberedId;
+  rememberLastRunProject(selectedProfileSlug);
   const serverReportsActive=jobData.status==="queued"||jobData.status==="running";
   activeJob=serverReportsActive?jobId:null;
   lastJobId=jobId;lastJobPurpose="build";lastBuildJobId=jobId;lastLog=jobData.output||"";lastBuildStatus=jobData.status;

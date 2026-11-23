@@ -331,6 +331,7 @@
  let githubRepositories=[],githubImportLoading=false;
  let jdkInspection=null,jdkLastLoadedSlug="",jdkLoading=false,jdkInstalling=false,jdkRepairing=false,jdkManagerMissing=false,buildSubmitting=false;
  const PROJECT_STORAGE_KEY="devconsole.selectedProjectSlug";
+ const LAST_RUN_PROJECT_STORAGE_KEY="devconsole.lastRunProjectSlug.v1";
  const BUILD_JOB_STORAGE_KEY="devconsole.lastBuildJobId";
  const LAST_RESULT_SCREEN_STORAGE_KEY="devconsole.lastBuildResultScreen.v1";
  const BRANCH_WORKFLOW_STORAGE_KEY="devconsole.branchWorkflowState.v1";
@@ -338,6 +339,20 @@
  let connectionLost=false,pendingBuildScreenRestore=false,diagnosticsFlushInProgress=false;
  const CLIENT_DIAGNOSTICS_PREFIX="devconsole.clientDiagnostics.v1.";
  try{selectedProfileSlug=sessionStorage.getItem(PROJECT_STORAGE_KEY)||"";}catch(_){}
+ if(!selectedProfileSlug)selectedProfileSlug=rememberedLastRunProject();
+ function rememberedLastRunProject(){
+  try{return localStorage.getItem(LAST_RUN_PROJECT_STORAGE_KEY)||"";}catch(_){return "";}
+ }
+ function rememberLastRunProject(slug=selectedProfileSlug){
+  if(!slug)return;
+  try{localStorage.setItem(LAST_RUN_PROJECT_STORAGE_KEY,slug);}catch(_){}
+ }
+ function forgetLastRunProject(slug=""){
+  try{
+   const saved=localStorage.getItem(LAST_RUN_PROJECT_STORAGE_KEY)||"";
+   if(!slug||saved===slug)localStorage.removeItem(LAST_RUN_PROJECT_STORAGE_KEY);
+  }catch(_){}
+ }
  function clientDiagnosticsStorageKey(){return CLIENT_DIAGNOSTICS_PREFIX+browserTabId;}
  function readClientDiagnostics(){try{const value=JSON.parse(localStorage.getItem(clientDiagnosticsStorageKey())||"[]");return Array.isArray(value)?value.slice(-60):[];}catch(_){return [];}}
  function hasUnresolvedClientDisconnect(){
@@ -414,7 +429,7 @@
     if(key===PROJECT_STORAGE_KEY||key===NAVIGATION_STORAGE_KEY||key.startsWith(BUILD_JOB_STORAGE_KEY+"."))sessionStorage.removeItem(key);
    }
   }catch(_){}
-  selectedProfileSlug="";
+  selectedProfileSlug=rememberedLastRunProject();
   activeStep=1;
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";jobDone=false;lastBuildStatus="";
   lastBuildArtifacts=[];lastBuildRemoteUrl="";lastBuildJobId="";
