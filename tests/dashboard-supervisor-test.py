@@ -177,15 +177,17 @@ server.server_close()
     def test_python_signal_exit_code_is_reported_as_signal(self):
         self.server.write_text(
             "import signal, sys, time\n"
+            "from pathlib import Path\n"
             "def stop(signum, _frame): sys.exit(128 + signum)\n"
             "signal.signal(signal.SIGTERM, stop)\n"
+            "Path('ready').write_text('ready')\n"
             "time.sleep(30)\n",
             encoding="utf-8",
         )
         process = self.launch(free_port())
         try:
             deadline = time.monotonic() + 5
-            while time.monotonic() < deadline and not self.server_pid.exists():
+            while time.monotonic() < deadline and not (self.server_pid.exists() and (self.web / "ready").exists()):
                 if process.poll() is not None:
                     self.fail(f"Supervisor exited early: {read_events(self.lifecycle)}")
                 time.sleep(0.05)
