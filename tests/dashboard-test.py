@@ -312,7 +312,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
                     "jdk_manager_self_repair", "termux_jdk_auto_install",
                     "operation_scoped_locking", "queued_job_admission",
                     "client_diagnostics", "diagnostics_bundle",
-                    "remembered_local_signing_credentials",
+                    "remembered_local_signing_credentials", "server_supervision_diagnostics",
                 }.issubset(set(health_payload["capabilities"]))
                 break
             except Exception:
@@ -390,6 +390,10 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         client_log = state / "logs" / "dashboard-client.log"
         assert client_log.is_file() and "api-connection-lost" in client_log.read_text(encoding="utf-8")
         assert client_log.stat().st_mode & 0o777 == 0o600
+        lifecycle_log = state / "logs" / "dashboard-lifecycle.log"
+        lifecycle_log.write_text('{"event":"server_exited","cause":"terminated_by_signal","signal_name":"SIGKILL"}\\n', encoding="utf-8")
+        lifecycle_state = state / "dashboard-supervisor-state.json"
+        lifecycle_state.write_text(json.dumps({"status": "server_exited", "health_state": "degraded", "server_exit_signal": "SIGKILL"}), encoding="utf-8")
         diagnostics_req = urllib.request.Request(base + "/api/diagnostics", headers={"X-DevConsole-Token": token})
         with urllib.request.urlopen(diagnostics_req, timeout=5) as diagnostics_response:
             assert diagnostics_response.headers.get("Content-Type", "").startswith("application/zip")
@@ -398,6 +402,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert "diagnostics.json" in diagnostic_names
         assert "logs/dashboard-runtime.log" in diagnostic_names
         assert "logs/dashboard-client.log" in diagnostic_names
+        assert "logs/dashboard-lifecycle.log" in diagnostic_names
+        assert "server_exited" in diagnostics_archive.read("logs/dashboard-lifecycle.log").decode("utf-8")
+        diagnostics_metadata = json.loads(diagnostics_archive.read("diagnostics.json").decode("utf-8"))
+        assert diagnostics_metadata["server_supervision"]["status"] == "server_exited"
+        assert diagnostics_metadata["server_supervision"]["server_exit_signal"] == "SIGKILL"
         assert "api-connection-lost" in diagnostics_archive.read("logs/dashboard-client.log").decode("utf-8")
         assert "DevConsole Studio" in html and 'id="branchSelect"' in html
         assert 'id="updateBranch"' in html and 'aria-label="DevConsole source branch"' in html
