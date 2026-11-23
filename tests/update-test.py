@@ -396,6 +396,7 @@ class UpdateSupportTests(unittest.TestCase):
             cli = root / "bin" / "android-devconsole"
             web = root / "share" / "web"
             server = web / "server.py"
+            dashboard_supervisor = web / "dashboard_supervisor.py"
             html = web / "index.html"
             studio_css = web / "studio.css"
             studio_js = web / "studio.js"
