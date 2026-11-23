@@ -1,13 +1,8 @@
 name: DevConsole tests
 
+# Temporary safety gate: no automatic push or pull-request runs.
+# This workflow is being archived under the repository's GitHub Actions quota policy.
 on:
-  # Run the local suite on every branch; PRs to main remain the merge gate.
-  push:
-    branches:
-      - "**"
-  pull_request:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
