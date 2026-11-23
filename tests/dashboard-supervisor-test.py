@@ -239,23 +239,23 @@ server.server_close()
         self.fast_supervisor.write_text(runner, encoding="utf-8")
         port = free_port()
         self.server.write_text(
-            "import json, time\\n"
-            "from http.server import BaseHTTPRequestHandler, HTTPServer\\n"
-            "class Handler(BaseHTTPRequestHandler):\\n"
-            "    def do_GET(self):\\n"
-            "        self.server.health_count += 1\\n"
-            "        if self.server.health_count == 1:\\n"
-            "            data = json.dumps({'ok': True, 'capabilities': []}).encode()\\n"
-            "            self.send_response(200)\\n"
-            "            self.send_header('Content-Length', str(len(data)))\\n"
-            "            self.end_headers()\\n"
-            "            self.wfile.write(data)\\n"
-            "            return\\n"
-            "        time.sleep(60)\\n"
-            "    def log_message(self, *_args): pass\\n"
-            "server = HTTPServer(('127.0.0.1', PORT), Handler)\\n"
-            "server.health_count = 0\\n"
-            "server.serve_forever()\\n".replace("PORT", "__PORT__").replace("__PORT__", str(port)),
+            "import json, time\n"
+            "from http.server import BaseHTTPRequestHandler, HTTPServer\n"
+            "class Handler(BaseHTTPRequestHandler):\n"
+            "    def do_GET(self):\n"
+            "        self.server.health_count += 1\n"
+            "        if self.server.health_count == 1:\n"
+            "            data = json.dumps({'ok': True, 'capabilities': []}).encode()\n"
+            "            self.send_response(200)\n"
+            "            self.send_header('Content-Length', str(len(data)))\n"
+            "            self.end_headers()\n"
+            "            self.wfile.write(data)\n"
+            "            return\n"
+            "        time.sleep(60)\n"
+            "    def log_message(self, *_args): pass\n"
+            "server = HTTPServer(('127.0.0.1', PORT), Handler)\n"
+            "server.health_count = 0\n"
+            "server.serve_forever()\n".replace("PORT", "__PORT__").replace("__PORT__", str(port)),
             encoding="utf-8",
         )
         process = self.launch(port, supervisor_script=self.fast_supervisor)
