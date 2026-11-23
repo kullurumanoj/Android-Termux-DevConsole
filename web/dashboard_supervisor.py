@@ -226,7 +226,8 @@ def _record_previous_session(log_path: Path, previous: dict, boot_id: str, sessi
 def _health_probe(host: str, port: int) -> tuple[bool, str, bool]:
     address = f"[{host}]" if ":" in host else host
     try:
-        with urllib.request.urlopen(f"http://{address}:{port}/api/health", timeout=1.5) as response:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(f"http://{address}:{port}/api/health", timeout=1.5) as response:
             if response.status != 200:
                 return False, f"http_{response.status}", False
             payload = json.loads(response.read().decode("utf-8"))
