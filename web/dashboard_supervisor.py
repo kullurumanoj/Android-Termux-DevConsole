@@ -87,6 +87,16 @@ def _process_snapshot(pid: int | None) -> dict:
                     pass
     except OSError:
         pass
+    try:
+        pressure = Path("/proc/pressure/memory").read_text(encoding="ascii")
+        snapshot["memory_pressure"] = pressure[:512].strip()
+    except OSError:
+        pass
+    try:
+        load = os.getloadavg()
+        snapshot["load_average"] = [round(value, 2) for value in load]
+    except (AttributeError, OSError):
+        pass
     if isinstance(pid, int) and pid > 1:
         proc = Path(f"/proc/{pid}")
         try:
@@ -96,10 +106,11 @@ def _process_snapshot(pid: int | None) -> dict:
                     snapshot["process_" + key.lower()] = raw.strip()[:80]
         except OSError:
             snapshot["process_state"] = "unavailable"
-        try:
-            snapshot["process_oom_score"] = int((proc / "oom_score").read_text(encoding="ascii").strip())
-        except (OSError, ValueError):
-            pass
+        for name in ("oom_score", "oom_score_adj"):
+            try:
+                snapshot["process_" + name] = int((proc / name).read_text(encoding="ascii").strip())
+            except (OSError, ValueError):
+                pass
     return snapshot
 
 
@@ -379,7 +390,7 @@ def _run(args: argparse.Namespace) -> int:
                     "running" if health_state == "healthy" else "starting"
                 )
 
-            if now_mono - last_sample >= 15.0:
+            if now_mono - last_sample >= 5.0:
                 last_sample = now_mono
                 state["system_sample"] = _process_snapshot(child.pid)
 
