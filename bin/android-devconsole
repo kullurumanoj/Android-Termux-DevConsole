@@ -1772,6 +1772,23 @@ except Exception:
 PY
 }
 
+dashboard_api_healthy() {
+  local url="$1"
+  python3 - "$url" <<'PY' >/dev/null 2>&1
+import json
+import sys
+import urllib.request
+
+try:
+    with urllib.request.urlopen(sys.argv[1] + "/api/health", timeout=2) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    if not isinstance(payload, dict) or payload.get("ok") is not True:
+        raise SystemExit(1)
+except Exception:
+    raise SystemExit(1)
+PY
+}
+
 open_web_dashboard_url() {
   local url="http://127.0.0.1:8765"
   printf 'Opening DevConsole dashboard: %s\n' "$url"
@@ -1836,6 +1853,11 @@ start_web_dashboard() {
         if dashboard_api_compatible "$url"; then
           printf 'DevConsole is online, but this server was started without the lifecycle supervisor.\n'
           printf 'After active builds finish, run android-devconsole --web-stop and then android-devconsole --web to enable monitoring.\n'
+          open_web_dashboard_url
+          return 0
+        elif dashboard_api_healthy "$url"; then
+          printf 'DevConsole is online, but this is an older or incomplete dashboard runtime.\n'
+          printf 'After active builds finish, run android-devconsole --web-stop and then android-devconsole --web to load the supervised runtime.\n'
           open_web_dashboard_url
           return 0
         fi
