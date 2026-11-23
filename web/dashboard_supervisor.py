@@ -174,7 +174,7 @@ def _remove_pid(path: Path, expected_pid: int) -> None:
         pass
 
 
-def _record_previous_session(log_path: Path, previous: dict, boot_id: str) -> None:
+def _record_previous_session(log_path: Path, previous: dict, boot_id: str, session_id: str) -> None:
     if previous.get("status") not in ACTIVE_STATES:
         return
     old_supervisor = previous.get("supervisor_pid")
@@ -201,7 +201,7 @@ def _record_previous_session(log_path: Path, previous: dict, boot_id: str) -> No
         except ValueError:
             pass
     _event(
-        log_path, str(uuid.uuid4()), "previous_session_recovered",
+        log_path, session_id, "previous_session_recovered",
         reason=reason, previous_status=str(previous.get("status", "")),
         previous_supervisor_pid=old_supervisor if isinstance(old_supervisor, int) else None,
         previous_server_pid=old_server if isinstance(old_server, int) else None,
@@ -265,10 +265,10 @@ def _run(args: argparse.Namespace) -> int:
     supervisor_pid_path = Path(args.supervisor_pid_file)
     lifecycle_log = log_dir / "dashboard-lifecycle.log"
     server_log = log_dir / "dashboard-server.log"
-    session_id = str(uuid.uuid4())
     boot_id = _boot_id()
+    session_id = str(uuid.uuid4())
     previous = _read_json(state_path)
-    _record_previous_session(lifecycle_log, previous, boot_id)
+    _record_previous_session(lifecycle_log, previous, boot_id, session_id)
 
     previous_server_pid = None
     try:
