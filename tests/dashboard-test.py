@@ -391,7 +391,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert client_log.is_file() and "api-connection-lost" in client_log.read_text(encoding="utf-8")
         assert client_log.stat().st_mode & 0o777 == 0o600
         lifecycle_log = state / "logs" / "dashboard-lifecycle.log"
-        lifecycle_log.write_text('{"event":"server_exited","cause":"terminated_by_signal","signal_name":"SIGKILL"}\\n', encoding="utf-8")
+        lifecycle_log.write_text('{"event":"server_exited","cause":"terminated_by_signal","signal_name":"SIGKILL"}\n', encoding="utf-8")
         lifecycle_state = state / "dashboard-supervisor-state.json"
         lifecycle_state.write_text(json.dumps({"status": "server_exited", "health_state": "degraded", "server_exit_signal": "SIGKILL"}), encoding="utf-8")
         diagnostics_req = urllib.request.Request(base + "/api/diagnostics", headers={"X-DevConsole-Token": token})
