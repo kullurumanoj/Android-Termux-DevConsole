@@ -1591,13 +1591,13 @@ function formatBytes(bytes){
   $("releaseSigningReady").classList.toggle("hidden",showForm);
   if(profile&&profile.local_keystore_alias&&!$("releaseKeyAlias").value)$("releaseKeyAlias").value=profile.local_keystore_alias;
   if(!hasKey){
-   $("releaseSigningContext").textContent="Use the original signing key to update an installed app.";
-   $("releaseSigningNotice").textContent="Use the original key to update an installed app.";
+   $("releaseSigningContext").textContent="Needed for signed Release builds.";
+   $("releaseSigningNotice").textContent="Use the original key for an installed app.";
   }else if(!localMode){
-   $("releaseSigningContext").textContent="Key saved. Enable local signing to use it.";
+   $("releaseSigningContext").textContent="Key saved. Enable local signing.";
    $("releaseSigningReadyNote").textContent="Validated key ready. Enable local signing below.";
   }else{
-   $("releaseSigningContext").textContent="Signing key ready. Password requested when you build.";
+   $("releaseSigningContext").textContent="Signing key ready.";
    $("releaseSigningReadyNote").textContent="Release signing is ready. Your key stays private.";
   }
   $("useLocalReleaseSigning").classList.toggle("hidden",!hasKey||localMode);
@@ -1628,7 +1628,7 @@ function formatBytes(bytes){
   if(executionMode==="github"&&profile){
    const releaseRef=(profile.github_release_ref||"main").trim()||"main";
    if(profile.branch!==releaseRef){
-    $("releaseSigningContext").textContent="GitHub Release must use "+releaseRef+". Choose it or build locally.";
+    $("releaseSigningContext").textContent="Choose "+releaseRef+" for GitHub Release.";
    }
   }
   renderBuildAvailability();
