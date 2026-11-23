@@ -221,6 +221,7 @@ MAX_DIAGNOSTIC_FILE_BYTES = 512 * 1024
 MAX_DIAGNOSTIC_FILES = 40
 
 RUNTIME_FAULT_STREAM = None
+THREAD_DUMP_SIGNAL_READY = False
 DEFAULT_MAX_CONCURRENT_PROJECT_JOBS = 5
 MIN_MAX_CONCURRENT_PROJECT_JOBS = 1
 MAX_MAX_CONCURRENT_PROJECT_JOBS = 10
@@ -2350,7 +2351,7 @@ class Handler(BaseHTTPRequestHandler):
                                  "shared_storage_backup_locations", "portable_studio_preferences",
                                  "measurable_backup_restore_progress", "remembered_local_signing_credentials",
                                  "operation_scoped_locking",
-                                 "queued_job_admission", "client_diagnostics", "diagnostics_bundle", "server_supervision_diagnostics"],
+                                 "queued_job_admission", "client_diagnostics", "diagnostics_bundle", "server_supervision_diagnostics"] + (["on_demand_thread_dump"] if THREAD_DUMP_SIGNAL_READY else []),
                 "active_project_jobs": active_jobs,
             }); return
         if path=="/":
@@ -3664,7 +3665,8 @@ class Handler(BaseHTTPRequestHandler):
 
 def _configure_runtime_diagnostics(state_root: Path) -> None:
     """Capture server crashes, uncaught worker exceptions and termination signals."""
-    global RUNTIME_FAULT_STREAM
+    global RUNTIME_FAULT_STREAM, THREAD_DUMP_SIGNAL_READY
+    THREAD_DUMP_SIGNAL_READY = False
     log_dir = state_root / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     os.chmod(state_root, 0o700); os.chmod(log_dir, 0o700)
@@ -3693,6 +3695,7 @@ def _configure_runtime_diagnostics(state_root: Path) -> None:
         try:
             faulthandler.register(signal.SIGUSR1, file=RUNTIME_FAULT_STREAM,
                                   all_threads=True, chain=False)
+            THREAD_DUMP_SIGNAL_READY = True
             logging.info("Thread-stack snapshots are enabled on SIGUSR1.")
         except (OSError, RuntimeError, ValueError) as exc:
             logging.warning("Could not enable on-demand thread-stack snapshots: %s", type(exc).__name__)
