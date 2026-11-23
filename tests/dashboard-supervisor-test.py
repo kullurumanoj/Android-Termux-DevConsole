@@ -176,10 +176,10 @@ server.server_close()
 
     def test_python_signal_exit_code_is_reported_as_signal(self):
         self.server.write_text(
-            "import signal, sys, time\\n"
-            "def stop(signum, _frame): sys.exit(128 + signum)\\n"
-            "signal.signal(signal.SIGTERM, stop)\\n"
-            "time.sleep(30)\\n",
+            "import signal, sys, time\n"
+            "def stop(signum, _frame): sys.exit(128 + signum)\n"
+            "signal.signal(signal.SIGTERM, stop)\n"
+            "time.sleep(30)\n",
             encoding="utf-8",
         )
         process = self.launch(free_port())
