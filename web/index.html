@@ -186,8 +186,8 @@
  <details class="card hidden release-signing-panel" id="releaseSigningPanel">
   <summary class="release-signing-summary"><span class="release-signing-summary-title">Release signing</span><span class="pill" id="releaseSigningStatus">Setup required</span></summary>
   <div class="release-signing-content">
-  <p class="card-copy">Use the app’s original signing key.</p>
-  <p class="hint" id="releaseSigningContext">Use the original key to update an installed app.</p>
+  
+  <p class="hint" id="releaseSigningContext">Needed for signed Release builds.</p>
   <div id="releaseSigningForm">
    <p class="section-label">Choose a signing key</p>
    <div class="signing-choice-grid" role="group" aria-label="Keystore setup method">
@@ -203,7 +203,7 @@
     <p class="hint" id="releaseSigningFeedback">No keystore configured yet.</p>
    </div>
    <div id="newReleaseKeyOptions" class="signing-options hidden">
-    <div class="notice warn">A new key is for a new app. It cannot normally update an app signed with another key.</div>
+    <div class="notice warn">New keys are for new apps. They cannot normally update existing apps.</div>
     <label class="section-label" for="newReleaseKeyPath">Keystore file path</label><input class="field" id="newReleaseKeyPath" value="~/keys/release-key.jks" autocomplete="off" spellcheck="false" placeholder="~/keys/my-release-key.jks"><p class="hint">Saved in private storage. Existing files are never overwritten.</p>
     <label class="section-label" for="newReleaseKeyAlias">Key alias</label><input class="field" id="newReleaseKeyAlias" value="release" autocomplete="off">
     <label class="section-label" for="newReleaseKeyValidity">Validity (years)</label><input class="field" id="newReleaseKeyValidity" type="number" min="1" max="100" value="25" inputmode="numeric">
@@ -391,7 +391,7 @@
    </section>
    <section class="card guide-section" id="guide-signing"><h2>2. Release signing</h2>
     <p>To update an installed app, use its original signing key.</p>
-    <div class="notice warn">A new key is for a new app. It cannot normally update an app signed with another key.</div>
+    <div class="notice warn">New keys are for new apps. They cannot normally update existing apps.</div>
    </section>
    <section class="card guide-section" id="guide-results"><h2>3. Get and install your APK</h2>
     <ul><li>Copy the APK to Downloads, or choose Install.</li><li>Confirm the installation in Android.</li></ul>
