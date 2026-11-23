@@ -224,6 +224,57 @@ server.server_close()
                 process.kill()
                 process.wait(timeout=3)
 
+    def test_no_thread_dump_signal_is_sent_without_capability(self):
+        import textwrap
+
+        runner = textwrap.dedent(f"""
+            import sys
+            sys.path.insert(0, {str(ROOT / "web")!r})
+            import dashboard_supervisor as supervisor
+            supervisor.HEALTH_CHECK_SECONDS = 0.1
+            supervisor.HEALTH_FAILURE_LIMIT = 2
+            supervisor.STARTUP_GRACE_SECONDS = 0.0
+            supervisor.main()
+        """)
+        self.fast_supervisor.write_text(runner, encoding="utf-8")
+        port = free_port()
+        self.server.write_text(
+            "import json, time\\n"
+            "from http.server import BaseHTTPRequestHandler, HTTPServer\\n"
+            "class Handler(BaseHTTPRequestHandler):\\n"
+            "    def do_GET(self):\\n"
+            "        self.server.health_count += 1\\n"
+            "        if self.server.health_count == 1:\\n"
+            "            data = json.dumps({'ok': True, 'capabilities': []}).encode()\\n"
+            "            self.send_response(200)\\n"
+            "            self.send_header('Content-Length', str(len(data)))\\n"
+            "            self.end_headers()\\n"
+            "            self.wfile.write(data)\\n"
+            "            return\\n"
+            "        time.sleep(60)\\n"
+            "    def log_message(self, *_args): pass\\n"
+            "server = HTTPServer(('127.0.0.1', PORT), Handler)\\n"
+            "server.health_count = 0\\n"
+            "server.serve_forever()\\n".replace("PORT", "__PORT__").replace("__PORT__", str(port)),
+            encoding="utf-8",
+        )
+        process = self.launch(port, supervisor_script=self.fast_supervisor)
+        try:
+            self.wait_for(
+                lambda: any(item.get("event") == "thread_dump_unavailable" for item in read_events(self.lifecycle)),
+                process,
+                timeout=10,
+            )
+            worker_pid = int(self.server_pid.read_text(encoding="ascii").strip())
+            os.kill(worker_pid, 0)
+            self.assertIsNone(process.poll(), "worker was terminated despite not advertising SIGUSR1 support")
+            self.assertTrue(any(item.get("event") == "health_unreachable" for item in read_events(self.lifecycle)))
+            self.stop_cleanly(process)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=3)
+
     def test_nonzero_server_exit_is_recorded_exactly(self):
         self.server.write_text("import sys\nsys.exit(23)\n", encoding="utf-8")
         process = self.launch(free_port())
