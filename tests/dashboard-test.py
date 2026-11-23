@@ -855,6 +855,12 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         history = request(base, token, "/api/history")["jobs"]
         build_record = next((item for item in history if item["id"] == build_job_id), None)
         assert build_record is not None and build_record["status"] == "completed"
+        # Recent Builds must stay global even when the client supplies a different
+        # selected profile in its automatically scoped API request.
+        other_profile_history = request(base, token, "/api/history?profile=parallel")["jobs"]
+        assert any(item["id"] == build_job_id for item in other_profile_history), (
+            "Recent Builds hid a build from another project when a profile filter was supplied"
+        )
         assert build_record["branch"] == "feature/workspace-test" and build_record["mode"] == "offline"
         validated_debug_artifact = next(
             (

@@ -30,13 +30,20 @@ with tempfile.TemporaryDirectory(prefix="devconsole-history-retention-") as temp
                 "id": job_id, "action": action, "label": f"{action} {index}",
                 "status": "completed", "started_at": server.now_iso(), "finished_at": server.now_iso(),
                 "exit_code": 0, "current_task": "Completed", "last_output_at": server.now_iso(),
-                "remote_run_id": None, "remote_run_url": None, "context": {}, "artifacts": [],
+                "remote_run_id": None, "remote_run_url": None,
+                "context": {"profile_slug": f"history-project-{index % 2}"}, "artifacts": [],
                 "log_file": str(log_file),
             }
     assert server._persist_job_index(state_root)
     records = json.loads((state_root / "job-history.json").read_text(encoding="utf-8"))
     assert len(records) == server.MAX_HISTORY_JOBS
     assert sum(item["action"] == "local-build" for item in records) == server.MAX_HISTORY_BUILDS
+    retained_build_counts = {}
+    for item in records:
+        if item["action"] == "local-build":
+            slug = item["context"]["profile_slug"]
+            retained_build_counts[slug] = retained_build_counts.get(slug, 0) + 1
+    assert retained_build_counts == {"history-project-0": 30, "history-project-1": 30}
     assert sum(item["action"] == "status" for item in records) == server.MAX_HISTORY_OPERATIONS
     for job_id in build_ids[:5] + operation_ids[:5]:
         assert not (log_dir / f"dashboard-{job_id}.log").exists()

@@ -233,11 +233,11 @@
             except (ValueError,OSError,json.JSONDecodeError) as exc: self._json(200,{"available":False,"workflows":[],"error":str(exc)})
             return
         if path=="/api/history":
+            # Recent Builds is intentionally global across every project. The client
+            # appends its selected profile to API requests, but this history endpoint
+            # must ignore it; the 60-build retention limit is global as well.
             with JOBS_LOCK:
                 builds = [job for job in JOBS.values() if job.get("action") in ("local-build", "github-build")]
-                if profile_slug:
-                    builds = [job for job in builds
-                              if _safe_job_context(job.get("context", {})).get("profile_slug") == profile_slug]
                 jobs = [self._public_job(job) for job in builds[-MAX_HISTORY_BUILDS:]][::-1]
             self._json(200, {"jobs": jobs, "retained": len(jobs)}); return
         if path=="/api/jobs":
