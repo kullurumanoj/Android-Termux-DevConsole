@@ -21,8 +21,17 @@ def _configure_runtime_diagnostics(state_root: Path) -> None:
             logging.error("Uncaught exception in thread %s", args.thread.name if args.thread else "unknown",
                           exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
         threading.excepthook = thread_uncaught
-    RUNTIME_FAULT_STREAM = runtime_log.open("a", encoding="utf-8")
+    fault_log = log_dir / "dashboard-faults.log"
+    RUNTIME_FAULT_STREAM = fault_log.open("ab", buffering=0)
+    os.chmod(fault_log, 0o600)
     faulthandler.enable(file=RUNTIME_FAULT_STREAM, all_threads=True)
+    if hasattr(signal, "SIGUSR1"):
+        try:
+            faulthandler.register(signal.SIGUSR1, file=RUNTIME_FAULT_STREAM,
+                                  all_threads=True, chain=False)
+            logging.info("Thread-stack snapshots are enabled on SIGUSR1.")
+        except (OSError, RuntimeError, ValueError) as exc:
+            logging.warning("Could not enable on-demand thread-stack snapshots: %s", type(exc).__name__)
     for signum in (signal.SIGTERM, signal.SIGINT):
         def log_termination(received_signal, _frame):
             logging.warning("DevConsole server received signal %s; shutting down.", received_signal)
