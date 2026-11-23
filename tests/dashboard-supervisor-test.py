@@ -174,6 +174,36 @@ server.server_close()
         self.assertEqual(exited["cause"], "nonzero_exit")
         self.assertEqual(read_json(self.state_file)["status"], "server_exited")
 
+    def test_python_signal_exit_code_is_reported_as_signal(self):
+        self.server.write_text(
+            "import signal, sys, time\\n"
+            "def stop(signum, _frame): sys.exit(128 + signum)\\n"
+            "signal.signal(signal.SIGTERM, stop)\\n"
+            "time.sleep(30)\\n",
+            encoding="utf-8",
+        )
+        process = self.launch(free_port())
+        try:
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline and not self.server_pid.exists():
+                if process.poll() is not None:
+                    self.fail(f"Supervisor exited early: {read_events(self.lifecycle)}")
+                time.sleep(0.05)
+            self.assertTrue(self.server_pid.is_file(), "supervisor did not persist the worker PID")
+            worker_pid = int(self.server_pid.read_text(encoding="ascii").strip())
+            os.kill(worker_pid, signal.SIGTERM)
+            return_code = process.wait(timeout=8)
+            self.assertEqual(return_code, 128 + signal.SIGTERM)
+            events = read_events(self.lifecycle)
+            exited = next(item for item in events if item.get("event") == "server_exited")
+            self.assertEqual(exited["exit_code"], 128 + signal.SIGTERM)
+            self.assertEqual(exited["signal_name"], "SIGTERM")
+            self.assertEqual(exited["cause"], "terminated_by_signal")
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=3)
+
     def test_sigkill_server_exit_is_recorded_as_signal(self):
         self.server.write_text(
             "import os, signal\nos.kill(os.getpid(), signal.SIGKILL)\n",
