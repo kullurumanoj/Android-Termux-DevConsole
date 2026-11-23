@@ -6,8 +6,9 @@ import sys
 import urllib.request
 
 base = sys.argv[1]
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 try:
-    with urllib.request.urlopen(base + "/api/health", timeout=2) as response:
+    with opener.open(base + "/api/health", timeout=2) as response:
         health = json.loads(response.read().decode("utf-8"))
     required = {"project_profile_removal", "configurable_project_concurrency", "encrypted_termux_backup_restore", "project_aware_jdk", "shared_storage_backup_locations", "portable_studio_preferences", "measurable_backup_restore_progress", "remembered_local_signing_credentials", "server_supervision_diagnostics"}
     if not required.issubset(set(health.get("capabilities", []))):
@@ -16,7 +17,7 @@ try:
         ("/studio.css", "text/css"),
         ("/studio.js", "application/javascript"),
     ):
-        with urllib.request.urlopen(base + path, timeout=3) as response:
+        with opener.open(base + path, timeout=3) as response:
             if response.status != 200 or response.headers.get_content_type() != expected_type:
                 raise SystemExit(1)
             if not response.read(1):
@@ -33,8 +34,9 @@ import json
 import sys
 import urllib.request
 
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 try:
-    with urllib.request.urlopen(sys.argv[1] + "/api/health", timeout=2) as response:
+    with opener.open(sys.argv[1] + "/api/health", timeout=2) as response:
         payload = json.loads(response.read().decode("utf-8"))
     if not isinstance(payload, dict) or payload.get("ok") is not True:
         raise SystemExit(1)
