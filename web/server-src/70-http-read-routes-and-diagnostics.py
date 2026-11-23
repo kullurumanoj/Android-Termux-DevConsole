@@ -13,7 +13,7 @@
                                  "shared_storage_backup_locations", "portable_studio_preferences",
                                  "measurable_backup_restore_progress", "remembered_local_signing_credentials",
                                  "operation_scoped_locking",
-                                 "queued_job_admission", "client_diagnostics", "diagnostics_bundle", "server_supervision_diagnostics"],
+                                 "queued_job_admission", "client_diagnostics", "diagnostics_bundle", "server_supervision_diagnostics"] + (["on_demand_thread_dump"] if THREAD_DUMP_SIGNAL_READY else []),
                 "active_project_jobs": active_jobs,
             }); return
         if path=="/":
