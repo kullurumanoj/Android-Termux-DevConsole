@@ -131,7 +131,7 @@ android-devconsole --web
 
 The installer deploys the helper alongside the CLI and web runtime. Future Studio self-updates validate and deploy the helper automatically.
 
-## Local verification and GitHub Actions
+## Local verification (GitHub Actions disabled)
 
 Run all repository checks directly in Termux:
 
@@ -142,7 +142,7 @@ bash tools/devconsole-local-checks.sh
 
 The script runs shell/Python and JavaScript syntax checks, installer and signing safety (including new-key creation, explicit replacement and Android shared-storage export), Gradle distribution/network handling, Termux device setup, dashboard API/concurrency and key-operation confirmation, project import, updater, GitHub run correlation, job history and the mobile/desktop Chromium browser suite when Playwright and Chromium are installed. Missing optional tools are reported as skips rather than downloaded automatically.
 
-The [DevConsole tests workflow](.github/workflows/tests.yml) provisions Python, Node.js, Java/keytool, Playwright and Chromium, then runs this same script on pushes to `main`, pull requests targeting `main` and manual dispatch. It uploads the browser screenshots as a seven-day artifact named `devconsole-dashboard-screenshots`. Inspect those screenshots and the full CI result before accepting UI changes.
+GitHub Actions usage is paused because the repository owner's Actions quota is exhausted. The former test workflow is archived at `.github/workflows/tests.yml.disabled` and is not an active workflow. Do not dispatch, rerun, monitor or otherwise use GitHub Actions for this repository or for agent-operated build, test, signing or release work. Do not restore or create Actions triggers unless the repository owner explicitly changes this policy. Run the local verification script above and review its output instead.
 
 To stop its background server:
 
@@ -377,7 +377,7 @@ Studio now keeps the latest **60 build records** in a private, atomically writte
 
 For local builds, Studio records the configured APK/AAB outputs that exist under the build worktree and offers validated downloads from the Recent Builds panel. The server rechecks each artifact path against the worktree before serving it. GitHub Actions build records are retained too, and Studio links to the exact matching run only after it identifies a new `workflow_dispatch` run created after that dispatch. Remote artifacts remain on GitHub and must be downloaded from that run. Passwords, keystore contents, and process handles are never written to the history index. The index is bounded and stored with private file permissions.
 
-Before a production release, complete the [Android device acceptance checklist](docs/DEVICE-ACCEPTANCE.md). CI can exercise Chromium accessibility and offline recovery, but it cannot replace TalkBack, Android Downloads, or package-installer testing on a physical device.
+Before a production release, complete the [Android device acceptance checklist](docs/DEVICE-ACCEPTANCE.md). Local automated checks can exercise Chromium accessibility and offline recovery, but they cannot replace TalkBack, Android Downloads, or package-installer testing on a physical device.
 
 Studio uses a theme-aware evergreen-and-warm-neutral glass palette, layered surfaces and visible inner highlights, inline SVG icons, responsive touch-sized controls, in-app notifications and explicit confirmation dialogs. Workflow navigation and utility views use restrained entrance transitions, cards and popovers use short arrival motion, and primary controls provide tactile pressed/focus feedback. Build activity remains indeterminate while Gradle runs, then settles into explicit success, failure or cancellation states. Reduced-motion settings suppress non-essential motion; Android acceptance must still check actual GPU rendering and sustained scroll/build performance. The separate offline recovery page switches to a high-contrast red/orange outage banner and provides one-tap copying for its launch and update commands. The header Appearance selector offers **System**, **Light** and **Dark** modes; the preference is saved on the device, and System follows Android/browser appearance changes. The adjacent **Refresh workspace** control reloads project state, build status and recent build history; it does not fetch remote Git branches or check DevConsole source updates. A local web-app manifest and icon are provided for browsers that support adding the dashboard to the home screen. This is a launch shortcut only: Android/browser security does not allow the offline page or installed shortcut to wake the Termux server automatically.
 
@@ -385,7 +385,7 @@ The server admits the configured number of queued/running project jobs (default 
 
 ## Verify
 
-Run the same shell, Python, updater, API, retention and AAPT2 checks used by CI:
+Run the shell, Python, updater, API, retention and AAPT2 checks locally:
 
 ```bash
 bash -n bin/android-devconsole install.sh tools/setup-aapt2-compat.sh tools/keystore-manager.sh tests/smoke-test.sh tests/termux-device-setup-test.sh tests/signing-integration-test.sh tests/gradle-network-mode-test.sh tests/aapt2-compat-test.sh
@@ -401,7 +401,7 @@ python3 tests/github-run-correlation-test.py
 python3 tests/job-history-test.py
 ```
 
-The Chromium browser suite is also part of GitHub Actions CI. To run it locally where Playwright and Chromium are supported:
+The Chromium browser suite can also be run locally where Playwright and Chromium are supported:
 
 ```bash
 python3 -m pip install playwright
@@ -411,4 +411,4 @@ python3 tests/dashboard-browser-test.py
 
 The integration tests use disposable fixtures and mocked GitHub CLI/Gradle commands; they do not upload real credentials. Signing tests skip when `keytool` is unavailable.
 
-CI does not replace physical Android verification. Complete [the device acceptance checklist](docs/DEVICE-ACCEPTANCE.md), including Termux installation, Widget behavior, TalkBack, Downloads, and APK installer hand-off, before describing a release as device-verified.
+Local automated checks do not replace physical Android verification. Complete [the device acceptance checklist](docs/DEVICE-ACCEPTANCE.md), including Termux installation, Widget behavior, TalkBack, Downloads, and APK installer hand-off, before describing a release as device-verified.
