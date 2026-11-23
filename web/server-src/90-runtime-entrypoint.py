@@ -1,6 +1,7 @@
 def _configure_runtime_diagnostics(state_root: Path) -> None:
     """Capture server crashes, uncaught worker exceptions and termination signals."""
-    global RUNTIME_FAULT_STREAM
+    global RUNTIME_FAULT_STREAM, THREAD_DUMP_SIGNAL_READY
+    THREAD_DUMP_SIGNAL_READY = False
     log_dir = state_root / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
     os.chmod(state_root, 0o700); os.chmod(log_dir, 0o700)
@@ -29,6 +30,7 @@ def _configure_runtime_diagnostics(state_root: Path) -> None:
         try:
             faulthandler.register(signal.SIGUSR1, file=RUNTIME_FAULT_STREAM,
                                   all_threads=True, chain=False)
+            THREAD_DUMP_SIGNAL_READY = True
             logging.info("Thread-stack snapshots are enabled on SIGUSR1.")
         except (OSError, RuntimeError, ValueError) as exc:
             logging.warning("Could not enable on-demand thread-stack snapshots: %s", type(exc).__name__)
