@@ -145,6 +145,16 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn("Use the original key to update an installed app.", self.html)
         self.assertIn("Stored in Termux. Not separately encrypted or included in backups.", self.html)
 
+    def test_last_run_project_is_the_persistent_default(self):
+        self.assertIn('const LAST_RUN_PROJECT_STORAGE_KEY="devconsole.lastRunProjectSlug.v1"', self.core)
+        self.assertIn('if(!selectedProfileSlug)selectedProfileSlug=rememberedLastRunProject();', self.core)
+        self.assertIn('function rememberLastRunProject(slug=selectedProfileSlug)', self.core)
+        self.assertIn('if(started.job_id)rememberLastRunProject(selectedProfileSlug);', self.jobs)
+        self.assertIn('rememberLastRunProject(selectedProfileSlug);', self.jobs)
+        self.assertIn('forgetLastRunProject(expectedSlug)', (ROOT / "web/studio-src/20-project-branch.js").read_text(encoding="utf-8"))
+        self.assertIn('forgetLastRunProject(slug)', (ROOT / "web/studio-src/20-project-branch.js").read_text(encoding="utf-8"))
+        self.assertIn('selectedProfileSlug=rememberedLastRunProject();', self.core)
+
     def test_security_headers_and_unrestricted_dashboard_bootstrap(self):
         self.assertIn('self.send_header("X-Frame-Options", "DENY")', self.server)
         self.assertIn('"Cache-Control":"no-store"', self.server)
