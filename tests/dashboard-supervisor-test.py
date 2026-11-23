@@ -177,16 +177,26 @@ server.server_close()
         """)
         self.fast_supervisor.write_text(runner, encoding="utf-8")
         self.server.write_text(
-            "import faulthandler, signal, sys, time\n"
+            "import faulthandler, json, signal, sys, time\n"
             "from pathlib import Path\n"
             "from http.server import BaseHTTPRequestHandler, HTTPServer\n"
             "state = Path(sys.argv[sys.argv.index('--state-root') + 1])\n"
             "faults = (state / 'logs' / 'dashboard-faults.log').open('ab', buffering=0)\n"
             "faulthandler.register(signal.SIGUSR1, file=faults, all_threads=True, chain=False)\n"
             "class Handler(BaseHTTPRequestHandler):\n"
-            "    def do_GET(self): time.sleep(60)\n"
+            "    def do_GET(self):\n"
+            "        self.server.health_count += 1\n"
+            "        if self.server.health_count == 1:\n"
+            "            data = json.dumps({'ok': True, 'capabilities': ['on_demand_thread_dump']}).encode()\n"
+            "            self.send_response(200)\n"
+            "            self.send_header('Content-Length', str(len(data)))\n"
+            "            self.end_headers()\n"
+            "            self.wfile.write(data)\n"
+            "            return\n"
+            "        time.sleep(60)\n"
             "    def log_message(self, *_args): pass\n"
             "server = HTTPServer(('127.0.0.1', PORT), Handler)\n"
+            "server.health_count = 0\n"
             "server.serve_forever()\n".replace("PORT", "__PORT__").replace("__PORT__", str(free_port())),
             encoding="utf-8",
         )
