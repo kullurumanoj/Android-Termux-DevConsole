@@ -223,18 +223,20 @@ def _record_previous_session(log_path: Path, previous: dict, boot_id: str, sessi
     )
 
 
-def _health_probe(host: str, port: int) -> tuple[bool, str]:
+def _health_probe(host: str, port: int) -> tuple[bool, str, bool]:
     address = f"[{host}]" if ":" in host else host
     try:
         with urllib.request.urlopen(f"http://{address}:{port}/api/health", timeout=1.5) as response:
             if response.status != 200:
-                return False, f"http_{response.status}"
+                return False, f"http_{response.status}", False
             payload = json.loads(response.read().decode("utf-8"))
         if not isinstance(payload, dict) or payload.get("ok") is not True:
-            return False, "health_payload_not_ok"
-        return True, ""
+            return False, "health_payload_not_ok", False
+        capabilities = payload.get("capabilities", [])
+        thread_dump_ready = isinstance(capabilities, list) and "on_demand_thread_dump" in capabilities
+        return True, "", thread_dump_ready
     except Exception as exc:
-        return False, type(exc).__name__
+        return False, type(exc).__name__, False
 
 
 def _signal_name(return_code: int) -> str | None:
@@ -344,6 +346,8 @@ def _run(args: argparse.Namespace) -> int:
         failed_probes = 0
         ever_healthy = False
         dump_requested = False
+        dump_unavailable_logged = False
+        thread_dump_supported = False
         health_state = "starting"
 
         while True:
@@ -354,8 +358,9 @@ def _run(args: argparse.Namespace) -> int:
             now_mono = time.monotonic()
             if now_mono - last_probe >= HEALTH_CHECK_SECONDS:
                 last_probe = now_mono
-                healthy, reason = _health_probe(args.host, args.port)
+                healthy, reason, thread_dump_ready = _health_probe(args.host, args.port)
                 if healthy:
+                    thread_dump_supported = thread_dump_ready
                     failed_probes = 0
                     if not ever_healthy or health_state != "healthy":
                         _event(lifecycle_log, session_id, "health_restored",
@@ -376,15 +381,22 @@ def _run(args: argparse.Namespace) -> int:
                             _event(lifecycle_log, session_id, "health_unreachable",
                                    server_pid=child.pid, consecutive_failures=failed_probes,
                                    last_error=reason, process_sample=_process_snapshot(child.pid))
-                        if not dump_requested and hasattr(signal, "SIGUSR1"):
-                            try:
-                                os.kill(child.pid, signal.SIGUSR1)
-                                _event(lifecycle_log, session_id, "thread_dump_requested",
-                                       server_pid=child.pid, trigger="health_probe_failures")
-                                dump_requested = True
-                            except OSError as exc:
-                                _event(lifecycle_log, session_id, "thread_dump_request_failed",
-                                       server_pid=child.pid, error=type(exc).__name__)
+                        if not dump_requested:
+                            if thread_dump_supported and hasattr(signal, "SIGUSR1"):
+                                try:
+                                    os.kill(child.pid, signal.SIGUSR1)
+                                    _event(lifecycle_log, session_id, "thread_dump_requested",
+                                           server_pid=child.pid, trigger="health_probe_failures")
+                                    dump_requested = True
+                                except OSError as exc:
+                                    _event(lifecycle_log, session_id, "thread_dump_request_failed",
+                                           server_pid=child.pid, error=type(exc).__name__)
+                                    dump_requested = True
+                            elif not dump_unavailable_logged:
+                                _event(lifecycle_log, session_id, "thread_dump_unavailable",
+                                       server_pid=child.pid,
+                                       reason="server_did_not_advertise_on_demand_thread_dump")
+                                dump_unavailable_logged = True
                 state["health_state"] = health_state
                 state["status"] = "degraded" if health_state == "degraded" else (
                     "running" if health_state == "healthy" else "starting"
