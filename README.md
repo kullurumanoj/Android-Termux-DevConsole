@@ -147,8 +147,9 @@ GitHub Actions usage is paused because the repository owner's Actions quota is e
 ### Dashboard lifecycle monitoring
 
 The dashboard starts under a local process supervisor. The supervisor records a five-second heartbeat, process/memory snapshots, HTTP health failures and recovery, server exit codes and terminating signals. If the server process stays alive but stops responding, the supervisor requests a Python all-thread stack snapshot. It does not restart a failed worker automatically, to avoid interrupting a running Gradle build.
+For the first upgrade that introduces supervision, finish active builds, then run `android-devconsole --web-stop` followed by `android-devconsole --web` once. That replaces an already-running unsupervised server with a supervised one; future self-updates keep running under the supervisor.
 
-Lifecycle evidence is stored privately under `~/.local/state/android-devconsole/`: `dashboard-supervisor-state.json` plus `logs/dashboard-lifecycle.log`, `dashboard-supervisor.log`, `dashboard-server.log`, `dashboard-runtime.log` and `dashboard-faults.log`. The **Download diagnostics** ZIP includes this evidence. If Android force-stops the entire Termux process group, no in-process tool can record a final event; the next launch records the last heartbeat and unclean disappearance. Android may not expose enough evidence to say whether that was a memory kill or a user force-stop.
+Lifecycle evidence is stored privately under `~/.local/state/android-devconsole/` (or the configured state directory): `dashboard-supervisor-state.json` plus `logs/dashboard-lifecycle.log`, `logs/dashboard-supervisor.log`, `logs/dashboard-server.log`, `logs/dashboard-runtime.log` and `logs/dashboard-faults.log`. The **Download diagnostics** ZIP includes this evidence. If Android force-stops the entire Termux process group, no in-process tool can record a final event; the next launch records the last heartbeat and unclean disappearance. Android may not expose enough evidence to say whether that was a memory kill or a user force-stop.
 
 To stop its background server:
 
