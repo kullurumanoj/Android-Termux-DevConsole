@@ -166,7 +166,6 @@ server.server_close()
     def test_unresponsive_health_endpoint_triggers_thread_snapshot(self):
         import textwrap
 
-        real_supervisor = ROOT / "web" / "dashboard_supervisor.py"
         runner = textwrap.dedent(f"""
             import sys
             sys.path.insert(0, {str(ROOT / "web")!r})
@@ -178,17 +177,17 @@ server.server_close()
         """)
         self.fast_supervisor.write_text(runner, encoding="utf-8")
         self.server.write_text(
-            "import faulthandler, signal, sys, time\\n"
-            "from pathlib import Path\\n"
-            "from http.server import BaseHTTPRequestHandler, HTTPServer\\n"
-            "state = Path(sys.argv[sys.argv.index('--state-root') + 1])\\n"
-            "faults = (state / 'logs' / 'dashboard-faults.log').open('ab', buffering=0)\\n"
-            "faulthandler.register(signal.SIGUSR1, file=faults, all_threads=True, chain=False)\\n"
-            "class Handler(BaseHTTPRequestHandler):\\n"
-            "    def do_GET(self): time.sleep(60)\\n"
-            "    def log_message(self, *_args): pass\\n"
-            "server = HTTPServer(('127.0.0.1', PORT), Handler)\\n"
-            "server.serve_forever()\\n".replace("PORT", "__PORT__").replace("__PORT__", str(free_port())),
+            "import faulthandler, signal, sys, time\n"
+            "from pathlib import Path\n"
+            "from http.server import BaseHTTPRequestHandler, HTTPServer\n"
+            "state = Path(sys.argv[sys.argv.index('--state-root') + 1])\n"
+            "faults = (state / 'logs' / 'dashboard-faults.log').open('ab', buffering=0)\n"
+            "faulthandler.register(signal.SIGUSR1, file=faults, all_threads=True, chain=False)\n"
+            "class Handler(BaseHTTPRequestHandler):\n"
+            "    def do_GET(self): time.sleep(60)\n"
+            "    def log_message(self, *_args): pass\n"
+            "server = HTTPServer(('127.0.0.1', PORT), Handler)\n"
+            "server.serve_forever()\n".replace("PORT", "__PORT__").replace("__PORT__", str(free_port())),
             encoding="utf-8",
         )
         # Extract the port encoded in the fake server source.
