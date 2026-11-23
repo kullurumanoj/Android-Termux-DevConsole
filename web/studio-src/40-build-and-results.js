@@ -3,7 +3,7 @@
   document.querySelector('input[name="executionMode"][value="'+executionMode+'"]').checked=true;
   $("workflowPanel").classList.toggle("hidden",executionMode!=="github");
   $("jdkPanel").classList.toggle("hidden",executionMode==="github");
-  $("modeNote").textContent="Online builds can download missing Gradle dependencies. Offline builds use what is already cached on this phone.";$("modeNote").classList.toggle("hidden",executionMode==="github");
+  $("modeNote").textContent="Online can download missing dependencies. Offline uses cached dependencies.";$("modeNote").classList.toggle("hidden",executionMode==="github");
   if(executionMode!=="github"&&profile&&!jdkInspection&&!jdkLoading)loadJdkSettings().catch(error=>{const feedback=$("jdkFeedback");if(feedback)feedback.textContent=error.message;});
   if(executionMode==="github"&&!workflowsLoaded){workflowsLoaded=true;loadWorkflows();}
   renderBuildAvailability();
@@ -13,8 +13,8 @@
   try{
    const data=await api("/api/workflows");$("workflowSelect").innerHTML="";
    if(!data.available){const opt=document.createElement("option");opt.value="";opt.textContent="Unavailable";$("workflowSelect").append(opt);syncCustomSelect($("workflowSelect"));$("workflowHint").textContent=data.error||"GitHub Actions unavailable.";renderBuildAvailability();return;}
-   data.workflows.forEach(w=>{const opt=document.createElement("option");opt.value=w.path;opt.textContent=w.name;opt.title=w.path;$("workflowSelect").append(opt);});syncCustomSelect($("workflowSelect"));$("workflowFilePath").textContent=$("workflowSelect").value||"Select a workflow to see its file path.";
-   $("workflowHint").textContent=data.workflows.length?data.workflows.length+" workflow(s) available. Select the workflow that builds this project.":"No workflows were found in this repository.";
+   data.workflows.forEach(w=>{const opt=document.createElement("option");opt.value=w.path;opt.textContent=w.name;$("workflowSelect").append(opt);});syncCustomSelect($("workflowSelect"));$("workflowFilePath").textContent=$("workflowSelect").value||"Select a workflow to see its file path.";
+   $("workflowHint").textContent=data.workflows.length?"Choose this project’s build workflow.":"No workflows found.";
    renderBuildAvailability();
   }catch(e){$("workflowHint").textContent=e.message;renderBuildAvailability();}
  }
@@ -34,14 +34,14 @@
   $("releaseSigningReady").classList.toggle("hidden",showForm);
   if(profile&&profile.local_keystore_alias&&!$("releaseKeyAlias").value)$("releaseKeyAlias").value=profile.local_keystore_alias;
   if(!hasKey){
-   $("releaseSigningContext").textContent="A signed Release APK is required to update the release app already installed on this phone.";
-   $("releaseSigningNotice").textContent="Select your existing production keystore. Do not generate a new key for an app that is already installed.";
+   $("releaseSigningContext").textContent="Use the original signing key to update an installed app.";
+   $("releaseSigningNotice").textContent="Use the original key to update an installed app.";
   }else if(!localMode){
-   $("releaseSigningContext").textContent="The existing keystore is saved, but local Release signing is not enabled yet.";
-   $("releaseSigningReadyNote").textContent="Validated keystore found (alias: "+(profile.local_keystore_alias||"configured")+"). Enable Local Termux signing below before building.";
+   $("releaseSigningContext").textContent="Key saved. Enable local signing to use it.";
+   $("releaseSigningReadyNote").textContent="Validated key ready. Enable local signing below.";
   }else{
-   $("releaseSigningContext").textContent="Your saved production key is ready. The password is requested only when you build.";
-   $("releaseSigningReadyNote").textContent="Release signing is ready. Your key stays in private Termux storage.";
+   $("releaseSigningContext").textContent="Signing key ready. Password requested when you build.";
+   $("releaseSigningReadyNote").textContent="Release signing is ready. Your key stays private.";
   }
   $("useLocalReleaseSigning").classList.toggle("hidden",!hasKey||localMode);
   $("replaceReleaseKey").classList.toggle("hidden",!hasKey||editingReleaseKey);
@@ -71,7 +71,7 @@
   if(executionMode==="github"&&profile){
    const releaseRef=(profile.github_release_ref||"main").trim()||"main";
    if(profile.branch!==releaseRef){
-    $("releaseSigningContext").textContent="This project's GitHub Release ref is configured as "+releaseRef+". Select that branch for a GitHub Release, or build the selected branch locally.";
+    $("releaseSigningContext").textContent="GitHub Release must use "+releaseRef+". Choose it or build locally.";
    }
   }
   renderBuildAvailability();
@@ -112,11 +112,11 @@
   if(!validationTasks)validationInput.checked=false;
   validationInput.disabled=!validationTasks;
   $("projectValidationHelp").textContent=validationTasks
-   ?"Runs the project's configured checks before the build. The build stops if a check fails."
-   :"No validation checks are configured for this project.";
+   ?"Runs this project’s checks before building."
+   :"No checks are configured for this project.";
   validationOption.classList.toggle("hidden",executionMode==="github"||$("buildKind").value==="validate");
   $("executionTitle").textContent=executionLabels[executionMode]+" · "+$("buildKind").selectedOptions[0].textContent;
-  $("executionSub").textContent=executionMode==="github"?"Builds remotely on GitHub.":"Builds a separate working copy on this phone.";
+  $("executionSub").textContent=executionMode==="github"?"Builds on GitHub.":"Uses a separate copy on this phone.";
   $("executionBranch").textContent="Branch: "+(profile?profile.branch:selectedBranch);
   renderJdkSettings();
   renderReleaseSigning();
