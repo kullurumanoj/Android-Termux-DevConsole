@@ -2,19 +2,34 @@
 
 Keep Android Termux DevConsole generic. App-specific configuration belongs in user profiles under `~/.config/android-devconsole/profiles/`. The tracked `profiles/localvault.example.conf` is an optional consumer-profile example; do not make shared CLI/server/dashboard behavior depend on LocalVault-specific paths, package IDs, branch names or signing variables.
 
-## Before opening a change
+## GitHub Actions quota policy
 
-Run the same full verification command used by the **DevConsole tests** GitHub Actions workflow:
+The repository owner's GitHub Actions quota is exhausted. **Do not use GitHub Actions for this repository or for work performed on the owner's behalf.** This applies to maintainers, contributors, automation and coding agents.
+
+- Do not dispatch, rerun, cancel, watch, poll, inspect, or download logs/artifacts from Actions runs.
+- Do not invoke Actions through the GitHub website, API, GitHub CLI (including `gh workflow run` or `gh run`), or another integration.
+- Do not add or re-enable push, pull-request, schedule, release, or manual workflow triggers.
+- Do not restore `.github/workflows/tests.yml.disabled` to an active `.yml`/ `.yaml` workflow unless the repository owner explicitly changes this policy.
+- Do not use DevConsole's GitHub Actions execution mode for agent-operated builds, tests, signing or releases. Prefer local execution; report a blocker rather than falling back to Actions.
+
+The former test workflow is preserved as `.github/workflows/tests.yml.disabled` for reference only. GitHub does not treat that filename as an active workflow. The supported verification path is local:
 
 ```bash
 bash tools/devconsole-local-checks.sh
-
-After editing the modular CLI or dashboard source fragments, regenerate the committed runtime files with `python3 tools/build-devconsole-assets.py --write`. Run `python3 tools/build-devconsole-assets.py --check` to verify that `bin/android-devconsole`, `web/studio.css` and `web/studio.js` exactly match their ordered source fragments.
 ```
 
-The script checks shell and Python syntax, dashboard/service-worker JavaScript, installer and signing safety, Gradle network/distribution handling, Termux device setup, dashboard API/concurrency, project import, updater behavior, GitHub run correlation and bounded job history. It also runs the mobile/desktop Chromium suite when Playwright and Chromium are installed.
+## Before opening a change
 
-GitHub Actions provisions Python, Node.js, Java/keytool, Playwright and Chromium before running this script. It retains the generated dashboard screenshots as a downloadable workflow artifact. A green CI run does not replace the Android device checklist in [docs/DEVICE-ACCEPTANCE.md](docs/DEVICE-ACCEPTANCE.md).
+Run the local verification command above. The script checks shell and Python syntax, dashboard/service-worker JavaScript, installer and signing safety, Gradle network/distribution handling, Termux device setup, dashboard API/concurrency, project import, updater behavior, GitHub run correlation and bounded job history. It also runs the mobile/desktop Chromium suite when Playwright and Chromium are installed. Missing optional tools are reported as skips rather than downloaded automatically.
+
+After editing the modular CLI or dashboard source fragments, regenerate the committed runtime files with:
+
+```bash
+python3 tools/build-devconsole-assets.py --write
+python3 tools/build-devconsole-assets.py --check
+```
+
+The check verifies that the generated runtime bundles match their ordered source fragments. Local automated checks do not replace the Android device checklist in [docs/DEVICE-ACCEPTANCE.md](docs/DEVICE-ACCEPTANCE.md).
 
 ## Project and security rules
 
