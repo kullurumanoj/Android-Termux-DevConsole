@@ -140,9 +140,15 @@ cd ~/Android-Termux-DevConsole
 bash tools/devconsole-local-checks.sh
 ```
 
-The script runs shell/Python and JavaScript syntax checks, installer and signing safety (including new-key creation, explicit replacement and Android shared-storage export), Gradle distribution/network handling, Termux device setup, dashboard API/concurrency and key-operation confirmation, project import, updater, GitHub run correlation, job history and the mobile/desktop Chromium browser suite when Playwright and Chromium are installed. Missing optional tools are reported as skips rather than downloaded automatically.
+The script runs shell/Python and JavaScript syntax checks, installer and signing safety (including new-key creation, explicit replacement and Android shared-storage export), Gradle distribution/network handling, Termux device setup, dashboard API/concurrency and key-operation confirmation, supervised dashboard lifecycle/exit recovery, project import, updater, GitHub run correlation, job history and the mobile/desktop Chromium browser suite when Playwright and Chromium are installed. Missing optional tools are reported as skips rather than downloaded automatically.
 
 GitHub Actions usage is paused because the repository owner's Actions quota is exhausted. The former test workflow is archived at `.github/workflows/tests.yml.disabled` and is not an active workflow. Do not dispatch, rerun, monitor or otherwise use GitHub Actions for this repository or for agent-operated build, test, signing or release work. Do not restore or create Actions triggers unless the repository owner explicitly changes this policy. Run the local verification script above and review its output instead.
+
+### Dashboard lifecycle monitoring
+
+The dashboard starts under a local process supervisor. The supervisor records a five-second heartbeat, process/memory snapshots, HTTP health failures and recovery, server exit codes and terminating signals. If the server process stays alive but stops responding, the supervisor requests a Python all-thread stack snapshot. It does not restart a failed worker automatically, to avoid interrupting a running Gradle build.
+
+Lifecycle evidence is stored privately under `~/.local/state/android-devconsole/`: `dashboard-supervisor-state.json` plus `logs/dashboard-lifecycle.log`, `dashboard-supervisor.log`, `dashboard-server.log`, `dashboard-runtime.log` and `dashboard-faults.log`. The **Download diagnostics** ZIP includes this evidence. If Android force-stops the entire Termux process group, no in-process tool can record a final event; the next launch records the last heartbeat and unclean disappearance. Android may not expose enough evidence to say whether that was a memory kill or a user force-stop.
 
 To stop its background server:
 
