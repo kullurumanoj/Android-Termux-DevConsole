@@ -410,6 +410,33 @@ def main():
                     "mode": "online",
                 },
             }
+            # A fresh session should choose the project of the last accepted build.
+            last_run_context = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+            last_run_page = last_run_context.new_page()
+            last_run_page.add_init_script("localStorage.setItem('devconsole.lastRunProjectSlug.v1', 'second-project');")
+            last_run_page.goto(base, wait_until="load")
+            expect(last_run_page.locator("#profileSelect")).to_have_value("second-project")
+            expect(last_run_page.locator("#projectSummary .card-title")).to_have_text("Second Project")
+            assert last_run_page.evaluate("sessionStorage.getItem('devconsole.selectedProjectSlug')") == "second-project"
+            assert last_run_page.evaluate("localStorage.getItem('devconsole.lastRunProjectSlug.v1')") == "second-project"
+
+            # A project selected in this tab remains its override; it does not rewrite
+            # the last-built-project preference used by a brand-new tab.
+            last_run_trigger = last_run_page.locator("#profileSelectPickerTrigger")
+            last_run_trigger.click()
+            last_run_page.locator("#profileSelectPickerMenu [data-value='browser-qa']").click()
+            expect(last_run_page.locator("#projectSummary .card-title")).to_have_text("Browser QA Project")
+            assert last_run_page.evaluate("localStorage.getItem('devconsole.lastRunProjectSlug.v1')") == "second-project"
+            last_run_page.reload(wait_until="load")
+            expect(last_run_page.locator("#profileSelect")).to_have_value("browser-qa")
+
+            fresh_tab = last_run_context.new_page()
+            fresh_tab.goto(base, wait_until="load")
+            expect(fresh_tab.locator("#profileSelect")).to_have_value("second-project")
+            expect(fresh_tab.locator("#projectSummary .card-title")).to_have_text("Second Project")
+            fresh_tab.close()
+            last_run_context.close()
+
             restore_page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
             restore_page.goto(base, wait_until="load")
             expect(restore_page.locator("#step1")).to_be_visible()
@@ -1456,6 +1483,9 @@ def main():
             expect(mobile.locator("#buildKind")).to_have_value("build")
             mobile.locator("#startBuild").click()
             expect(mobile.locator("#progressStatus")).to_have_text("Completed", timeout=8000)
+            assert mobile.evaluate("localStorage.getItem('devconsole.lastRunProjectSlug.v1')") == "browser-qa", (
+                "an accepted build should persist its project as the default for the next session"
+            )
             expect(mobile.locator("#progressActivity")).to_have_attribute("data-state", "completed")
             activity_finish = mobile.locator("#progressActivity span").evaluate("(node) => ({animation: getComputedStyle(node).animationName, width: node.getBoundingClientRect().width})")
             assert activity_finish["animation"] == "none" and activity_finish["width"] > 0, (
