@@ -494,3 +494,21 @@ The percentages below are engineering estimates based on the six-phase dispositi
 - Backup interruption now removes partial encrypted output. Restore interruption is handled by the restore helper's write-ahead transaction: a cancellation during live-file apply triggers rollback. The server deliberately does not escalate backup/restore cancellation to SIGTERM/SIGKILL while that cleanup is in progress. Package installation and DevConsole reinstall steps occur after the file transaction commits and are not globally reversible.
 - Added server-side cancellation coverage for all four backup/restore actions, a browser interaction test for backup and restore Cancel confirmations, and a restore-transaction regression that injects KeyboardInterrupt during file application. Added a backup-encryption interruption regression to verify partial output cleanup.
 - Regenerated the ordered server and Studio runtime bundles and checked their parity with the maintained source fragments. The local test suite and real Android device cancellation/rollback behavior still require execution on the target Termux installation; no CI run was started during this editing pass.
+
+## 2026-11-23 — Dashboard lifecycle supervision and outage evidence
+
+### Finding
+
+The server already recorded Python exceptions and SIGTERM/SIGINT in `dashboard-runtime.log`, while the launcher redirected stdout/stderr into `dashboard-server.log`. Neither component independently observed the server process. An abrupt worker exit had no durable record of its exit status or terminating signal; if Android removed the entire Termux process group, no in-process final event could be written. The previous diagnostics ZIP did not include a lifecycle journal, process heartbeat or last process snapshot.
+
+### Changes applied on `feature/dashboard-lifecycle-observability`
+
+- Added `web/dashboard_supervisor.py` as a parent process for the HTTP worker. It records an append-only JSONL lifecycle journal, supervisor/server PIDs, a five-second heartbeat, boot ID, last HTTP health result, process memory/thread state and OOM score when `/proc` exposes them.
+- The supervisor records the worker's exact exit code and signal when the supervisor survives. It probes `/api/health` every five seconds, records degradation after repeated failed probes, requests an all-thread Python fault snapshot with SIGUSR1, and records recovery when health returns. It intentionally does not auto-restart a failed worker, avoiding an unsafe restart while Gradle work may be active.
+- On the next launch, a still-active previous state with missing processes is recorded as an unclean session with heartbeat age and the last process/system sample. A changed Linux boot ID is distinguished as a reboot. This cannot prove whether Android killed the app for memory pressure or the user force-stopped it; that distinction may require Android system diagnostics.
+- Updated the CLI start/stop path, installer and updater so the supervisor is installed and survives future self-updates. A legacy server that is still running without the supervisor is not killed automatically; finish active jobs, run `android-devconsole --web-stop`, then `android-devconsole --web` once to activate monitoring.
+- Added lifecycle journal, supervisor state and separate `dashboard-faults.log` to the diagnostics export. Added local regression tests for clean stop, non-zero child exit, SIGKILL capture, stale-session recovery, installation, updater rollback and diagnostic export.
+
+### Verification boundary
+
+Source changes and regression tests are committed to the feature branch. The local verification suite and Android/Termux device acceptance have not been run from this editing environment. GitHub Actions remain prohibited by repository policy. The physical-device check must confirm `--web` starts the supervisor, `--web-stop` shuts both processes down cleanly, a simulated child SIGKILL is recorded as SIGKILL, and the redacted diagnostics ZIP contains the lifecycle journal and state. Android process-group termination remains an explicit observability limit: the next launch can establish an unclean disappearance and last heartbeat, but not always the OS reason.
