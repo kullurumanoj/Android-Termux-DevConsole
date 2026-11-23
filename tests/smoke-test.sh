@@ -54,6 +54,7 @@ HOME="$TMP/termux-home" XDG_CONFIG_HOME="$TMP/termux-home/.config" PREFIX="$TMP/
 PROFILE="$TMP/termux-home/.config/android-devconsole/profiles/localvault.conf"
 [[ -x "$TMP/prefix/bin/android-devconsole" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/server.py" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/dashboard_supervisor.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/project_import.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/project_security.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/signer_policy.py" ]]
