@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Local tests for dashboard supervision, exit capture and stale-session recovery."""
+from __future__ import annotations
+
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SUPERVISOR = ROOT / "web" / "dashboard_supervisor.py"
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def read_json(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def read_events(path: Path) -> list[dict]:
+    if not path.is_file():
+        return []
+    records = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(item, dict):
+            records.append(item)
+    return records
+
+
+class DashboardSupervisorTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.state = self.root / "state"
+        self.config = self.root / "config"
+        self.web = self.root / "web"
+        self.state.mkdir()
+        self.config.mkdir()
+        self.web.mkdir()
+        self.cli = self.root / "android-devconsole"
+        self.cli.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        self.server = self.web / "server.py"
+        self.server_pid = self.state / "dashboard.pid"
+        self.supervisor_pid = self.state / "dashboard-supervisor.pid"
+        self.state_file = self.state / "dashboard-supervisor-state.json"
+        self.lifecycle = self.state / "logs" / "dashboard-lifecycle.log"
+        self.supervisor_log = self.state / "logs" / "dashboard-supervisor.log"
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def launch(self, port: int, *, prior_state: dict | None = None):
+        if prior_state is not None:
+            self.state_file.write_text(json.dumps(prior_state), encoding="utf-8")
+        process = subprocess.Popen(
+            [
+                sys.executable, str(SUPERVISOR),
+                "--server", str(self.server),
+                "--cli", str(self.cli),
+                "--config-root", str(self.config),
+                "--state-root", str(self.state),
+                "--server-pid-file", str(self.server_pid),
+                "--supervisor-pid-file", str(self.supervisor_pid),
+                "--host", "127.0.0.1",
+                "--port", str(port),
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        return process
+
+    def wait_for(self, predicate, process: subprocess.Popen | None = None, timeout: float = 12.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if predicate():
+                return
+            if process is not None and process.poll() is not None:
+                self.fail(f"Supervisor exited early with code {process.returncode}: {read_events(self.lifecycle)}")
+            time.sleep(0.1)
+        self.fail(f"Timed out waiting for supervisor state: {read_json(self.state_file)}; events={read_events(self.lifecycle)}")
+
+    def stop_cleanly(self, process: subprocess.Popen):
+        if process.poll() is None:
+            process.send_signal(signal.SIGTERM)
+        try:
+            return_code = process.wait(timeout=12)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=3)
+            self.fail("Supervisor did not stop after SIGTERM.")
+        self.assertEqual(return_code, 0, read_events(self.lifecycle))
+        return read_events(self.lifecycle)
+
+    def healthy_server_source(self) -> str:
+        return """#!/usr/bin/env python3
+import json
+import signal
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != "/api/health":
+            self.send_response(404)
+            self.end_headers()
+            return
+        data = json.dumps({"ok": True}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+    def log_message(self, *_args):
+        pass
+
+server = HTTPServer(("127.0.0.1", PORT), Handler)
+def stop(_signum, _frame):
+    threading.Thread(target=server.shutdown, daemon=True).start()
+signal.signal(signal.SIGTERM, stop)
+server.serve_forever()
+server.server_close()
+""".replace("PORT", "__PORT__")
+
+    def test_healthy_worker_is_monitored_and_stops_cleanly(self):
+        port = free_port()
+        self.server.write_text(self.healthy_server_source().replace("__PORT__", str(port)), encoding="utf-8")
+        process = self.launch(port)
+        try:
+            self.wait_for(lambda: read_json(self.state_file).get("health_state") == "healthy", process)
+            state = read_json(self.state_file)
+            self.assertEqual(state["status"], "running")
+            self.assertTrue(state.get("heartbeat_at"))
+            self.assertEqual(state.get("health_state"), "healthy")
+            events = self.stop_cleanly(process)
+            names = [item.get("event") for item in events]
+            for expected in ("supervisor_started", "server_started", "health_restored",
+                             "supervisor_signal_received", "server_shutdown_requested", "server_exited"):
+                self.assertIn(expected, names)
+            exited = next(item for item in events if item.get("event") == "server_exited")
+            self.assertEqual(exited["cause"], "requested_shutdown")
+            self.assertEqual(exited["exit_code"], 0)
+            self.assertEqual(read_json(self.state_file)["status"], "stopped")
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=3)
+
+    def test_nonzero_server_exit_is_recorded_exactly(self):
+        self.server.write_text("import sys\nsys.exit(23)\n", encoding="utf-8")
+        process = self.launch(free_port())
+        return_code = process.wait(timeout=8)
+        self.assertEqual(return_code, 23)
+        events = read_events(self.lifecycle)
+        exited = next(item for item in events if item.get("event") == "server_exited")
+        self.assertEqual(exited["exit_code"], 23)
+        self.assertIsNone(exited["signal_name"])
+        self.assertEqual(exited["cause"], "nonzero_exit")
+        self.assertEqual(read_json(self.state_file)["status"], "server_exited")
+
+    def test_sigkill_server_exit_is_recorded_as_signal(self):
+        self.server.write_text(
+            "import os, signal\nos.kill(os.getpid(), signal.SIGKILL)\n",
+            encoding="utf-8",
+        )
+        process = self.launch(free_port())
+        return_code = process.wait(timeout=8)
+        self.assertEqual(return_code, 128 + signal.SIGKILL)
+        events = read_events(self.lifecycle)
+        exited = next(item for item in events if item.get("event") == "server_exited")
+        self.assertEqual(exited["exit_code"], -signal.SIGKILL)
+        self.assertEqual(exited["signal_name"], "SIGKILL")
+        self.assertEqual(exited["cause"], "terminated_by_signal")
+
+    def test_previous_active_session_is_reported_after_processes_disappear(self):
+        port = free_port()
+        self.server.write_text(self.healthy_server_source().replace("__PORT__", str(port)), encoding="utf-8")
+        prior = {
+            "schema": 1,
+            "status": "running",
+            "supervisor_pid": 987654321,
+            "server_pid": 987654322,
+            "heartbeat_at": "2026-01-01T00:00:00Z",
+            "health_state": "healthy",
+            "boot_id": "",
+            "system_sample": {"memavailable_kb": 123456},
+        }
+        process = self.launch(port, prior_state=prior)
+        try:
+            self.wait_for(lambda: read_json(self.state_file).get("health_state") == "healthy", process)
+            events = read_events(self.lifecycle)
+            recovered = next(item for item in events if item.get("event") == "previous_session_recovered")
+            self.assertEqual(recovered["reason"], "processes_disappeared_without_shutdown_record")
+            self.assertFalse(recovered["supervisor_process_present"])
+            self.assertFalse(recovered["server_process_present"])
+            self.assertEqual(recovered["previous_health_state"], "healthy")
+            self.assertEqual(recovered["previous_system_sample"]["memavailable_kb"], 123456)
+            self.stop_cleanly(process)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=3)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
