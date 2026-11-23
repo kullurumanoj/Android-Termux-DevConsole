@@ -1348,11 +1348,10 @@ def main():
             release_qa_option.click()
             expect(mobile.locator("#workflowSelect")).to_have_value(".github/workflows/release-qa.yml")
             expect(mobile.locator("#workflowSelect option:checked")).to_have_text("Release QA")
-            expect(mobile.locator(".workflow-file-inline")).to_be_visible()
-            expect(mobile.locator("#workflowFilePath")).to_be_visible()
-            expect(mobile.locator("#workflowFilePath")).to_have_text(".github/workflows/release-qa.yml")
+            expect(mobile.locator(".workflow-file-inline")).to_be_hidden()
+            expect(mobile.locator("#workflowFilePath")).to_be_hidden()
             expect(workflow_trigger).to_contain_text("Release QA")
-            expect(workflow_trigger.locator(".studio-select-value")).to_have_attribute("title", "Release QA · .github/workflows/release-qa.yml")
+            expect(workflow_trigger.locator(".studio-select-value")).to_have_attribute("title", "Release QA")
             workflow_value_metrics = workflow_trigger.locator(".studio-select-value").evaluate("""node => ({
                 whiteSpace: getComputedStyle(node).whiteSpace,
                 overflow: getComputedStyle(node).overflow,
@@ -1380,7 +1379,7 @@ def main():
             build_menu.locator('[data-value="release"]').click()
             expect(mobile.locator("#buildKind")).to_have_value("release")
             expect(build_trigger).to_contain_text("Release APK")
-            expect(mobile.locator("#releaseSigningContext")).to_contain_text("configured as production")
+            expect(mobile.locator("#releaseSigningContext")).to_contain_text("GitHub Release must use")
             expect(mobile.locator("#createReleaseKeyDetails")).to_be_visible()
             expect(mobile.locator("#createReleaseKeyDetails summary")).to_be_visible()
             workflow_corner_radii = mobile.evaluate(
@@ -1449,7 +1448,7 @@ def main():
             mobile.locator('input[name="executionMode"][value="online"]').check()
             expect(mobile.locator("#projectValidationOption")).to_be_visible()
             expect(mobile.locator("#runProjectValidation")).to_be_enabled()
-            expect(mobile.locator("#projectValidationHelp")).to_contain_text(":app:testDebugUnitTest :app:lintDebug")
+            expect(mobile.locator("#projectValidationHelp")).to_have_text("Runs this project’s checks before building.")
             expect(mobile.locator("#runProjectValidation")).not_to_be_checked()
             expect(mobile.locator("#step4")).to_be_visible()
             build_trigger.click()
@@ -1470,8 +1469,7 @@ def main():
             expect(mobile.locator("#artifactOverview")).to_have_text("From the latest successful build.")
             expect(mobile.locator("#resultSummary")).to_have_text("Available artifacts are listed below.")
             expect(mobile.locator("#artifactResultsCard .artifact-entry:visible")).to_have_count(2)
-            expect(mobile.locator("#artifactLearnMore")).to_be_visible()
-            expect(mobile.locator("#artifactLearnMore")).to_contain_text("Copy keeps the build output unchanged")
+            expect(mobile.locator("#artifactLearnMore")).to_have_count(0)
             debug_path_details = mobile.locator("#debugArtifactDetails")
             expect(debug_path_details).to_be_visible()
             expect(debug_path_details).to_have_class(re.compile("artifact-path-detail"))
