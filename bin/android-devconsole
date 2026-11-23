@@ -1785,8 +1785,7 @@ open_web_dashboard_url() {
 }
 
 start_web_dashboard() {
-  local prefix="$PREFIX"
-  [[ -n "$prefix" ]] || prefix="/data/data/com.termux/files/usr"
+  local prefix="${PREFIX:-/data/data/com.termux/files/usr}"
   local web_dir="$prefix/share/android-devconsole/web"
   local server="$web_dir/server.py"
   local supervisor="$web_dir/dashboard_supervisor.py"
