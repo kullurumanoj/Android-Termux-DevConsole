@@ -57,6 +57,7 @@ class DashboardSupervisorTests(unittest.TestCase):
         self.cli = self.root / "android-devconsole"
         self.cli.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
         self.server = self.web / "server.py"
+        self.fast_supervisor = self.web / "dashboard_supervisor.py"
         self.server_pid = self.state / "dashboard.pid"
         self.supervisor_pid = self.state / "dashboard-supervisor.pid"
         self.state_file = self.state / "dashboard-supervisor-state.json"
@@ -66,12 +67,12 @@ class DashboardSupervisorTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def launch(self, port: int, *, prior_state: dict | None = None):
+    def launch(self, port: int, *, prior_state: dict | None = None, supervisor_script: Path = SUPERVISOR):
         if prior_state is not None:
             self.state_file.write_text(json.dumps(prior_state), encoding="utf-8")
         process = subprocess.Popen(
             [
-                sys.executable, str(SUPERVISOR),
+                sys.executable, str(supervisor_script),
                 "--server", str(self.server),
                 "--cli", str(self.cli),
                 "--config-root", str(self.config),
@@ -157,6 +158,58 @@ server.server_close()
             self.assertEqual(exited["cause"], "requested_shutdown")
             self.assertEqual(exited["exit_code"], 0)
             self.assertEqual(read_json(self.state_file)["status"], "stopped")
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=3)
+
+    def test_unresponsive_health_endpoint_triggers_thread_snapshot(self):
+        import textwrap
+
+        real_supervisor = ROOT / "web" / "dashboard_supervisor.py"
+        runner = textwrap.dedent(f"""
+            import sys
+            sys.path.insert(0, {str(ROOT / "web")!r})
+            import dashboard_supervisor as supervisor
+            supervisor.HEALTH_CHECK_SECONDS = 0.1
+            supervisor.HEALTH_FAILURE_LIMIT = 2
+            supervisor.STARTUP_GRACE_SECONDS = 0.0
+            supervisor.main()
+        """)
+        self.fast_supervisor.write_text(runner, encoding="utf-8")
+        self.server.write_text(
+            "import faulthandler, signal, sys, time\\n"
+            "from pathlib import Path\\n"
+            "from http.server import BaseHTTPRequestHandler, HTTPServer\\n"
+            "state = Path(sys.argv[sys.argv.index('--state-root') + 1])\\n"
+            "faults = (state / 'logs' / 'dashboard-faults.log').open('ab', buffering=0)\\n"
+            "faulthandler.register(signal.SIGUSR1, file=faults, all_threads=True, chain=False)\\n"
+            "class Handler(BaseHTTPRequestHandler):\\n"
+            "    def do_GET(self): time.sleep(60)\\n"
+            "    def log_message(self, *_args): pass\\n"
+            "server = HTTPServer(('127.0.0.1', PORT), Handler)\\n"
+            "server.serve_forever()\\n".replace("PORT", "__PORT__").replace("__PORT__", str(free_port())),
+            encoding="utf-8",
+        )
+        # Extract the port encoded in the fake server source.
+        port_marker = "HTTPServer(('127.0.0.1', "
+        port = int(self.server.read_text(encoding="utf-8").split(port_marker, 1)[1].split(")", 1)[0])
+        process = self.launch(port, supervisor_script=self.fast_supervisor)
+        try:
+            self.wait_for(
+                lambda: any(item.get("event") == "thread_dump_requested" for item in read_events(self.lifecycle)),
+                process,
+                timeout=10,
+            )
+            events = read_events(self.lifecycle)
+            self.assertTrue(any(item.get("event") == "health_unreachable" for item in events))
+            self.assertTrue(self.supervisor_log.exists() or self.lifecycle.exists())
+            fault_log = self.state / "logs" / "dashboard-faults.log"
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline and (not fault_log.exists() or fault_log.stat().st_size == 0):
+                time.sleep(0.05)
+            self.assertTrue(fault_log.is_file() and fault_log.stat().st_size > 0)
+            self.stop_cleanly(process)
         finally:
             if process.poll() is None:
                 process.kill()
