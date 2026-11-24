@@ -435,14 +435,13 @@ class Handler(BaseHTTPRequestHandler):
             "job_id": job_id,
             "command": [str(item) for item in command],
             "cwd": str(Path(cwd or Path.home()).resolve()),
-            "environment": {str(key): str(value) for key, value in (env or os.environ).items()},
             "state_root": str(state_root.resolve()),
             "state_file": str(runner_state),
             "log_file": str(log_file),
         }
         temporary = spec_path.with_name(spec_path.name + ".tmp")
         try:
-            temporary.write_text(json.dumps(launch, ensure_ascii=True, separators=(",", ":")) + "\\n",
+            temporary.write_text(json.dumps(launch, ensure_ascii=True, separators=(",", ":")) + "\n",
                                  encoding="utf-8")
             os.chmod(temporary, 0o600)
             os.replace(temporary, spec_path)
@@ -463,6 +462,7 @@ class Handler(BaseHTTPRequestHandler):
                 bufsize=64 * 1024,
                 close_fds=True,
                 start_new_session=True,
+                env=env or os.environ.copy(),
             )
         except Exception:
             runner_output.close()
