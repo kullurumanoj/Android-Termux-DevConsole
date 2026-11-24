@@ -175,7 +175,6 @@ def _load_spec(path: Path) -> dict:
     return {
         "job_id": job_id,
         "command": command,
-        "environment": environment,
         "cwd": cwd,
         "state_root": state_root,
         "state_file": state_path,
