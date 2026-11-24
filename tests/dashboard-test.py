@@ -1270,7 +1270,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         else:
             raise AssertionError("detached runner did not persist its child PID")
 
-        # Restart recovery: the detached command completes while the HTTP server is down.
+        # Restart recovery: the replacement server reconnects while the detached command is still running.
         server.terminate()
         try:
             server.wait(timeout=3)
