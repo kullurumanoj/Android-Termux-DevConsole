@@ -177,6 +177,7 @@ server.server_close()
             supervisor.main()
         """)
         self.fast_supervisor.write_text(runner, encoding="utf-8")
+        port = free_port()
         self.server.write_text(
             "import faulthandler, json, signal, sys, time\n"
             "from pathlib import Path\n"
@@ -198,12 +199,9 @@ server.server_close()
             "    def log_message(self, *_args): pass\n"
             "server = HTTPServer(('127.0.0.1', PORT), Handler)\n"
             "server.health_count = 0\n"
-            "server.serve_forever()\n".replace("PORT", "__PORT__").replace("__PORT__", str(free_port())),
+            "server.serve_forever()\n".replace("PORT", str(port)),
             encoding="utf-8",
         )
-        # Extract the port encoded in the fake server source.
-        port_marker = "HTTPServer(('127.0.0.1', "
-        port = int(self.server.read_text(encoding="utf-8").split(port_marker, 1)[1].split(",", 1)[0])
         process = self.launch(port, supervisor_script=self.fast_supervisor)
         try:
             self.wait_for(
