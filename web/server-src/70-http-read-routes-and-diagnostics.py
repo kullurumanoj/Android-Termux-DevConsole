@@ -413,6 +413,26 @@
                     metadata["server_supervision"] = _redact_diagnostic_json(supervisor_state)
             except (OSError, UnicodeError, json.JSONDecodeError):
                 metadata["server_supervision"] = {"available": False}
+        runner_states = []
+        runner_dir = self.server.state_root / "job-runners"
+        if runner_dir.is_dir() and not runner_dir.is_symlink():
+            try:
+                runner_paths = sorted(
+                    (path for path in runner_dir.glob("*.json")
+                     if path.is_file() and not path.is_symlink() and path.stat().st_size <= 64 * 1024),
+                    key=lambda path: path.stat().st_mtime,
+                    reverse=True,
+                )[:MAX_HISTORY_BUILDS]
+                for runner_path in runner_paths:
+                    try:
+                        runner_state = json.loads(runner_path.read_text(encoding="utf-8"))
+                        if isinstance(runner_state, dict):
+                            runner_states.append(_redact_diagnostic_json(runner_state))
+                    except (OSError, UnicodeError, json.JSONDecodeError):
+                        continue
+            except OSError:
+                pass
+        metadata["job_runner_states"] = runner_states
         payload = io.BytesIO()
         with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.writestr("diagnostics.json", json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
@@ -431,6 +451,11 @@
                     archive.writestr("job-history.json", sanitized_history)
                 except OSError:
                     pass
+            if runner_states:
+                archive.writestr(
+                    "job-runners/index.json",
+                    json.dumps(runner_states, ensure_ascii=False, indent=2) + "\n",
+                )
             if include_logs:
                 for candidate in candidates:
                     try:
