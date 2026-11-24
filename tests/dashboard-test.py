@@ -1247,13 +1247,44 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert selftest_result["status"] == "completed"
         assert "DEVCONSOLE_SELFTEST_ACTION" in selftest_result["output"]
 
-        # Restart recovery: retained completed builds survive, in-flight records are marked interrupted.
+        # A real detached runner keeps its command alive after the HTTP server exits.
+        detached_job_id = request(base, token, "/api/build?profile=test", {
+            "task": "validate", "mode": "online", "branch": "feature/workspace-test", "inputs": []
+        }, "POST")["job_id"]
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            detached_job = request(base, token, "/api/jobs/" + detached_job_id)["job"]
+            if detached_job["status"] == "running" and "LONG_JOB_STARTED" in detached_job["output"]:
+                break
+            time.sleep(0.1)
+        else:
+            raise AssertionError("detached-runner fixture did not start")
+        runner_state_path = state / "job-runners" / (detached_job_id + ".json")
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            if runner_state_path.is_file():
+                runner_state = json.loads(runner_state_path.read_text(encoding="utf-8"))
+                if runner_state.get("status") == "running" and runner_state.get("child_pid"):
+                    break
+            time.sleep(0.05)
+        else:
+            raise AssertionError("detached runner did not persist its child PID")
+
+        # Restart recovery: the detached command completes while the HTTP server is down.
         server.terminate()
         try:
             server.wait(timeout=3)
         except subprocess.TimeoutExpired:
             server.kill()
             server.wait(timeout=3)
+        deadline = time.time() + 25
+        while time.time() < deadline:
+            runner_state = json.loads(runner_state_path.read_text(encoding="utf-8"))
+            if runner_state.get("status") == "completed":
+                break
+            time.sleep(0.1)
+        else:
+            raise AssertionError("detached command did not finish after the dashboard server stopped")
         recovery_id = "00000000-0000-4000-8000-000000000001"
         records = json.loads(history_index.read_text(encoding="utf-8"))
         template = next(item for item in records if item.get("id") == build_job_id)
@@ -1290,6 +1321,10 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert request(base, token, "/api/settings")["max_concurrent_project_jobs"] == 6
         restored = request(base, token, "/api/history")["jobs"]
         assert any(item["id"] == build_job_id and item["status"] == "completed" for item in restored)
+        detached_restored = request(base, token, "/api/jobs/" + detached_job_id)["job"]
+        assert detached_restored["status"] == "completed"
+        assert "LONG_JOB_FINISHED" in detached_restored["output"]
+        assert detached_restored["exit_code"] == 0
         recovered = request(base, token, "/api/jobs/" + recovery_id)["job"]
         assert recovered["status"] == "interrupted"
         assert "RECOVERY_LOG_LINE" in recovered["output"]
