@@ -525,7 +525,17 @@ server.server_close()
         }
         process = self.launch(port, prior_state=prior)
         try:
-            self.wait_for(lambda: read_json(self.state_file).get("health_state") == "healthy", process)
+            def current_session_is_healthy():
+                state = read_json(self.state_file)
+                return (
+                    state.get("schema") == 2
+                    and state.get("supervisor_pid") == process.pid
+                    and state.get("health_state") == "healthy"
+                )
+
+            # The fixture's old state is deliberately healthy too. Do not let
+            # that stale value satisfy the wait before the new supervisor runs.
+            self.wait_for(current_session_is_healthy, process)
             events = read_events(self.lifecycle)
             recovered = next(
                 (item for item in events if item.get("event") == "previous_session_recovered"),
