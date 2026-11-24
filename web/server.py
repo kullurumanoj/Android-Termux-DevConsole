@@ -938,6 +938,9 @@ def _job_index_record(job: dict) -> dict:
         "exit_code": job.get("exit_code"),
         "current_task": str(job.get("current_task", ""))[:160],
         "last_output_at": job.get("last_output_at"),
+        "cancel_requested": bool(job.get("cancel_requested", False)),
+        "runner_pid": job.get("runner_pid") if isinstance(job.get("runner_pid"), int) else None,
+        "server_pid": job.get("server_pid") if isinstance(job.get("server_pid"), int) else None,
         "remote_run_id": job.get("remote_run_id"),
         "remote_run_url": _safe_remote_run_url(job.get("remote_run_url"), job.get("remote_run_id")),
         "context": _safe_job_context(job.get("context", {})),
@@ -1000,14 +1003,54 @@ def _persist_job_index(state_root: Path) -> bool:
         return False
 
 
+def _runner_process_matches(pid: object, script_name: str = "job_runner.py") -> bool:
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
+        return False
+    try:
+        os.kill(pid, 0)
+    except (ProcessLookupError, PermissionError, OSError):
+        return False
+    try:
+        arguments = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\\0")
+        return any(Path(item.decode("utf-8", "replace")).name == script_name
+                   for item in arguments if item)
+    except OSError:
+        return False
+
+
+def _read_job_runner_state(state_root: Path, job_id: str) -> dict:
+    path = state_root / "job-runners" / (job_id + ".json")
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 64 * 1024:
+            return {}
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        return payload if isinstance(payload, dict) and payload.get("job_id") == job_id else {}
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return {}
+
+
+def _runner_child_process_alive(pid: object) -> bool:
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
+        return False
+    try:
+        os.kill(pid, 0)
+        arguments = Path(f"/proc/{pid}/cmdline").read_bytes().decode("utf-8", "replace")
+        return "android-devconsole" in arguments
+    except OSError:
+        return False
+
+
 def _restore_job_index(state_root: Path) -> None:
-    """Restore completed history and mark jobs active at shutdown as interrupted."""
+    """Restore history and reattach to detached command runners that survived the HTTP server."""
     try:
         state_root.mkdir(parents=True, exist_ok=True)
         log_dir = state_root / "logs"
+        runner_dir = state_root / "job-runners"
         log_dir.mkdir(parents=True, exist_ok=True)
+        runner_dir.mkdir(parents=True, exist_ok=True)
         os.chmod(state_root, 0o700)
         os.chmod(log_dir, 0o700)
+        os.chmod(runner_dir, 0o700)
     except OSError:
         return
     index_path = state_root / "job-history.json"
@@ -1035,22 +1078,47 @@ def _restore_job_index(state_root: Path) -> None:
             continue
         finished_at = record.get("finished_at")
         current_task = str(record.get("current_task", status))[:160]
-        if status in ("queued", "running"):
+        runner_state = _read_job_runner_state(state_root, job_id) if status in ("queued", "running") else {}
+        runner_pid = runner_state.get("runner_pid") if isinstance(runner_state.get("runner_pid"), int) else record.get("runner_pid")
+        child_pid = runner_state.get("child_pid")
+        runner_alive = _runner_process_matches(runner_pid)
+        exit_code = runner_state.get("exit_code")
+        if status == "queued":
             status = "interrupted"
             finished_at = now_iso()
-            current_task = "Interrupted when Studio restarted"
+            current_task = "Queued operation interrupted when Studio restarted"
+        elif status == "running":
+            runner_status = runner_state.get("status")
+            if runner_status in ("completed", "failed") and isinstance(exit_code, int):
+                status = "cancelled" if record.get("cancel_requested") else (
+                    "completed" if exit_code == 0 else "failed"
+                )
+                finished_at = runner_state.get("finished_at") or now_iso()
+                current_task = "Finished with exit code " + str(exit_code)
+            elif runner_alive:
+                status = "running"
+                current_task = current_task or "Resuming detached operation"
+            else:
+                status = "interrupted"
+                finished_at = now_iso()
+                if _runner_child_process_alive(child_pid):
+                    current_task = "Runner exited while its CLI child may still be active; outcome unknown"
+                else:
+                    current_task = "Detached runner disappeared without a final exit status"
         log_file = log_dir / f"dashboard-{job_id}.log"
         output = deque(maxlen=MAX_OUTPUT_LINES)
         output_bytes = 0
         output_truncated = False
+        log_offset = 0
         try:
-            with log_file.open("r", encoding="utf-8", errors="replace") as stream:
+            with log_file.open("rb") as stream:
                 stream.seek(0, os.SEEK_END)
                 end = stream.tell()
+                log_offset = end
                 stream.seek(max(0, end - MAX_OUTPUT_BYTES))
-                tail = stream.read()
+                tail = stream.read().decode("utf-8", errors="replace")
             lines = tail.splitlines()[-MAX_OUTPUT_LINES:]
-            output.extend(line + "\n" for line in lines)
+            output.extend(line + "\\n" for line in lines)
             output_bytes = sum(len(line.encode("utf-8")) for line in output)
             output_truncated = end > MAX_OUTPUT_BYTES or len(tail.splitlines()) > MAX_OUTPUT_LINES
         except OSError:
@@ -1063,16 +1131,28 @@ def _restore_job_index(state_root: Path) -> None:
             "status": status,
             "started_at": record.get("started_at") if isinstance(record.get("started_at"), str) else now_iso(),
             "finished_at": finished_at if isinstance(finished_at, str) else None,
-            "exit_code": record.get("exit_code") if isinstance(record.get("exit_code"), int) else None,
+            "exit_code": int(exit_code) if isinstance(exit_code, int) else (
+                record.get("exit_code") if isinstance(record.get("exit_code"), int) else None
+            ),
             "log_file": str(log_file),
             "output": output,
             "output_bytes": output_bytes,
             "output_truncated": output_truncated,
             "log_truncated": False,
             "current_task": current_task,
-            "last_output_at": record.get("last_output_at") if isinstance(record.get("last_output_at"), str) else None,
-            "cancel_requested": False,
+            "last_output_at": runner_state.get("last_output_at") or (
+                record.get("last_output_at") if isinstance(record.get("last_output_at"), str) else None
+            ),
+            "cancel_requested": bool(record.get("cancel_requested", False)),
             "process": None,
+            "runner_pid": runner_pid if isinstance(runner_pid, int) else None,
+            "runner_state_file": str(runner_dir / (job_id + ".json")),
+            "server_pid": (
+                record.get("server_pid") if status == "running" and isinstance(record.get("server_pid"), int)
+                else os.getpid()
+            ),
+            "runner_log_offset": log_offset,
+            "runner_log_pending": b"",
             "remote_run_id": (str(record.get("remote_run_id"))
                               if str(record.get("remote_run_id", "")).isdigit() else None),
             "remote_run_url": _safe_remote_run_url(
@@ -1098,6 +1178,116 @@ def _restore_job_index(state_root: Path) -> None:
         _trim_job_history_locked()
     _persist_job_index(state_root)
 
+
+def _refresh_restored_runner_job(state_root: Path, job_id: str) -> None:
+    """Refresh a runner owned by an earlier server process while a tab polls it."""
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        if not job or job.get("server_pid") == os.getpid() or job.get("status") not in ("queued", "running"):
+            return
+        runner_pid = job.get("runner_pid")
+        log_file = Path(job["log_file"])
+        offset = int(job.get("runner_log_offset", 0) or 0)
+        pending = job.get("runner_log_pending", b"")
+        cancel_requested = bool(job.get("cancel_requested"))
+        snapshot = dict(job)
+    runner_state = _read_job_runner_state(state_root, job_id)
+    runner_status = runner_state.get("status")
+    state_pid = runner_state.get("runner_pid")
+    if isinstance(state_pid, int):
+        runner_pid = state_pid
+    runner_alive = _runner_process_matches(runner_pid)
+    changed = False
+    if runner_status in ("completed", "failed") and isinstance(runner_state.get("exit_code"), int):
+        # Drain the runner's final bytes before changing the visible job to terminal.
+        try:
+            size = log_file.stat().st_size
+            if size < offset:
+                offset = 0
+                pending = b""
+            with log_file.open("rb") as stream:
+                stream.seek(offset)
+                pending += stream.read()
+            if pending:
+                _publish_job_output(snapshot, pending.decode("utf-8", errors="replace"))
+                pending = b""
+        except OSError:
+            pass
+        exit_code = int(runner_state["exit_code"])
+        final_status = "cancelled" if cancel_requested else ("completed" if exit_code == 0 else "failed")
+        with JOBS_LOCK:
+            current = JOBS.get(job_id)
+            if current and current.get("server_pid") != os.getpid() and current.get("status") in ("queued", "running"):
+                current["status"] = final_status
+                current["exit_code"] = exit_code
+                current["finished_at"] = runner_state.get("finished_at") or now_iso()
+                current["last_output_at"] = runner_state.get("last_output_at") or current.get("last_output_at")
+                current["current_task"] = "Finished with exit code " + str(exit_code)
+                current["server_pid"] = os.getpid()
+                current["runner_pid"] = runner_pid
+                current["output"] = snapshot.get("output", current.get("output"))
+                current["output_bytes"] = snapshot.get("output_bytes", current.get("output_bytes", 0))
+                current["output_truncated"] = snapshot.get("output_truncated", current.get("output_truncated", False))
+                changed = True
+                job = current
+        if changed and final_status == "completed" and job.get("action") == "local-build":
+            job["artifacts"] = _collect_job_artifacts(job)
+            with JOBS_LOCK:
+                current = JOBS.get(job_id)
+                if current:
+                    current["artifacts"] = job["artifacts"]
+    elif runner_alive:
+        try:
+            size = log_file.stat().st_size
+            if size < offset:
+                offset = 0
+                pending = b""
+            with log_file.open("rb") as stream:
+                stream.seek(offset)
+                chunk = stream.read(64 * 1024)
+            if chunk:
+                offset += len(chunk)
+                pending += chunk
+                while b"\n" in pending:
+                    line, pending = pending.split(b"\\n", 1)
+                    _publish_job_output(snapshot, line.decode("utf-8", errors="replace"))
+                with JOBS_LOCK:
+                    current = JOBS.get(job_id)
+                    if current and current.get("server_pid") != os.getpid():
+                        current["output"] = snapshot.get("output", current.get("output"))
+                        current["output_bytes"] = snapshot.get("output_bytes", current.get("output_bytes", 0))
+                        current["output_truncated"] = snapshot.get("output_truncated", current.get("output_truncated", False))
+                        current["last_output_at"] = runner_state.get("last_output_at") or current.get("last_output_at")
+                        current["runner_log_offset"] = offset
+                        current["runner_log_pending"] = pending
+        except OSError:
+            pass
+    else:
+        with JOBS_LOCK:
+            current = JOBS.get(job_id)
+            if current and current.get("server_pid") != os.getpid() and current.get("status") in ("queued", "running"):
+                current["status"] = "interrupted"
+                current["finished_at"] = now_iso()
+                current["current_task"] = (
+                    "Runner exited while its CLI child may still be active; outcome unknown"
+                    if _runner_child_process_alive(runner_state.get("child_pid"))
+                    else "Detached runner disappeared without a final exit status"
+                )
+                current["server_pid"] = os.getpid()
+                changed = True
+    if changed:
+        _persist_job_index(state_root)
+
+
+def _refresh_restored_runner_jobs(state_root: Path) -> None:
+    with JOBS_LOCK:
+        job_ids = [
+            job.get("id") for job in JOBS.values()
+            if job.get("server_pid") != os.getpid() and job.get("status") in ("queued", "running")
+        ]
+    for job_id in job_ids:
+        if isinstance(job_id, str):
+            _refresh_restored_runner_job(state_root, job_id)
 def _remove_project_profile(config_root: Path, slug: str) -> dict:
     """Unregister a project from DevConsole without deleting its source or build files."""
     if not isinstance(slug, str) or not PROFILE_SLUG_RE.fullmatch(slug):
@@ -1809,8 +1999,10 @@ class Handler(BaseHTTPRequestHandler):
             "output": deque(maxlen=MAX_OUTPUT_LINES), "output_bytes": 0,
             "output_truncated": False, "log_truncated": False,
             "current_task": "Queued", "last_output_at": now_iso(),
-            "cancel_requested": False, "process": None, "remote_run_id": None,
-            "remote_run_url": None, "context": _safe_job_context(context or {}),
+            "cancel_requested": False, "process": None, "runner_pid": None,
+            "runner_state_file": "", "server_pid": os.getpid(),
+            "remote_run_id": None, "remote_run_url": None,
+            "context": _safe_job_context(context or {}),
             "artifacts": [], "lock_scope": lock_scope, "lock_key": lock_key,
             "queue_order": time.time_ns(), "queue_reason": "", "blocked_by_label": "",
         }
@@ -2037,50 +2229,147 @@ class Handler(BaseHTTPRequestHandler):
 
     def _run_stream(self, job_id: str, command: list[str], cwd: str | None = None,
                     env: dict | None = None, input_text: str | None = None) -> int:
-        """Stream every child process through the bounded durable log writer."""
+        """Run a detached CLI worker and tail its durable log while it runs.
+
+        The runner owns the child stdout pipe and persists its PID/exit state.
+        If this HTTP server exits, the runner and Gradle process keep running.
+        """
+        state_root = self.server.state_root
+        runner_dir = state_root / "job-runners"
+        runner_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(state_root, 0o700)
+        os.chmod(runner_dir, 0o700)
         with JOBS_LOCK:
             job = JOBS[job_id]
             if job["cancel_requested"]:
                 return 130
             job["status"] = "running"
             job["current_task"] = command[0] if command else "Starting"
-        _persist_job_index(self.server.state_root)
-        with open(job["log_file"], "a", encoding="utf-8") as log:
-            os.chmod(job["log_file"], 0o600)
+            log_file = Path(job["log_file"])
+        runner_state = runner_dir / (job_id + ".json")
+        spec_path = runner_dir / ("." + job_id + ".launch.json")
+        if runner_dir.is_symlink() or runner_state.is_symlink() or spec_path.is_symlink() or log_file.is_symlink():
+            raise OSError("Refusing to use a symlinked DevConsole job-runner path.")
+        runner_script = Path(__file__).resolve().parent / "tools" / "job_runner.py"
+        if not runner_script.is_file():
+            # Repository tests run the source server directly; the Termux
+            # installer places the helper under the installed web/tools folder.
+            runner_script = Path(__file__).resolve().parent.parent / "tools" / "job_runner.py"
+        if not runner_script.is_file() or runner_script.is_symlink():
+            raise FileNotFoundError("The detached DevConsole job runner is missing. Update DevConsole and run bash install.sh.")
+        launch = {
+            "job_id": job_id,
+            "command": [str(item) for item in command],
+            "cwd": str(Path(cwd or Path.home()).resolve()),
+            "state_root": str(state_root.resolve()),
+            "state_file": str(runner_state),
+            "log_file": str(log_file),
+        }
+        temporary = spec_path.with_name(spec_path.name + ".tmp")
+        try:
+            temporary.write_text(json.dumps(launch, ensure_ascii=True, separators=(",", ":")) + "\n",
+                                 encoding="utf-8")
+            os.chmod(temporary, 0o600)
+            os.replace(temporary, spec_path)
+            os.chmod(spec_path, 0o600)
+        except Exception:
+            temporary.unlink(missing_ok=True)
+            raise
+        _persist_job_index(state_root)
+        start_offset = log_file.stat().st_size if log_file.exists() else 0
+        runner_output = log_file.open("ab", buffering=0)
+        try:
             proc = subprocess.Popen(
-                command, cwd=cwd, env=env,
+                [sys.executable, "-u", str(runner_script), "--spec", str(spec_path)],
+                cwd=str(Path.home()),
                 stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=False, bufsize=64 * 1024, start_new_session=True,
+                stdout=runner_output,
+                stderr=subprocess.STDOUT,
+                bufsize=64 * 1024,
+                close_fds=True,
+                start_new_session=True,
+                env=env or os.environ.copy(),
             )
-            with JOBS_LOCK:
-                job["process"] = proc
-            if input_text is not None and proc.stdin is not None:
-                try:
-                    proc.stdin.write(input_text.encode("utf-8"))
-                    proc.stdin.flush()
-                except (BrokenPipeError, OSError):
-                    pass
-                finally:
-                    proc.stdin.close()
-                    input_text = None
-            if proc.stdout is None:
-                raise RuntimeError("Child process output stream was not available.")
+        except Exception:
+            runner_output.close()
+            spec_path.unlink(missing_ok=True)
+            raise
+        with JOBS_LOCK:
+            job["process"] = proc
+            job["runner_pid"] = proc.pid
+            job["runner_state_file"] = str(runner_state)
+            job["server_pid"] = os.getpid()
+        _persist_job_index(state_root)
+        if input_text is not None and proc.stdin is not None:
             try:
-                while True:
-                    chunk = proc.stdout.read1(64 * 1024)
-                    if chunk:
-                        _append_job(job, log, chunk.decode("utf-8", errors="replace"))
-                        continue
-                    if proc.poll() is not None:
-                        break
-                    time.sleep(0.05)
+                proc.stdin.write(input_text.encode("utf-8"))
+                proc.stdin.flush()
+            except (BrokenPipeError, OSError):
+                pass
             finally:
-                proc.stdout.close()
+                proc.stdin.close()
+                input_text = None
+
+        offset = start_offset
+        pending = b""
+        try:
+            while True:
+                try:
+                    current_size = log_file.stat().st_size
+                except OSError:
+                    current_size = offset
+                if current_size < offset:
+                    # The detached runner may have rolled the bounded log over.
+                    offset = 0
+                    pending = b""
+                chunk = b""
+                try:
+                    with log_file.open("rb") as stream:
+                        stream.seek(offset)
+                        chunk = stream.read(64 * 1024)
+                except OSError:
+                    pass
+                if chunk:
+                    offset += len(chunk)
+                    pending += chunk
+                    while b"\n" in pending:
+                        line, pending = pending.split(b"\\n", 1)
+                        _publish_job_output(job, line.decode("utf-8", errors="replace"))
+                return_code = proc.poll()
+                if return_code is not None:
+                    # The runner has exited and closed its log descriptor. Drain
+                    # the final bytes before returning to the outer job worker.
+                    try:
+                        final_size = log_file.stat().st_size
+                        if final_size < offset:
+                            offset = 0
+                        with log_file.open("rb") as stream:
+                            stream.seek(offset)
+                            tail = stream.read()
+                        pending += tail
+                    except OSError:
+                        pass
+                    if pending:
+                        _publish_job_output(job, pending.decode("utf-8", errors="replace"))
+                        pending = b""
+                    break
+                time.sleep(0.15)
             code = proc.wait()
             _trim_job_log(job)
-        with JOBS_LOCK:
-            job["process"] = None
+        finally:
+            runner_output.close()
+            spec_path.unlink(missing_ok=True)
+            with JOBS_LOCK:
+                current = JOBS.get(job_id)
+                if current is not None:
+                    current["process"] = None
+            _persist_job_index(state_root)
+        try:
+            runner_result = json.loads(runner_state.read_text(encoding="utf-8"))
+            if isinstance(runner_result, dict) and isinstance(runner_result.get("exit_code"), int):
+                code = int(runner_result["exit_code"])
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            pass
         return code
 
     def _run_jdk_install(self, job_id: str, project_dir: str, profile_slug: str) -> int:
@@ -2571,6 +2860,7 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError,OSError,json.JSONDecodeError) as exc: self._json(200,{"available":False,"workflows":[],"error":str(exc)})
             return
         if path=="/api/history":
+            _refresh_restored_runner_jobs(self.server.state_root)
             # Recent Builds is intentionally global across every project. The client
             # appends its selected profile to API requests, but this history endpoint
             # must ignore it; the 60-build retention limit is global as well.
@@ -2579,6 +2869,7 @@ class Handler(BaseHTTPRequestHandler):
                 jobs = [self._public_job(job) for job in builds[-MAX_HISTORY_BUILDS:]][::-1]
             self._json(200, {"jobs": jobs, "retained": len(jobs)}); return
         if path=="/api/jobs":
+            _refresh_restored_runner_jobs(self.server.state_root)
             with JOBS_LOCK:
                 visible = list(JOBS.values())
                 if profile_slug:
@@ -2630,6 +2921,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         match=re.fullmatch(r"/api/jobs/([a-f0-9-]{36})(/log)?",path)
         if match:
+            _refresh_restored_runner_job(self.server.state_root, match.group(1))
             with JOBS_LOCK:
                 job=JOBS.get(match.group(1))
                 if not job: self._json(404,{"error":"Job not found"}); return
@@ -2748,6 +3040,26 @@ class Handler(BaseHTTPRequestHandler):
                     metadata["server_supervision"] = _redact_diagnostic_json(supervisor_state)
             except (OSError, UnicodeError, json.JSONDecodeError):
                 metadata["server_supervision"] = {"available": False}
+        runner_states = []
+        runner_dir = self.server.state_root / "job-runners"
+        if runner_dir.is_dir() and not runner_dir.is_symlink():
+            try:
+                runner_paths = sorted(
+                    (path for path in runner_dir.glob("*.json")
+                     if path.is_file() and not path.is_symlink() and path.stat().st_size <= 64 * 1024),
+                    key=lambda path: path.stat().st_mtime,
+                    reverse=True,
+                )[:MAX_HISTORY_BUILDS]
+                for runner_path in runner_paths:
+                    try:
+                        runner_state = json.loads(runner_path.read_text(encoding="utf-8"))
+                        if isinstance(runner_state, dict):
+                            runner_states.append(_redact_diagnostic_json(runner_state))
+                    except (OSError, UnicodeError, json.JSONDecodeError):
+                        continue
+            except OSError:
+                pass
+        metadata["job_runner_states"] = runner_states
         payload = io.BytesIO()
         with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.writestr("diagnostics.json", json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
@@ -2766,6 +3078,11 @@ class Handler(BaseHTTPRequestHandler):
                     archive.writestr("job-history.json", sanitized_history)
                 except OSError:
                     pass
+            if runner_states:
+                archive.writestr(
+                    "job-runners/index.json",
+                    json.dumps(runner_states, ensure_ascii=False, indent=2) + "\n",
+                )
             if include_logs:
                 for candidate in candidates:
                     try:
