@@ -65,17 +65,17 @@ class BoundedLogTests(unittest.TestCase):
                 stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
             )
             assert process.stdin is not None
-            process.stdin.write(b"first Gradle line\\n")
+            process.stdin.write(b"first Gradle line\n")
             process.stdin.flush()
             deadline = time.monotonic() + 2
             observed = b""
             while time.monotonic() < deadline:
                 if destination.exists():
                     observed = destination.read_bytes()
-                    if b"first Gradle line\\n" in observed:
+                    if b"first Gradle line\n" in observed:
                         break
                 time.sleep(0.02)
-            self.assertIn(b"first Gradle line\\n", observed,
+            self.assertIn(b"first Gradle line\n", observed,
                           "short output must reach the log while the producer is still running")
             self.assertIsNone(process.poll(), "the writer should remain alive while stdin stays open")
             process.stdin.close()
