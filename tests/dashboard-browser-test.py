@@ -437,6 +437,36 @@ def main():
             fresh_tab.close()
             last_run_context.close()
 
+            # A fresh DevConsole launcher navigation starts at Project/Home,
+            # even when this tab previously left the dashboard in Advanced settings.
+            launch_context = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+            launch_page = launch_context.new_page()
+            launch_page.add_init_script("""() => sessionStorage.setItem(
+                "devconsole.navigationState.v1",
+                JSON.stringify({version: 1, view: "tools", utilityView: "advancedView", step: 2})
+            )""")
+            launch_page.goto(base, wait_until="load")
+            expect(launch_page.locator("#step1")).to_be_visible()
+            expect(launch_page.locator("#advancedView")).to_be_hidden()
+            assert json.loads(launch_page.evaluate("sessionStorage.getItem('devconsole.navigationState.v1')")) == {
+                "version": 1, "view": "workflow", "step": 1
+            }
+
+            # A normal reload remains in Settings, but opening the launcher URL
+            # again is a fresh navigation and returns to Project/Home.
+            launch_page.locator("#workspaceTools").click()
+            launch_page.locator("#openAdvancedTools").click()
+            expect(launch_page.locator("#advancedView")).to_be_visible()
+            launch_page.reload(wait_until="load")
+            expect(launch_page.locator("#advancedView")).to_be_visible()
+            launch_page.goto(base + "?fresh_launch=1", wait_until="load")
+            expect(launch_page.locator("#step1")).to_be_visible()
+            expect(launch_page.locator("#advancedView")).to_be_hidden()
+            assert json.loads(launch_page.evaluate("sessionStorage.getItem('devconsole.navigationState.v1')")) == {
+                "version": 1, "view": "workflow", "step": 1
+            }
+            launch_context.close()
+
             restore_page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
             restore_page.goto(base, wait_until="load")
             expect(restore_page.locator("#step1")).to_be_visible()
@@ -468,6 +498,12 @@ def main():
             expect(restore_page.locator("#progressStatus")).to_have_text("Running")
             expect(restore_page.locator("#progressTitle")).to_have_text("Local Online: build")
             expect(restore_page.locator("#currentTask")).to_have_text("Packaging app")
+            expect(restore_page.locator("#buildLog")).to_contain_text("CURRENT ACTIVE BUILD OUTPUT")
+
+            # A fresh launcher navigation must still recover this tab's active build.
+            restore_page.goto(base + "?fresh_build_launch=1", wait_until="load")
+            expect(restore_page.locator("#step4")).to_be_visible()
+            expect(restore_page.locator("#progressStatus")).to_have_text("Running")
             expect(restore_page.locator("#buildLog")).to_contain_text("CURRENT ACTIVE BUILD OUTPUT")
 
             # A tab that still owns a remembered build must return to Build even
