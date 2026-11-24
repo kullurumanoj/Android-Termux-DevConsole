@@ -536,6 +536,9 @@ def _run(args: argparse.Namespace) -> int:
                            server_pid=child.pid, exit_code=int(return_code),
                            signal_name=exit_signal, cause=cause,
                            final_process_sample=_process_snapshot(child.pid))
+                    state["server_exit_code"] = int(return_code)
+                    state["server_exit_signal"] = exit_signal
+                    state["last_server_exit_cause"] = cause
                     if expected_stop:
                         state["end_reason"] = "supervisor_signal"
                         state["server_exit_code"] = int(return_code)
@@ -594,9 +597,12 @@ def _run(args: argparse.Namespace) -> int:
                                 if safe:
                                     _event(lifecycle_log, session_id, "server_recovery_safe",
                                            server_pid=child.pid, reason=detail.get("reason", "safe"))
-                                    _terminate_server_for_recovery(
+                                    recovery_exit_code = _terminate_server_for_recovery(
                                         child, lifecycle_log, session_id, "health_unreachable"
                                     )
+                                    state["server_exit_code"] = int(recovery_exit_code)
+                                    state["server_exit_signal"] = _signal_name(int(recovery_exit_code))
+                                    state["last_server_exit_cause"] = "health_check_failed"
                                     restart_reason = "health_unreachable"
                                     break
                                 state["recovery_blocked_reason"] = str(detail.get("reason", "unsafe_active_job"))
