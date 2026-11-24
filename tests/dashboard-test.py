@@ -394,6 +394,14 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         lifecycle_log.write_text('{"event":"server_exited","cause":"terminated_by_signal","signal_name":"SIGKILL"}\n', encoding="utf-8")
         lifecycle_state = state / "dashboard-supervisor-state.json"
         lifecycle_state.write_text(json.dumps({"status": "server_exited", "health_state": "degraded", "server_exit_signal": "SIGKILL"}), encoding="utf-8")
+        runner_dir = state / "job-runners"
+        runner_dir.mkdir(parents=True, exist_ok=True)
+        (runner_dir / "12345678-1234-1234-1234-123456789abc.json").write_text(json.dumps({
+            "job_id": "12345678-1234-1234-1234-123456789abc",
+            "status": "running", "runner_pid": 1234, "child_pid": 1235,
+            "process_group_id": 1234, "gradle_pids": [1235],
+            "process_tree": [{"pid": 1235, "name": "java", "role": "gradle"}],
+        }), encoding="utf-8")
         diagnostics_req = urllib.request.Request(base + "/api/diagnostics", headers={"X-DevConsole-Token": token})
         with urllib.request.urlopen(diagnostics_req, timeout=5) as diagnostics_response:
             assert diagnostics_response.headers.get("Content-Type", "").startswith("application/zip")
@@ -405,6 +413,10 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert "logs/dashboard-lifecycle.log" in diagnostic_names
         assert "server_exited" in diagnostics_archive.read("logs/dashboard-lifecycle.log").decode("utf-8")
         diagnostics_metadata = json.loads(diagnostics_archive.read("diagnostics.json").decode("utf-8"))
+        assert "job-runners/index.json" in diagnostic_names
+        runner_states = json.loads(diagnostics_archive.read("job-runners/index.json").decode("utf-8"))
+        assert runner_states[0]["gradle_pids"] == [1235]
+        assert diagnostics_metadata["job_runner_states"][0]["process_group_id"] == 1234
         assert diagnostics_metadata["server_supervision"]["status"] == "server_exited"
         assert diagnostics_metadata["server_supervision"]["server_exit_signal"] == "SIGKILL"
         assert "api-connection-lost" in diagnostics_archive.read("logs/dashboard-client.log").decode("utf-8")
