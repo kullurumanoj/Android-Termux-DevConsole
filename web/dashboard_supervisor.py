@@ -321,9 +321,21 @@ def _safe_to_restart_server(state_root: Path) -> tuple[bool, dict]:
             continue
         if _pid_matches(runner_pid, "job_runner.py"):
             continue
+        tracked_pids = set()
         child_pid = runner_state.get("child_pid")
-        if isinstance(child_pid, int) and not _pid_alive(child_pid):
-            # Runner exited after the child already stopped; no build remains to protect.
+        if isinstance(child_pid, int):
+            tracked_pids.add(child_pid)
+        gradle_pids = runner_state.get("gradle_pids", [])
+        if isinstance(gradle_pids, list):
+            tracked_pids.update(pid for pid in gradle_pids if isinstance(pid, int))
+        process_tree = runner_state.get("process_tree", [])
+        if isinstance(process_tree, list):
+            tracked_pids.update(
+                item.get("pid") for item in process_tree
+                if isinstance(item, dict) and isinstance(item.get("pid"), int)
+            )
+        if tracked_pids and not any(_pid_alive(pid) for pid in tracked_pids):
+            # Runner exited after all recorded CLI/Gradle descendants stopped.
             continue
         return False, {
             "reason": "active_job_not_owned_by_a_live_detached_runner",
