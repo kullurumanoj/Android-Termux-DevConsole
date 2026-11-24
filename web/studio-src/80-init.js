@@ -120,7 +120,13 @@
   try{await refreshState();$("branchSelect").value="";selectedBranch="";branchSelectionManual=false;}
   catch(e){$("projectSummary").textContent=e.message;}
   renderMode();renderExecution();
-  const navigation=rememberedTabNavigation();
+  let freshPageLaunch=true;
+  try{
+   const navigationEntries=window.performance&&window.performance.getEntriesByType("navigation");
+   if(navigationEntries&&navigationEntries.length)freshPageLaunch=navigationEntries[0].type==="navigate";
+  }catch(_){}
+  const navigation=freshPageLaunch?{view:"workflow",step:1}:rememberedTabNavigation();
+  if(freshPageLaunch)persistTabNavigation(navigation);
   let recoveredAfterDisconnect=false;
   try{
    const restored=await restoreBuildProgress();
