@@ -299,8 +299,8 @@ function updateRecoveryCommands(){
  if(label)label.textContent=folder.label;
  if(verifyLabel)verifyLabel.textContent=folder.label;
  if(restoreNow)restoreNow.textContent=[
-  "set -Eeuo pipefail",
   "BACKUP_DIR="+folder.expression,
+  "set -Eeuo pipefail",
   '[[ -d "$BACKUP_DIR" ]] || { echo "Backup folder not found: $BACKUP_DIR"; exit 1; }',
   'if [[ -s "$BACKUP_DIR/restore.sh" ]]; then',
   '  bash "$BACKUP_DIR/restore.sh"',
