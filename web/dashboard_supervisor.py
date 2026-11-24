@@ -65,13 +65,37 @@ def _pid_alive(pid: object) -> bool:
         return False
 
 def _pid_matches(pid: object, script_name: str) -> bool:
+    """Confirm that a live PID is the expected script, using procfs then ps."""
     if not _pid_alive(pid):
         return False
+
+    def matches(arguments: list[str]) -> bool:
+        return any(Path(item.strip()).name == script_name for item in arguments if item.strip())
+
     try:
-        args = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
-        return any(Path(item.decode("utf-8", "replace")).name == script_name for item in args if item)
+        raw_arguments = Path(f"/proc/{pid}/cmdline").read_bytes().split(bytes([0]))
+        arguments = [item.decode("utf-8", "replace") for item in raw_arguments if item]
+        if matches(arguments):
+            return True
     except OSError:
-        return False
+        pass
+
+    # Some Android/Termux process environments restrict or normalize procfs
+    # cmdline access. Use the platform process listing as a bounded fallback,
+    # but still require an exact executable-argument basename match.
+    try:
+        result = subprocess.run(
+            ["ps", "-p", str(pid), "-o", "args="],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        if result.returncode == 0:
+            return matches(result.stdout.split())
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return False
 
 
 def _process_snapshot(pid: int | None) -> dict:
