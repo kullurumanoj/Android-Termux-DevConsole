@@ -178,7 +178,7 @@ def run(spec_path: Path) -> int:
                 stdin=None,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
-                bufsize=0,
+                # Keep a BufferedReader so read1() can return short live chunks.\n                bufsize=64 * 1024,
                 close_fds=True,
             )
             state["status"] = "running"
