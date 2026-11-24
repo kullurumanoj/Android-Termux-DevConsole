@@ -102,15 +102,32 @@ def _read_job_runner_state(state_root: Path, job_id: str) -> dict:
         return {}
 
 
-def _runner_child_process_alive(pid: object) -> bool:
-    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
-        return False
-    try:
-        os.kill(pid, 0)
-        arguments = Path(f"/proc/{pid}/cmdline").read_bytes().decode("utf-8", "replace")
-        return "android-devconsole" in arguments
-    except OSError:
-        return False
+def _runner_process_tree_alive(runner_state: dict) -> bool:
+    """Check the CLI and recorded Gradle descendants after a runner disappears."""
+    pids = set()
+    child_pid = runner_state.get("child_pid")
+    if isinstance(child_pid, int):
+        pids.add(child_pid)
+    gradle_pids = runner_state.get("gradle_pids", [])
+    if isinstance(gradle_pids, list):
+        pids.update(pid for pid in gradle_pids if isinstance(pid, int))
+    process_tree = runner_state.get("process_tree", [])
+    if isinstance(process_tree, list):
+        pids.update(
+            item.get("pid") for item in process_tree
+            if isinstance(item, dict) and isinstance(item.get("pid"), int)
+        )
+    for pid in pids:
+        if pid <= 1:
+            continue
+        try:
+            os.kill(pid, 0)
+            return True
+        except PermissionError:
+            return True
+        except OSError:
+            continue
+    return False
 
 
 def _restore_job_index(state_root: Path) -> None:
@@ -174,8 +191,8 @@ def _restore_job_index(state_root: Path) -> None:
             else:
                 status = "interrupted"
                 finished_at = now_iso()
-                if _runner_child_process_alive(child_pid):
-                    current_task = "Runner exited while its CLI child may still be active; outcome unknown"
+                if _runner_process_tree_alive(runner_state):
+                    current_task = "Runner exited while its CLI/Gradle process tree may still be active; outcome unknown"
                 else:
                     current_task = "Detached runner disappeared without a final exit status"
         log_file = log_dir / f"dashboard-{job_id}.log"
@@ -342,8 +359,8 @@ def _refresh_restored_runner_job(state_root: Path, job_id: str) -> None:
                 current["status"] = "interrupted"
                 current["finished_at"] = now_iso()
                 current["current_task"] = (
-                    "Runner exited while its CLI child may still be active; outcome unknown"
-                    if _runner_child_process_alive(runner_state.get("child_pid"))
+                    "Runner exited while its CLI/Gradle process tree may still be active; outcome unknown"
+                    if _runner_process_tree_alive(runner_state)
                     else "Detached runner disappeared without a final exit status"
                 )
                 current["server_pid"] = os.getpid()
