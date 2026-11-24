@@ -102,13 +102,6 @@ def _load_spec(path: Path) -> dict:
         not isinstance(item, str) or not item or len(item) > 8192 for item in command
     ):
         raise ValueError("Invalid command in job-runner launch specification.")
-    environment = value.get("environment")
-    if not isinstance(environment, dict) or len(environment) > 512 or any(
-        not isinstance(key, str) or not isinstance(item, str)
-        or not key or "=" in key or "\x00" in key or "\x00" in item
-        for key, item in environment.items()
-    ):
-        raise ValueError("Invalid environment in job-runner launch specification.")
     state_root = Path(str(value.get("state_root", ""))).resolve()
     state_path = Path(str(value.get("state_file", "")))
     log_path = Path(str(value.get("log_file", "")))
@@ -175,7 +168,7 @@ def run(spec_path: Path) -> int:
             child = subprocess.Popen(
                 spec["command"],
                 cwd=spec["cwd"],
-                env=spec["environment"],
+                env=os.environ.copy(),
                 stdin=None,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
