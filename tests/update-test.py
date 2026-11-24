@@ -31,6 +31,7 @@ FILES = {
     "web/manifest.webmanifest": b'{"name":"DevConsole Studio","start_url":"/","icons":[{"src":"/app-icon.svg"}]}\n',
     "web/app-icon.svg": b'<svg xmlns="http://www.w3.org/2000/svg"></svg>\n',
     "tools/gradle_distribution.py": b"GRADLE_DISTRIBUTION_VALID = True\n",
+    "tools/job_runner.py": b"JOB_RUNNER_VALID = True\n",
     "tools/jdk_manager.py": b"#!/usr/bin/env python3\nJDK_MANAGER_VALID = True\n",
     "tools/termux_backup.py": b"#!/usr/bin/env python3\nBACKUP_TOOL_VALID = True\n",
     "tools/keystore-manager.sh": b"#!/usr/bin/env bash\nset -e\necho KEYSTORE_MANAGER_VALID\n",
@@ -384,6 +385,7 @@ class UpdateSupportTests(unittest.TestCase):
             for name in ("studio.css", "studio.js", "offline.html", "sw.js", "manifest.webmanifest", "app-icon.svg"):
                 self.assertFalse((web / name).exists(), name)
             self.assertFalse((web / "tools" / "gradle_distribution.py").exists())
+            self.assertFalse((web / "tools" / "job_runner.py").exists())
             self.assertFalse((web / "tools" / "jdk_manager.py").exists())
             self.assertFalse((web / "tools" / "termux_backup.py").exists())
             self.assertFalse((web / "tools" / "keystore-manager.sh").exists())
@@ -409,6 +411,7 @@ class UpdateSupportTests(unittest.TestCase):
             manifest = web / "manifest.webmanifest"
             app_icon = web / "app-icon.svg"
             gradle_distribution = web / "tools" / "gradle_distribution.py"
+            job_runner = web / "tools" / "job_runner.py"
             jdk_manager = web / "tools" / "jdk_manager.py"
             termux_backup = web / "tools" / "termux_backup.py"
             keystore_manager = web / "tools" / "keystore-manager.sh"
@@ -455,6 +458,8 @@ class UpdateSupportTests(unittest.TestCase):
             self.assertEqual(app_icon.read_bytes(), FILES["web/app-icon.svg"])
             self.assertEqual(gradle_distribution.read_bytes(), FILES["tools/gradle_distribution.py"])
             self.assertEqual(gradle_distribution.stat().st_mode & 0o777, 0o644)
+            self.assertEqual(job_runner.read_bytes(), FILES["tools/job_runner.py"])
+            self.assertEqual(job_runner.stat().st_mode & 0o777, 0o644)
             self.assertEqual(jdk_manager.read_bytes(), FILES["tools/jdk_manager.py"])
             self.assertEqual(jdk_manager.stat().st_mode & 0o777, 0o644)
             self.assertEqual(termux_backup.read_bytes(), FILES["tools/termux_backup.py"])
