@@ -585,7 +585,7 @@ def _run(args: argparse.Namespace) -> int:
                                            reason="server_did_not_advertise_on_demand_thread_dump")
                                     dump_unavailable_logged = True
 
-                            if now_mono - last_blocked_event >= 30.0:
+                            if last_blocked_event == 0.0 or now_mono - last_blocked_event >= 30.0:
                                 safe, detail = _safe_to_restart_server(state_root)
                                 if safe:
                                     _event(lifecycle_log, session_id, "server_recovery_safe",
@@ -658,7 +658,7 @@ def _run(args: argparse.Namespace) -> int:
                 state["recovery_blocked_reason"] = str(detail.get("reason", "unsafe_active_job"))
                 state["heartbeat_at"] = _now()
                 _write_state(state_path, state)
-                if time.monotonic() - last_blocked_event >= 30.0:
+                if last_blocked_event == 0.0 or time.monotonic() - last_blocked_event >= 30.0:
                     _event(lifecycle_log, session_id, "server_auto_restart_blocked",
                            server_pid=child.pid, restart_reason=restart_reason, **detail)
                     last_blocked_event = time.monotonic()
