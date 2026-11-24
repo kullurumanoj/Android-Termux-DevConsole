@@ -27,7 +27,10 @@ def stream_bounded(destination: Path) -> int:
     tail_capacity = MAX_LOG_BYTES - len(TRUNCATION_MARKER)
     with os.fdopen(descriptor, "w+b") as log:
         while True:
-            chunk = sys.stdin.buffer.read(64 * 1024)
+            # read1() returns currently available pipe data instead of waiting
+            # for a full 64 KiB buffer or EOF. Flush below so a live build log
+            # remains useful while Gradle is still running.
+            chunk = sys.stdin.buffer.read1(64 * 1024)
             if not chunk:
                 break
             if not stdout_failed:
