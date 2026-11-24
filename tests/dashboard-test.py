@@ -313,6 +313,8 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
                     "operation_scoped_locking", "queued_job_admission",
                     "client_diagnostics", "diagnostics_bundle",
                     "remembered_local_signing_credentials", "server_supervision_diagnostics",
+                    "detached_job_runner", "detached_gradle_process_tracking",
+                    "safe_server_auto_recovery", "android_memory_pressure_diagnostics",
                 }.issubset(set(health_payload["capabilities"]))
                 break
             except Exception:
