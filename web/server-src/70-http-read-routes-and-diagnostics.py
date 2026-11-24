@@ -419,7 +419,8 @@
             try:
                 runner_paths = sorted(
                     (path for path in runner_dir.glob("*.json")
-                     if path.is_file() and not path.is_symlink() and path.stat().st_size <= 64 * 1024),
+                     if not path.name.startswith(".")
+                     and path.is_file() and not path.is_symlink() and path.stat().st_size <= 64 * 1024),
                     key=lambda path: path.stat().st_mtime,
                     reverse=True,
                 )[:MAX_HISTORY_BUILDS]
