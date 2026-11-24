@@ -64,19 +64,6 @@ def _pid_alive(pid: object) -> bool:
     except OSError:
         return False
 
-
-def _pid_alive(pid: object) -> bool:
-    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
-        return False
-    try:
-        os.kill(pid, 0)
-        return True
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-
-
 def _pid_matches(pid: object, script_name: str) -> bool:
     if not _pid_alive(pid):
         return False
