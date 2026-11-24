@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import re
+import select
 import signal
 import subprocess
 import sys
@@ -178,7 +179,8 @@ def run(spec_path: Path) -> int:
                 stdin=None,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
-                # Keep a BufferedReader so read1() can return short live chunks.\n                bufsize=64 * 1024,
+                # Keep a BufferedReader so read1() can return short live chunks.
+                bufsize=64 * 1024,
                 close_fds=True,
             )
             state["status"] = "running"
@@ -188,7 +190,8 @@ def run(spec_path: Path) -> int:
             assert child.stdout is not None
             last_state_write = time.monotonic()
             while True:
-                chunk = child.stdout.read1(64 * 1024)
+                readable, _, _ = select.select([child.stdout], [], [], 0.5)
+                chunk = child.stdout.read1(64 * 1024) if readable else b""
                 if chunk:
                     _append_bounded(log, chunk)
                     state["last_output_at"] = _now()
@@ -196,15 +199,14 @@ def run(spec_path: Path) -> int:
                 now_mono = time.monotonic()
                 if now_mono - last_state_write >= STATE_WRITE_SECONDS:
                     state["heartbeat_at"] = _now()
+                    state["signal_received"] = (
+                        signal.Signals(_REQUESTED_SIGNAL).name if _REQUESTED_SIGNAL else None
+                    )
                     _write_state(state_path, state)
                     last_state_write = now_mono
-                if return_code is not None:
-                    # Drain bytes already buffered by the child pipe before
-                    # recording its final status.
-                    if not chunk:
-                        break
-                elif not chunk:
-                    time.sleep(0.05)
+                if return_code is not None and readable and not chunk:
+                    # read1() returned EOF after the child closed its pipe.
+                    break
             child.stdout.close()
             return_code = child.wait()
             state["exit_code"] = int(return_code)
