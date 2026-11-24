@@ -291,6 +291,55 @@ server.server_close()
                 process.kill()
                 process.wait(timeout=3)
 
+    def test_detached_runner_is_safe_but_surviving_gradle_child_blocks_recovery(self):
+        import textwrap
+        sys.path.insert(0, str(ROOT / "web"))
+        import dashboard_supervisor
+        runner_script = self.state / "job_runner.py"
+        runner_script.write_text("import time\ntime.sleep(30)\n", encoding="utf-8")
+        runner = subprocess.Popen([sys.executable, str(runner_script)])
+        try:
+            self.wait_for(lambda: runner.poll() is None, timeout=2)
+            self.state.joinpath("job-history.json").write_text(json.dumps([{
+                "id": "12345678-1234-1234-1234-123456789abc",
+                "action": "local-build",
+                "status": "running",
+                "runner_pid": runner.pid,
+            }]), encoding="utf-8")
+            safe, detail = dashboard_supervisor._safe_to_restart_server(self.state)
+            self.assertTrue(safe, detail)
+            self.assertEqual(detail["reason"], "all_active_jobs_are_detached_or_finished")
+        finally:
+            runner.terminate()
+            runner.wait(timeout=3)
+
+        child_script = self.state / "gradle-child.py"
+        child_script.write_text("import time\ntime.sleep(30)\n", encoding="utf-8")
+        child = subprocess.Popen([sys.executable, str(child_script)])
+        try:
+            (self.state / "job-runners").mkdir(exist_ok=True)
+            (self.state / "job-runners" / "12345678-1234-1234-1234-123456789abc.json").write_text(
+                json.dumps({
+                    "job_id": "12345678-1234-1234-1234-123456789abc",
+                    "status": "running",
+                    "runner_pid": 987654321,
+                    "child_pid": child.pid,
+                    "gradle_pids": [child.pid],
+                    "process_tree": [{"pid": child.pid, "role": "gradle"}],
+                }), encoding="utf-8"
+            )
+            safe, detail = dashboard_supervisor._safe_to_restart_server(self.state)
+            self.assertFalse(safe)
+            self.assertEqual(detail["reason"], "active_job_not_owned_by_a_live_detached_runner")
+            child.terminate()
+            child.wait(timeout=3)
+            safe, detail = dashboard_supervisor._safe_to_restart_server(self.state)
+            self.assertTrue(safe, detail)
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait(timeout=3)
+
     def test_legacy_in_process_job_blocks_automatic_server_restart(self):
         import textwrap
         port = free_port()
