@@ -65,6 +65,18 @@ def _pid_alive(pid: object) -> bool:
         return False
 
 
+def _pid_alive(pid: object) -> bool:
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
 def _pid_matches(pid: object, script_name: str) -> bool:
     if not _pid_alive(pid):
         return False
@@ -321,6 +333,10 @@ def _safe_to_restart_server(state_root: Path) -> tuple[bool, dict]:
         if runner_state.get("status") in ("completed", "failed") and isinstance(runner_state.get("exit_code"), int):
             continue
         if _pid_matches(runner_pid, "job_runner.py"):
+            continue
+        child_pid = runner_state.get("child_pid")
+        if isinstance(child_pid, int) and not _pid_alive(child_pid):
+            # Runner exited after the child already stopped; no build remains to protect.
             continue
         return False, {
             "reason": "active_job_not_owned_by_a_live_detached_runner",
