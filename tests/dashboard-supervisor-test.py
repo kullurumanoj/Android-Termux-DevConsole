@@ -300,11 +300,18 @@ server.server_close()
         runner = subprocess.Popen([sys.executable, str(runner_script)])
         try:
             self.wait_for(lambda: runner.poll() is None, timeout=2)
+            runner_dir = self.state / "job-runners"
+            runner_dir.mkdir(exist_ok=True)
+            job_id = "12345678-1234-1234-1234-123456789abc"
+            (runner_dir / (job_id + ".json")).write_text(json.dumps({
+                "job_id": job_id, "status": "starting", "runner_pid": runner.pid,
+                "child_pid": None, "gradle_pids": [], "process_tree": [],
+            }), encoding="utf-8")
             self.state.joinpath("job-history.json").write_text(json.dumps([{
-                "id": "12345678-1234-1234-1234-123456789abc",
+                "id": job_id,
                 "action": "local-build",
                 "status": "running",
-                "runner_pid": runner.pid,
+                "runner_pid": None,
             }]), encoding="utf-8")
             safe, detail = dashboard_supervisor._safe_to_restart_server(self.state)
             self.assertTrue(safe, detail)
