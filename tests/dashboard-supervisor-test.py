@@ -268,12 +268,13 @@ server.server_close()
         )
         process = self.launch(port, supervisor_script=self.fast_supervisor)
         try:
+            self.wait_for(lambda: self.server_pid.is_file(), process, timeout=5)
+            first_worker_pid = int(self.server_pid.read_text(encoding="ascii").strip())
             self.wait_for(
                 lambda: any(item.get("event") == "thread_dump_unavailable" for item in read_events(self.lifecycle)),
                 process,
                 timeout=10,
             )
-            first_worker_pid = int(self.server_pid.read_text(encoding="ascii").strip())
             self.wait_for(
                 lambda: any(item.get("event") == "server_auto_restart" for item in read_events(self.lifecycle))
                 and int(self.server_pid.read_text(encoding="ascii").strip()) != first_worker_pid,
