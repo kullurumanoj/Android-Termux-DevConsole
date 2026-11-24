@@ -362,6 +362,10 @@ def _safe_to_restart_server(state_root: Path) -> tuple[bool, dict]:
         runner_pid = record.get("runner_pid")
         runner_state_path = state_root / "job-runners" / (job_id + ".json")
         runner_state = _read_json(runner_state_path)
+        if not isinstance(runner_pid, int):
+            # The HTTP server may exit after spawning the detached runner but
+            # before it persists runner_pid into job-history.json.
+            runner_pid = runner_state.get("runner_pid")
         if runner_state.get("status") in ("completed", "failed") and isinstance(runner_state.get("exit_code"), int):
             continue
         if _pid_matches(runner_pid, "job_runner.py"):
