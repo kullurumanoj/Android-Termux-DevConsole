@@ -1277,14 +1277,6 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         except subprocess.TimeoutExpired:
             server.kill()
             server.wait(timeout=3)
-        deadline = time.time() + 25
-        while time.time() < deadline:
-            runner_state = json.loads(runner_state_path.read_text(encoding="utf-8"))
-            if runner_state.get("status") == "completed":
-                break
-            time.sleep(0.1)
-        else:
-            raise AssertionError("detached command did not finish after the dashboard server stopped")
         recovery_id = "00000000-0000-4000-8000-000000000001"
         records = json.loads(history_index.read_text(encoding="utf-8"))
         template = next(item for item in records if item.get("id") == build_job_id)
@@ -1322,6 +1314,11 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         restored = request(base, token, "/api/history")["jobs"]
         assert any(item["id"] == build_job_id and item["status"] == "completed" for item in restored)
         detached_restored = request(base, token, "/api/jobs/" + detached_job_id)["job"]
+        assert detached_restored["status"] == "running", (
+            "the replacement dashboard did not reattach to the still-running detached build"
+        )
+        assert "LONG_JOB_STARTED" in detached_restored["output"]
+        detached_restored = wait_job(base, token, detached_job_id, timeout=25)
         assert detached_restored["status"] == "completed"
         assert "LONG_JOB_FINISHED" in detached_restored["output"]
         assert detached_restored["exit_code"] == 0
