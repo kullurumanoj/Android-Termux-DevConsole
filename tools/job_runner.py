@@ -75,7 +75,9 @@ def _append_bounded(log, chunk: bytes) -> None:
     previous_tail = log.read(keep_from_log) if keep_from_log else b""
     tail = (previous_tail + chunk)[-keep_bytes:]
     first_newline = tail.find(b"\n")
-    if first_newline >= 0:
+    # Drop a partial leading line only when complete content follows it.
+    # If the only newline is the final byte, preserve that last output line.
+    if 0 <= first_newline < len(tail) - 1:
         tail = tail[first_newline + 1:]
     log.seek(0)
     log.truncate(0)
