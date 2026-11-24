@@ -111,6 +111,41 @@ def _process_snapshot(pid: int | None) -> dict:
                 snapshot["process_" + name] = int((proc / name).read_text(encoding="ascii").strip())
             except (OSError, ValueError):
                 pass
+    # Android/Termux cgroup memory accounting can show pressure or OOM events
+    # that disappear when LMK kills the app and all of its processes.
+    for name, key in (
+        ("/sys/fs/cgroup/memory.current", "cgroup_memory_current_bytes"),
+        ("/sys/fs/cgroup/memory.max", "cgroup_memory_limit_bytes"),
+        ("/sys/fs/cgroup/memory/memory.usage_in_bytes", "cgroup_memory_current_bytes"),
+        ("/sys/fs/cgroup/memory/memory.limit_in_bytes", "cgroup_memory_limit_bytes"),
+    ):
+        try:
+            raw = Path(name).read_text(encoding="ascii").strip()
+            snapshot[key] = raw[:80] if raw == "max" else int(raw)
+        except (OSError, ValueError):
+            pass
+    for candidate in ("/sys/fs/cgroup/memory.events", "/sys/fs/cgroup/memory/memory.oom_control"):
+        try:
+            raw = Path(candidate).read_text(encoding="ascii")
+            snapshot["cgroup_memory_events"] = raw[:512].strip()
+            break
+        except OSError:
+            pass
+    try:
+        vmstat = Path("/proc/vmstat").read_text(encoding="ascii").splitlines()
+        wanted = {"oom_kill", "pgmajfault", "allocstall"}
+        counters = {}
+        for line in vmstat:
+            key, _, value = line.partition(" ")
+            if key in wanted:
+                try:
+                    counters[key] = int(value)
+                except ValueError:
+                    pass
+        if counters:
+            snapshot["vmstat_memory_counters"] = counters
+    except OSError:
+        pass
     return snapshot
 
 
