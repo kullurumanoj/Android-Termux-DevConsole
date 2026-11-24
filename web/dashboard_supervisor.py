@@ -344,9 +344,14 @@ def _terminate_server_for_recovery(child: subprocess.Popen, lifecycle_log: Path,
                server_pid=child.pid, signal_name="SIGKILL", timeout_seconds=STOP_TIMEOUT_SECONDS)
         child.kill()
         return_code = child.wait(timeout=3)
+    exit_signal = _signal_name(int(return_code))
+    _event(lifecycle_log, session_id, "server_exited",
+           server_pid=child.pid, exit_code=int(return_code),
+           signal_name=exit_signal, cause="health_check_failed",
+           final_process_sample=_process_snapshot(child.pid))
     _event(lifecycle_log, session_id, "server_auto_restart_stopped",
            server_pid=child.pid, exit_code=int(return_code),
-           signal_name=_signal_name(int(return_code)))
+           signal_name=exit_signal)
     return int(return_code)
 
 
