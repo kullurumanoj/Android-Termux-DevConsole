@@ -84,7 +84,7 @@ def _runner_process_matches(pid: object, script_name: str = "job_runner.py") -> 
     except (ProcessLookupError, PermissionError, OSError):
         return False
     try:
-        arguments = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\\0")
+        arguments = Path(f"/proc/{pid}/cmdline").read_bytes().split(bytes([0]))
         return any(Path(item.decode("utf-8", "replace")).name == script_name
                    for item in arguments if item)
     except OSError:
