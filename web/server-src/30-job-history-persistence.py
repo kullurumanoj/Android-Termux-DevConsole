@@ -272,6 +272,20 @@ def _refresh_restored_runner_job(state_root: Path, job_id: str) -> None:
     runner_alive = _runner_process_matches(runner_pid)
     changed = False
     if runner_status in ("completed", "failed") and isinstance(runner_state.get("exit_code"), int):
+        # Drain the runner's final bytes before changing the visible job to terminal.
+        try:
+            size = log_file.stat().st_size
+            if size < offset:
+                offset = 0
+                pending = b""
+            with log_file.open("rb") as stream:
+                stream.seek(offset)
+                pending += stream.read()
+            if pending:
+                _publish_job_output(snapshot, pending.decode("utf-8", errors="replace"))
+                pending = b""
+        except OSError:
+            pass
         exit_code = int(runner_state["exit_code"])
         final_status = "cancelled" if cancel_requested else ("completed" if exit_code == 0 else "failed")
         with JOBS_LOCK:
@@ -284,6 +298,9 @@ def _refresh_restored_runner_job(state_root: Path, job_id: str) -> None:
                 current["current_task"] = "Finished with exit code " + str(exit_code)
                 current["server_pid"] = os.getpid()
                 current["runner_pid"] = runner_pid
+                current["output"] = snapshot.get("output", current.get("output"))
+                current["output_bytes"] = snapshot.get("output_bytes", current.get("output_bytes", 0))
+                current["output_truncated"] = snapshot.get("output_truncated", current.get("output_truncated", False))
                 changed = True
                 job = current
         if changed and final_status == "completed" and job.get("action") == "local-build":
