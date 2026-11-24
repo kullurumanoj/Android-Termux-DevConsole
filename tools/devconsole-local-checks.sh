@@ -83,6 +83,7 @@ run_check "Legacy Gradle profile auto-repair" bash tests/gradle-profile-repair-t
 run_check "Gradle distribution cache, offline, checksum, resume and failover tests" python3 tests/gradle-distribution-test.py
 run_check "APK/AAB validation state and signer-pinning tests" python3 tests/artifact-validation-test.py
 run_check "Bounded CLI streaming log writer" python3 tests/bounded-log-test.py
+run_check "Detached build runner and restart recovery" python3 tests/job-runner-test.py
 run_check "Project-aware JDK compatibility, health and selection tests" python3 tests/jdk-manager-test.py
 run_check "Termux device setup and APK export tests" bash tests/termux-device-setup-test.sh
 run_check "Dashboard API and multi-project concurrency tests" python3 tests/dashboard-test.py
