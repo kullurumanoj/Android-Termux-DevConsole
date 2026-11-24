@@ -85,8 +85,10 @@ with tempfile.TemporaryDirectory(prefix="devconsole-stream-log-") as stream_temp
     import subprocess
     import sys
     stream_root = Path(stream_temp)
-    stream_log = stream_root / "stream.log"
+    stream_log_dir = stream_root / "logs"
+    stream_log_dir.mkdir()
     stream_job_id = str(uuid.uuid4())
+    stream_log = stream_log_dir / f"dashboard-{stream_job_id}.log"
     server.JOBS[stream_job_id] = {
         "id": stream_job_id, "action": "local-build", "label": "stream test",
         "status": "queued", "started_at": server.now_iso(), "finished_at": None,
