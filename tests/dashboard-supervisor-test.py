@@ -173,6 +173,7 @@ server.server_close()
             supervisor.HEALTH_CHECK_SECONDS = 0.1
             supervisor.HEALTH_FAILURE_LIMIT = 2
             supervisor.STARTUP_GRACE_SECONDS = 0.0
+            supervisor.STOP_TIMEOUT_SECONDS = 0.5
             supervisor.main()
         """)
         self.fast_supervisor.write_text(runner, encoding="utf-8")
@@ -210,8 +211,14 @@ server.server_close()
                 process,
                 timeout=10,
             )
+            self.wait_for(
+                lambda: any(item.get("event") == "server_auto_restart_stopped" for item in read_events(self.lifecycle)),
+                process,
+                timeout=10,
+            )
             events = read_events(self.lifecycle)
             self.assertTrue(any(item.get("event") == "health_unreachable" for item in events))
+            self.assertTrue(any(item.get("event") == "server_auto_restart" for item in events))
             self.assertTrue(self.supervisor_log.exists() or self.lifecycle.exists())
             fault_log = self.state / "logs" / "dashboard-faults.log"
             deadline = time.monotonic() + 3
@@ -234,6 +241,7 @@ server.server_close()
             supervisor.HEALTH_CHECK_SECONDS = 0.1
             supervisor.HEALTH_FAILURE_LIMIT = 2
             supervisor.STARTUP_GRACE_SECONDS = 0.0
+            supervisor.STOP_TIMEOUT_SECONDS = 0.5
             supervisor.main()
         """)
         self.fast_supervisor.write_text(runner, encoding="utf-8")
@@ -265,10 +273,73 @@ server.server_close()
                 process,
                 timeout=10,
             )
+            first_worker_pid = int(self.server_pid.read_text(encoding="ascii").strip())
+            self.wait_for(
+                lambda: any(item.get("event") == "server_auto_restart" for item in read_events(self.lifecycle))
+                and int(self.server_pid.read_text(encoding="ascii").strip()) != first_worker_pid,
+                process,
+                timeout=10,
+            )
             worker_pid = int(self.server_pid.read_text(encoding="ascii").strip())
             os.kill(worker_pid, 0)
-            self.assertIsNone(process.poll(), "worker was terminated despite not advertising SIGUSR1 support")
+            self.assertIsNone(process.poll(), "supervisor should remain alive after safely restarting the worker")
             self.assertTrue(any(item.get("event") == "health_unreachable" for item in read_events(self.lifecycle)))
+            self.stop_cleanly(process)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=3)
+
+    def test_legacy_in_process_job_blocks_automatic_server_restart(self):
+        import textwrap
+        port = free_port()
+        (self.state / "job-history.json").write_text(json.dumps([{
+            "id": "12345678-1234-1234-1234-123456789abc",
+            "action": "local-build",
+            "status": "running",
+            "label": "Legacy build without detached runner metadata",
+        }]), encoding="utf-8")
+        runner = textwrap.dedent(f"""
+            import sys
+            sys.path.insert(0, {str(ROOT / "web")!r})
+            import dashboard_supervisor as supervisor
+            supervisor.HEALTH_CHECK_SECONDS = 0.1
+            supervisor.HEALTH_FAILURE_LIMIT = 2
+            supervisor.STARTUP_GRACE_SECONDS = 0.0
+            supervisor.STOP_TIMEOUT_SECONDS = 0.5
+            supervisor.main()
+        """)
+        self.fast_supervisor.write_text(runner, encoding="utf-8")
+        self.server.write_text(
+            "import json, time\n"
+            "from http.server import BaseHTTPRequestHandler, HTTPServer\n"
+            "class Handler(BaseHTTPRequestHandler):\n"
+            "    def do_GET(self):\n"
+            "        self.server.health_count += 1\n"
+            "        if self.server.health_count == 1:\n"
+            "            data = json.dumps({'ok': True, 'capabilities': []}).encode()\n"
+            "            self.send_response(200); self.send_header('Content-Length', str(len(data))); self.end_headers(); self.wfile.write(data)\n"
+            "            return\n"
+            "        time.sleep(60)\n"
+            "    def log_message(self, *_args): pass\n"
+            "server = HTTPServer(('127.0.0.1', PORT), Handler)\n"
+            "server.health_count = 0\n"
+            "server.serve_forever()\n".replace("PORT", str(port)),
+            encoding="utf-8",
+        )
+        process = self.launch(port, supervisor_script=self.fast_supervisor)
+        try:
+            self.wait_for(
+                lambda: any(item.get("event") == "server_auto_restart_blocked" for item in read_events(self.lifecycle)),
+                process,
+                timeout=10,
+            )
+            worker_pid = int(self.server_pid.read_text(encoding="ascii").strip())
+            os.kill(worker_pid, 0)
+            events = read_events(self.lifecycle)
+            self.assertTrue(any(item.get("reason") == "active_job_not_owned_by_a_live_detached_runner"
+                                for item in events if item.get("event") == "server_auto_restart_blocked"))
+            self.assertFalse(any(item.get("event") == "server_auto_restart" for item in events))
             self.stop_cleanly(process)
         finally:
             if process.poll() is None:
