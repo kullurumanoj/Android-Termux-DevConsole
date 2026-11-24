@@ -527,7 +527,16 @@ server.server_close()
         try:
             self.wait_for(lambda: read_json(self.state_file).get("health_state") == "healthy", process)
             events = read_events(self.lifecycle)
-            recovered = next(item for item in events if item.get("event") == "previous_session_recovered")
+            recovered = next(
+                (item for item in events if item.get("event") == "previous_session_recovered"),
+                None,
+            )
+            self.assertIsNotNone(
+                recovered,
+                "Previous active session was not recorded; "
+                f"state={read_json(self.state_file)!r}; events={events!r}; "
+                f"previous_log={(self.state / 'logs' / 'dashboard-lifecycle-previous.log').exists()}",
+            )
             self.assertEqual(recovered["reason"], "processes_disappeared_without_shutdown_record")
             self.assertFalse(recovered["supervisor_process_present"])
             self.assertFalse(recovered["server_process_present"])
