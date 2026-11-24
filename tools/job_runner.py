@@ -172,8 +172,7 @@ def run(spec_path: Path) -> int:
                 stdin=None,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
-                # Keep a BufferedReader so read1() can return short live chunks.
-                bufsize=64 * 1024,
+                bufsize=0,
                 close_fds=True,
             )
             state["status"] = "running"
@@ -184,7 +183,7 @@ def run(spec_path: Path) -> int:
             last_state_write = time.monotonic()
             while True:
                 readable, _, _ = select.select([child.stdout], [], [], 0.5)
-                chunk = child.stdout.read1(64 * 1024) if readable else b""
+                chunk = os.read(child.stdout.fileno(), 64 * 1024) if readable else b""
                 if chunk:
                     _append_bounded(log, chunk)
                     state["last_output_at"] = _now()
