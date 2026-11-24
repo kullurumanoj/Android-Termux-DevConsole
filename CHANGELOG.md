@@ -6,6 +6,11 @@
 - Keep a unique server-generated job/run ID per build and restore only the ID belonging to the current tab and selected project. Treat the server's job record as the source of truth; preserve an ID through transient connection loss and show an unknown state instead of claiming a stale run is still active.
 - Detect duplicated tabs that copied session storage and assign the new tab a fresh identity, navigation state and build pointer so it cannot inherit or redirect to the original tab's workflow.
 - Keep polling and UI recovery tab-local, and add regression coverage for Home/Build restoration, duplicate-tab isolation, independent run IDs and a long-running build not blocking another project's build.
+- Stream short build-log writes immediately instead of buffering until a 64 KiB read fills; add a live-output regression test.
+- Run dashboard CLI operations under detached, file-backed job runners that survive HTTP-server restarts. Persist runner/CLI/Gradle process-group PIDs, heartbeat, last output and exit status without writing signing credentials to the launch spec.
+- Reattach dashboard job history and live log tails to surviving runners after a server restart; allow cancellation of detached jobs after reconnection.
+- Automatically restart an exited or unresponsive HTTP worker with bounded backoff only when every active job is detached or finished. Block recovery for legacy in-process jobs rather than risking their Gradle processes.
+- Capture Android process/cgroup memory pressure and OOM counters, and include detached runner state in redacted diagnostics exports.
 
 
 ## Unreleased — Offline build recovery and diagnostics capture
