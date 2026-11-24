@@ -89,6 +89,33 @@ class JobRunnerTests(unittest.TestCase):
         self.assertEqual(self.state_path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.log_path.stat().st_mode & 0o777, 0o600)
 
+    def test_gradle_jvm_descendant_pid_is_tracked(self):
+        self.write_spec([
+            sys.executable, "-c",
+            "import time; time.sleep(1.5)",
+            "org.gradle.launcher.daemon.bootstrap.GradleDaemon",
+        ])
+        with self.log_path.open("ab", buffering=0) as runner_output:
+            process = subprocess.Popen(
+                [sys.executable, str(RUNNER), "--spec", str(self.spec_path)],
+                stdin=subprocess.DEVNULL,
+                stdout=runner_output,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+            deadline = time.monotonic() + 2
+            state = {}
+            while time.monotonic() < deadline:
+                if self.state_path.exists():
+                    state = json.loads(self.state_path.read_text(encoding="utf-8"))
+                    if state.get("gradle_pids"):
+                        break
+                time.sleep(0.02)
+            self.assertIn(state.get("child_pid"), state.get("gradle_pids", []),
+                          "Gradle JVM candidate PID should be captured from process cmdline")
+            self.assertEqual(state["process_group_id"], state["runner_pid"])
+        self.assertEqual(process.wait(timeout=5), 0)
+
     def test_nonzero_exit_is_persisted(self):
         self.write_spec([sys.executable, "-c", "print('compile failed', flush=True); raise SystemExit(19)"])
         process = subprocess.Popen(
