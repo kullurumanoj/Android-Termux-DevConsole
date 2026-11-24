@@ -233,6 +233,7 @@
             except (ValueError,OSError,json.JSONDecodeError) as exc: self._json(200,{"available":False,"workflows":[],"error":str(exc)})
             return
         if path=="/api/history":
+            _refresh_restored_runner_jobs(self.server.state_root)
             # Recent Builds is intentionally global across every project. The client
             # appends its selected profile to API requests, but this history endpoint
             # must ignore it; the 60-build retention limit is global as well.
@@ -241,6 +242,7 @@
                 jobs = [self._public_job(job) for job in builds[-MAX_HISTORY_BUILDS:]][::-1]
             self._json(200, {"jobs": jobs, "retained": len(jobs)}); return
         if path=="/api/jobs":
+            _refresh_restored_runner_jobs(self.server.state_root)
             with JOBS_LOCK:
                 visible = list(JOBS.values())
                 if profile_slug:
@@ -292,6 +294,7 @@
             return
         match=re.fullmatch(r"/api/jobs/([a-f0-9-]{36})(/log)?",path)
         if match:
+            _refresh_restored_runner_job(self.server.state_root, match.group(1))
             with JOBS_LOCK:
                 job=JOBS.get(match.group(1))
                 if not job: self._json(404,{"error":"Job not found"}); return
