@@ -2296,6 +2296,7 @@ class Handler(BaseHTTPRequestHandler):
         start_offset = log_file.stat().st_size if log_file.exists() else 0
         runner_output = log_file.open("ab", buffering=0)
         try:
+            os.chmod(log_file, 0o600)
             proc = subprocess.Popen(
                 [sys.executable, "-u", str(runner_script), "--spec", str(spec_path)],
                 cwd=str(Path.home()),
