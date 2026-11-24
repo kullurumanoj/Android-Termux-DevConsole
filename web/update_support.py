@@ -20,7 +20,7 @@ REPOSITORY = "kullurumanoj/Android-Termux-DevConsole"
 API_ROOT = f"https://api.github.com/repos/{REPOSITORY}"
 MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
 MAX_FILE_BYTES = 2 * 1024 * 1024
-REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/dashboard_supervisor.py", "web/project_import.py", "web/project_security.py", "web/signer_policy.py", "web/diagnostics_export.py", "web/workflow_runs.py", "web/index.html", "web/studio.css", "web/studio.js", "web/offline.html", "web/sw.js", "web/update_support.py", "web/manifest.webmanifest", "web/app-icon.svg", "tools/gradle_distribution.py", "tools/jdk_manager.py", "tools/termux_backup.py", "tools/keystore-manager.sh")
+REQUIRED_FILES = ("bin/android-devconsole", "web/server.py", "web/dashboard_supervisor.py", "web/project_import.py", "web/project_security.py", "web/signer_policy.py", "web/diagnostics_export.py", "web/workflow_runs.py", "web/index.html", "web/studio.css", "web/studio.js", "web/offline.html", "web/sw.js", "web/update_support.py", "web/manifest.webmanifest", "web/app-icon.svg", "tools/gradle_distribution.py", "tools/job_runner.py", "tools/jdk_manager.py", "tools/termux_backup.py", "tools/keystore-manager.sh")
 
 
 class UpdateError(RuntimeError):
@@ -349,6 +349,7 @@ def apply_update(
         manifest_text = files["web/manifest.webmanifest"].decode("utf-8")
         app_icon_text = files["web/app-icon.svg"].decode("utf-8")
         gradle_distribution_text = files["tools/gradle_distribution.py"].decode("utf-8")
+        job_runner_text = files["tools/job_runner.py"].decode("utf-8")
         jdk_manager_text = files["tools/jdk_manager.py"].decode("utf-8")
         termux_backup_text = files["tools/termux_backup.py"].decode("utf-8")
         keystore_manager_text = files["tools/keystore-manager.sh"].decode("utf-8")
@@ -368,6 +369,7 @@ def apply_update(
         compile(workflow_runs_text, "workflow_runs.py", "exec")
         compile(update_text, "update_support.py", "exec")
         compile(gradle_distribution_text, "gradle_distribution.py", "exec")
+        compile(job_runner_text, "job_runner.py", "exec")
         compile(jdk_manager_text, "jdk_manager.py", "exec")
         compile(termux_backup_text, "termux_backup.py", "exec")
         if "<!doctype html>" not in html_text.lower():
@@ -408,6 +410,7 @@ def apply_update(
         server_path.with_name("workflow_runs.py"): files["web/workflow_runs.py"],
         update_support_path: files["web/update_support.py"],
         server_path.parent / "tools" / "gradle_distribution.py": files["tools/gradle_distribution.py"],
+        server_path.parent / "tools" / "job_runner.py": files["tools/job_runner.py"],
         server_path.parent / "tools" / "jdk_manager.py": files["tools/jdk_manager.py"],
         server_path.parent / "tools" / "termux_backup.py": files["tools/termux_backup.py"],
         server_path.parent / "tools" / "keystore-manager.sh": files["tools/keystore-manager.sh"],

@@ -64,15 +64,38 @@ def _pid_alive(pid: object) -> bool:
     except OSError:
         return False
 
-
 def _pid_matches(pid: object, script_name: str) -> bool:
+    """Confirm that a live PID is the expected script, using procfs then ps."""
     if not _pid_alive(pid):
         return False
+
+    def matches(arguments: list[str]) -> bool:
+        return any(Path(item.strip()).name == script_name for item in arguments if item.strip())
+
     try:
-        args = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
-        return any(Path(item.decode("utf-8", "replace")).name == script_name for item in args if item)
+        raw_arguments = Path(f"/proc/{pid}/cmdline").read_bytes().split(bytes([0]))
+        arguments = [item.decode("utf-8", "replace") for item in raw_arguments if item]
+        if matches(arguments):
+            return True
     except OSError:
-        return False
+        pass
+
+    # Some Android/Termux process environments restrict or normalize procfs
+    # cmdline access. Use the platform process listing as a bounded fallback,
+    # but still require an exact executable-argument basename match.
+    try:
+        result = subprocess.run(
+            ["ps", "-p", str(pid), "-o", "args="],
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        )
+        if result.returncode == 0:
+            return matches(result.stdout.split())
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return False
 
 
 def _process_snapshot(pid: int | None) -> dict:
@@ -111,6 +134,86 @@ def _process_snapshot(pid: int | None) -> dict:
                 snapshot["process_" + name] = int((proc / name).read_text(encoding="ascii").strip())
             except (OSError, ValueError):
                 pass
+    # Android/Termux cgroup memory accounting can show pressure or OOM events
+    # that disappear when LMK kills the app and all of its processes.
+    for name, key in (
+        ("/sys/fs/cgroup/memory.current", "cgroup_memory_current_bytes"),
+        ("/sys/fs/cgroup/memory.max", "cgroup_memory_limit_bytes"),
+        ("/sys/fs/cgroup/memory/memory.usage_in_bytes", "cgroup_memory_current_bytes"),
+        ("/sys/fs/cgroup/memory/memory.limit_in_bytes", "cgroup_memory_limit_bytes"),
+    ):
+        try:
+            raw = Path(name).read_text(encoding="ascii").strip()
+            snapshot[key] = raw[:80] if raw == "max" else int(raw)
+        except (OSError, ValueError):
+            pass
+    for candidate in ("/sys/fs/cgroup/memory.events", "/sys/fs/cgroup/memory/memory.oom_control"):
+        try:
+            raw = Path(candidate).read_text(encoding="ascii")
+            snapshot["cgroup_memory_events"] = raw[:512].strip()
+            break
+        except OSError:
+            pass
+    try:
+        vmstat = Path("/proc/vmstat").read_text(encoding="ascii").splitlines()
+        wanted = {"oom_kill", "pgmajfault", "allocstall"}
+        counters = {}
+        for line in vmstat:
+            key, _, value = line.partition(" ")
+            if key in wanted:
+                try:
+                    counters[key] = int(value)
+                except ValueError:
+                    pass
+        if counters:
+            snapshot["vmstat_memory_counters"] = counters
+    except OSError:
+        pass
+    # Prefer the monitored server's own cgroup when Android exposes per-app
+    # accounting; root cgroup files can describe the whole device instead.
+    if isinstance(pid, int) and pid > 1:
+        try:
+            cgroup_lines = Path(f"/proc/{pid}/cgroup").read_text(encoding="ascii").splitlines()
+        except OSError:
+            cgroup_lines = []
+        for line in cgroup_lines:
+            hierarchy, separator, relative = line.partition("::")
+            root = Path("/sys/fs/cgroup") if separator else None
+            if not separator:
+                controller, colon, relative = line.partition(":")
+                if colon and "memory" in controller.split(","):
+                    root = Path("/sys/fs/cgroup/memory")
+                else:
+                    continue
+            if root is None or not relative.startswith("/") or ".." in Path(relative).parts:
+                continue
+            group = root / relative.lstrip("/")
+            try:
+                current = (group / "memory.current").read_text(encoding="ascii").strip()
+                snapshot["process_cgroup_memory_current_bytes"] = current if current == "max" else int(current)
+            except (OSError, ValueError):
+                try:
+                    current = (group / "memory.usage_in_bytes").read_text(encoding="ascii").strip()
+                    snapshot["process_cgroup_memory_current_bytes"] = int(current)
+                except (OSError, ValueError):
+                    pass
+            try:
+                limit = (group / "memory.max").read_text(encoding="ascii").strip()
+                snapshot["process_cgroup_memory_limit_bytes"] = limit if limit == "max" else int(limit)
+            except (OSError, ValueError):
+                try:
+                    limit = (group / "memory.limit_in_bytes").read_text(encoding="ascii").strip()
+                    snapshot["process_cgroup_memory_limit_bytes"] = int(limit)
+                except (OSError, ValueError):
+                    pass
+            for file_name in ("memory.events", "memory.oom_control"):
+                try:
+                    snapshot["process_cgroup_events"] = (group / file_name).read_text(encoding="ascii")[:512].strip()
+                    break
+                except OSError:
+                    pass
+            if "process_cgroup_memory_current_bytes" in snapshot:
+                break
     return snapshot
 
 
@@ -260,6 +363,86 @@ def _on_signal(received_signal: int, _frame: object) -> None:
     _STOP_SIGNAL = received_signal
 
 
+def _safe_to_restart_server(state_root: Path) -> tuple[bool, dict]:
+    """Only restart the HTTP worker when every active command is independently supervised."""
+    index_path = state_root / "job-history.json"
+    if index_path.is_symlink():
+        return False, {"reason": "job_history_is_symlinked"}
+    if not index_path.exists():
+        return True, {"reason": "no_persisted_job_history"}
+    try:
+        if index_path.stat().st_size > 1024 * 1024:
+            return False, {"reason": "job_history_exceeds_safety_limit"}
+        records = json.loads(index_path.read_text(encoding="utf-8"))
+        if not isinstance(records, list):
+            return False, {"reason": "job_history_is_not_a_list"}
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return False, {"reason": "job_history_unreadable"}
+
+    for record in records:
+        if not isinstance(record, dict) or record.get("status") != "running":
+            continue
+        job_id = str(record.get("id", ""))[:80]
+        runner_pid = record.get("runner_pid")
+        runner_state_path = state_root / "job-runners" / (job_id + ".json")
+        runner_state = _read_json(runner_state_path)
+        if not isinstance(runner_pid, int):
+            # The HTTP server may exit after spawning the detached runner but
+            # before it persists runner_pid into job-history.json.
+            runner_pid = runner_state.get("runner_pid")
+        if runner_state.get("status") in ("completed", "failed") and isinstance(runner_state.get("exit_code"), int):
+            continue
+        if _pid_matches(runner_pid, "job_runner.py"):
+            continue
+        tracked_pids = set()
+        child_pid = runner_state.get("child_pid")
+        if isinstance(child_pid, int):
+            tracked_pids.add(child_pid)
+        gradle_pids = runner_state.get("gradle_pids", [])
+        if isinstance(gradle_pids, list):
+            tracked_pids.update(pid for pid in gradle_pids if isinstance(pid, int))
+        process_tree = runner_state.get("process_tree", [])
+        if isinstance(process_tree, list):
+            tracked_pids.update(
+                item.get("pid") for item in process_tree
+                if isinstance(item, dict) and isinstance(item.get("pid"), int)
+            )
+        if tracked_pids and not any(_pid_alive(pid) for pid in tracked_pids):
+            # Runner exited after all recorded CLI/Gradle descendants stopped.
+            continue
+        return False, {
+            "reason": "active_job_not_owned_by_a_live_detached_runner",
+            "job_id": job_id,
+            "job_action": str(record.get("action", "unknown"))[:64],
+            "runner_pid": runner_pid if isinstance(runner_pid, int) else None,
+        }
+    return True, {"reason": "all_active_jobs_are_detached_or_finished"}
+
+
+def _terminate_server_for_recovery(child: subprocess.Popen, lifecycle_log: Path,
+                                   session_id: str, reason: str) -> int:
+    """Stop only the HTTP worker. Detached job runners own their independent process groups."""
+    _event(lifecycle_log, session_id, "server_auto_restart_requested",
+           server_pid=child.pid, reason=reason, requested_signal="SIGTERM")
+    try:
+        child.terminate()
+        return_code = child.wait(timeout=STOP_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        _event(lifecycle_log, session_id, "server_auto_restart_escalated",
+               server_pid=child.pid, signal_name="SIGKILL", timeout_seconds=STOP_TIMEOUT_SECONDS)
+        child.kill()
+        return_code = child.wait(timeout=3)
+    exit_signal = _signal_name(int(return_code))
+    _event(lifecycle_log, session_id, "server_exited",
+           server_pid=child.pid, exit_code=int(return_code),
+           signal_name=exit_signal, cause="health_check_failed",
+           final_process_sample=_process_snapshot(child.pid))
+    _event(lifecycle_log, session_id, "server_auto_restart_stopped",
+           server_pid=child.pid, exit_code=int(return_code),
+           signal_name=exit_signal)
+    return int(return_code)
+
+
 def _run(args: argparse.Namespace) -> int:
     state_root = Path(args.state_root)
     if state_root.is_symlink():
@@ -306,160 +489,266 @@ def _run(args: argparse.Namespace) -> int:
     signal.signal(signal.SIGINT, _on_signal)
     supervisor_pid = os.getpid()
     state: dict[str, object] = {
-        "schema": 1, "session_id": session_id, "status": "starting",
+        "schema": 2, "session_id": session_id, "status": "starting",
         "supervisor_pid": supervisor_pid, "server_pid": None,
         "started_at": _now(), "heartbeat_at": _now(),
         "last_health_ok_at": None, "health_state": "starting",
         "last_health_error": "", "server_exit_code": None,
         "server_exit_signal": None, "end_reason": None,
         "boot_id": boot_id, "python_version": sys.version.split()[0],
-        "system_sample": {},
+        "system_sample": {}, "auto_restart_count": 0,
+        "recovery_blocked_reason": "",
     }
     _write_pid(supervisor_pid_path, supervisor_pid)
     _event(lifecycle_log, session_id, "supervisor_started",
            supervisor_pid=supervisor_pid, port=args.port, boot_id=boot_id,
-           previous_status=str(previous.get("status", "unknown")))
+           previous_status=str(previous.get("status", "unknown")),
+           auto_recovery="safe_detached_jobs_only")
     _write_state(state_path, state)
 
     server_output = None
     child: subprocess.Popen | None = None
+    restart_times: list[float] = []
     try:
         server_output = server_log.open("ab", buffering=0)
         os.chmod(server_log, 0o600)
-        child_args = [
-            sys.executable, "-u", str(server_path), "--cli", str(cli_path),
-            "--config-root", str(config_root), "--state-root", str(state_root),
-            "--host", args.host, "--port", str(args.port),
-        ]
-        child = subprocess.Popen(
-            child_args, stdin=subprocess.DEVNULL, stdout=server_output,
-            stderr=subprocess.STDOUT, cwd=str(server_path.parent), close_fds=True,
-        )
-        state["server_pid"] = child.pid
-        state["heartbeat_at"] = _now()
-        _write_pid(server_pid_path, child.pid)
-        _event(lifecycle_log, session_id, "server_started",
-               supervisor_pid=supervisor_pid, server_pid=child.pid, port=args.port)
-        started = time.monotonic()
-        last_heartbeat = 0.0
-        last_probe = 0.0
-        last_sample = 0.0
-        failed_probes = 0
-        ever_healthy = False
-        dump_requested = False
-        dump_unavailable_logged = False
-        thread_dump_supported = False
-        health_state = "starting"
 
         while True:
-            return_code = child.poll()
-            if return_code is not None:
+            child_args = [
+                sys.executable, "-u", str(server_path), "--cli", str(cli_path),
+                "--config-root", str(config_root), "--state-root", str(state_root),
+                "--host", args.host, "--port", str(args.port),
+            ]
+            child = subprocess.Popen(
+                child_args, stdin=subprocess.DEVNULL, stdout=server_output,
+                stderr=subprocess.STDOUT, cwd=str(server_path.parent), close_fds=True,
+            )
+            state["server_pid"] = child.pid
+            state["heartbeat_at"] = _now()
+            state["status"] = "starting"
+            state["health_state"] = "starting"
+            state["last_health_error"] = ""
+            state["recovery_blocked_reason"] = ""
+            _write_pid(server_pid_path, child.pid)
+            _event(lifecycle_log, session_id, "server_started",
+                   supervisor_pid=supervisor_pid, server_pid=child.pid, port=args.port,
+                   auto_restart_count=int(state.get("auto_restart_count", 0)))
+            started = time.monotonic()
+            last_heartbeat = 0.0
+            last_probe = 0.0
+            last_sample = 0.0
+            last_blocked_event = 0.0
+            failed_probes = 0
+            ever_healthy = False
+            dump_requested = False
+            dump_unavailable_logged = False
+            thread_dump_supported = False
+            health_state = "starting"
+            restart_reason = ""
+
+            while True:
+                return_code = child.poll()
+                if return_code is not None:
+                    exit_signal = _signal_name(int(return_code))
+                    expected_stop = _STOP_SIGNAL is not None
+                    cause = "requested_shutdown" if expected_stop else (
+                        "terminated_by_signal" if exit_signal else (
+                            "nonzero_exit" if return_code != 0 else "server_exited_without_stop_request"
+                        )
+                    )
+                    _event(lifecycle_log, session_id, "server_exited",
+                           server_pid=child.pid, exit_code=int(return_code),
+                           signal_name=exit_signal, cause=cause,
+                           final_process_sample=_process_snapshot(child.pid))
+                    state["server_exit_code"] = int(return_code)
+                    state["server_exit_signal"] = exit_signal
+                    state["last_server_exit_cause"] = cause
+                    if expected_stop:
+                        state["end_reason"] = "supervisor_signal"
+                        state["server_exit_code"] = int(return_code)
+                        state["server_exit_signal"] = exit_signal
+                        break
+                    restart_reason = "server_process_exit"
+                    break
+
+                now_mono = time.monotonic()
+                if now_mono - last_probe >= HEALTH_CHECK_SECONDS:
+                    last_probe = now_mono
+                    healthy, reason, thread_dump_ready = _health_probe(args.host, args.port)
+                    if healthy:
+                        thread_dump_supported = thread_dump_ready
+                        failed_probes = 0
+                        if not ever_healthy or health_state != "healthy":
+                            _event(lifecycle_log, session_id, "health_restored",
+                                   server_pid=child.pid, seconds_since_start=round(now_mono - started, 1))
+                        ever_healthy = True
+                        dump_requested = False
+                        health_state = "healthy"
+                        state["last_health_ok_at"] = _now()
+                        state["last_health_error"] = ""
+                        state["recovery_blocked_reason"] = ""
+                    else:
+                        failed_probes += 1
+                        state["last_health_error"] = reason
+                        if failed_probes >= HEALTH_FAILURE_LIMIT and (
+                            ever_healthy or now_mono - started >= STARTUP_GRACE_SECONDS
+                        ):
+                            if health_state != "degraded":
+                                health_state = "degraded"
+                                sample = _process_snapshot(child.pid)
+                                _event(lifecycle_log, session_id, "health_unreachable",
+                                       server_pid=child.pid, consecutive_failures=failed_probes,
+                                       last_error=reason, process_sample=sample)
+                            if not dump_requested:
+                                if thread_dump_supported and hasattr(signal, "SIGUSR1"):
+                                    try:
+                                        os.kill(child.pid, signal.SIGUSR1)
+                                        _event(lifecycle_log, session_id, "thread_dump_requested",
+                                               server_pid=child.pid, trigger="health_probe_failures")
+                                        dump_requested = True
+                                    except OSError as exc:
+                                        _event(lifecycle_log, session_id, "thread_dump_request_failed",
+                                               server_pid=child.pid, error=type(exc).__name__)
+                                        dump_requested = True
+                                elif not dump_unavailable_logged:
+                                    _event(lifecycle_log, session_id, "thread_dump_unavailable",
+                                           server_pid=child.pid,
+                                           reason="server_did_not_advertise_on_demand_thread_dump")
+                                    dump_unavailable_logged = True
+
+                            if last_blocked_event == 0.0 or now_mono - last_blocked_event >= 30.0:
+                                safe, detail = _safe_to_restart_server(state_root)
+                                if safe:
+                                    _event(lifecycle_log, session_id, "server_recovery_safe",
+                                           server_pid=child.pid, reason=detail.get("reason", "safe"))
+                                    recovery_exit_code = _terminate_server_for_recovery(
+                                        child, lifecycle_log, session_id, "health_unreachable"
+                                    )
+                                    state["server_exit_code"] = int(recovery_exit_code)
+                                    state["server_exit_signal"] = _signal_name(int(recovery_exit_code))
+                                    state["last_server_exit_cause"] = "health_check_failed"
+                                    restart_reason = "health_unreachable"
+                                    break
+                                state["recovery_blocked_reason"] = str(detail.get("reason", "unsafe_active_job"))
+                                _event(lifecycle_log, session_id, "server_auto_restart_blocked",
+                                       server_pid=child.pid, **detail)
+                                last_blocked_event = now_mono
+                                failed_probes = HEALTH_FAILURE_LIMIT - 1
+                    state["health_state"] = health_state
+                    state["status"] = "degraded" if health_state == "degraded" else (
+                        "running" if health_state == "healthy" else "starting"
+                    )
+
+                if now_mono - last_sample >= 5.0:
+                    last_sample = now_mono
+                    state["system_sample"] = _process_snapshot(child.pid)
+
+                if now_mono - last_heartbeat >= HEARTBEAT_SECONDS:
+                    last_heartbeat = now_mono
+                    state["heartbeat_at"] = _now()
+                    state["supervisor_pid"] = supervisor_pid
+                    state["server_pid"] = child.pid
+                    _write_state(state_path, state)
+
+                if _STOP_SIGNAL is not None:
+                    _event(lifecycle_log, session_id, "supervisor_signal_received",
+                           signal_number=_STOP_SIGNAL, signal_name=signal.Signals(_STOP_SIGNAL).name)
+                    state["status"] = "stopping"
+                    state["end_reason"] = "supervisor_signal"
+                    state["heartbeat_at"] = _now()
+                    _write_state(state_path, state)
+                    _event(lifecycle_log, session_id, "server_shutdown_requested",
+                           server_pid=child.pid, requested_by="supervisor", signal_name="SIGTERM")
+                    try:
+                        child.terminate()
+                        child.wait(timeout=STOP_TIMEOUT_SECONDS)
+                    except subprocess.TimeoutExpired:
+                        _event(lifecycle_log, session_id, "server_shutdown_escalated",
+                               server_pid=child.pid, signal_name="SIGKILL", timeout_seconds=STOP_TIMEOUT_SECONDS)
+                        child.kill()
+                        child.wait(timeout=3)
+                    _event(lifecycle_log, session_id, "server_exited",
+                           server_pid=child.pid, exit_code=int(child.returncode),
+                           signal_name=_signal_name(int(child.returncode)), cause="requested_shutdown",
+                           final_process_sample=_process_snapshot(child.pid))
+                    state["server_exit_code"] = int(child.returncode)
+                    state["server_exit_signal"] = _signal_name(int(child.returncode))
+                    break
+
+                time.sleep(0.5)
+
+            if _STOP_SIGNAL is not None:
+                break
+            if not restart_reason:
+                break
+
+            # The server may have exited before its last atomic history write.
+            # Recheck active jobs before every relaunch; legacy in-process builds
+            # deliberately block automatic recovery rather than being killed.
+            safe, detail = _safe_to_restart_server(state_root)
+            while not safe and _STOP_SIGNAL is None:
+                state["status"] = "degraded"
+                state["health_state"] = "degraded"
+                state["recovery_blocked_reason"] = str(detail.get("reason", "unsafe_active_job"))
+                state["heartbeat_at"] = _now()
+                _write_state(state_path, state)
+                if last_blocked_event == 0.0 or time.monotonic() - last_blocked_event >= 30.0:
+                    _event(lifecycle_log, session_id, "server_auto_restart_blocked",
+                           server_pid=child.pid, restart_reason=restart_reason, **detail)
+                    last_blocked_event = time.monotonic()
+                time.sleep(5.0)
+                safe, detail = _safe_to_restart_server(state_root)
+            if _STOP_SIGNAL is not None:
                 break
 
             now_mono = time.monotonic()
-            if now_mono - last_probe >= HEALTH_CHECK_SECONDS:
-                last_probe = now_mono
-                healthy, reason, thread_dump_ready = _health_probe(args.host, args.port)
-                if healthy:
-                    thread_dump_supported = thread_dump_ready
-                    failed_probes = 0
-                    if not ever_healthy or health_state != "healthy":
-                        _event(lifecycle_log, session_id, "health_restored",
-                               server_pid=child.pid, seconds_since_start=round(now_mono - started, 1))
-                    ever_healthy = True
-                    dump_requested = False
-                    health_state = "healthy"
-                    state["last_health_ok_at"] = _now()
-                    state["last_health_error"] = ""
-                else:
-                    failed_probes += 1
-                    state["last_health_error"] = reason
-                    if failed_probes >= HEALTH_FAILURE_LIMIT and (
-                        ever_healthy or now_mono - started >= STARTUP_GRACE_SECONDS
-                    ):
-                        if health_state != "degraded":
-                            health_state = "degraded"
-                            _event(lifecycle_log, session_id, "health_unreachable",
-                                   server_pid=child.pid, consecutive_failures=failed_probes,
-                                   last_error=reason, process_sample=_process_snapshot(child.pid))
-                        if not dump_requested:
-                            if thread_dump_supported and hasattr(signal, "SIGUSR1"):
-                                try:
-                                    os.kill(child.pid, signal.SIGUSR1)
-                                    _event(lifecycle_log, session_id, "thread_dump_requested",
-                                           server_pid=child.pid, trigger="health_probe_failures")
-                                    dump_requested = True
-                                except OSError as exc:
-                                    _event(lifecycle_log, session_id, "thread_dump_request_failed",
-                                           server_pid=child.pid, error=type(exc).__name__)
-                                    dump_requested = True
-                            elif not dump_unavailable_logged:
-                                _event(lifecycle_log, session_id, "thread_dump_unavailable",
-                                       server_pid=child.pid,
-                                       reason="server_did_not_advertise_on_demand_thread_dump")
-                                dump_unavailable_logged = True
-                state["health_state"] = health_state
-                state["status"] = "degraded" if health_state == "degraded" else (
-                    "running" if health_state == "healthy" else "starting"
-                )
-
-            if now_mono - last_sample >= 5.0:
-                last_sample = now_mono
-                state["system_sample"] = _process_snapshot(child.pid)
-
-            if now_mono - last_heartbeat >= HEARTBEAT_SECONDS:
-                last_heartbeat = now_mono
-                state["heartbeat_at"] = _now()
-                state["supervisor_pid"] = supervisor_pid
-                state["server_pid"] = child.pid
-                _write_state(state_path, state)
-
-            if _STOP_SIGNAL is not None:
-                _event(lifecycle_log, session_id, "supervisor_signal_received",
-                       signal_number=_STOP_SIGNAL, signal_name=signal.Signals(_STOP_SIGNAL).name)
-                state["status"] = "stopping"
-                state["end_reason"] = "supervisor_signal"
+            restart_times = [value for value in restart_times if now_mono - value < 600.0]
+            if len(restart_times) >= 3:
+                _event(lifecycle_log, session_id, "server_auto_restart_cooldown",
+                       server_pid=child.pid, recent_restart_count=len(restart_times),
+                       cooldown_seconds=60)
+                cooldown_end = now_mono + 60.0
+                while time.monotonic() < cooldown_end and _STOP_SIGNAL is None:
+                    state["heartbeat_at"] = _now()
+                    _write_state(state_path, state)
+                    time.sleep(2.0)
+                if _STOP_SIGNAL is not None:
+                    break
+                restart_times = []
+            restart_times.append(time.monotonic())
+            restart_count = int(state.get("auto_restart_count", 0)) + 1
+            state["auto_restart_count"] = restart_count
+            state["last_auto_restart_reason"] = restart_reason
+            state["status"] = "restarting"
+            state["health_state"] = "restarting"
+            state["recovery_blocked_reason"] = ""
+            state["heartbeat_at"] = _now()
+            _write_state(state_path, state)
+            backoff = min(30, 2 ** min(restart_count - 1, 5))
+            _event(lifecycle_log, session_id, "server_auto_restart",
+                   previous_server_pid=child.pid, reason=restart_reason,
+                   restart_count=restart_count, backoff_seconds=backoff,
+                   safety=detail.get("reason", "safe"))
+            deadline = time.monotonic() + backoff
+            while time.monotonic() < deadline and _STOP_SIGNAL is None:
                 state["heartbeat_at"] = _now()
                 _write_state(state_path, state)
-                _event(lifecycle_log, session_id, "server_shutdown_requested",
-                       server_pid=child.pid, requested_by="supervisor", signal_name="SIGTERM")
-                try:
-                    child.terminate()
-                    child.wait(timeout=STOP_TIMEOUT_SECONDS)
-                except subprocess.TimeoutExpired:
-                    _event(lifecycle_log, session_id, "server_shutdown_escalated",
-                           server_pid=child.pid, signal_name="SIGKILL", timeout_seconds=STOP_TIMEOUT_SECONDS)
-                    child.kill()
-                    child.wait(timeout=3)
-                return_code = child.returncode
-                break
-
-            time.sleep(0.5)
+                time.sleep(0.5)
 
         expected_stop = _STOP_SIGNAL is not None
-        exit_signal = _signal_name(int(return_code))
         if expected_stop:
-            cause = "requested_shutdown"
-        elif exit_signal:
-            cause = "terminated_by_signal"
-        elif return_code != 0:
-            cause = "nonzero_exit"
+            state["status"] = "stopped"
+            state["end_reason"] = "requested_shutdown"
         else:
-            cause = "server_exited_without_stop_request"
-        _event(lifecycle_log, session_id, "server_exited",
-               server_pid=child.pid, exit_code=int(return_code), signal_name=exit_signal, cause=cause,
-               final_process_sample=_process_snapshot(child.pid))
-        state["status"] = "stopped" if expected_stop else "server_exited"
-        state["server_exit_code"] = int(return_code)
-        state["server_exit_signal"] = exit_signal
-        state["end_reason"] = cause
+            state["status"] = "server_exited"
+            state["end_reason"] = state.get("end_reason") or "server_restart_unavailable"
         state["ended_at"] = _now()
         state["heartbeat_at"] = _now()
-        state["health_state"] = health_state
+        state["health_state"] = "stopped" if expected_stop else state.get("health_state", "degraded")
         _write_state(state_path, state)
-        _remove_pid(server_pid_path, child.pid)
+        _remove_pid(server_pid_path, child.pid if child else -1)
         _remove_pid(supervisor_pid_path, supervisor_pid)
-        return 0 if expected_stop else (int(return_code) if return_code >= 0 else 128 + abs(int(return_code)))
+        return 0 if expected_stop else int(state.get("server_exit_code") or 1)
     except BaseException as exc:
         _event(lifecycle_log, session_id, "supervisor_error",
                error_type=type(exc).__name__, server_pid=child.pid if child else None)
@@ -486,7 +775,6 @@ def _run(args: argparse.Namespace) -> int:
     finally:
         if server_output is not None:
             server_output.close()
-
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)

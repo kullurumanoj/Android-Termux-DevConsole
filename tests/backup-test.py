@@ -984,10 +984,10 @@ class AndroidDevelopmentBackupTests(unittest.TestCase):
                 backup.os.environ.pop("ANDROID_HOME", None)
                 backup.os.environ.pop("ANDROID_SDK_ROOT", None)
                 ok, detail = backup.ensure_android_sdk_environment(sdk)
-            self.assertTrue(ok)
-            self.assertEqual(detail, str(sdk.resolve()))
-            self.assertEqual(backup.os.environ["ANDROID_HOME"], str(sdk.resolve()))
-            self.assertEqual(backup.os.environ["ANDROID_SDK_ROOT"], str(sdk.resolve()))
+                self.assertTrue(ok)
+                self.assertEqual(detail, str(sdk.resolve()))
+                self.assertEqual(backup.os.environ["ANDROID_HOME"], str(sdk.resolve()))
+                self.assertEqual(backup.os.environ["ANDROID_SDK_ROOT"], str(sdk.resolve()))
 
     def test_doctor_rejects_explicit_wrong_android_sdk_environment(self):
         with tempfile.TemporaryDirectory() as temp:

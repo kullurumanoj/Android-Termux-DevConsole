@@ -173,9 +173,11 @@ server.server_close()
             supervisor.HEALTH_CHECK_SECONDS = 0.1
             supervisor.HEALTH_FAILURE_LIMIT = 2
             supervisor.STARTUP_GRACE_SECONDS = 0.0
+            supervisor.STOP_TIMEOUT_SECONDS = 0.5
             supervisor.main()
         """)
         self.fast_supervisor.write_text(runner, encoding="utf-8")
+        port = free_port()
         self.server.write_text(
             "import faulthandler, json, signal, sys, time\n"
             "from pathlib import Path\n"
@@ -197,12 +199,9 @@ server.server_close()
             "    def log_message(self, *_args): pass\n"
             "server = HTTPServer(('127.0.0.1', PORT), Handler)\n"
             "server.health_count = 0\n"
-            "server.serve_forever()\n".replace("PORT", "__PORT__").replace("__PORT__", str(free_port())),
+            "server.serve_forever()\n".replace("PORT", str(port)),
             encoding="utf-8",
         )
-        # Extract the port encoded in the fake server source.
-        port_marker = "HTTPServer(('127.0.0.1', "
-        port = int(self.server.read_text(encoding="utf-8").split(port_marker, 1)[1].split(",", 1)[0])
         process = self.launch(port, supervisor_script=self.fast_supervisor)
         try:
             self.wait_for(
@@ -210,8 +209,14 @@ server.server_close()
                 process,
                 timeout=10,
             )
+            self.wait_for(
+                lambda: any(item.get("event") == "server_auto_restart_stopped" for item in read_events(self.lifecycle)),
+                process,
+                timeout=10,
+            )
             events = read_events(self.lifecycle)
             self.assertTrue(any(item.get("event") == "health_unreachable" for item in events))
+            self.assertTrue(any(item.get("event") == "server_auto_restart" for item in events))
             self.assertTrue(self.supervisor_log.exists() or self.lifecycle.exists())
             fault_log = self.state / "logs" / "dashboard-faults.log"
             deadline = time.monotonic() + 3
@@ -234,6 +239,7 @@ server.server_close()
             supervisor.HEALTH_CHECK_SECONDS = 0.1
             supervisor.HEALTH_FAILURE_LIMIT = 2
             supervisor.STARTUP_GRACE_SECONDS = 0.0
+            supervisor.STOP_TIMEOUT_SECONDS = 0.5
             supervisor.main()
         """)
         self.fast_supervisor.write_text(runner, encoding="utf-8")
@@ -260,14 +266,22 @@ server.server_close()
         )
         process = self.launch(port, supervisor_script=self.fast_supervisor)
         try:
+            self.wait_for(lambda: self.server_pid.is_file(), process, timeout=5)
+            first_worker_pid = int(self.server_pid.read_text(encoding="ascii").strip())
             self.wait_for(
                 lambda: any(item.get("event") == "thread_dump_unavailable" for item in read_events(self.lifecycle)),
                 process,
                 timeout=10,
             )
+            self.wait_for(
+                lambda: any(item.get("event") == "server_auto_restart" for item in read_events(self.lifecycle))
+                and int(self.server_pid.read_text(encoding="ascii").strip()) != first_worker_pid,
+                process,
+                timeout=10,
+            )
             worker_pid = int(self.server_pid.read_text(encoding="ascii").strip())
             os.kill(worker_pid, 0)
-            self.assertIsNone(process.poll(), "worker was terminated despite not advertising SIGUSR1 support")
+            self.assertIsNone(process.poll(), "supervisor should remain alive after safely restarting the worker")
             self.assertTrue(any(item.get("event") == "health_unreachable" for item in read_events(self.lifecycle)))
             self.stop_cleanly(process)
         finally:
@@ -275,64 +289,227 @@ server.server_close()
                 process.kill()
                 process.wait(timeout=3)
 
-    def test_nonzero_server_exit_is_recorded_exactly(self):
-        self.server.write_text("import sys\nsys.exit(23)\n", encoding="utf-8")
-        process = self.launch(free_port())
-        return_code = process.wait(timeout=8)
-        self.assertEqual(return_code, 23)
-        events = read_events(self.lifecycle)
-        exited = next(item for item in events if item.get("event") == "server_exited")
-        self.assertEqual(exited["exit_code"], 23)
-        self.assertIsNone(exited["signal_name"])
-        self.assertEqual(exited["cause"], "nonzero_exit")
-        self.assertEqual(read_json(self.state_file)["status"], "server_exited")
+    def test_detached_runner_is_safe_but_surviving_gradle_child_blocks_recovery(self):
+        import textwrap
+        sys.path.insert(0, str(ROOT / "web"))
+        import dashboard_supervisor
+        runner_script = self.state / "job_runner.py"
+        runner_script.write_text("import time\ntime.sleep(30)\n", encoding="utf-8")
+        runner = subprocess.Popen([sys.executable, str(runner_script)])
+        try:
+            self.wait_for(lambda: runner.poll() is None, timeout=2)
+            runner_dir = self.state / "job-runners"
+            runner_dir.mkdir(exist_ok=True)
+            job_id = "12345678-1234-1234-1234-123456789abc"
+            (runner_dir / (job_id + ".json")).write_text(json.dumps({
+                "job_id": job_id, "status": "starting", "runner_pid": runner.pid,
+                "child_pid": None, "gradle_pids": [], "process_tree": [],
+            }), encoding="utf-8")
+            self.state.joinpath("job-history.json").write_text(json.dumps([{
+                "id": job_id,
+                "action": "local-build",
+                "status": "running",
+                "runner_pid": None,
+            }]), encoding="utf-8")
+            safe, detail = dashboard_supervisor._safe_to_restart_server(self.state)
+            self.assertTrue(safe, detail)
+            self.assertEqual(detail["reason"], "all_active_jobs_are_detached_or_finished")
+        finally:
+            runner.terminate()
+            runner.wait(timeout=3)
 
-    def test_python_signal_exit_code_is_reported_as_signal(self):
+        child_script = self.state / "gradle-child.py"
+        child_script.write_text("import time\ntime.sleep(30)\n", encoding="utf-8")
+        child = subprocess.Popen([sys.executable, str(child_script)])
+        try:
+            (self.state / "job-runners").mkdir(exist_ok=True)
+            (self.state / "job-runners" / "12345678-1234-1234-1234-123456789abc.json").write_text(
+                json.dumps({
+                    "job_id": "12345678-1234-1234-1234-123456789abc",
+                    "status": "running",
+                    "runner_pid": 987654321,
+                    "child_pid": child.pid,
+                    "gradle_pids": [child.pid],
+                    "process_tree": [{"pid": child.pid, "role": "gradle"}],
+                }), encoding="utf-8"
+            )
+            safe, detail = dashboard_supervisor._safe_to_restart_server(self.state)
+            self.assertFalse(safe)
+            self.assertEqual(detail["reason"], "active_job_not_owned_by_a_live_detached_runner")
+            child.terminate()
+            child.wait(timeout=3)
+            safe, detail = dashboard_supervisor._safe_to_restart_server(self.state)
+            self.assertTrue(safe, detail)
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait(timeout=3)
+
+    def test_legacy_in_process_job_blocks_automatic_server_restart(self):
+        import textwrap
+        port = free_port()
+        (self.state / "job-history.json").write_text(json.dumps([{
+            "id": "12345678-1234-1234-1234-123456789abc",
+            "action": "local-build",
+            "status": "running",
+            "label": "Legacy build without detached runner metadata",
+        }]), encoding="utf-8")
+        runner = textwrap.dedent(f"""
+            import sys
+            sys.path.insert(0, {str(ROOT / "web")!r})
+            import dashboard_supervisor as supervisor
+            supervisor.HEALTH_CHECK_SECONDS = 0.1
+            supervisor.HEALTH_FAILURE_LIMIT = 2
+            supervisor.STARTUP_GRACE_SECONDS = 0.0
+            supervisor.STOP_TIMEOUT_SECONDS = 0.5
+            supervisor.main()
+        """)
+        self.fast_supervisor.write_text(runner, encoding="utf-8")
         self.server.write_text(
-            "import signal, sys, time\n"
-            "from pathlib import Path\n"
-            "def stop(signum, _frame): sys.exit(128 + signum)\n"
-            "signal.signal(signal.SIGTERM, stop)\n"
-            "Path('ready').write_text('ready')\n"
-            "time.sleep(30)\n",
+            "import json, time\n"
+            "from http.server import BaseHTTPRequestHandler, HTTPServer\n"
+            "class Handler(BaseHTTPRequestHandler):\n"
+            "    def do_GET(self):\n"
+            "        self.server.health_count += 1\n"
+            "        if self.server.health_count == 1:\n"
+            "            data = json.dumps({'ok': True, 'capabilities': []}).encode()\n"
+            "            self.send_response(200); self.send_header('Content-Length', str(len(data))); self.end_headers(); self.wfile.write(data)\n"
+            "            return\n"
+            "        time.sleep(60)\n"
+            "    def log_message(self, *_args): pass\n"
+            "server = HTTPServer(('127.0.0.1', PORT), Handler)\n"
+            "server.health_count = 0\n"
+            "server.serve_forever()\n".replace("PORT", str(port)),
             encoding="utf-8",
         )
-        process = self.launch(free_port())
+        process = self.launch(port, supervisor_script=self.fast_supervisor)
         try:
-            deadline = time.monotonic() + 5
-            while time.monotonic() < deadline and not (self.server_pid.exists() and (self.web / "ready").exists()):
-                if process.poll() is not None:
-                    self.fail(f"Supervisor exited early: {read_events(self.lifecycle)}")
-                time.sleep(0.05)
-            self.assertTrue(self.server_pid.is_file(), "supervisor did not persist the worker PID")
+            self.wait_for(
+                lambda: any(item.get("event") == "server_auto_restart_blocked" for item in read_events(self.lifecycle)),
+                process,
+                timeout=10,
+            )
             worker_pid = int(self.server_pid.read_text(encoding="ascii").strip())
-            os.kill(worker_pid, signal.SIGTERM)
-            return_code = process.wait(timeout=8)
-            self.assertEqual(return_code, 128 + signal.SIGTERM)
+            os.kill(worker_pid, 0)
             events = read_events(self.lifecycle)
-            exited = next(item for item in events if item.get("event") == "server_exited")
-            self.assertEqual(exited["exit_code"], 128 + signal.SIGTERM)
-            self.assertEqual(exited["signal_name"], "SIGTERM")
-            self.assertEqual(exited["cause"], "terminated_by_signal")
+            self.assertTrue(any(item.get("reason") == "active_job_not_owned_by_a_live_detached_runner"
+                                for item in events if item.get("event") == "server_auto_restart_blocked"))
+            self.assertFalse(any(item.get("event") == "server_auto_restart" for item in events))
+            self.stop_cleanly(process)
         finally:
             if process.poll() is None:
                 process.kill()
                 process.wait(timeout=3)
 
-    def test_sigkill_server_exit_is_recorded_as_signal(self):
+    def test_nonzero_server_exit_is_restarted_and_recorded(self):
+        port = free_port()
         self.server.write_text(
-            "import os, signal\nos.kill(os.getpid(), signal.SIGKILL)\n",
+            "import json, pathlib, signal, sys, threading\n"
+            "from http.server import BaseHTTPRequestHandler, HTTPServer\n"
+            "count_file = pathlib.Path('server-start-count')\n"
+            "count = int(count_file.read_text()) + 1 if count_file.exists() else 1\n"
+            "count_file.write_text(str(count))\n"
+            "if count == 1: sys.exit(23)\n"
+            "class Handler(BaseHTTPRequestHandler):\n"
+            "    def do_GET(self):\n"
+            "        data = json.dumps({'ok': True, 'capabilities': []}).encode()\n"
+            "        self.send_response(200); self.send_header('Content-Length', str(len(data))); self.end_headers(); self.wfile.write(data)\n"
+            "    def log_message(self, *_args): pass\n"
+            "server = HTTPServer(('127.0.0.1', PORT), Handler)\n"
+            "def stop(_signum, _frame): threading.Thread(target=server.shutdown, daemon=True).start()\n"
+            "signal.signal(signal.SIGTERM, stop)\n"
+            "server.serve_forever()\n".replace("PORT", str(port)),
             encoding="utf-8",
         )
-        process = self.launch(free_port())
-        return_code = process.wait(timeout=8)
-        self.assertEqual(return_code, 128 + signal.SIGKILL)
-        events = read_events(self.lifecycle)
-        exited = next(item for item in events if item.get("event") == "server_exited")
-        self.assertEqual(exited["exit_code"], -signal.SIGKILL)
-        self.assertEqual(exited["signal_name"], "SIGKILL")
-        self.assertEqual(exited["cause"], "terminated_by_signal")
-
+        process = self.launch(port)
+        try:
+            self.wait_for(lambda: read_json(self.state_file).get("health_state") == "healthy", process)
+            events = read_events(self.lifecycle)
+            exited = next(item for item in events if item.get("event") == "server_exited")
+            self.assertEqual(exited["exit_code"], 23)
+            self.assertIsNone(exited["signal_name"])
+            self.assertEqual(exited["cause"], "nonzero_exit")
+            self.assertTrue(any(item.get("event") == "server_auto_restart" for item in events))
+            self.assertEqual((self.web / "server-start-count").read_text(), "2")
+            self.stop_cleanly(process)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=3)
+    def test_python_signal_exit_is_recorded_then_worker_is_restarted(self):
+        port = free_port()
+        self.server.write_text(
+            "import json, pathlib, signal, sys, threading\n"
+            "from http.server import BaseHTTPRequestHandler, HTTPServer\n"
+            "pathlib.Path('ready').write_text('ready')\n"
+            "class Handler(BaseHTTPRequestHandler):\n"
+            "    def do_GET(self):\n"
+            "        data = json.dumps({'ok': True, 'capabilities': []}).encode()\n"
+            "        self.send_response(200); self.send_header('Content-Length', str(len(data))); self.end_headers(); self.wfile.write(data)\n"
+            "    def log_message(self, *_args): pass\n"
+            "server = HTTPServer(('127.0.0.1', PORT), Handler)\n"
+            "def stop(signum, _frame): sys.exit(128 + signum)\n"
+            "signal.signal(signal.SIGTERM, stop)\n"
+            "server.serve_forever()\n".replace("PORT", str(port)),
+            encoding="utf-8",
+        )
+        process = self.launch(port)
+        try:
+            self.wait_for(lambda: read_json(self.state_file).get("health_state") == "healthy", process)
+            first_pid = int(self.server_pid.read_text(encoding="ascii").strip())
+            os.kill(first_pid, signal.SIGTERM)
+            self.wait_for(
+                lambda: any(item.get("event") == "server_auto_restart" for item in read_events(self.lifecycle))
+                and int(self.server_pid.read_text(encoding="ascii").strip()) != first_pid
+                and read_json(self.state_file).get("health_state") == "healthy",
+                process,
+                timeout=10,
+            )
+            events = read_events(self.lifecycle)
+            exited = next(item for item in events if item.get("event") == "server_exited" and item.get("server_pid") == first_pid)
+            self.assertEqual(exited["exit_code"], 128 + signal.SIGTERM)
+            self.assertEqual(exited["signal_name"], "SIGTERM")
+            self.assertEqual(exited["cause"], "terminated_by_signal")
+            self.stop_cleanly(process)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=3)
+    def test_sigkill_server_exit_is_recorded_then_worker_is_restarted(self):
+        port = free_port()
+        self.server.write_text(
+            "import json, os, pathlib, signal, threading\n"
+            "from http.server import BaseHTTPRequestHandler, HTTPServer\n"
+            "count_file = pathlib.Path('server-start-count')\n"
+            "count = int(count_file.read_text()) + 1 if count_file.exists() else 1\n"
+            "count_file.write_text(str(count))\n"
+            "if count == 1: os.kill(os.getpid(), signal.SIGKILL)\n"
+            "class Handler(BaseHTTPRequestHandler):\n"
+            "    def do_GET(self):\n"
+            "        data = json.dumps({'ok': True, 'capabilities': []}).encode()\n"
+            "        self.send_response(200); self.send_header('Content-Length', str(len(data))); self.end_headers(); self.wfile.write(data)\n"
+            "    def log_message(self, *_args): pass\n"
+            "server = HTTPServer(('127.0.0.1', PORT), Handler)\n"
+            "def stop(_signum, _frame): threading.Thread(target=server.shutdown, daemon=True).start()\n"
+            "signal.signal(signal.SIGTERM, stop)\n"
+            "server.serve_forever()\n".replace("PORT", str(port)),
+            encoding="utf-8",
+        )
+        process = self.launch(port)
+        try:
+            self.wait_for(lambda: read_json(self.state_file).get("health_state") == "healthy", process)
+            events = read_events(self.lifecycle)
+            exited = next(item for item in events if item.get("event") == "server_exited")
+            self.assertEqual(exited["exit_code"], -signal.SIGKILL)
+            self.assertEqual(exited["signal_name"], "SIGKILL")
+            self.assertEqual(exited["cause"], "terminated_by_signal")
+            self.assertTrue(any(item.get("event") == "server_auto_restart" for item in events))
+            self.assertEqual((self.web / "server-start-count").read_text(), "2")
+            self.stop_cleanly(process)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=3)
     def test_previous_active_session_is_reported_after_processes_disappear(self):
         port = free_port()
         self.server.write_text(self.healthy_server_source().replace("__PORT__", str(port)), encoding="utf-8")
@@ -348,9 +525,28 @@ server.server_close()
         }
         process = self.launch(port, prior_state=prior)
         try:
-            self.wait_for(lambda: read_json(self.state_file).get("health_state") == "healthy", process)
+            def current_session_is_healthy():
+                state = read_json(self.state_file)
+                return (
+                    state.get("schema") == 2
+                    and state.get("supervisor_pid") == process.pid
+                    and state.get("health_state") == "healthy"
+                )
+
+            # The fixture's old state is deliberately healthy too. Do not let
+            # that stale value satisfy the wait before the new supervisor runs.
+            self.wait_for(current_session_is_healthy, process)
             events = read_events(self.lifecycle)
-            recovered = next(item for item in events if item.get("event") == "previous_session_recovered")
+            recovered = next(
+                (item for item in events if item.get("event") == "previous_session_recovered"),
+                None,
+            )
+            self.assertIsNotNone(
+                recovered,
+                "Previous active session was not recorded; "
+                f"state={read_json(self.state_file)!r}; events={events!r}; "
+                f"previous_log={(self.state / 'logs' / 'dashboard-lifecycle-previous.log').exists()}",
+            )
             self.assertEqual(recovered["reason"], "processes_disappeared_without_shutdown_record")
             self.assertFalse(recovered["supervisor_process_present"])
             self.assertFalse(recovered["server_process_present"])

@@ -313,6 +313,8 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
                     "operation_scoped_locking", "queued_job_admission",
                     "client_diagnostics", "diagnostics_bundle",
                     "remembered_local_signing_credentials", "server_supervision_diagnostics",
+                    "detached_job_runner", "detached_gradle_process_tracking",
+                    "safe_server_auto_recovery", "android_memory_pressure_diagnostics",
                 }.issubset(set(health_payload["capabilities"]))
                 break
             except Exception:
@@ -394,6 +396,14 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         lifecycle_log.write_text('{"event":"server_exited","cause":"terminated_by_signal","signal_name":"SIGKILL"}\n', encoding="utf-8")
         lifecycle_state = state / "dashboard-supervisor-state.json"
         lifecycle_state.write_text(json.dumps({"status": "server_exited", "health_state": "degraded", "server_exit_signal": "SIGKILL"}), encoding="utf-8")
+        runner_dir = state / "job-runners"
+        runner_dir.mkdir(parents=True, exist_ok=True)
+        (runner_dir / "12345678-1234-1234-1234-123456789abc.json").write_text(json.dumps({
+            "job_id": "12345678-1234-1234-1234-123456789abc",
+            "status": "running", "runner_pid": 1234, "child_pid": 1235,
+            "process_group_id": 1234, "gradle_pids": [1235],
+            "process_tree": [{"pid": 1235, "name": "java", "role": "gradle"}],
+        }), encoding="utf-8")
         diagnostics_req = urllib.request.Request(base + "/api/diagnostics", headers={"X-DevConsole-Token": token})
         with urllib.request.urlopen(diagnostics_req, timeout=5) as diagnostics_response:
             assert diagnostics_response.headers.get("Content-Type", "").startswith("application/zip")
@@ -405,6 +415,10 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert "logs/dashboard-lifecycle.log" in diagnostic_names
         assert "server_exited" in diagnostics_archive.read("logs/dashboard-lifecycle.log").decode("utf-8")
         diagnostics_metadata = json.loads(diagnostics_archive.read("diagnostics.json").decode("utf-8"))
+        assert "job-runners/index.json" in diagnostic_names
+        runner_states = json.loads(diagnostics_archive.read("job-runners/index.json").decode("utf-8"))
+        assert runner_states[0]["gradle_pids"] == [1235]
+        assert diagnostics_metadata["job_runner_states"][0]["process_group_id"] == 1234
         assert diagnostics_metadata["server_supervision"]["status"] == "server_exited"
         assert diagnostics_metadata["server_supervision"]["server_exit_signal"] == "SIGKILL"
         assert "api-connection-lost" in diagnostics_archive.read("logs/dashboard-client.log").decode("utf-8")
@@ -1233,7 +1247,30 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert selftest_result["status"] == "completed"
         assert "DEVCONSOLE_SELFTEST_ACTION" in selftest_result["output"]
 
-        # Restart recovery: retained completed builds survive, in-flight records are marked interrupted.
+        # A real detached runner keeps its command alive after the HTTP server exits.
+        detached_job_id = request(base, token, "/api/build?profile=test", {
+            "task": "validate", "mode": "online", "branch": "feature/workspace-test", "inputs": []
+        }, "POST")["job_id"]
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            detached_job = request(base, token, "/api/jobs/" + detached_job_id)["job"]
+            if detached_job["status"] == "running" and "LONG_JOB_STARTED" in detached_job["output"]:
+                break
+            time.sleep(0.1)
+        else:
+            raise AssertionError("detached-runner fixture did not start")
+        runner_state_path = state / "job-runners" / (detached_job_id + ".json")
+        deadline = time.time() + 5
+        while time.time() < deadline:
+            if runner_state_path.is_file():
+                runner_state = json.loads(runner_state_path.read_text(encoding="utf-8"))
+                if runner_state.get("status") == "running" and runner_state.get("child_pid"):
+                    break
+            time.sleep(0.05)
+        else:
+            raise AssertionError("detached runner did not persist its child PID")
+
+        # Restart recovery: the replacement server reconnects while the detached command is still running.
         server.terminate()
         try:
             server.wait(timeout=3)
@@ -1276,6 +1313,15 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert request(base, token, "/api/settings")["max_concurrent_project_jobs"] == 6
         restored = request(base, token, "/api/history")["jobs"]
         assert any(item["id"] == build_job_id and item["status"] == "completed" for item in restored)
+        detached_restored = request(base, token, "/api/jobs/" + detached_job_id)["job"]
+        assert detached_restored["status"] == "running", (
+            "the replacement dashboard did not reattach to the still-running detached build"
+        )
+        assert "LONG_JOB_STARTED" in detached_restored["output"]
+        detached_restored = wait_job(base, token, detached_job_id, timeout=25)
+        assert detached_restored["status"] == "completed"
+        assert "LONG_JOB_FINISHED" in detached_restored["output"]
+        assert detached_restored["exit_code"] == 0
         recovered = request(base, token, "/api/jobs/" + recovery_id)["job"]
         assert recovered["status"] == "interrupted"
         assert "RECOVERY_LOG_LINE" in recovered["output"]

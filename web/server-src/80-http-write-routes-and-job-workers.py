@@ -618,45 +618,45 @@
                 job=JOBS.get(job_id)
                 if not job: self._json(404,{"error":"Job not found"}); return
                 if job["status"] not in ("queued","running"): self._json(409,{"error":"This job has already finished."}); return
-                job["cancel_requested"]=True; process=job.get("process"); remote_run_id=job.get("remote_run_id"); action=job.get("action")
+                job["cancel_requested"]=True
+                process=job.get("process")
+                runner_pid=job.get("runner_pid")
+                remote_run_id=job.get("remote_run_id")
+                action=job.get("action")
                 github_repo=_safe_job_context(job.get("context", {})).get("github_repo", "")
             _persist_job_index(self.server.state_root)
-            if process is not None:
-                try: os.killpg(process.pid,signal.SIGINT)
-                except (ProcessLookupError,PermissionError,OSError): pass
-                if action in ("backup-local", "backup-github", "restore-local", "restore-github"):
-                    def wait_for_backup_restore_shutdown(proc, job_ref):
-                        # Backup/restore handles SIGINT itself. In particular, a
-                        # restore may need substantial time to roll back its
-                        # journaled file transaction. Never force-kill it mid-rollback.
-                        while proc.poll() is None:
+            target_pid = process.pid if process is not None else (
+                runner_pid if isinstance(runner_pid, int) and _runner_process_matches(runner_pid) else None
+            )
+            if target_pid is not None:
+                def target_alive():
+                    if process is not None:
+                        return process.poll() is None
+                    return _runner_process_matches(target_pid)
+                try:
+                    os.killpg(target_pid, signal.SIGINT)
+                except (ProcessLookupError, PermissionError, OSError):
+                    pass
+                if action not in ("backup-local", "backup-github", "restore-local", "restore-github"):
+                    def escalate_cancel(pid, job_ref):
+                        # A detached runner survives HTTP-server restarts. Signal its
+                        # process group directly and only escalate while cancellation
+                        # is still requested for this exact job.
+                        for _ in range(32):
+                            if not target_alive(): return
                             with JOBS_LOCK:
                                 still_cancelling = JOBS.get(job_ref, {}).get("cancel_requested", False)
-                            if not still_cancelling:
-                                return
-                            time.sleep(0.5)
-                    threading.Thread(
-                        target=wait_for_backup_restore_shutdown,
-                        args=(process, job_id),
-                        daemon=True,
-                    ).start()
-                else:
-                    def escalate_cancel(proc, job_ref):
-                        # Give ordinary jobs time to stop cleanly before escalating.
-                        for _ in range(32):
-                            if proc.poll() is not None: return
+                            if not still_cancelling: return
                             time.sleep(0.25)
-                        with JOBS_LOCK:
-                            still_cancelling = JOBS.get(job_ref, {}).get("cancel_requested", False)
-                        if not still_cancelling or proc.poll() is not None: return
-                        try: os.killpg(proc.pid,signal.SIGTERM)
-                        except (ProcessLookupError,PermissionError,OSError): return
+                        if not target_alive(): return
+                        try: os.killpg(pid, signal.SIGTERM)
+                        except (ProcessLookupError, PermissionError, OSError): return
                         for _ in range(12):
-                            if proc.poll() is not None: return
+                            if not target_alive(): return
                             time.sleep(0.25)
-                        try: os.killpg(proc.pid,signal.SIGKILL)
-                        except (ProcessLookupError,PermissionError,OSError): pass
-                    threading.Thread(target=escalate_cancel,args=(process,job_id),daemon=True).start()
+                        try: os.killpg(pid, signal.SIGKILL)
+                        except (ProcessLookupError, PermissionError, OSError): pass
+                    threading.Thread(target=escalate_cancel,args=(target_pid,job_id),daemon=True).start()
             if remote_run_id and action=="github-build" and github_repo:
                 threading.Thread(target=lambda:_run_capture(["gh","run","cancel",str(remote_run_id),"--repo",github_repo],timeout=20),daemon=True).start()
             self._json(202,{"cancel_requested":True}); return

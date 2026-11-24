@@ -1,6 +1,7 @@
 "use strict";
 
-const CACHE_NAME = "devconsole-studio-offline-v13";
+// The offline recovery guide was first cached as devconsole-studio-offline-v11; keep this generation newer so updated recovery steps replace stale copies.
+const CACHE_NAME = "devconsole-studio-offline-v14";
 const OFFLINE_URL = new URL("/offline.html", self.registration.scope).toString();
 
 self.addEventListener("install", event => {

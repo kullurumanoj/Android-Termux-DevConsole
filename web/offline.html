@@ -112,6 +112,18 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
   </summary>
   <div class="recovery-body">
    <div class="recovery-warning"><strong>Important:</strong> This is a guided recovery page, not a Termux command runner. Android does not allow this browser page to install packages, execute the restore utility or inspect your shared-storage backup. Copy the commands below into Termux when asked.</div>
+   <section class="recovery-sequence" aria-labelledby="recovery-sequence-title">
+    <h2 id="recovery-sequence-title">Safe recovery order</h2>
+    <ol class="recovery-steps">
+     <li><strong>Prepare and verify a fresh backup BEFORE uninstalling Termux.</strong> While the old installation still works, create a full encrypted backup in shared storage and verify every archive checksum and restore helper. Do not uninstall until verification reports PASS.</li>
+     <li><strong>Uninstall the old Termux app.</strong> Do this only after the backup and its passphrase are safely available outside Termux private storage.</li>
+     <li><strong>Enable Android shared-storage access.</strong> In the newly installed Termux app, run <code>termux-setup-storage</code> and grant Android permission.</li>
+     <li><strong>Bootstrap and restore the selected backup.</strong> Use the standalone <code>restore.sh</code> helper in the selected shared-storage backup folder and enter the original backup passphrase.</li>
+     <li><strong>Review the restore report.</strong> Keep Termux open until restore finishes; read the report and address any failed package, SDK or DevConsole recovery steps.</li>
+     <li><strong>Launch Studio.</strong> After closing and reopening Termux, run <code>android-devconsole --web</code>.</li>
+    </ol>
+    <p class="recovery-inline-note">If Termux has already been reinstalled, resume at step 3. The detailed restore commands are below.</p>
+   </section>
           <section class="recovery-quickstart" id="recovery-quickstart" aria-labelledby="recovery-quickstart-title">
      <h2 id="recovery-quickstart-title">Already reinstalled Termux? Restore your backup now.</h2>
      <p>Use these steps in the newly installed Termux app. Your encrypted backup and recovery helper must still be in Android shared storage. You do <strong>not</strong> need to install DevConsole or clone GitHub before starting this local restore.</p>
@@ -127,15 +139,16 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
       <li><strong>Run the standalone restore helper.</strong> The selected backup folder is shown below. Copy the command and paste it into the Termux shell:
        <p class="recovery-inline-note">Backup folder: <code id="recovery-folder-label">TermuxPortable (default)</code></p>
        <div class="recovery-command">
-        <div class="command-heading"><strong>Restore local backup</strong><button class="copy-btn" type="button" data-copy-target="recovery-restore-now-command" data-copy-feedback="recovery-restore-now-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
-        <pre id="recovery-restore-now-command">BACKUP_DIR="$HOME/storage/shared/TermuxPortable"
+        <div class="command-heading"><strong>Restore local backup</strong><button class="copy-btn" type="button" data-copy-target="recovery-restore-command" data-copy-feedback="recovery-restore-feedback" data-default-label="Copy command"><span class="copy-label">Copy command</span></button></div>
+        <pre id="recovery-restore-command">BACKUP_DIR="$HOME/storage/shared/TermuxPortable"
 bash "$BACKUP_DIR/restore.sh"</pre>
-        <div class="copy-feedback" id="recovery-restore-now-feedback" role="status" aria-live="polite"></div>
+        <div class="copy-feedback" id="recovery-restore-feedback" role="status" aria-live="polite"></div>
        </div>
       </li>
       <li><strong>Select the backup and enter its passphrase.</strong> If several snapshots are present, Termux displays a numbered list with dates and sizes. Select the backup you want, then enter the exact passphrase used when you created it. This is not your GitHub password.</li>
-      <li><strong>Wait for the restore report.</strong> Keep Termux open while it restores your files and toolchain, reinstalls available packages, repairs Android SDK ARM64 tools, attempts to reinstall DevConsole from your saved source branch, and runs the toolchain doctor. Read the final report instead of assuming extraction alone means the toolchain is ready.</li>
+      <li><strong>Wait for the restore report.</strong> Keep Termux open while it restores your files and toolchain, reinstalls available packages, repairs the restored SDK with Termux ARM64 tools where available, attempts to reinstall DevConsole from your saved source branch, and runs the toolchain doctor. Read the final report instead of assuming extraction alone means the toolchain is ready.</li>
      </ol>
+     <p>To rerun the post-restore toolchain check from Termux, run <code>android-devconsole doctor --toolchain</code>.</p>
      <p><strong>Does this need internet?</strong> The bootstrap checks that GnuPG can actually start. When Python/GnuPG is missing or GnuPG reports a shared-library error such as an outdated libgcrypt, it updates the full Termux rolling package set with <code>pkg upgrade -y</code> before attempting decryption. This needs a working Termux package mirror. Once GnuPG works, restoring the local encrypted archive does not require a DevConsole clone or a GitHub request. The later DevConsole source-checkout recovery may need GitHub access.</p>
      <p><strong>What is restored?</strong> The snapshot includes your Termux home (projects and Git history), configuration, saved SSH/GitHub credentials and signing keystores, the installed Android SDK, and reusable Gradle distributions. <strong>What is not restored?</strong> The Termux app and add-ons must be installed separately from the same trusted source/signing identity. Gradle dependency caches, build outputs/APKs/AABs, and npm/pip caches are excluded, so some project dependencies may need to be downloaded or rebuilt. Saved Termux packages are reinstalled from current repositories where available; exact historical package versions are not guaranteed.</p>
      <p><strong>After restore:</strong> close and reopen Termux so the restored shell settings load. If the report says the DevConsole checkout could not be recovered, follow the GitHub login/clone instructions printed in Termux. Once the launcher exists, start Studio with:</p>
@@ -167,6 +180,7 @@ python "$BACKUP_DIR/termux_backup.py" restore local "$BACKUP_DIR"</pre>
      <summary>Before uninstalling Termux: prepare and verify a full backup</summary>
      <div class="recovery-preflight-body">
       <p>Use this only while your original Termux installation still works. If Termux has already been uninstalled, follow the restore steps above instead.</p>
+       <p>A standalone <code>restore.sh</code> bootstrap is present in every new full backup, so the selected snapshot can be restored before DevConsole is reinstalled.</p>
       <ol class="recovery-steps">
        <li><strong>Update the DevConsole checkout you intend to keep.</strong> Use Studio's source updater or update the existing checkout on its current branch. Run <code>bash install.sh</code> from that checkout. Do not switch branches just to prepare a backup.</li>
        <li><strong>Refresh the offline recovery page.</strong> While the dashboard is online, open it and reload once after it loads. This lets the browser install and activate the newest cached recovery page.</li>
@@ -280,16 +294,36 @@ function updateRecoveryCommands(){
  const label=document.getElementById("recovery-folder-label");
  const verifyLabel=document.getElementById("recovery-folder-verify-label");
  const verify=document.getElementById("recovery-verify-command");
- const restoreNow=document.getElementById("recovery-restore-now-command");
+ const restoreNow=document.getElementById("recovery-restore-command");
  const legacy=document.getElementById("recovery-legacy-command");
  if(label)label.textContent=folder.label;
  if(verifyLabel)verifyLabel.textContent=folder.label;
  if(restoreNow)restoreNow.textContent=[
-  "set -Eeuo pipefail",
   "BACKUP_DIR="+folder.expression,
+  "set -Eeuo pipefail",
   '[[ -d "$BACKUP_DIR" ]] || { echo "Backup folder not found: $BACKUP_DIR"; exit 1; }',
-  '[[ -s "$BACKUP_DIR/restore.sh" ]] || { echo "restore.sh is missing. See Troubleshooting for older backups."; exit 1; }',
-  'bash "$BACKUP_DIR/restore.sh"'
+  'if [[ -s "$BACKUP_DIR/restore.sh" ]]; then',
+  '  bash "$BACKUP_DIR/restore.sh"',
+  'else',
+  '  [[ -s "$BACKUP_DIR/termux_backup.py" ]] || { echo "No standalone restore helper found."; exit 1; }',
+  '  if ! command -v python >/dev/null 2>&1 || ! command -v gpg >/dev/null 2>&1; then',
+  '    pkg update -y',
+  '    pkg install -y python gnupg',
+  '  fi',
+  "  cd -- "+folder.expression,
+  '  shopt -s nullglob',
+  '  snapshots=(termux-devconsole-*.tar.gz.gpg)',
+  '  [[ "${#snapshots[@]}" -gt 0 ]] || { echo "No encrypted backup snapshots found."; exit 1; }',
+  '  echo "Select the encrypted backup to restore:"',
+  '  selected=0',
+  '  select snapshot in "${snapshots[@]}"; do',
+  '    [[ -n "$snapshot" ]] || { echo "Choose a listed backup number."; continue; }',
+  '    python "$BACKUP_DIR/termux_backup.py" restore local "$snapshot"',
+  '    selected=1',
+  '    break',
+  '  done',
+  '  [[ "$selected" -eq 1 ]] || { echo "No backup was selected."; exit 1; }',
+  'fi'
  ].join("\n");
  if(legacy)legacy.textContent=[
   "set -Eeuo pipefail",
@@ -305,7 +339,8 @@ function updateRecoveryCommands(){
   "set -Eeuo pipefail",
   "BACKUP_DIR="+folder.expression,
   '[[ -d "$BACKUP_DIR" ]] || { echo "Backup folder not found: $BACKUP_DIR"; exit 1; }',
-  'cd -- "$BACKUP_DIR"',
+  "cd -- "+folder.expression,
+  '[ -f termux_backup.py ] && [ -f restore.sh ] || { echo "Portable restore helpers are missing"; exit 1; }',
   "shopt -s nullglob",
   "archives=(termux-devconsole-*.tar.gz.gpg)",
   'if [ "${#archives[@]}" -eq 0 ]; then echo "No encrypted backups found"; exit 1; fi',

@@ -173,8 +173,10 @@ class Handler(BaseHTTPRequestHandler):
             "output": deque(maxlen=MAX_OUTPUT_LINES), "output_bytes": 0,
             "output_truncated": False, "log_truncated": False,
             "current_task": "Queued", "last_output_at": now_iso(),
-            "cancel_requested": False, "process": None, "remote_run_id": None,
-            "remote_run_url": None, "context": _safe_job_context(context or {}),
+            "cancel_requested": False, "process": None, "runner_pid": None,
+            "runner_state_file": "", "server_pid": os.getpid(),
+            "remote_run_id": None, "remote_run_url": None,
+            "context": _safe_job_context(context or {}),
             "artifacts": [], "lock_scope": lock_scope, "lock_key": lock_key,
             "queue_order": time.time_ns(), "queue_reason": "", "blocked_by_label": "",
         }
@@ -401,50 +403,148 @@ class Handler(BaseHTTPRequestHandler):
 
     def _run_stream(self, job_id: str, command: list[str], cwd: str | None = None,
                     env: dict | None = None, input_text: str | None = None) -> int:
-        """Stream every child process through the bounded durable log writer."""
+        """Run a detached CLI worker and tail its durable log while it runs.
+
+        The runner owns the child stdout pipe and persists its PID/exit state.
+        If this HTTP server exits, the runner and Gradle process keep running.
+        """
+        state_root = self.server.state_root
+        runner_dir = state_root / "job-runners"
+        runner_dir.mkdir(parents=True, exist_ok=True)
+        os.chmod(state_root, 0o700)
+        os.chmod(runner_dir, 0o700)
         with JOBS_LOCK:
             job = JOBS[job_id]
             if job["cancel_requested"]:
                 return 130
             job["status"] = "running"
             job["current_task"] = command[0] if command else "Starting"
-        _persist_job_index(self.server.state_root)
-        with open(job["log_file"], "a", encoding="utf-8") as log:
-            os.chmod(job["log_file"], 0o600)
+            log_file = Path(job["log_file"])
+        runner_state = runner_dir / (job_id + ".json")
+        spec_path = runner_dir / ("." + job_id + ".launch.json")
+        if runner_dir.is_symlink() or runner_state.is_symlink() or spec_path.is_symlink() or log_file.is_symlink():
+            raise OSError("Refusing to use a symlinked DevConsole job-runner path.")
+        runner_script = Path(__file__).resolve().parent / "tools" / "job_runner.py"
+        if not runner_script.is_file():
+            # Repository tests run the source server directly; the Termux
+            # installer places the helper under the installed web/tools folder.
+            runner_script = Path(__file__).resolve().parent.parent / "tools" / "job_runner.py"
+        if not runner_script.is_file() or runner_script.is_symlink():
+            raise FileNotFoundError("The detached DevConsole job runner is missing. Update DevConsole and run bash install.sh.")
+        launch = {
+            "job_id": job_id,
+            "command": [str(item) for item in command],
+            "cwd": str(Path(cwd or Path.home()).resolve()),
+            "state_root": str(state_root.resolve()),
+            "state_file": str(runner_state),
+            "log_file": str(log_file),
+        }
+        temporary = spec_path.with_name(spec_path.name + ".tmp")
+        try:
+            temporary.write_text(json.dumps(launch, ensure_ascii=True, separators=(",", ":")) + "\n",
+                                 encoding="utf-8")
+            os.chmod(temporary, 0o600)
+            os.replace(temporary, spec_path)
+            os.chmod(spec_path, 0o600)
+        except Exception:
+            temporary.unlink(missing_ok=True)
+            raise
+        _persist_job_index(state_root)
+        start_offset = log_file.stat().st_size if log_file.exists() else 0
+        runner_output = log_file.open("ab", buffering=0)
+        try:
+            os.chmod(log_file, 0o600)
             proc = subprocess.Popen(
-                command, cwd=cwd, env=env,
+                [sys.executable, "-u", str(runner_script), "--spec", str(spec_path)],
+                cwd=str(Path.home()),
                 stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
-                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=False, bufsize=64 * 1024, start_new_session=True,
+                stdout=runner_output,
+                stderr=subprocess.STDOUT,
+                bufsize=64 * 1024,
+                close_fds=True,
+                start_new_session=True,
+                env=env or os.environ.copy(),
             )
-            with JOBS_LOCK:
-                job["process"] = proc
-            if input_text is not None and proc.stdin is not None:
-                try:
-                    proc.stdin.write(input_text.encode("utf-8"))
-                    proc.stdin.flush()
-                except (BrokenPipeError, OSError):
-                    pass
-                finally:
-                    proc.stdin.close()
-                    input_text = None
-            if proc.stdout is None:
-                raise RuntimeError("Child process output stream was not available.")
+        except Exception:
+            runner_output.close()
+            spec_path.unlink(missing_ok=True)
+            raise
+        with JOBS_LOCK:
+            job["process"] = proc
+            job["runner_pid"] = proc.pid
+            job["runner_state_file"] = str(runner_state)
+            job["server_pid"] = os.getpid()
+        _persist_job_index(state_root)
+        if input_text is not None and proc.stdin is not None:
             try:
-                while True:
-                    chunk = proc.stdout.read1(64 * 1024)
-                    if chunk:
-                        _append_job(job, log, chunk.decode("utf-8", errors="replace"))
-                        continue
-                    if proc.poll() is not None:
-                        break
-                    time.sleep(0.05)
+                proc.stdin.write(input_text.encode("utf-8"))
+                proc.stdin.flush()
+            except (BrokenPipeError, OSError):
+                pass
             finally:
-                proc.stdout.close()
+                proc.stdin.close()
+                input_text = None
+
+        offset = start_offset
+        pending = b""
+        try:
+            while True:
+                try:
+                    current_size = log_file.stat().st_size
+                except OSError:
+                    current_size = offset
+                if current_size < offset:
+                    # The detached runner may have rolled the bounded log over.
+                    offset = 0
+                    pending = b""
+                chunk = b""
+                try:
+                    with log_file.open("rb") as stream:
+                        stream.seek(offset)
+                        chunk = stream.read(64 * 1024)
+                except OSError:
+                    pass
+                if chunk:
+                    offset += len(chunk)
+                    pending += chunk
+                    while b"\n" in pending:
+                        line, pending = pending.split(b"\n", 1)
+                        _publish_job_output(job, line.decode("utf-8", errors="replace"))
+                return_code = proc.poll()
+                if return_code is not None:
+                    # The runner has exited and closed its log descriptor. Drain
+                    # the final bytes before returning to the outer job worker.
+                    try:
+                        final_size = log_file.stat().st_size
+                        if final_size < offset:
+                            offset = 0
+                        with log_file.open("rb") as stream:
+                            stream.seek(offset)
+                            tail = stream.read()
+                        pending += tail
+                    except OSError:
+                        pass
+                    if pending:
+                        _publish_job_output(job, pending.decode("utf-8", errors="replace"))
+                        pending = b""
+                    break
+                time.sleep(0.15)
             code = proc.wait()
             _trim_job_log(job)
-        with JOBS_LOCK:
-            job["process"] = None
+        finally:
+            runner_output.close()
+            spec_path.unlink(missing_ok=True)
+            with JOBS_LOCK:
+                current = JOBS.get(job_id)
+                if current is not None:
+                    current["process"] = None
+            _persist_job_index(state_root)
+        try:
+            runner_result = json.loads(runner_state.read_text(encoding="utf-8"))
+            if isinstance(runner_result, dict) and isinstance(runner_result.get("exit_code"), int):
+                code = int(runner_result["exit_code"])
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            pass
         return code
 
     def _run_jdk_install(self, job_id: str, project_dir: str, profile_slug: str) -> int:

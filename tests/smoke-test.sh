@@ -67,6 +67,7 @@ PROFILE="$TMP/termux-home/.config/android-devconsole/profiles/localvault.conf"
 [[ -s "$TMP/prefix/share/android-devconsole/web/tools/gradle_distribution.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/tools/artifact_validation.py" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/tools/bounded_log.py" ]]
+[[ -s "$TMP/prefix/share/android-devconsole/web/tools/job_runner.py" ]]
 # Source the installed CLI without opening the interactive menu and exercise the real helper.
 HOME="$TMP/termux-home" PREFIX="$TMP/prefix" ANDROID_DEVCONSOLE_SOURCE_ONLY=1 \
   bash -c '

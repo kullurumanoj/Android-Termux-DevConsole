@@ -13,7 +13,9 @@
                                  "shared_storage_backup_locations", "portable_studio_preferences",
                                  "measurable_backup_restore_progress", "remembered_local_signing_credentials",
                                  "operation_scoped_locking",
-                                 "queued_job_admission", "client_diagnostics", "diagnostics_bundle", "server_supervision_diagnostics"] + (["on_demand_thread_dump"] if THREAD_DUMP_SIGNAL_READY else []),
+                                 "queued_job_admission", "client_diagnostics", "diagnostics_bundle", "server_supervision_diagnostics",
+                                 "detached_job_runner", "detached_gradle_process_tracking",
+                                 "safe_server_auto_recovery", "android_memory_pressure_diagnostics"] + (["on_demand_thread_dump"] if THREAD_DUMP_SIGNAL_READY else []),
                 "active_project_jobs": active_jobs,
             }); return
         if path=="/":
@@ -233,6 +235,7 @@
             except (ValueError,OSError,json.JSONDecodeError) as exc: self._json(200,{"available":False,"workflows":[],"error":str(exc)})
             return
         if path=="/api/history":
+            _refresh_restored_runner_jobs(self.server.state_root)
             # Recent Builds is intentionally global across every project. The client
             # appends its selected profile to API requests, but this history endpoint
             # must ignore it; the 60-build retention limit is global as well.
@@ -241,6 +244,7 @@
                 jobs = [self._public_job(job) for job in builds[-MAX_HISTORY_BUILDS:]][::-1]
             self._json(200, {"jobs": jobs, "retained": len(jobs)}); return
         if path=="/api/jobs":
+            _refresh_restored_runner_jobs(self.server.state_root)
             with JOBS_LOCK:
                 visible = list(JOBS.values())
                 if profile_slug:
@@ -292,6 +296,7 @@
             return
         match=re.fullmatch(r"/api/jobs/([a-f0-9-]{36})(/log)?",path)
         if match:
+            _refresh_restored_runner_job(self.server.state_root, match.group(1))
             with JOBS_LOCK:
                 job=JOBS.get(match.group(1))
                 if not job: self._json(404,{"error":"Job not found"}); return
@@ -410,6 +415,27 @@
                     metadata["server_supervision"] = _redact_diagnostic_json(supervisor_state)
             except (OSError, UnicodeError, json.JSONDecodeError):
                 metadata["server_supervision"] = {"available": False}
+        runner_states = []
+        runner_dir = self.server.state_root / "job-runners"
+        if runner_dir.is_dir() and not runner_dir.is_symlink():
+            try:
+                runner_paths = sorted(
+                    (path for path in runner_dir.glob("*.json")
+                     if not path.name.startswith(".")
+                     and path.is_file() and not path.is_symlink() and path.stat().st_size <= 64 * 1024),
+                    key=lambda path: path.stat().st_mtime,
+                    reverse=True,
+                )[:MAX_HISTORY_BUILDS]
+                for runner_path in runner_paths:
+                    try:
+                        runner_state = json.loads(runner_path.read_text(encoding="utf-8"))
+                        if isinstance(runner_state, dict):
+                            runner_states.append(_redact_diagnostic_json(runner_state))
+                    except (OSError, UnicodeError, json.JSONDecodeError):
+                        continue
+            except OSError:
+                pass
+        metadata["job_runner_states"] = runner_states
         payload = io.BytesIO()
         with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.writestr("diagnostics.json", json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
@@ -428,6 +454,11 @@
                     archive.writestr("job-history.json", sanitized_history)
                 except OSError:
                     pass
+            if runner_states:
+                archive.writestr(
+                    "job-runners/index.json",
+                    json.dumps(runner_states, ensure_ascii=False, indent=2) + "\n",
+                )
             if include_logs:
                 for candidate in candidates:
                     try:

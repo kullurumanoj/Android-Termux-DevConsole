@@ -114,7 +114,8 @@
 </section>
 <section class="step-panel hidden" id="step2">
  <div class="kicker">Step 2 of 5 · Branch</div><h1 class="heading">Choose a branch</h1>
- <p class="lead">Choose the branch to build.</p>
+ <p class="lead">Search your available local and remote branches, then choose the branch to build.</p>
+ <p class="hint">Continue unlocks after the refresh succeeds.</p>
  <div class="card branch-refresh-card" role="group" aria-labelledby="branchRefreshTitle">
   <div class="branch-refresh-copy"><strong id="branchRefreshTitle">First, refresh your branches</strong><p class="card-copy">Fetch the latest remote branches. Requires internet.</p></div>
   <button class="btn block" id="fetchBranches" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Refresh branches</button>
@@ -122,6 +123,7 @@
  <label class="section-label" for="branchSelect">Find a branch</label>
  <input id="branchSelect" type="search" placeholder="Search branch names…" autocomplete="off" list="branchOptions"><datalist id="branchOptions"></datalist>
  <div class="branch-list" id="branchList"><div class="card-copy">Loading branches…</div></div>
+ <aside class="inline-guidance" id="branchLearnMore"><div class="inline-guidance-copy"><p>Refreshing fetches the latest branch names from the configured remote. It does not switch branches or modify your original source checkout.</p></div></aside>
  <div class="notice hidden" id="branchNotice" aria-live="polite"></div>
   <div class="diagnostic-panel hidden" id="branchFetchDetails"><div class="diagnostic-log-head"><div class="diagnostic-label">Fetch output</div><button class="btn ghost small" id="copyBranchFetchLog" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy log</button></div><pre class="log" id="branchFetchDiagnostic">No fetch details.</pre></div>
  <div class="navrow"><button class="btn secondary" data-back="1">Back</button><button class="btn" id="continue2" disabled>Continue</button></div>
@@ -140,6 +142,7 @@
 <section class="step-panel hidden" id="step4">
  <div class="kicker">Step 4 of 5 · Build</div><h1 class="heading">Build your app</h1>
  <p class="lead">Choose where to build and what to create.</p>
+ <p class="hint">Studio only shows the settings needed for the selected build.</p>
   <div class="mode-grid">
   <label class="mode-choice" id="modeOffline"><input type="radio" name="executionMode" value="offline"><span><strong>On this phone · Offline</strong><small>Uses dependencies already downloaded</small></span></label>
   <label class="mode-choice selected" id="modeOnline"><input type="radio" name="executionMode" value="online" checked><span><strong>On this phone · Online</strong><small>Can download missing dependencies</small></span></label>
@@ -154,6 +157,10 @@
    </div>
    <span class="pill jdk-status" id="jdkStatus">Not checked</span>
   </div>
+  <details class="technical-disclosure jdk-technical">
+   <summary>Compatibility details</summary>
+   <p>DevConsole checks the project's Gradle version, Android Gradle Plugin (AGP) requirements, declared Java toolchains, and installed JDK health. Automatic selection or installation is paused when compatibility cannot be established safely.</p>
+  </details>
   <details class="technical-disclosure jdk-settings-disclosure">
    <summary>Change Java settings</summary>
    <div class="jdk-settings-content">
@@ -167,7 +174,7 @@
       <select id="jdkHomeSelect"><option value="">Choose a compatible JDK</option></select>
      </div>
     </div>
-    <div class="jdk-details hidden" id="jdkDetails" role="status" aria-live="polite"></div>
+    <div class="jdk-details" id="jdkDetails" role="status" aria-live="polite"></div>
     <div class="jdk-actions">
      <button class="btn secondary hidden" id="repairJdkManager" type="button">Repair Java tools</button>
      <button class="btn hidden" id="installCompatibleJdk" type="button">Install Java version</button>
@@ -188,6 +195,7 @@
   <div class="release-signing-content">
   
   <p class="hint" id="releaseSigningContext">Needed for signed Release builds.</p>
+  <aside class="inline-guidance" id="releaseLearnMore"><div class="inline-guidance-copy"><p>Use the original production keystore to update an existing app. A newly generated key has a different signing identity and normally cannot update apps signed with the previous key. Keep a secure backup of your signing material.</p></div></aside>
   <div id="releaseSigningForm">
    <p class="section-label">Choose a signing key</p>
    <div class="signing-choice-grid" role="group" aria-label="Keystore setup method">
@@ -261,6 +269,7 @@
   <div class="hidden"><span id="resultExit">—</span><span id="resultCommitFull">Not available</span></div>
  </div>
  <div class="card" id="artifactResultsCard"><div class="row"><div class="card-title">Build artifacts</div><span class="pill" id="artifactOverviewStatus">Not built</span></div><p class="card-copy" id="artifactOverview">Artifacts from your latest successful build.</p>
+  <aside class="inline-guidance" id="artifactLearnMore"><div class="inline-guidance-copy"><p>Only artifacts verified for the latest successful build are offered here. Install APK files through Android; AAB files are intended for Play Console and cannot be installed directly.</p></div></aside>
   <div class="card-title" id="artifactPrimaryLabel">Available artifacts</div>
   <div class="artifact-grid" id="artifactPrimaryGrid">
    <section class="artifact-entry" id="debugArtifactCard"><div class="artifact-heading"><span class="artifact-icon"><svg class="icon large" aria-hidden="true"><use href="#i-package"></use></svg></span><div class="artifact-heading-copy"><div class="card-title">Debug APK</div><p class="artifact-meta" id="debugArtifactMeta">Not built yet</p></div><span class="pill status-result-warning" id="debugArtifactStatus">Not built</span></div>
@@ -313,7 +322,7 @@
  <section class="utility-view hidden" id="backupView">
   <div class="kicker">Backups</div><h1 class="heading" tabindex="-1">Backup &amp; Restore</h1>
   <p class="lead">Create, restore or delete encrypted backups.</p>
-  <div class="notice warn backup-safety-note"><strong>Keep your passphrase safe.</strong> It cannot be recovered. Backups include private data.</div>
+  <div class="notice warn backup-safety-note"><strong>Keep your backup passphrase safe.</strong> It cannot be recovered. Backups include private data.</div>
   <details class="card backup-flow-card" id="backupCreateDetails" aria-labelledby="backupCreateHeading">
    <summary class="backup-flow-summary">
     <span class="backup-flow-icon"><svg class="icon large" aria-hidden="true"><use href="#i-backup"></use></svg></span>
@@ -518,7 +527,7 @@
  <div id="releasePasswordFields">
   <label class="section-label" for="releaseStore">Keystore password</label><input class="field" id="releaseStore" type="password" autocomplete="current-password" required>
   <label class="section-label" for="releaseKey">Private-key password</label><input class="field" id="releaseKey" type="password" autocomplete="current-password" required>
-  <label class="check-row" id="rememberSigningRow"><input id="rememberSigning" type="checkbox"><span><strong>Remember these passwords on this phone</strong><small>Stored in Termux. Not separately encrypted or included in backups.</small></span></label>
+  <label class="check-row" id="rememberSigningRow"><input id="rememberSigning" type="checkbox"><span><strong>Remember these passwords on this phone</strong><small aria-label="Stored in Termux. Credentials are not separately encrypted or included in backups.">Stored in Termux. Not separately encrypted or included in backups.</small></span></label>
  </div>
  <div class="modal-actions"><button type="button" class="btn ghost small hidden" id="forgetSavedSigning">Forget saved passwords</button></div>
  <div class="modal-actions"><button type="button" class="btn secondary" id="cancelRelease">Cancel</button><button type="submit" class="btn green">Continue</button></div>
