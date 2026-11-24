@@ -506,7 +506,7 @@ class Handler(BaseHTTPRequestHandler):
                 if chunk:
                     offset += len(chunk)
                     pending += chunk
-                    while b"\\n" in pending:
+                    while b"\n" in pending:
                         line, pending = pending.split(b"\\n", 1)
                         _publish_job_output(job, line.decode("utf-8", errors="replace"))
                 return_code = proc.poll()
