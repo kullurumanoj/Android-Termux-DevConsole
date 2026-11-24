@@ -83,6 +83,64 @@ def _append_bounded(log, chunk: bytes) -> None:
     log.flush()
 
 
+
+def _capture_process_tree(root_pid: int) -> dict:
+    """Record descendant PIDs and identify Gradle JVMs without persisting argv or secrets."""
+    pending = [root_pid]
+    seen: set[int] = set()
+    processes = []
+    gradle_pids = []
+    while pending and len(seen) < 64:
+        pid = pending.pop(0)
+        if pid in seen or pid <= 1:
+            continue
+        seen.add(pid)
+        proc = Path(f"/proc/{pid}")
+        try:
+            raw = (proc / "cmdline").read_bytes().split(b"\0")
+            arguments = [item.decode("utf-8", "replace") for item in raw if item]
+            name = Path(arguments[0]).name if arguments else ""
+        except OSError:
+            arguments = []
+            name = ""
+        if not name:
+            try:
+                name = (proc / "comm").read_text(encoding="utf-8").strip()[:80]
+            except OSError:
+                name = "unavailable"
+        marker_text = " ".join(arguments[1:])[:8192]
+        is_gradle = (
+            name.lower() in ("gradle", "gradlew")
+            or "org.gradle.launcher.daemon.bootstrap.GradleDaemon" in marker_text
+            or "org.gradle.wrapper.GradleWrapperMain" in marker_text
+            or "org.gradle.launcher.GradleMain" in marker_text
+        )
+        state = "unknown"
+        try:
+            for line in (proc / "status").read_text(encoding="ascii").splitlines():
+                key, _, value = line.partition(":")
+                if key == "State":
+                    state = value.strip()[:40]
+                    break
+        except OSError:
+            state = "unavailable"
+        processes.append({
+            "pid": pid,
+            "name": name[:80],
+            "state": state,
+            "role": "gradle" if is_gradle else ("cli" if pid == root_pid else "child"),
+        })
+        if is_gradle:
+            gradle_pids.append(pid)
+        try:
+            children = (proc / "task" / str(pid) / "children").read_text(encoding="ascii").split()
+            pending.extend(int(value) for value in children if value.isdigit())
+        except (OSError, ValueError):
+            pass
+    return {"process_tree": processes, "gradle_pids": gradle_pids}
+
+
+
 def _request_shutdown(received_signal: int, _frame: object) -> None:
     global _REQUESTED_SIGNAL
     _REQUESTED_SIGNAL = received_signal
@@ -148,7 +206,10 @@ def run(spec_path: Path) -> int:
         "job_id": spec["job_id"],
         "status": "starting",
         "runner_pid": os.getpid(),
+        "process_group_id": os.getpgrp(),
         "child_pid": None,
+        "gradle_pids": [],
+        "process_tree": [],
         "started_at": _now(),
         "heartbeat_at": _now(),
         "last_output_at": None,
@@ -177,6 +238,8 @@ def run(spec_path: Path) -> int:
             )
             state["status"] = "running"
             state["child_pid"] = child.pid
+            state["process_group_id"] = os.getpgid(child.pid)
+            state.update(_capture_process_tree(child.pid))
             state["heartbeat_at"] = _now()
             _write_state(state_path, state)
             assert child.stdout is not None
@@ -190,6 +253,7 @@ def run(spec_path: Path) -> int:
                 return_code = child.poll()
                 now_mono = time.monotonic()
                 if now_mono - last_state_write >= STATE_WRITE_SECONDS:
+                    state.update(_capture_process_tree(child.pid))
                     state["heartbeat_at"] = _now()
                     state["signal_received"] = (
                         signal.Signals(_REQUESTED_SIGNAL).name if _REQUESTED_SIGNAL else None
