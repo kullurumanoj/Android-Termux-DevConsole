@@ -26,6 +26,7 @@ TRUNCATION_MARKER = (
     b"The most recent output is retained.]\n"
 )
 STATE_WRITE_SECONDS = 5.0
+PROCESS_TREE_SCAN_SECONDS = 0.5
 _REQUESTED_SIGNAL: int | None = None
 
 
@@ -243,14 +244,38 @@ def run(spec_path: Path) -> int:
             _write_state(state_path, state)
             assert child.stdout is not None
             last_state_write = time.monotonic()
+            last_process_scan = last_state_write
             while True:
-                readable, _, _ = select.select([child.stdout], [], [], 0.5)
+                readable, _, _ = select.select([child.stdout], [], [], PROCESS_TREE_SCAN_SECONDS)
                 chunk = os.read(child.stdout.fileno(), 64 * 1024) if readable else b""
                 if chunk:
                     _append_bounded(log, chunk)
                     state["last_output_at"] = _now()
                 return_code = child.poll()
                 now_mono = time.monotonic()
+
+                if now_mono - last_process_scan >= PROCESS_TREE_SCAN_SECONDS:
+                    process_snapshot = _capture_process_tree(child.pid)
+                    last_process_scan = now_mono
+                    previous_identity = tuple(
+                        (item.get("pid"), item.get("name"), item.get("role"))
+                        for item in state.get("process_tree", [])
+                        if isinstance(item, dict)
+                    )
+                    current_identity = tuple(
+                        (item.get("pid"), item.get("name"), item.get("role"))
+                        for item in process_snapshot.get("process_tree", [])
+                        if isinstance(item, dict)
+                    )
+                    if current_identity != previous_identity:
+                        state.update(process_snapshot)
+                        state["heartbeat_at"] = _now()
+                        state["signal_received"] = (
+                            signal.Signals(_REQUESTED_SIGNAL).name if _REQUESTED_SIGNAL else None
+                        )
+                        _write_state(state_path, state)
+                        last_state_write = now_mono
+
                 if now_mono - last_state_write >= STATE_WRITE_SECONDS:
                     state.update(_capture_process_tree(child.pid))
                     state["heartbeat_at"] = _now()
