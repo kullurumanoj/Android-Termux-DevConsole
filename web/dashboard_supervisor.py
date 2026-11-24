@@ -145,6 +145,51 @@ def _process_snapshot(pid: int | None) -> dict:
             snapshot["vmstat_memory_counters"] = counters
     except OSError:
         pass
+    # Prefer the monitored server's own cgroup when Android exposes per-app
+    # accounting; root cgroup files can describe the whole device instead.
+    if isinstance(pid, int) and pid > 1:
+        try:
+            cgroup_lines = Path(f"/proc/{pid}/cgroup").read_text(encoding="ascii").splitlines()
+        except OSError:
+            cgroup_lines = []
+        for line in cgroup_lines:
+            hierarchy, separator, relative = line.partition("::")
+            root = Path("/sys/fs/cgroup") if separator else None
+            if not separator:
+                controller, colon, relative = line.partition(":")
+                if colon and "memory" in controller.split(","):
+                    root = Path("/sys/fs/cgroup/memory")
+                else:
+                    continue
+            if root is None or not relative.startswith("/") or ".." in Path(relative).parts:
+                continue
+            group = root / relative.lstrip("/")
+            try:
+                current = (group / "memory.current").read_text(encoding="ascii").strip()
+                snapshot["process_cgroup_memory_current_bytes"] = current if current == "max" else int(current)
+            except (OSError, ValueError):
+                try:
+                    current = (group / "memory.usage_in_bytes").read_text(encoding="ascii").strip()
+                    snapshot["process_cgroup_memory_current_bytes"] = int(current)
+                except (OSError, ValueError):
+                    pass
+            try:
+                limit = (group / "memory.max").read_text(encoding="ascii").strip()
+                snapshot["process_cgroup_memory_limit_bytes"] = limit if limit == "max" else int(limit)
+            except (OSError, ValueError):
+                try:
+                    limit = (group / "memory.limit_in_bytes").read_text(encoding="ascii").strip()
+                    snapshot["process_cgroup_memory_limit_bytes"] = int(limit)
+                except (OSError, ValueError):
+                    pass
+            for file_name in ("memory.events", "memory.oom_control"):
+                try:
+                    snapshot["process_cgroup_events"] = (group / file_name).read_text(encoding="ascii")[:512].strip()
+                    break
+                except OSError:
+                    pass
+            if "process_cgroup_memory_current_bytes" in snapshot:
+                break
     return snapshot
 
 
