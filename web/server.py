@@ -1029,15 +1029,32 @@ def _read_job_runner_state(state_root: Path, job_id: str) -> dict:
         return {}
 
 
-def _runner_child_process_alive(pid: object) -> bool:
-    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
-        return False
-    try:
-        os.kill(pid, 0)
-        arguments = Path(f"/proc/{pid}/cmdline").read_bytes().decode("utf-8", "replace")
-        return "android-devconsole" in arguments
-    except OSError:
-        return False
+def _runner_process_tree_alive(runner_state: dict) -> bool:
+    """Check the CLI and recorded Gradle descendants after a runner disappears."""
+    pids = set()
+    child_pid = runner_state.get("child_pid")
+    if isinstance(child_pid, int):
+        pids.add(child_pid)
+    gradle_pids = runner_state.get("gradle_pids", [])
+    if isinstance(gradle_pids, list):
+        pids.update(pid for pid in gradle_pids if isinstance(pid, int))
+    process_tree = runner_state.get("process_tree", [])
+    if isinstance(process_tree, list):
+        pids.update(
+            item.get("pid") for item in process_tree
+            if isinstance(item, dict) and isinstance(item.get("pid"), int)
+        )
+    for pid in pids:
+        if pid <= 1:
+            continue
+        try:
+            os.kill(pid, 0)
+            return True
+        except PermissionError:
+            return True
+        except OSError:
+            continue
+    return False
 
 
 def _restore_job_index(state_root: Path) -> None:
@@ -1101,8 +1118,8 @@ def _restore_job_index(state_root: Path) -> None:
             else:
                 status = "interrupted"
                 finished_at = now_iso()
-                if _runner_child_process_alive(child_pid):
-                    current_task = "Runner exited while its CLI child may still be active; outcome unknown"
+                if _runner_process_tree_alive(runner_state):
+                    current_task = "Runner exited while its CLI/Gradle process tree may still be active; outcome unknown"
                 else:
                     current_task = "Detached runner disappeared without a final exit status"
         log_file = log_dir / f"dashboard-{job_id}.log"
@@ -1249,7 +1266,7 @@ def _refresh_restored_runner_job(state_root: Path, job_id: str) -> None:
                 offset += len(chunk)
                 pending += chunk
                 while b"\n" in pending:
-                    line, pending = pending.split(b"\\n", 1)
+                    line, pending = pending.split(b"\n", 1)
                     _publish_job_output(snapshot, line.decode("utf-8", errors="replace"))
                 with JOBS_LOCK:
                     current = JOBS.get(job_id)
@@ -1269,8 +1286,8 @@ def _refresh_restored_runner_job(state_root: Path, job_id: str) -> None:
                 current["status"] = "interrupted"
                 current["finished_at"] = now_iso()
                 current["current_task"] = (
-                    "Runner exited while its CLI child may still be active; outcome unknown"
-                    if _runner_child_process_alive(runner_state.get("child_pid"))
+                    "Runner exited while its CLI/Gradle process tree may still be active; outcome unknown"
+                    if _runner_process_tree_alive(runner_state)
                     else "Detached runner disappeared without a final exit status"
                 )
                 current["server_pid"] = os.getpid()
@@ -2333,7 +2350,7 @@ class Handler(BaseHTTPRequestHandler):
                     offset += len(chunk)
                     pending += chunk
                     while b"\n" in pending:
-                        line, pending = pending.split(b"\\n", 1)
+                        line, pending = pending.split(b"\n", 1)
                         _publish_job_output(job, line.decode("utf-8", errors="replace"))
                 return_code = proc.poll()
                 if return_code is not None:
@@ -2640,7 +2657,9 @@ class Handler(BaseHTTPRequestHandler):
                                  "shared_storage_backup_locations", "portable_studio_preferences",
                                  "measurable_backup_restore_progress", "remembered_local_signing_credentials",
                                  "operation_scoped_locking",
-                                 "queued_job_admission", "client_diagnostics", "diagnostics_bundle", "server_supervision_diagnostics"] + (["on_demand_thread_dump"] if THREAD_DUMP_SIGNAL_READY else []),
+                                 "queued_job_admission", "client_diagnostics", "diagnostics_bundle", "server_supervision_diagnostics",
+                                 "detached_job_runner", "detached_gradle_process_tracking",
+                                 "safe_server_auto_recovery", "android_memory_pressure_diagnostics"] + (["on_demand_thread_dump"] if THREAD_DUMP_SIGNAL_READY else []),
                 "active_project_jobs": active_jobs,
             }); return
         if path=="/":
@@ -3046,7 +3065,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 runner_paths = sorted(
                     (path for path in runner_dir.glob("*.json")
-                     if path.is_file() and not path.is_symlink() and path.stat().st_size <= 64 * 1024),
+                     if not path.name.startswith(".")
+                     and path.is_file() and not path.is_symlink() and path.stat().st_size <= 64 * 1024),
                     key=lambda path: path.stat().st_mtime,
                     reverse=True,
                 )[:MAX_HISTORY_BUILDS]
@@ -3720,45 +3740,45 @@ class Handler(BaseHTTPRequestHandler):
                 job=JOBS.get(job_id)
                 if not job: self._json(404,{"error":"Job not found"}); return
                 if job["status"] not in ("queued","running"): self._json(409,{"error":"This job has already finished."}); return
-                job["cancel_requested"]=True; process=job.get("process"); remote_run_id=job.get("remote_run_id"); action=job.get("action")
+                job["cancel_requested"]=True
+                process=job.get("process")
+                runner_pid=job.get("runner_pid")
+                remote_run_id=job.get("remote_run_id")
+                action=job.get("action")
                 github_repo=_safe_job_context(job.get("context", {})).get("github_repo", "")
             _persist_job_index(self.server.state_root)
-            if process is not None:
-                try: os.killpg(process.pid,signal.SIGINT)
-                except (ProcessLookupError,PermissionError,OSError): pass
-                if action in ("backup-local", "backup-github", "restore-local", "restore-github"):
-                    def wait_for_backup_restore_shutdown(proc, job_ref):
-                        # Backup/restore handles SIGINT itself. In particular, a
-                        # restore may need substantial time to roll back its
-                        # journaled file transaction. Never force-kill it mid-rollback.
-                        while proc.poll() is None:
+            target_pid = process.pid if process is not None else (
+                runner_pid if isinstance(runner_pid, int) and _runner_process_matches(runner_pid) else None
+            )
+            if target_pid is not None:
+                def target_alive():
+                    if process is not None:
+                        return process.poll() is None
+                    return _runner_process_matches(target_pid)
+                try:
+                    os.killpg(target_pid, signal.SIGINT)
+                except (ProcessLookupError, PermissionError, OSError):
+                    pass
+                if action not in ("backup-local", "backup-github", "restore-local", "restore-github"):
+                    def escalate_cancel(pid, job_ref):
+                        # A detached runner survives HTTP-server restarts. Signal its
+                        # process group directly and only escalate while cancellation
+                        # is still requested for this exact job.
+                        for _ in range(32):
+                            if not target_alive(): return
                             with JOBS_LOCK:
                                 still_cancelling = JOBS.get(job_ref, {}).get("cancel_requested", False)
-                            if not still_cancelling:
-                                return
-                            time.sleep(0.5)
-                    threading.Thread(
-                        target=wait_for_backup_restore_shutdown,
-                        args=(process, job_id),
-                        daemon=True,
-                    ).start()
-                else:
-                    def escalate_cancel(proc, job_ref):
-                        # Give ordinary jobs time to stop cleanly before escalating.
-                        for _ in range(32):
-                            if proc.poll() is not None: return
+                            if not still_cancelling: return
                             time.sleep(0.25)
-                        with JOBS_LOCK:
-                            still_cancelling = JOBS.get(job_ref, {}).get("cancel_requested", False)
-                        if not still_cancelling or proc.poll() is not None: return
-                        try: os.killpg(proc.pid,signal.SIGTERM)
-                        except (ProcessLookupError,PermissionError,OSError): return
+                        if not target_alive(): return
+                        try: os.killpg(pid, signal.SIGTERM)
+                        except (ProcessLookupError, PermissionError, OSError): return
                         for _ in range(12):
-                            if proc.poll() is not None: return
+                            if not target_alive(): return
                             time.sleep(0.25)
-                        try: os.killpg(proc.pid,signal.SIGKILL)
-                        except (ProcessLookupError,PermissionError,OSError): pass
-                    threading.Thread(target=escalate_cancel,args=(process,job_id),daemon=True).start()
+                        try: os.killpg(pid, signal.SIGKILL)
+                        except (ProcessLookupError, PermissionError, OSError): pass
+                    threading.Thread(target=escalate_cancel,args=(target_pid,job_id),daemon=True).start()
             if remote_run_id and action=="github-build" and github_repo:
                 threading.Thread(target=lambda:_run_capture(["gh","run","cancel",str(remote_run_id),"--repo",github_repo],timeout=20),daemon=True).start()
             self._json(202,{"cancel_requested":True}); return
