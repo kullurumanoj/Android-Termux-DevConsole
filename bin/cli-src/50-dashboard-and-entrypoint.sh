@@ -1,5 +1,6 @@
 dashboard_api_compatible() {
   local url="$1"
+  # Check the complete dashboard API and UI assets before reusing a running server.
   python3 - "$url" <<'PY' >/dev/null 2>&1
 import json
 import sys
@@ -14,13 +15,14 @@ try:
     if not required.issubset(set(health.get("capabilities", []))):
         raise SystemExit(1)
     for path, expected_type in (
+        ("/", "text/html"),
         ("/studio.css", "text/css"),
         ("/studio.js", "application/javascript"),
     ):
         with opener.open(base + path, timeout=3) as response:
             if response.status != 200 or response.headers.get_content_type() != expected_type:
                 raise SystemExit(1)
-            if not response.read(1):
+            if not response.read().strip():
                 raise SystemExit(1)
 except Exception:
     raise SystemExit(1)
