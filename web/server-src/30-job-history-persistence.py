@@ -322,7 +322,7 @@ def _refresh_restored_runner_job(state_root: Path, job_id: str) -> None:
                 offset += len(chunk)
                 pending += chunk
                 while b"\n" in pending:
-                    line, pending = pending.split(b"\\n", 1)
+                    line, pending = pending.split(b"\n", 1)
                     _publish_job_output(snapshot, line.decode("utf-8", errors="replace"))
                 with JOBS_LOCK:
                     current = JOBS.get(job_id)
