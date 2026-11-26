@@ -732,6 +732,23 @@ class BackupRestoreTests(unittest.TestCase):
 
 
 class RestoreTransactionTests(unittest.TestCase):
+    def test_restore_entry_limit_is_enforced_by_full_preflight_and_metadata_reader(self):
+        with tempfile.TemporaryDirectory() as temp:
+            archive = Path(temp) / "entry-limit.tar.gz"
+            with tarfile.open(archive, "w:gz") as tar:
+                add_required_snapshot_metadata(tar)
+                info = tarfile.TarInfo("home/one.txt")
+                payload = b"x"
+                info.size = len(payload)
+                tar.addfile(info, io.BytesIO(payload))
+
+            with patch.object(backup, "MAX_RESTORE_MEMBERS", 2):
+                with self.assertRaisesRegex(backup.BackupError, "too many archive entries"):
+                    backup._inspect_snapshot_archive(archive)
+                with self.assertRaisesRegex(backup.BackupError, "too many archive entries"):
+                    backup.read_archive_metadata(archive)
+
+
     def _archive(self, target: Path, entries: dict[str, bytes]) -> Path:
         archive = target / "transaction.tar.gz"
         with tarfile.open(archive, "w:gz") as tar:
