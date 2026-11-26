@@ -241,6 +241,15 @@ class ProjectJdkTests(unittest.TestCase):
 
 
 
+    def test_dashboard_jdk_resolution_reports_stale_saved_project_path(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            missing = Path(temporary) / "Android Projects" / "android-devconsole-devconsole"
+            with self.assertRaisesRegex(ValueError, "saved source/build path no longer exists"):
+                dashboard_server._jdk_project_directory(
+                    {"GRADLE_PROJECT_DIR": ""},
+                    {"build_dir": "", "project_dir": str(missing)},
+                )
+
     def test_server_restores_missing_jdk_manager_from_recorded_source_checkout(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

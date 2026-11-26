@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — AGP 9.5 compatibility and Termux JDK discovery
+
+- Recognize Android Gradle Plugin 9.5.x as requiring Gradle 9.6.0 and JDK 17, matching Android Developers compatibility documentation.
+- Bump the JDK helper API to version 4 so an installed version-3 helper is atomically refreshed from the recorded source checkout by the existing self-repair mechanism.
+- Add regression tests for AGP 9.5.2 / Gradle 9.6.0 / Java 17, rejection of Gradle 9.5.0 with AGP 9.5.2, Termux \`$PREFIX/lib/jvm/java-17-openjdk\` discovery, version-3 helper repair, and stale saved project paths.
+- Improve stale-path diagnostics without silently rewriting project profiles or moving project data.
+
 ## Unreleased — Larger encrypted Termux snapshots
 
 - Raise the local restore archive-entry ceiling to 200,000 while retaining a finite resource guard; do not disable archive-entry protection.
