@@ -68,6 +68,57 @@ class ProjectJdkTests(unittest.TestCase):
             project = project_fixture(Path(temporary), "9.4.1")
             self.assertEqual(manager.inspect_project(str(project))["minimum_java"], 17)
 
+    def test_agp_95_uses_gradle_96_and_jdk_17(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = project_fixture(root / "compatible", "9.6.0", "9.5.2")
+            info = manager.inspect_project(str(project))
+            self.assertEqual(info["agp_version"], "9.5.2")
+            self.assertEqual(info["agp_minimum_gradle"], "9.6.0")
+            self.assertEqual(info["minimum_java"], 17)
+            self.assertFalse(info["agp_compatibility_unknown"])
+            self.assertFalse(info["gradle_agp_conflict"])
+            self.assertEqual(info["compatibility_table_max_agp"], "9.5")
+
+            java17 = fake_jdk(root / "jdk", 17)
+            with mock.patch.object(manager, "_candidate_roots", return_value=[java17]):
+                automatic = manager.resolve(str(project), "auto", "")
+            self.assertTrue(automatic["ok"], automatic["error"])
+            self.assertEqual(automatic["selected"]["major"], 17)
+
+            old_wrapper = project_fixture(root / "incompatible", "9.5.0", "9.5.2")
+            with mock.patch.object(manager, "_candidate_roots", return_value=[java17]):
+                rejected = manager.resolve(str(old_wrapper), "auto", "")
+            self.assertFalse(rejected["ok"])
+            self.assertTrue(rejected["project"]["gradle_agp_conflict"])
+            self.assertIn("requires Gradle 9.6.0", " ".join(rejected["project"]["requirements"]))
+
+    def test_termux_lib_jvm_layout_is_discovered_and_health_probed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            prefix = root / "usr"
+            jvm_root = prefix / "lib" / "jvm"
+            jvm_root.mkdir(parents=True)
+            generated = fake_jdk(jvm_root, 17)
+            termux_jdk = jvm_root / "java-17-openjdk"
+            generated.rename(termux_jdk)
+            home = root / "home"
+            home.mkdir()
+
+            with mock.patch.dict(
+                manager.os.environ,
+                {"PREFIX": str(prefix), "JAVA_HOME": "", "HOME": str(home)},
+                clear=False,
+            ):
+                with mock.patch.object(manager.Path, "home", return_value=home):
+                    with mock.patch.object(manager.shutil, "which", return_value=None):
+                        candidates = manager.discover_jdks()
+
+            match = next((item for item in candidates if item["home"] == str(termux_jdk.resolve())), None)
+            self.assertIsNotNone(match, candidates)
+            self.assertTrue(match["healthy"], match["reason"])
+            self.assertEqual(match["major"], 17)
+
     def test_unknown_newer_agp_does_not_inherit_stale_jdk_requirements(self):
         with tempfile.TemporaryDirectory() as temporary:
             project = project_fixture(Path(temporary), "8.8.0", "10.0.0")
@@ -199,7 +250,7 @@ class ProjectJdkTests(unittest.TestCase):
             source_file = source_tools / "jdk_manager.py"
             source_file.write_text(
                 '"""Test JDK helper."""\n'
-                "JDK_MANAGER_API_VERSION = 3\n",
+                "JDK_MANAGER_API_VERSION = 4\n",
                 encoding="utf-8",
             )
             config_root = root / "config"
@@ -217,7 +268,7 @@ class ProjectJdkTests(unittest.TestCase):
             self.assertEqual(repaired, installed_root / "tools" / "jdk_manager.py")
             self.assertEqual(
                 repaired.read_text(encoding="utf-8"),
-                '"""Test JDK helper."""\nJDK_MANAGER_API_VERSION = 3\n',
+                '"""Test JDK helper."""\nJDK_MANAGER_API_VERSION = 4\n',
             )
             self.assertEqual(repaired.stat().st_mode & 0o777, 0o644)
 
@@ -229,7 +280,7 @@ class ProjectJdkTests(unittest.TestCase):
             source_tools.mkdir(parents=True)
             source_file = source_tools / "jdk_manager.py"
             source_file.write_text(
-                '"""Current helper."""\nJDK_MANAGER_API_VERSION = 3\n',
+                '"""Current helper."""\nJDK_MANAGER_API_VERSION = 4\n',
                 encoding="utf-8",
             )
             config_root = root / "config"
@@ -242,7 +293,7 @@ class ProjectJdkTests(unittest.TestCase):
             destination = installed_root / "tools" / "jdk_manager.py"
             destination.parent.mkdir(parents=True)
             destination.write_text(
-                '"""Old helper."""\nJDK_MANAGER_API_VERSION = 1\n',
+                '"""Old helper."""\nJDK_MANAGER_API_VERSION = 3\n',
                 encoding="utf-8",
             )
 
@@ -250,7 +301,7 @@ class ProjectJdkTests(unittest.TestCase):
                 config_root, install_root=installed_root
             )
             self.assertEqual(repaired, destination)
-            self.assertIn("JDK_MANAGER_API_VERSION = 3", destination.read_text(encoding="utf-8"))
+            self.assertIn("JDK_MANAGER_API_VERSION = 4", destination.read_text(encoding="utf-8"))
             self.assertNotIn("Old helper", destination.read_text(encoding="utf-8"))
             self.assertTrue(dashboard_server._jdk_manager_is_current(destination))
 
