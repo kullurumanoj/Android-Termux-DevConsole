@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — Larger encrypted Termux snapshots
+
+- Raise the local restore archive-entry ceiling to 200,000 while retaining a finite resource guard; do not disable archive-entry protection.
+- Add regression coverage proving both full archive preflight and metadata-only inspection enforce the same ceiling. The portable recovery helper inherits the updated source.
+
+
 ## Unreleased — Tab-isolated navigation and build-run recovery
 
 - Persist workflow/tool navigation and the selected project in browser-tab session state. Fresh dashboard launches start at Project/Home instead of reopening a previous Settings/tools screen; same-tab reloads preserve their screen, and active builds still reattach by run ID.
