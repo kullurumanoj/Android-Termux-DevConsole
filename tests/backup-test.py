@@ -733,6 +733,7 @@ class BackupRestoreTests(unittest.TestCase):
 
 class RestoreTransactionTests(unittest.TestCase):
     def test_restore_entry_limit_is_enforced_by_full_preflight_and_metadata_reader(self):
+        self.assertEqual(backup.MAX_RESTORE_MEMBERS, 200_000)
         with tempfile.TemporaryDirectory() as temp:
             archive = Path(temp) / "entry-limit.tar.gz"
             with tarfile.open(archive, "w:gz") as tar:
