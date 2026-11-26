@@ -226,7 +226,7 @@ def _write_profile_values(profile_path: Path, updates: dict[str, str]) -> None:
         raise
 
 
-JDK_MANAGER_API_VERSION = 3
+JDK_MANAGER_API_VERSION = 4
 
 
 def _jdk_manager_is_current(candidate: Path) -> bool:
@@ -474,7 +474,7 @@ def _delete_backup_snapshot(requested_path: str, name: str) -> dict:
 
 
 def _jdk_project_directory(values: dict[str, str], state: dict) -> Path:
-    """Resolve the Android Gradle root from the isolated worktree, then source checkout."""
+    """Resolve the Gradle root from the isolated worktree, then the source checkout."""
     relative = values.get("GRADLE_PROJECT_DIR", "")
     if relative and (
         Path(relative).is_absolute() or "\\" in relative
@@ -482,24 +482,41 @@ def _jdk_project_directory(values: dict[str, str], state: dict) -> Path:
     ):
         raise ValueError("The configured Gradle project directory is unsafe.")
     roots = []
+    missing_roots = []
     for raw in (state.get("build_dir", ""), state.get("project_dir", "")):
         if raw:
             try:
-                root = Path(raw).expanduser().resolve()
-                if root.is_dir() and root not in roots:
+                supplied = Path(raw).expanduser()
+                root = supplied.resolve()
+                if not root.is_dir():
+                    missing_roots.append(str(supplied))
+                    continue
+                if root not in roots:
                     roots.append(root)
             except OSError:
-                continue
+                missing_roots.append(str(raw))
+    checked_candidates = []
     for root in roots:
         candidate = (root / relative).resolve() if relative else root
         try:
             candidate.relative_to(root)
         except ValueError:
             continue
+        checked_candidates.append(str(candidate))
         if candidate.is_dir() and (candidate / "gradlew").is_file() and not (candidate / "gradlew").is_symlink():
             return candidate
-    raise ValueError("The selected project has no usable Gradle wrapper yet. Sync its selected branch first.")
-
+    if not roots:
+        details = (" Missing saved path(s): " + "; ".join(missing_roots[:3])) if missing_roots else ""
+        raise ValueError(
+            "The selected project's saved source/build path no longer exists. "
+            "Open Project settings and correct the source checkout path, or re-import the existing checkout, "
+            "then Sync the selected branch before inspecting Java." + details
+        )
+    details = (" Checked Gradle root(s): " + "; ".join(checked_candidates[:3])) if checked_candidates else ""
+    raise ValueError(
+        "The selected project has no usable Gradle wrapper at its configured project root. "
+        "Check the Gradle project/module directory in Project settings, then Sync the selected branch." + details
+    )
 
 def _inspect_project_jdk(
     values: dict[str, str], state: dict, config_root: Path | None = None
