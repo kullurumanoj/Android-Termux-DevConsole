@@ -50,7 +50,7 @@ ANDROID_DEVCONSOLE_STATE_ROOT="$TMP/state" \
 
 # Exercise a clean install and prove that repeat installs preserve custom profiles.
 mkdir -p "$TMP/termux-home"
-HOME="$TMP/termux-home" XDG_CONFIG_HOME="$TMP/termux-home/.config" PREFIX="$TMP/prefix" bash "$ROOT/install.sh" >/dev/null
+HOME="$TMP/termux-home" XDG_CONFIG_HOME="$TMP/termux-home/.config" PREFIX="$TMP/prefix" DEVCONSOLE_INSTALL_EXAMPLE_PROFILE=1 bash "$ROOT/install.sh" >/dev/null
 PROFILE="$TMP/termux-home/.config/android-devconsole/profiles/localvault.conf"
 [[ -x "$TMP/prefix/bin/android-devconsole" ]]
 [[ -s "$TMP/prefix/share/android-devconsole/web/server.py" ]]
@@ -85,7 +85,7 @@ HOME="$TMP/termux-home" PREFIX="$TMP/prefix" ANDROID_DEVCONSOLE_SOURCE_ONLY=1 \
 [[ -x "$TMP/termux-home/.shortcuts/Android Dev Console" ]]
 [[ "$(stat -c '%a' "$PROFILE")" == 600 ]]
 printf '# preserve-existing-profile\n' >> "$PROFILE"
-HOME="$TMP/termux-home" XDG_CONFIG_HOME="$TMP/termux-home/.config" PREFIX="$TMP/prefix" bash "$ROOT/install.sh" >/dev/null
+HOME="$TMP/termux-home" XDG_CONFIG_HOME="$TMP/termux-home/.config" PREFIX="$TMP/prefix" DEVCONSOLE_INSTALL_EXAMPLE_PROFILE=1 bash "$ROOT/install.sh" >/dev/null
 grep -q '^# preserve-existing-profile$' "$PROFILE"
 
 # A failed mid-transaction upgrade must restore the previous runtime files.
@@ -157,7 +157,7 @@ TEST_PREFIX="$TMP/dashboard-prefix"
 mkdir -p "$TEST_HOME"
 HOME="$TEST_HOME" PREFIX="$TEST_PREFIX" \
   XDG_CONFIG_HOME="$TEST_HOME/.config" XDG_STATE_HOME="$TEST_HOME/.local/state" \
-  bash "$ROOT/install.sh" >/dev/null
+  DEVCONSOLE_INSTALL_EXAMPLE_PROFILE=1 bash "$ROOT/install.sh" >/dev/null
 # Replace only the Termux-specific shebang in this disposable host test installation.
 sed -i '1c#!/usr/bin/env bash' "$TEST_PREFIX/bin/android-devconsole"
 HOME="$TEST_HOME" PREFIX="$TEST_PREFIX" \

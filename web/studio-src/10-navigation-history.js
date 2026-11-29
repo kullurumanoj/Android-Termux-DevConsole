@@ -29,13 +29,20 @@
     const symbol=button.querySelector("use");if(symbol)symbol.setAttribute("href",tools?"#i-arrow-left":"#i-sliders");
    }
   }
+  let handlingPopstate=false;
+  function pushNavHistory(state){
+   if(handlingPopstate||!window.history||typeof window.history.pushState!=="function")return;
+   const hash=state.view==="tools"?"#tools/"+(state.utilityView||"utilityHome"):"#step-"+state.step;
+   if(window.location.hash===hash)return;
+   try{window.history.pushState(state,"",hash);}catch(_){}
+  }
   function showStep(n,focusHeading=true,persistNavigation=true){
    if(hasStartedBuild()&&n<4){recordClientDiagnostic("navigation-blocked","Attempted to leave a workflow after build submission.");n=lastJobPurpose==="build"&&jobDone?5:4;}
    closeAllCustomSelects(false);
    setAppView("workflow");
    setBackupDockScreen(false);
    activeStep=n;
-   if(persistNavigation)persistTabNavigation({view:"workflow",step:n});
+   if(persistNavigation){persistTabNavigation({view:"workflow",step:n});pushNavHistory({view:"workflow",step:n});}
    if(n===5)rememberResultsScreenPreference();
    recordClientDiagnostic("navigation","workflow-step-"+n);
    if(n===4&&executionMode!=="github")loadJdkSettings().catch(error=>{const feedback=$("jdkFeedback");if(feedback)feedback.textContent=error.message;});
@@ -66,18 +73,18 @@
     if(k===workflowPosition)node.setAttribute("aria-current","step");else node.removeAttribute("aria-current");
    });
    scrollWorkspaceToTop();
-   if(n===1)renderProject();if(n===2)loadBranches(false);if(n===4){renderMode();renderExecution();}if(n===5)renderResult();
+   if(n===1)renderProject();if(n===2){loadBranches(false).then(()=>autoFetchBranchesIfStale()).catch(()=>{});}if(n===4){renderMode();renderExecution();}if(n===5)renderResult();
    const heading=document.querySelector("#step"+n+" .heading");
    if(heading&&focusHeading){heading.setAttribute("tabindex","-1");heading.focus({preventScroll:true});}
   }
   function showToolsView(viewId="utilityHome",persistNavigation=true){
-   if(hasStartedBuild()){notify("Workspace tools are locked after a build starts. Continue from the build result.", "warning");showStep(lastJobPurpose==="build"&&jobDone?5:4,false);return;}
+   // Workspace tools remain accessible during builds.
    closeAllCustomSelects(false);
    setAppView("tools");
    recordClientDiagnostic("navigation","workspace-tools-"+viewId);
    const allowedViews=new Set(["utilityHome","guideView","deviceChecksView","historyView","advancedView","backupView"]);
    const target=allowedViews.has(viewId)?viewId:"utilityHome";
-   if(persistNavigation)persistTabNavigation({view:"tools",utilityView:target,step:activeStep});
+   if(persistNavigation){persistTabNavigation({view:"tools",utilityView:target,step:activeStep});pushNavHistory({view:"tools",utilityView:target,step:activeStep});}
    $("studioUpdates").classList.add("hidden");$("studioUpdates").setAttribute("aria-hidden","true");
    closeSourceBranchMenu(false);
    $("workspace-content").classList.add("hidden");$("workspace-content").setAttribute("aria-hidden","true");
@@ -101,7 +108,6 @@
   function openWorkspaceTools(){showToolsView("utilityHome");}
   function friendlyStatus(value){const key=String(value||"").toLowerCase();return ({queued:"Queued",running:"Running",completed:"Completed",failed:"Failed",cancelled:"Cancelled",interrupted:"Interrupted",unknown:"Unknown",prepared:"Ready"})[key]||"Status unavailable";}
   function shortRevision(value){const raw=String(value||"").trim();return raw?raw.slice(0,8):"—";}
-  function technicalField(label,value){const row=document.createElement("div");row.className="technical-field";const title=document.createElement("span");title.className="technical-field-label";title.textContent=label;const content=document.createElement("code");content.className="technical-value";content.textContent=value||"Not configured";row.append(title,content);return row;}
   async function copyText(value){const content=String(value||"");if(!content)throw new Error("There is no path to copy.");if(navigator.clipboard&&navigator.clipboard.writeText){try{await navigator.clipboard.writeText(content);return;}catch(_){}}const field=document.createElement("textarea");field.value=content;field.setAttribute("readonly","");field.style.position="fixed";field.style.opacity="0";field.style.pointerEvents="none";document.body.append(field);field.select();const copied=document.execCommand&&document.execCommand("copy");field.remove();if(!copied)throw new Error("Clipboard access is unavailable. Select the path in Technical details to copy it.");}
   function formatTime(seconds){
   const s=Math.max(0,Number(seconds)||0),m=Math.floor(s/60),r=s%60,h=Math.floor(m/60);
@@ -188,7 +194,7 @@ function formatBytes(bytes){
       const toggle=document.createElement("button");toggle.type="button";toggle.className="btn ghost small";toggle.textContent="View saved log";toggle.setAttribute("aria-expanded","false");
       const copy=document.createElement("button");copy.type="button";copy.className="btn secondary small";copy.textContent="Copy log";
       const pre=document.createElement("pre");pre.className="log hidden";pre.textContent="Loading saved log…";
-      async function loadHistoryLog(){if(historyLog.dataset.loaded==="true")return pre.textContent;const content=await api("/api/jobs/"+job.id+"/log",{raw:true});pre.textContent=content;historyLog.dataset.loaded="true";return content;}
+      async function loadHistoryLog(){if(historyLog.dataset.loaded==="true")return pre.textContent;const content=await api("/api/jobs/"+encodeURIComponent(job.id)+"/log",{raw:true});pre.textContent=content;historyLog.dataset.loaded="true";return content;}
       toggle.addEventListener("click",async()=>{const opening=pre.classList.contains("hidden");pre.classList.toggle("hidden",!opening);toggle.textContent=opening?"Hide saved log":"View saved log";toggle.setAttribute("aria-expanded",opening?"true":"false");if(opening)try{await loadHistoryLog();}catch(error){pre.textContent="Could not load this log: "+error.message;}});
       copy.addEventListener("click",async()=>{try{await copyText(await loadHistoryLog());notify("Build log copied.","success");}catch(error){notify("Could not copy this build log: "+error.message,"error");}});
       controls.append(toggle,copy);historyLog.append(controls,pre);item.append(historyLog);list.append(item);

@@ -313,18 +313,23 @@
    notify("Redacted diagnostics bundle downloaded. Inspect it before sharing.","success");
   }finally{if(button)button.disabled=false;}
  }
+ let confirmQueue=Promise.resolve();
  function confirmAction(message,title="Confirm action",confirmLabel="Continue"){
-  return new Promise(resolve=>{
+  const next=confirmQueue.then(()=>new Promise(resolve=>{
    const dialog=$("confirmDialog");
+   if(!dialog){resolve(false);return;}
    $("confirmTitle").textContent=title;$("confirmMessage").textContent=message;$("confirmAccept").textContent=confirmLabel;
    dialog.addEventListener("close",()=>resolve(dialog.returnValue==="confirm"),{once:true});
+   if(dialog.open)dialog.close("cancel");
    dialog.showModal();
-  });
+  }));
+  confirmQueue=next.catch(()=>{});
+  return next;
  }
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
  const executionLabels={offline:"On this phone · Offline",online:"On this phone · Online",github:"GitHub Actions"};
  let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false,validationOptionProfileSlug="",buildPreferenceProfileSlug="",lastBuildTask="build";
- let branchFetchInProgress=false,branchFetchRequired=true,branchFetchMessage="",branchFetchCompletedAt=0,sourceSyncInProgress=false,forceFreshSync=false;
+ let branchFetchInProgress=false,branchFetchRequired=false,branchFetchMessage="",branchFetchCompletedAt=0,sourceSyncInProgress=false,forceFreshSync=false;
  let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
  // Jobs can overlap while the server queues shared Termux operations.
  const pollingJobs=new Map();
@@ -528,13 +533,20 @@
     const symbol=button.querySelector("use");if(symbol)symbol.setAttribute("href",tools?"#i-arrow-left":"#i-sliders");
    }
   }
+  let handlingPopstate=false;
+  function pushNavHistory(state){
+   if(handlingPopstate||!window.history||typeof window.history.pushState!=="function")return;
+   const hash=state.view==="tools"?"#tools/"+(state.utilityView||"utilityHome"):"#step-"+state.step;
+   if(window.location.hash===hash)return;
+   try{window.history.pushState(state,"",hash);}catch(_){}
+  }
   function showStep(n,focusHeading=true,persistNavigation=true){
    if(hasStartedBuild()&&n<4){recordClientDiagnostic("navigation-blocked","Attempted to leave a workflow after build submission.");n=lastJobPurpose==="build"&&jobDone?5:4;}
    closeAllCustomSelects(false);
    setAppView("workflow");
    setBackupDockScreen(false);
    activeStep=n;
-   if(persistNavigation)persistTabNavigation({view:"workflow",step:n});
+   if(persistNavigation){persistTabNavigation({view:"workflow",step:n});pushNavHistory({view:"workflow",step:n});}
    if(n===5)rememberResultsScreenPreference();
    recordClientDiagnostic("navigation","workflow-step-"+n);
    if(n===4&&executionMode!=="github")loadJdkSettings().catch(error=>{const feedback=$("jdkFeedback");if(feedback)feedback.textContent=error.message;});
@@ -565,18 +577,18 @@
     if(k===workflowPosition)node.setAttribute("aria-current","step");else node.removeAttribute("aria-current");
    });
    scrollWorkspaceToTop();
-   if(n===1)renderProject();if(n===2)loadBranches(false);if(n===4){renderMode();renderExecution();}if(n===5)renderResult();
+   if(n===1)renderProject();if(n===2){loadBranches(false).then(()=>autoFetchBranchesIfStale()).catch(()=>{});}if(n===4){renderMode();renderExecution();}if(n===5)renderResult();
    const heading=document.querySelector("#step"+n+" .heading");
    if(heading&&focusHeading){heading.setAttribute("tabindex","-1");heading.focus({preventScroll:true});}
   }
   function showToolsView(viewId="utilityHome",persistNavigation=true){
-   if(hasStartedBuild()){notify("Workspace tools are locked after a build starts. Continue from the build result.", "warning");showStep(lastJobPurpose==="build"&&jobDone?5:4,false);return;}
+   // Workspace tools remain accessible during builds.
    closeAllCustomSelects(false);
    setAppView("tools");
    recordClientDiagnostic("navigation","workspace-tools-"+viewId);
    const allowedViews=new Set(["utilityHome","guideView","deviceChecksView","historyView","advancedView","backupView"]);
    const target=allowedViews.has(viewId)?viewId:"utilityHome";
-   if(persistNavigation)persistTabNavigation({view:"tools",utilityView:target,step:activeStep});
+   if(persistNavigation){persistTabNavigation({view:"tools",utilityView:target,step:activeStep});pushNavHistory({view:"tools",utilityView:target,step:activeStep});}
    $("studioUpdates").classList.add("hidden");$("studioUpdates").setAttribute("aria-hidden","true");
    closeSourceBranchMenu(false);
    $("workspace-content").classList.add("hidden");$("workspace-content").setAttribute("aria-hidden","true");
@@ -600,7 +612,6 @@
   function openWorkspaceTools(){showToolsView("utilityHome");}
   function friendlyStatus(value){const key=String(value||"").toLowerCase();return ({queued:"Queued",running:"Running",completed:"Completed",failed:"Failed",cancelled:"Cancelled",interrupted:"Interrupted",unknown:"Unknown",prepared:"Ready"})[key]||"Status unavailable";}
   function shortRevision(value){const raw=String(value||"").trim();return raw?raw.slice(0,8):"—";}
-  function technicalField(label,value){const row=document.createElement("div");row.className="technical-field";const title=document.createElement("span");title.className="technical-field-label";title.textContent=label;const content=document.createElement("code");content.className="technical-value";content.textContent=value||"Not configured";row.append(title,content);return row;}
   async function copyText(value){const content=String(value||"");if(!content)throw new Error("There is no path to copy.");if(navigator.clipboard&&navigator.clipboard.writeText){try{await navigator.clipboard.writeText(content);return;}catch(_){}}const field=document.createElement("textarea");field.value=content;field.setAttribute("readonly","");field.style.position="fixed";field.style.opacity="0";field.style.pointerEvents="none";document.body.append(field);field.select();const copied=document.execCommand&&document.execCommand("copy");field.remove();if(!copied)throw new Error("Clipboard access is unavailable. Select the path in Technical details to copy it.");}
   function formatTime(seconds){
   const s=Math.max(0,Number(seconds)||0),m=Math.floor(s/60),r=s%60,h=Math.floor(m/60);
@@ -687,7 +698,7 @@ function formatBytes(bytes){
       const toggle=document.createElement("button");toggle.type="button";toggle.className="btn ghost small";toggle.textContent="View saved log";toggle.setAttribute("aria-expanded","false");
       const copy=document.createElement("button");copy.type="button";copy.className="btn secondary small";copy.textContent="Copy log";
       const pre=document.createElement("pre");pre.className="log hidden";pre.textContent="Loading saved log…";
-      async function loadHistoryLog(){if(historyLog.dataset.loaded==="true")return pre.textContent;const content=await api("/api/jobs/"+job.id+"/log",{raw:true});pre.textContent=content;historyLog.dataset.loaded="true";return content;}
+      async function loadHistoryLog(){if(historyLog.dataset.loaded==="true")return pre.textContent;const content=await api("/api/jobs/"+encodeURIComponent(job.id)+"/log",{raw:true});pre.textContent=content;historyLog.dataset.loaded="true";return content;}
       toggle.addEventListener("click",async()=>{const opening=pre.classList.contains("hidden");pre.classList.toggle("hidden",!opening);toggle.textContent=opening?"Hide saved log":"View saved log";toggle.setAttribute("aria-expanded",opening?"true":"false");if(opening)try{await loadHistoryLog();}catch(error){pre.textContent="Could not load this log: "+error.message;}});
       copy.addEventListener("click",async()=>{try{await copyText(await loadHistoryLog());notify("Build log copied.","success");}catch(error){notify("Could not copy this build log: "+error.message,"error");}});
       controls.append(toggle,copy);historyLog.append(controls,pre);item.append(historyLog);list.append(item);
@@ -807,7 +818,7 @@ function formatBytes(bytes){
     $("progressPanel").classList.add("hidden");
     $("viewResult").disabled=true;$("viewResult").textContent="View result";
     branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;
-    branchFetchRequired=true;branchFetchMessage="";branchFetchCompletedAt=0;sourceSyncInProgress=false;synced=false;
+    branchFetchRequired=false;branchFetchMessage="";branchFetchCompletedAt=0;sourceSyncInProgress=false;synced=false;
    }
    await refreshState();
    feedback.textContent=result.message||("Removed "+projectName+" from DevConsole.");
@@ -941,7 +952,7 @@ function formatBytes(bytes){
    const detectedVersion=(profile.version_name||profile.version_code)?" · defaultConfig version "+[profile.version_name,profile.version_code].filter(Boolean).join(" / "):" · version unknown";
    const flavors=(profile.flavor_candidates||[]).length?" · flavors declared: "+profile.flavor_candidates.join(", "):"";
    const buildTypes=(profile.build_type_candidates||[]).length?" · build types declared: "+profile.build_type_candidates.join(", "):"";
-   estimate.textContent="Static pre-build estimate · module "+(profile.gradle_module_name||"unknown")+" ("+moduleConfidence+"; "+(profile.gradle_module_source||"source not recorded")+") · application ID "+(profile.package||"unknown")+" ("+appConfidence+"; "+(profile.package_source||"source not recorded")+")"+detectedVersion+flavors+buildTypes+". Select the intended flavor/build type manually; dynamic Gradle expressions are not evaluated.";
+   estimate.textContent=(profile.package||"App ID unknown")+(profile.version_name?" · v"+profile.version_name:"")+(profile.version_code?" ("+profile.version_code+")":"")+(profile.gradle_module_name?" · module :"+profile.gradle_module_name:"")+flavors+buildTypes;
    const technicalDetails=document.createElement("details");technicalDetails.className="technical-details project-technical-details";
    const technicalSummary=document.createElement("summary");technicalSummary.textContent="Detected project details";
    const technicalContent=document.createElement("div");technicalContent.className="learn-content";technicalContent.appendChild(estimate);
@@ -985,6 +996,12 @@ function formatBytes(bytes){
    saveRow.append(save);metadataEditor.append(saveRow,feedback);
   summary.append(title,details,meta,technicalDetails,metadataEditor);
   $("profileSelect").value=profile.slug||$("profileSelect").value;syncCustomSelect($("profileSelect"));
+  const quickBtn=$("quickRebuild");
+  if(quickBtn){
+   const canQuick=!!(profile&&profile.slug&&profile.branch&&profile.build_head);
+   quickBtn.classList.toggle("hidden",!canQuick);
+   if(canQuick)quickBtn.textContent="Quick build · "+profile.branch;
+  }
  }async function selectProject(){
   const slug=$("profileSelect").value;if(!slug)throw new Error("Choose a configured project.");
   if(projectSelectionPromise&&projectSelectionSlug===slug)return projectSelectionPromise;
@@ -994,7 +1011,7 @@ function formatBytes(bytes){
   setSelectedProject(slug);
   projectSelectionSlug=slug;
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";jobDone=false;lastBuildStatus="";
-  branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;branchFetchRequired=true;branchFetchMessage="";branchFetchCompletedAt=0;sourceSyncInProgress=false;synced=false;
+  branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;branchFetchRequired=false;branchFetchMessage="";branchFetchCompletedAt=0;sourceSyncInProgress=false;synced=false;
   lastBuildArtifacts=[];lastBuildRemoteUrl="";lastBuildJobId="";
   $("removeProject").disabled=true;$("continue1").disabled=true;
   const selectedOption=$("profileSelect").selectedOptions[0];
@@ -1013,10 +1030,16 @@ function formatBytes(bytes){
   try{return await pending;}
   finally{if(projectSelectionPromise===pending){projectSelectionPromise=null;projectSelectionSlug="";}}
  }
- async function fetchBranches(){
-  branchFetchInProgress=true;branchFetchRequired=true;branchFetchMessage="";
+ function autoFetchBranchesIfStale(){
+  if(branchFetchInProgress||!profile||!profile.slug)return;
+  if(branchFetchCompletedAt&&Date.now()-branchFetchCompletedAt<60000)return;
+  if(navigator.onLine===false)return;
+  fetchBranches(true).catch(()=>{});
+ }
+ async function fetchBranches(silent=false){
+  branchFetchInProgress=true;branchFetchRequired=false;branchFetchMessage="";
   $("fetchBranches").disabled=true;$("fetchBranches").setAttribute("aria-busy","true");
-  $("continue2").disabled=true;$("branchNotice").textContent="";$("branchNotice").classList.add("hidden");
+  if(!silent){$("branchNotice").textContent="";$("branchNotice").classList.add("hidden");}
   try{
    const job=await runJobRequest("/api/branches/fetch",{},"branch-fetch");
    if(job.status!=="completed")throw new Error((job.output||"Branch fetch failed.").slice(-1200));
@@ -1028,8 +1051,14 @@ function formatBytes(bytes){
   }finally{
    branchFetchInProgress=false;$("fetchBranches").disabled=false;$("fetchBranches").removeAttribute("aria-busy");
    renderBranches();
-   if(branchFetchRequired){$("branchNotice").textContent="Remote branch fetch did not complete. Retry Fetch branches before continuing.";$("branchNotice").classList.remove("hidden");$("branchFetchDiagnostic").textContent=branchFetchMessage||"No diagnostic output was returned.";$("branchFetchDetails").classList.remove("hidden");}
-   else $("branchFetchDetails").classList.add("hidden");
+   if(branchFetchMessage){
+    $("branchNotice").textContent=silent?"Offline or remote unreachable — using local branches.":"Could not refresh remote branches. Local branches are still available.";
+    $("branchNotice").classList.remove("hidden");
+    $("branchFetchDiagnostic").textContent=branchFetchMessage;
+    $("branchFetchDetails").classList.remove("hidden");
+   }else{
+    $("branchFetchDetails").classList.add("hidden");
+   }
   }
  }
  async function loadBranches(reload){
@@ -1058,9 +1087,8 @@ function formatBytes(bytes){
  function renderBranches(){
   const title=$("branchRefreshTitle"),copy=title&&title.parentElement?title.parentElement.querySelector(".card-copy"):null;
   if(title&&copy){
-   if(branchFetchInProgress){title.textContent="Refreshing remote branches…";copy.textContent="Fetching the latest remote branches. Continue is unavailable until the refresh succeeds."}
-   else if(branchFetchRequired){title.textContent="First, refresh your branches";copy.textContent="Fetch the latest remote branches for this project. Continue unlocks after the refresh succeeds."}
-   else{title.textContent="Branches refreshed";const when=branchFetchCompletedAt?new Date(branchFetchCompletedAt).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"";copy.textContent=(when?"Last successful refresh at "+when+". ":"")+"Your branch list is ready. Refresh again anytime to check for updates."}
+   if(branchFetchInProgress){title.textContent="Syncing branches…";copy.textContent="Checking remote in the background. You can pick a local branch now."}
+   else{const when=branchFetchCompletedAt?new Date(branchFetchCompletedAt).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"";title.textContent=when?"Updated at "+when:"Local branches ready";copy.textContent="Remote updates happen automatically when online.";}
   }
   const query=$("branchSelect").value.trim().toLowerCase(),list=$("branchList");list.innerHTML="";
   const filtered=branches.filter(b=>b.name.toLowerCase().includes(query)).slice(0,100);
@@ -1078,7 +1106,7 @@ function formatBytes(bytes){
    const right=document.createElement("span");right.className="pill";right.textContent=b.name===profile.branch?"Current target":(b.name===selectedBranch?"Selected":"Select");
    button.append(left,right);button.onclick=()=>{if(selectedBranch!==b.name){synced=false;$("continue3").disabled=true;$("syncState").textContent="Not prepared";$("syncFeedback").textContent="";$("syncFeedback").classList.add("hidden");}selectedBranch=b.name;branchSelectionManual=true;saveBranchWorkflowState();$("branchSelect").value=b.name;renderBranches();};list.append(button);
   });
-  $("continue2").disabled=branchFetchInProgress||branchFetchRequired||!branches.some(b=>b.name===selectedBranch);
+  $("continue2").disabled=!branches.some(b=>b.name===selectedBranch);
   $("branchNotice").textContent="";$("branchNotice").classList.add("hidden");
  }
  function resetBuildProgressForNewRun(){
@@ -1166,7 +1194,7 @@ function formatBytes(bytes){
     let data;
     try{
      const hadConnectionErrors=consecutiveErrors>0;
-     data=await api("/api/jobs/"+jobId);
+     data=await api("/api/jobs/"+encodeURIComponent(jobId));
      if(hadConnectionErrors&&purpose==="build")recordClientDiagnostic("build-connection-restored","job="+jobId+" after "+consecutiveErrors+" failed poll(s)");
      consecutiveErrors=0;
     }
@@ -1222,7 +1250,8 @@ function formatBytes(bytes){
      }
      return job;
     }
-    await new Promise(resolve=>setTimeout(resolve,900));
+    const pollDelay=consecutiveErrors>0?2500:(job.elapsed_seconds>60?2000:job.elapsed_seconds>15?1400:900);
+   await new Promise(resolve=>setTimeout(resolve,pollDelay));
    }
   }catch(error){
    if(purpose==="build"){
@@ -1244,7 +1273,7 @@ function formatBytes(bytes){
   const rememberedId=rememberedBuildJob();
   if(!rememberedId)return false;
   let jobData;
-  try{jobData=(await api("/api/jobs/"+rememberedId)).job;}
+  try{jobData=(await api("/api/jobs/"+encodeURIComponent(rememberedId))).job;}
   catch(error){
    if(error.status===404){forgetBuildJob();lastJobId="";return false;}
    throw error;
@@ -1788,7 +1817,7 @@ function formatBytes(bytes){
  }
  async function cancelBuild(){
   if(!activeJob)return;$("cancelBuild").disabled=true;
-  try{await api("/api/jobs/"+activeJob+"/cancel",{method:"POST",body:"{}"});$("progressTitle").textContent="Cancellation requested…";}
+  try{await api("/api/jobs/"+encodeURIComponent(activeJob)+"/cancel",{method:"POST",body:"{}"});$("progressTitle").textContent="Cancellation requested…";}
   catch(e){$("quietNotice").textContent=e.message;$("cancelBuild").disabled=false;}
  }
  function renderArtifactActions(){
@@ -1995,7 +2024,7 @@ function formatBytes(bytes){
  async function fetchFullLogs(){
   const buildLogId=lastBuildJobId||(lastJobPurpose==="build"?lastJobId:"");
   if(buildLogId){
-   try{return await api("/api/jobs/"+buildLogId+"/log",{raw:true});}
+   try{return await api("/api/jobs/"+encodeURIComponent(buildLogId)+"/log",{raw:true});}
    catch(e){console.warn("Could not retrieve complete saved build log; using visible output.",e);}
   }
   return lastLog||$("resultLog").textContent;
@@ -2003,11 +2032,6 @@ function formatBytes(bytes){
  async function copyLogs(){
   const content=await fetchFullLogs();
   await copyText(content);notify("Logs copied.","success");
- }
- async function downloadLogs(){
-  const content=await fetchFullLogs();
-  const blob=new Blob([content],{type:"text/plain"});
-  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="devconsole-build.log";a.click();URL.revokeObjectURL(url);
  }
  async function shareLogs(){
   const content=await fetchFullLogs();
@@ -2017,7 +2041,7 @@ function formatBytes(bytes){
    else {const blob=new Blob([content],{type:"text/plain"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="devconsole-build.log";a.click();URL.revokeObjectURL(url);}
   }catch(e){if(e.name!=="AbortError")notify(e.message);}
  }
-const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
+const DEVCONSOLE_UPDATE_TRACK = "main";
   function branchCommitDate(value){
    if(value===null||value===undefined||value==="")return null;
    const numeric=typeof value==="number"?value:
@@ -2452,14 +2476,32 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   choose.disabled=false;
   up.onclick=()=>loadBackupFolder(data.parent||"").catch(error=>notify(error.message,"error"));
   const folders=Array.isArray(data.folders)?data.folders:[];
-  if(!folders.length){
-   const empty=document.createElement("p");empty.className="hint";empty.textContent="No subfolders here. You can use this folder or enter a new path on the Backup screen.";list.append(empty);
-  }else{
-   folders.forEach(folder=>{
-    const button=document.createElement("button");button.type="button";button.className="backup-folder-item";button.textContent=folder.name;
-    button.onclick=()=>loadBackupFolder(folder.relative_path).catch(error=>notify(error.message,"error"));
+  const archives=Array.isArray(data.archives)?data.archives:[];
+  const pickingRestore=backupFolderTargetId==="backupLocalPath";
+  if(pickingRestore)choose.disabled=true;
+  if(pickingRestore&&archives.length){
+   archives.forEach(item=>{
+    const button=document.createElement("button");button.type="button";button.className="backup-folder-item backup-archive-item";
+    button.disabled=!item.checksum_present;
+    button.textContent=item.name+" · "+formatBackupSize(item.size_bytes)+(item.checksum_present?"":" (checksum missing)");
+    button.onclick=()=>{
+     $("backupLocalPath").value=item.relative_path;
+     $("backupRestoreFeedback").textContent="Selected backup: "+item.name+". Enter passphrase to restore.";
+     $("backupFolderDialog").close();
+     $("backupRestorePassphrase").focus({preventScroll:true});
+    };
     list.append(button);
    });
+  }
+  folders.forEach(folder=>{
+   const button=document.createElement("button");button.type="button";button.className="backup-folder-item";button.textContent=folder.name+"/";
+   button.onclick=()=>loadBackupFolder(folder.relative_path).catch(error=>notify(error.message,"error"));
+   list.append(button);
+  });
+  if(!folders.length&&(!pickingRestore||!archives.length)){
+   const empty=document.createElement("p");empty.className="hint";
+   empty.textContent=pickingRestore?"No backup archives or subfolders here.":"No subfolders here. Tap Use this folder to save backups here.";
+   list.append(empty);
   }
  }
  async function openBackupFolderPicker(targetInput="backupDestinationPath"){
@@ -2514,7 +2556,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
  function formatBackupDate(value){
   const date=new Date(value);
   if(!Number.isFinite(date.getTime()))return "Date unavailable";
-  return new Intl.DateTimeFormat("en-IN",{
+  return new Intl.DateTimeFormat(undefined,{
    day:"2-digit",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"
   }).format(date);
  }
@@ -2652,7 +2694,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   const button=$(buttonId),isBackup=action.startsWith("backup-");
   const passphrase=isBackup?$("backupPassphrase").value:$("backupRestorePassphrase").value;
   const confirmation=$("backupPassphraseConfirm").value;
-  const repoName=$("backupRepo").value.trim();
+  const repoName=(isBackup?$("backupRepo").value:($("backupRestoreRepo")?$("backupRestoreRepo").value:$("backupRepo").value)).trim();
   const localPath=$("backupLocalPath").value.trim();
   const backupDestination=$("backupDestinationPath").value.trim();
   const effectiveDestination=backupDestination||"~/storage/shared/TermuxPortable";
@@ -2668,10 +2710,12 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   if(action==="backup-local"){
    label="Create encrypted local Termux snapshot";
    inputs=[passphrase,backupDestination,createPortableStudioPreferences()];
+   if($("backupLightweight")&&$("backupLightweight").checked)inputs.push("lightweight");
    confirmationText="Create an encrypted backup in "+effectiveDestination+"? It will stay on this device.";
   }else if(action==="backup-github"){
    label="Create and upload encrypted Termux snapshot";
    inputs=[repoName,passphrase,backupDestination,createPortableStudioPreferences()];
+   if($("backupLightweight")&&$("backupLightweight").checked)inputs.push("lightweight");
    confirmationText="Create an encrypted backup in "+effectiveDestination+" and upload it to a private GitHub repository? Only the encrypted archive is uploaded.";
   }else if(action==="restore-local"){
    label="Restore encrypted local Termux snapshot";
@@ -2687,9 +2731,18 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   }else if(!(await confirmAction(confirmationText,"Confirm encrypted backup","Create backup")))return;
   setBackupButtonsBusy(true);feedback.textContent=label+"…";
   try{
-   await startAction(action,inputs,label,false,"backup");
-   feedback.textContent=label+" completed.";
-   notify(label+" completed.","success");
+   const res=await startAction(action,inputs,label,false,"backup");
+   const outText=String(res&&res.job&&res.job.output||"");
+   if(!isBackup&&outText.includes("[RESTORE_WARNING]")){
+    feedback.textContent="Restore applied files, but toolchain verification reported warnings. Run android-devconsole doctor --toolchain in Termux.";
+    notify("Restore finished with toolchain warnings — check Live output or run doctor --toolchain.","warning");
+   }else if(!isBackup&&outText.includes("[RESTART_REQUIRED]")){
+    feedback.textContent="Restore finished. Restart the server in Termux: android-devconsole --web-stop && android-devconsole --web";
+    notify("Restore complete — restart DevConsole in Termux to load updated files.","warning");
+   }else{
+    feedback.textContent=label+" completed.";
+    notify(label+" completed.","success");
+   }
   }catch(error){
    const cancelled=error&&error.cancelled===true;
    feedback.textContent=label+(cancelled?" cancelled.":" failed: "+error.message);
@@ -2898,6 +2951,44 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
  function enhanceAllSelects(){document.querySelectorAll("select").forEach(enhanceCustomSelect);}
 
  function bind(){
+  const quickBtn=$("quickRebuild");
+  if(quickBtn)quickBtn.onclick=async()=>{
+   try{
+    await selectProject();
+    await loadBranches(false);
+    if(profile&&profile.branch){selectedBranch=profile.branch;synced=!!profile.build_head;}
+    showStep(synced?4:3);
+   }catch(e){notify(e.message,"error");}
+  };
+  document.querySelectorAll(".stepmark").forEach(node=>{
+   node.setAttribute("role","button");node.setAttribute("tabindex","0");
+   const go=()=>{
+    const step=Number(node.dataset.step);
+    if(!step||step===activeStep)return;
+    if(step===5&&!jobDone)return;
+    if(step<=activeStep||(step===2&&profile)||(step===3&&selectedBranch)||(step===4&&synced))showStep(step);
+   };
+   node.addEventListener("click",go);
+   node.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go();}});
+  });
+  const savedRepo=(()=>{try{return localStorage.getItem("devconsole.backupRepo.v1")||"";}catch(_){return "";}})();
+  const repoA=$("backupRepo"),repoB=$("backupRestoreRepo");
+  if(savedRepo){if(repoA&&!repoA.value)repoA.value=savedRepo;if(repoB&&!repoB.value)repoB.value=savedRepo;}
+  const syncRepo=(from,to)=>{
+   const val=from.value.trim();
+   if(to&&to.value!==val)to.value=val;
+   try{localStorage.setItem("devconsole.backupRepo.v1",val);}catch(_){}
+  };
+  if(repoA)repoA.addEventListener("input",()=>syncRepo(repoA,repoB));
+  if(repoB)repoB.addEventListener("input",()=>syncRepo(repoB,repoA));
+  window.addEventListener("popstate",event=>{
+   const st=event.state;if(!st)return;
+   handlingPopstate=true;
+   try{
+    if(st.view==="tools")showToolsView(st.utilityView||"utilityHome",false);
+    else showStep(Number(st.step)||1,true,false);
+   }finally{handlingPopstate=false;}
+  });
   $("workspaceTools").onclick=()=>{if(document.body.dataset.appView==="tools")showStep(activeStep);else openWorkspaceTools();};
   $("toolsHeaderBack").onclick=()=>showStep(activeStep);
   $("openGuideTools").onclick=()=>showToolsView("guideView");
@@ -2943,7 +3034,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   $("githubImportSearch").addEventListener("input",renderGitHubRepositories);
   $("refreshDeviceReadiness").onclick=()=>refreshDeviceReadiness().catch(e=>{$("deviceSetupFeedback").textContent=e.message;});
   $("enableTermuxFileSharing").onclick=enableTermuxFileSharing;
-  $("continue2").onclick=()=>{if(!branchFetchInProgress&&!branchFetchRequired&&branches.some(b=>b.name===selectedBranch))showStep(3);};
+  $("continue2").onclick=()=>{if(branches.some(b=>b.name===selectedBranch))showStep(synced?4:3);};
   $("continue3").onclick=()=>{if(synced&&!sourceSyncInProgress)showStep(4);};
   
   $("viewResult").onclick=()=>{if(!jobDone||!isTerminalJob(lastBuildStatus))return;showStep(5);};
@@ -3077,7 +3168,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
     if(activeJob&&lastJobPurpose==="build"){
      const jobId=activeJob;
      try{
-      const data=await api("/api/jobs/"+jobId),job=data.job;updateJobUi(job,"build");
+      const data=await api("/api/jobs/"+encodeURIComponent(jobId)),job=data.job;updateJobUi(job,"build");
       if(isTerminalJob(job.status)){
        jobDone=true;lastBuildStatus=job.status;lastLog=job.output||lastLog;activeJob=null;rememberBuildJob(jobId);await loadHistory().catch(()=>{});
        renderBuildAvailability();$("viewResult").disabled=false;$("viewResult").textContent="View result";

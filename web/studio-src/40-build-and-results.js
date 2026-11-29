@@ -213,7 +213,7 @@
  }
  async function cancelBuild(){
   if(!activeJob)return;$("cancelBuild").disabled=true;
-  try{await api("/api/jobs/"+activeJob+"/cancel",{method:"POST",body:"{}"});$("progressTitle").textContent="Cancellation requested…";}
+  try{await api("/api/jobs/"+encodeURIComponent(activeJob)+"/cancel",{method:"POST",body:"{}"});$("progressTitle").textContent="Cancellation requested…";}
   catch(e){$("quietNotice").textContent=e.message;$("cancelBuild").disabled=false;}
  }
  function renderArtifactActions(){
@@ -420,7 +420,7 @@
  async function fetchFullLogs(){
   const buildLogId=lastBuildJobId||(lastJobPurpose==="build"?lastJobId:"");
   if(buildLogId){
-   try{return await api("/api/jobs/"+buildLogId+"/log",{raw:true});}
+   try{return await api("/api/jobs/"+encodeURIComponent(buildLogId)+"/log",{raw:true});}
    catch(e){console.warn("Could not retrieve complete saved build log; using visible output.",e);}
   }
   return lastLog||$("resultLog").textContent;
@@ -428,11 +428,6 @@
  async function copyLogs(){
   const content=await fetchFullLogs();
   await copyText(content);notify("Logs copied.","success");
- }
- async function downloadLogs(){
-  const content=await fetchFullLogs();
-  const blob=new Blob([content],{type:"text/plain"});
-  const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="devconsole-build.log";a.click();URL.revokeObjectURL(url);
  }
  async function shareLogs(){
   const content=await fetchFullLogs();

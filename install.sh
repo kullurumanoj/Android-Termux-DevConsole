@@ -192,7 +192,7 @@ if [[ ! -s "$SHARE_DIR/tools/bounded_log.py" || -L "$SHARE_DIR/tools/bounded_log
 fi
 INSTALL_TRANSACTION_ACTIVE=0
 
-if [[ ! -f "$PROFILE_DIR/localvault.conf" ]]; then
+if [[ "${DEVCONSOLE_INSTALL_EXAMPLE_PROFILE:-0}" == "1" && ! -f "$PROFILE_DIR/localvault.conf" ]]; then
   install -m 600 "$ROOT/profiles/localvault.example.conf" "$PROFILE_DIR/localvault.conf"
   echo "Installed example LocalVault profile at $PROFILE_DIR/localvault.conf"
 else

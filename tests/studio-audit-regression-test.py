@@ -30,17 +30,16 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertNotIn("last commit date and short SHA", self.html)
         self.assertNotIn("original checkout and separate build-worktree path", self.html)
         self.assertNotIn("Set <code>GRADLE_VALIDATE_TASKS</code>", self.html)
-        self.assertIn("Studio only shows the settings needed for the selected build", self.html)
+        self.assertIn("backupRestoreRepo", self.html)
 
     def test_branch_refresh_is_prominent_and_required_before_continue(self):
         step = self.html.split('<section class="step-panel hidden" id="step2">', 1)[1].split("</section>", 1)[0]
         self.assertLess(step.index('id="branchRefreshTitle"'), step.index('id="branchSelect"'))
-        self.assertIn("First, refresh your branches", step)
+        self.assertIn("Local branches ready", step)
         self.assertIn('id="branchRefreshTitle"', step)
-        self.assertIn('title.textContent="Branches refreshed"', self.js)
+        self.assertIn("function autoFetchBranchesIfStale()", self.js)
         self.assertIn("branchFetchCompletedAt=Date.now()", self.js)
-        self.assertIn("branchFetchRequired=true;branchFetchMessage=\"\";branchFetchCompletedAt=0", self.js)
-        fetch_logic = self.js[self.js.index("async function fetchBranches()"):self.js.index("async function loadBranches")]
+        fetch_logic = self.js[self.js.index("async function fetchBranches(silent=false)"):self.js.index("async function loadBranches")]
         self.assertIn("branchFetchCompletedAt=Date.now()", fetch_logic)
         self.assertIn("Prepare the selected branch before starting a build", self.js)
         branch_logic = self.js[self.js.index("async function loadBranches"):self.js.index("function renderBranches")]
@@ -50,10 +49,9 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn("sessionStorage.setItem(branchWorkflowStorageKey", self.js)
         self.assertIn("branches.some(b=>b.name===profile.branch)", branch_logic)
         self.assertIn('id="fetchBranches"', step)
-        self.assertIn("Continue unlocks after the refresh succeeds.", step)
-        self.assertIn("let branchFetchInProgress=false,branchFetchRequired=true", self.js)
-        self.assertIn("branchFetchRequired=true;branchFetchMessage=\"\";branchFetchCompletedAt=0;sourceSyncInProgress=false", self.js)
-        self.assertIn("branchFetchInProgress||branchFetchRequired||!branches.some", self.js)
+        self.assertIn("Remote updates happen automatically when online.", step)
+        self.assertIn("let branchFetchInProgress=false,branchFetchRequired=false", self.js)
+        self.assertIn("!branches.some(b=>b.name===selectedBranch)", self.js)
         self.assertIn(".branch-refresh-card{display:grid", self.css)
 
     def test_signing_passwords_clear_in_finally(self):
@@ -82,7 +80,7 @@ class StudioAuditRegressionTests(unittest.TestCase):
     def test_each_top_level_panel_uses_only_one_outer_outline(self):
         import re
         shells = re.findall(r'<main class="panel(?: hidden)?" id="([^"]+)"', self.html)
-        self.assertEqual(shells, ["workspace-content", "utilities-content"])
+        self.assertEqual(shells, ["workspace-content"])
         for shell in shells:
             selector = f"#{shell}.panel::before"
             self.assertIn(selector, self.css)
@@ -92,7 +90,7 @@ class StudioAuditRegressionTests(unittest.TestCase):
 
     def test_glass_layers_have_depth_and_fallback(self):
         self.assertIn("--dc-glass-bg", self.css)
-        self.assertIn("backdrop-filter:blur(22px)", self.css)
+        self.assertNotIn("backdrop-filter:blur(22px)", self.css)
         self.assertIn("inset 0 1px 0", self.css)
         self.assertIn("@supports not ((backdrop-filter:blur(1px))", self.css)
         self.assertIn(':root[data-theme="dark"] .panel', self.css)

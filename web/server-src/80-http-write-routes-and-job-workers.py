@@ -710,7 +710,7 @@
         backup_tag_pattern = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,100}$")
         backup_actions = {"backup-local", "backup-github", "restore-local", "restore-github"}
         if action == "backup-local":
-            valid_length = len(inputs) in (1, 2, 3)
+            valid_length = len(inputs) in (1, 2, 3, 4)
             valid_path = len(inputs) < 2 or len(inputs[1]) <= 2048
             valid_preferences = True
             if len(inputs) == 3:
@@ -722,7 +722,7 @@
             if not valid_length or len(inputs[0]) < 12 or not valid_path or not valid_preferences:
                 self._json(400, {"error":"Use a passphrase of at least 12 characters, an optional shared-storage folder and valid portable Studio preferences."}); return
         if action == "backup-github":
-            valid_length = len(inputs) in (2, 3, 4)
+            valid_length = len(inputs) in (2, 3, 4, 5)
             valid_path = len(inputs) < 3 or len(inputs[2]) <= 2048
             valid_preferences = True
             if len(inputs) == 4:
@@ -801,6 +801,11 @@
         env["ANDROID_DEVCONSOLE_GRADLE_MODE"]=network_mode
         if action in ("backup-local", "backup-github", "restore-local", "restore-github"):
             env["ANDROID_DEVCONSOLE_PROGRESS_PROTOCOL"] = "1"
+            if action in ("backup-local", "backup-github"):
+                lines = input_blob.splitlines()
+                if lines and lines[-1] == "lightweight":
+                    env["ANDROID_DEVCONSOLE_BACKUP_LIGHTWEIGHT"] = "1"
+                    input_blob = "".join(line + "\n" for line in lines[:-1])
         if action in ("build", "validate", "release"):
             # Some Termux SDK tools are static ET_EXEC binaries. The default
             # termux-exec system-linker interception rejects them with

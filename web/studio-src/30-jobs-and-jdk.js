@@ -83,7 +83,7 @@
     let data;
     try{
      const hadConnectionErrors=consecutiveErrors>0;
-     data=await api("/api/jobs/"+jobId);
+     data=await api("/api/jobs/"+encodeURIComponent(jobId));
      if(hadConnectionErrors&&purpose==="build")recordClientDiagnostic("build-connection-restored","job="+jobId+" after "+consecutiveErrors+" failed poll(s)");
      consecutiveErrors=0;
     }
@@ -139,7 +139,8 @@
      }
      return job;
     }
-    await new Promise(resolve=>setTimeout(resolve,900));
+    const pollDelay=consecutiveErrors>0?2500:(job.elapsed_seconds>60?2000:job.elapsed_seconds>15?1400:900);
+   await new Promise(resolve=>setTimeout(resolve,pollDelay));
    }
   }catch(error){
    if(purpose==="build"){
@@ -161,7 +162,7 @@
   const rememberedId=rememberedBuildJob();
   if(!rememberedId)return false;
   let jobData;
-  try{jobData=(await api("/api/jobs/"+rememberedId)).job;}
+  try{jobData=(await api("/api/jobs/"+encodeURIComponent(rememberedId))).job;}
   catch(error){
    if(error.status===404){forgetBuildJob();lastJobId="";return false;}
    throw error;

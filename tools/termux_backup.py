@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import threading
 import time
 import tempfile
 import zipfile
@@ -916,6 +917,48 @@ def read_passphrase(from_stdin: bool, confirm: bool = False) -> str:
     return password
 
 
+def _run_gpg_with_progress(
+    command: list[str],
+    password: str,
+    target_path: Path,
+    expected_bytes: int,
+    start_pct: int,
+    end_pct: int,
+    phase_label: str,
+) -> tuple[int, str]:
+    done = threading.Event()
+
+    def _watch() -> None:
+        last_pct = start_pct
+        while not done.wait(0.4):
+            if expected_bytes > 0 and target_path.exists():
+                try:
+                    written = target_path.stat().st_size
+                    ratio = min(1.0, written / max(1, expected_bytes))
+                    pct = start_pct + int((end_pct - start_pct) * ratio)
+                    if pct > last_pct:
+                        last_pct = pct
+                        emit_progress(pct, phase_label)
+                except OSError:
+                    pass
+
+    watcher = threading.Thread(target=_watch, daemon=True)
+    watcher.start()
+    try:
+        result = subprocess.run(
+            command,
+            input=(password + "\n").encode("utf-8"),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+    finally:
+        done.set()
+        watcher.join(timeout=1.0)
+    detail = result.stderr.decode("utf-8", errors="replace").strip() if result.stderr else ""
+    return result.returncode, detail
+
+
 def encrypt_archive(plain: Path, encrypted: Path, password: str) -> None:
     require_tools("gpg")
     say("Encrypting the snapshot with GPG AES-256…")
@@ -924,12 +967,11 @@ def encrypt_archive(plain: Path, encrypted: Path, password: str) -> None:
         "--passphrase-fd", "0", "--symmetric", "--cipher-algo", "AES256",
         "--s2k-digest-algo", "SHA512", "--output", str(encrypted), str(plain),
     ]
-    result = subprocess.run(
-        command, input=(password + "\n").encode("utf-8"),
-        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=False,
+    expected = plain.stat().st_size if plain.exists() else 0
+    rc, detail = _run_gpg_with_progress(
+        command, password, encrypted, expected, 80, 92, "Encrypting the backup snapshot"
     )
-    if result.returncode != 0:
-        detail = result.stderr.decode("utf-8", errors="replace").strip()
+    if rc != 0:
         encrypted.unlink(missing_ok=True)
         raise BackupError("GPG encryption failed. " + detail[-700:])
     os.chmod(encrypted, 0o600)
@@ -1439,13 +1481,12 @@ def decrypt_archive(encrypted: Path, plain: Path, password: str) -> None:
         "gpg", "--batch", "--yes", "--no-tty", "--pinentry-mode", "loopback",
         "--passphrase-fd", "0", "--decrypt", "--output", str(plain), str(encrypted),
     ]
-    result = subprocess.run(
-        command, input=(password + "\n").encode("utf-8"),
-        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=False,
+    expected = encrypted.stat().st_size if encrypted.exists() else 0
+    rc, detail = _run_gpg_with_progress(
+        command, password, plain, expected, 8, 13, "Decrypting the backup snapshot"
     )
-    if result.returncode != 0:
+    if rc != 0:
         plain.unlink(missing_ok=True)
-        detail = result.stderr.decode("utf-8", errors="replace").strip()
         if "libgcrypt is too old" in detail.lower():
             raise BackupError(
                 "GnuPG cannot decrypt because the installed libgcrypt library is older than the "
@@ -3457,18 +3498,33 @@ def restore_decrypted_archive(encrypted: Path, checksum: Path, password: str) ->
         say("Saved Java alternatives were not selected; the existing Java selection was retained.")
     if not devconsole_installed:
         say("DevConsole was not installed automatically. Resolve the GitHub/source-checkout message above, then run bash install.sh from the cloned repository.")
-    if doctor_status:
-        say("RESTORE FILE TRANSACTION COMMITTED, BUT POST-RESTORE TOOLCHAIN VERIFICATION FAILED. Review doctor failures; package-manager and installer side effects are not globally reversible.")
-    else:
-        say("Android toolchain verification passed.")
+    post_warnings = []
+    if skipped:
+        post_warnings.append(f"{len(skipped)} saved package(s) unavailable: {', '.join(skipped[:8])}")
+    if native_tool_problems:
+        post_warnings.extend(native_tool_problems[:4])
+    if gradle_problems:
+        post_warnings.append(f"{len(gradle_problems)} Gradle distribution verification warning(s)")
+    if not devconsole_installed:
+        post_warnings.append("DevConsole installer did not complete automatically")
     if devconsole_installed:
-        say("DevConsole is installed. After closing and reopening Termux, run: android-devconsole --web")
+        say("[RESTART_REQUIRED] DevConsole files were updated on disk. Restart the dashboard server in Termux: android-devconsole --web-stop && android-devconsole --web")
         say("For a later toolchain check, run: android-devconsole doctor --toolchain")
     else:
         say("After the source checkout is installed, run: android-devconsole --web")
     say("The Termux Android app, Termux add-ons, Android Studio and other Android APK apps are not part of this archive.")
     say("Disposable Gradle dependency caches, daemon state, build outputs and temporary files were intentionally excluded.")
-    emit_progress(100, "Restore operation finished")
+    if doctor_status:
+        summary_msg = (
+            "Restore files were applied, but post-restore toolchain verification failed"
+            + (f" ({'; '.join(post_warnings[:3])})" if post_warnings else "")
+            + ". Run `android-devconsole doctor --toolchain` in Termux to inspect and repair."
+        )
+        say("[RESTORE_WARNING] RESTORE FILE TRANSACTION COMMITTED, BUT POST-RESTORE TOOLCHAIN VERIFICATION FAILED. " + summary_msg)
+        emit_progress(100, "Restore finished with toolchain warnings")
+    else:
+        say("Android toolchain verification passed.")
+        emit_progress(100, "Restore completed and verified")
 
 
 def backup_command(
@@ -3478,6 +3534,8 @@ def backup_command(
     include_dev_environment: bool = True,
     destination_path: str | Path | None = None,
 ) -> None:
+    if os.environ.get("ANDROID_DEVCONSOLE_BACKUP_LIGHTWEIGHT") == "1":
+        include_dev_environment = False
     archive, checksum = create_snapshot(password, include_dev_environment, destination_path)
     if kind == "local":
         say("Local-only backup complete. No GitHub request was made.")

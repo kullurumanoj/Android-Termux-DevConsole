@@ -1,4 +1,4 @@
-const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
+const DEVCONSOLE_UPDATE_TRACK = "main";
   function branchCommitDate(value){
    if(value===null||value===undefined||value==="")return null;
    const numeric=typeof value==="number"?value:
@@ -433,14 +433,32 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   choose.disabled=false;
   up.onclick=()=>loadBackupFolder(data.parent||"").catch(error=>notify(error.message,"error"));
   const folders=Array.isArray(data.folders)?data.folders:[];
-  if(!folders.length){
-   const empty=document.createElement("p");empty.className="hint";empty.textContent="No subfolders here. You can use this folder or enter a new path on the Backup screen.";list.append(empty);
-  }else{
-   folders.forEach(folder=>{
-    const button=document.createElement("button");button.type="button";button.className="backup-folder-item";button.textContent=folder.name;
-    button.onclick=()=>loadBackupFolder(folder.relative_path).catch(error=>notify(error.message,"error"));
+  const archives=Array.isArray(data.archives)?data.archives:[];
+  const pickingRestore=backupFolderTargetId==="backupLocalPath";
+  if(pickingRestore)choose.disabled=true;
+  if(pickingRestore&&archives.length){
+   archives.forEach(item=>{
+    const button=document.createElement("button");button.type="button";button.className="backup-folder-item backup-archive-item";
+    button.disabled=!item.checksum_present;
+    button.textContent=item.name+" · "+formatBackupSize(item.size_bytes)+(item.checksum_present?"":" (checksum missing)");
+    button.onclick=()=>{
+     $("backupLocalPath").value=item.relative_path;
+     $("backupRestoreFeedback").textContent="Selected backup: "+item.name+". Enter passphrase to restore.";
+     $("backupFolderDialog").close();
+     $("backupRestorePassphrase").focus({preventScroll:true});
+    };
     list.append(button);
    });
+  }
+  folders.forEach(folder=>{
+   const button=document.createElement("button");button.type="button";button.className="backup-folder-item";button.textContent=folder.name+"/";
+   button.onclick=()=>loadBackupFolder(folder.relative_path).catch(error=>notify(error.message,"error"));
+   list.append(button);
+  });
+  if(!folders.length&&(!pickingRestore||!archives.length)){
+   const empty=document.createElement("p");empty.className="hint";
+   empty.textContent=pickingRestore?"No backup archives or subfolders here.":"No subfolders here. Tap Use this folder to save backups here.";
+   list.append(empty);
   }
  }
  async function openBackupFolderPicker(targetInput="backupDestinationPath"){
@@ -495,7 +513,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
  function formatBackupDate(value){
   const date=new Date(value);
   if(!Number.isFinite(date.getTime()))return "Date unavailable";
-  return new Intl.DateTimeFormat("en-IN",{
+  return new Intl.DateTimeFormat(undefined,{
    day:"2-digit",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"
   }).format(date);
  }
@@ -633,7 +651,7 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   const button=$(buttonId),isBackup=action.startsWith("backup-");
   const passphrase=isBackup?$("backupPassphrase").value:$("backupRestorePassphrase").value;
   const confirmation=$("backupPassphraseConfirm").value;
-  const repoName=$("backupRepo").value.trim();
+  const repoName=(isBackup?$("backupRepo").value:($("backupRestoreRepo")?$("backupRestoreRepo").value:$("backupRepo").value)).trim();
   const localPath=$("backupLocalPath").value.trim();
   const backupDestination=$("backupDestinationPath").value.trim();
   const effectiveDestination=backupDestination||"~/storage/shared/TermuxPortable";
@@ -649,10 +667,12 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   if(action==="backup-local"){
    label="Create encrypted local Termux snapshot";
    inputs=[passphrase,backupDestination,createPortableStudioPreferences()];
+   if($("backupLightweight")&&$("backupLightweight").checked)inputs.push("lightweight");
    confirmationText="Create an encrypted backup in "+effectiveDestination+"? It will stay on this device.";
   }else if(action==="backup-github"){
    label="Create and upload encrypted Termux snapshot";
    inputs=[repoName,passphrase,backupDestination,createPortableStudioPreferences()];
+   if($("backupLightweight")&&$("backupLightweight").checked)inputs.push("lightweight");
    confirmationText="Create an encrypted backup in "+effectiveDestination+" and upload it to a private GitHub repository? Only the encrypted archive is uploaded.";
   }else if(action==="restore-local"){
    label="Restore encrypted local Termux snapshot";
@@ -668,9 +688,18 @@ const DEVCONSOLE_UPDATE_TRACK = "security-hardening/phase-1-to-6";
   }else if(!(await confirmAction(confirmationText,"Confirm encrypted backup","Create backup")))return;
   setBackupButtonsBusy(true);feedback.textContent=label+"…";
   try{
-   await startAction(action,inputs,label,false,"backup");
-   feedback.textContent=label+" completed.";
-   notify(label+" completed.","success");
+   const res=await startAction(action,inputs,label,false,"backup");
+   const outText=String(res&&res.job&&res.job.output||"");
+   if(!isBackup&&outText.includes("[RESTORE_WARNING]")){
+    feedback.textContent="Restore applied files, but toolchain verification reported warnings. Run android-devconsole doctor --toolchain in Termux.";
+    notify("Restore finished with toolchain warnings — check Live output or run doctor --toolchain.","warning");
+   }else if(!isBackup&&outText.includes("[RESTART_REQUIRED]")){
+    feedback.textContent="Restore finished. Restart the server in Termux: android-devconsole --web-stop && android-devconsole --web";
+    notify("Restore complete — restart DevConsole in Termux to load updated files.","warning");
+   }else{
+    feedback.textContent=label+" completed.";
+    notify(label+" completed.","success");
+   }
   }catch(error){
    const cancelled=error&&error.cancelled===true;
    feedback.textContent=label+(cancelled?" cancelled.":" failed: "+error.message);

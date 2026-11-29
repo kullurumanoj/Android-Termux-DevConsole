@@ -338,25 +338,42 @@ def _backup_shared_directory(relative_path: str = "") -> dict:
         raise ValueError("The selected folder must remain inside Android shared storage.") from exc
 
     folders = []
+    archives = []
     try:
         for child in current.iterdir():
-            if child.name.startswith(".") or child.is_symlink() or not child.is_dir():
+            if child.name.startswith(".") or child.is_symlink():
                 continue
             try:
                 resolved = child.resolve(strict=True)
                 resolved.relative_to(shared)
             except (OSError, ValueError):
                 continue
-            folders.append({"name": child.name, "relative_path": "/".join(parts + [child.name])})
+            if child.is_dir():
+                folders.append({"name": child.name, "relative_path": "/".join(parts + [child.name])})
+            elif child.is_file() and child.name.endswith(".tar.gz.gpg"):
+                try:
+                    stat = resolved.stat()
+                except OSError:
+                    continue
+                checksum_path = resolved.with_name(resolved.name + ".sha256")
+                archives.append({
+                    "name": child.name,
+                    "relative_path": "/".join(parts + [child.name]),
+                    "size_bytes": stat.st_size,
+                    "created_at": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
+                    "checksum_present": checksum_path.is_file() and not checksum_path.is_symlink(),
+                })
     except OSError as exc:
         raise PermissionError("Termux could not list this folder. Check shared-storage permission.") from exc
     folders.sort(key=lambda item: item["name"].casefold())
+    archives.sort(key=lambda item: item["created_at"], reverse=True)
     return {
         "path": str(current),
         "relative_path": "/".join(parts),
         "parent": "/".join(parts[:-1]) if parts else None,
         "is_root": not parts,
         "folders": folders[:250],
+        "archives": archives[:100],
     }
 
 

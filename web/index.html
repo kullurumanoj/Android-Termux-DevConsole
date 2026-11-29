@@ -110,20 +110,18 @@
  
  <div class="notice project-safety-note"><svg class="icon small" aria-hidden="true"><use href="#i-shield"></use></svg><span><strong>Your original project stays untouched.</strong> Builds use a separate copy.</span></div>
  
- <div class="navrow"><span class="pill"><span class="dot"></span> Local workspace</span><button class="btn" id="continue1">Continue</button></div>
+ <div class="navrow"><button class="btn secondary hidden" id="quickRebuild" type="button">Quick build</button><button class="btn" id="continue1">Continue</button></div>
 </section>
 <section class="step-panel hidden" id="step2">
  <div class="kicker">Step 2 of 5 · Branch</div><h1 class="heading">Choose a branch</h1>
  <p class="lead">Search your available local and remote branches, then choose the branch to build.</p>
- <p class="hint">Continue unlocks after the refresh succeeds.</p>
  <div class="card branch-refresh-card" role="group" aria-labelledby="branchRefreshTitle">
-  <div class="branch-refresh-copy"><strong id="branchRefreshTitle">First, refresh your branches</strong><p class="card-copy">Fetch the latest remote branches. Requires internet.</p></div>
+  <div class="branch-refresh-copy"><strong id="branchRefreshTitle">Local branches ready</strong><p class="card-copy">Remote updates happen automatically when online.</p></div>
   <button class="btn block" id="fetchBranches" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-refresh"></use></svg>Refresh branches</button>
  </div>
  <label class="section-label" for="branchSelect">Find a branch</label>
  <input id="branchSelect" type="search" placeholder="Search branch names…" autocomplete="off" list="branchOptions"><datalist id="branchOptions"></datalist>
  <div class="branch-list" id="branchList"><div class="card-copy">Loading branches…</div></div>
- <aside class="inline-guidance" id="branchLearnMore"><div class="inline-guidance-copy"><p>Refreshing fetches the latest branch names from the configured remote. It does not switch branches or modify your original source checkout.</p></div></aside>
  <div class="notice hidden" id="branchNotice" aria-live="polite"></div>
   <div class="diagnostic-panel hidden" id="branchFetchDetails"><div class="diagnostic-log-head"><div class="diagnostic-label">Fetch output</div><button class="btn ghost small" id="copyBranchFetchLog" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy log</button></div><pre class="log" id="branchFetchDiagnostic">No fetch details.</pre></div>
  <div class="navrow"><button class="btn secondary" data-back="1">Back</button><button class="btn" id="continue2" disabled>Continue</button></div>
@@ -142,7 +140,6 @@
 <section class="step-panel hidden" id="step4">
  <div class="kicker">Step 4 of 5 · Build</div><h1 class="heading">Build your app</h1>
  <p class="lead">Choose where to build and what to create.</p>
- <p class="hint">Studio only shows the settings needed for the selected build.</p>
   <div class="mode-grid">
   <label class="mode-choice" id="modeOffline"><input type="radio" name="executionMode" value="offline"><span><strong>On this phone · Offline</strong><small>Uses dependencies already downloaded</small></span></label>
   <label class="mode-choice selected" id="modeOnline"><input type="radio" name="executionMode" value="online" checked><span><strong>On this phone · Online</strong><small>Can download missing dependencies</small></span></label>
@@ -301,7 +298,7 @@
 </section>
 </main>
 
-<main class="panel hidden" id="utilities-content" tabindex="-1" aria-label="Workspace tools">
+<div class="panel hidden" role="region" id="utilities-content" tabindex="-1" aria-label="Workspace tools">
  <div class="utility-mode-bar" id="utilityModeBar">
   <div class="utility-mode-copy"><span class="utility-mode-tag">WORKSPACE</span><span class="utility-mode-note">Setup, activity and maintenance</span></div>
   <button class="btn secondary small" id="toolsHeaderBack" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-arrow-left"></use></svg>Back to workflow</button>
@@ -312,7 +309,7 @@
   <div class="utility-options">
    <button class="utility-option" id="openGuideTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-book-open"></use></svg></span><span><strong>How to use Studio</strong><small>Quick start guide.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
    <button class="utility-option" id="openDeviceTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-shield"></use></svg></span><span><strong>Device readiness</strong><small>Check this phone.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
-   <button class="utility-option" id="openHistoryTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-history"></use></svg></span><span><strong>Recent builds</strong><small>Past builds and logs.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
+   <button class="utility-option" id="openHistoryTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-history"></use></svg></span><span><strong>Build history</strong><small>Past builds and logs.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
    <button class="utility-option" id="openAdvancedTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-sliders"></use></svg></span><span><strong>Advanced settings</strong><small>GitHub and concurrency settings.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
    <button class="utility-option" id="openBackupTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-backup"></use></svg></span><span><strong>Backup &amp; Restore</strong><small>Save or restore your Termux data.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
    <button class="utility-option" id="runDevConsoleTests" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-terminal"></use></svg></span><span><strong>DevConsole verification</strong><small>Run local checks.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
@@ -342,6 +339,7 @@
     <input class="field" id="backupPassphrase" type="password" autocomplete="new-password" placeholder="At least 12 characters">
     <label class="section-label" for="backupPassphraseConfirm">Confirm passphrase</label>
     <input class="field" id="backupPassphraseConfirm" type="password" autocomplete="new-password" placeholder="Re-enter passphrase">
+    <label class="check-row"><input id="backupLightweight" type="checkbox"><span><strong>Lightweight backup</strong><small>Skip Android SDK &amp; Gradle distributions (much faster &amp; smaller)</small></span></label>
     <div class="actions backup-primary-actions">
      <button class="btn secondary" id="backupLocalButton" type="button">Create local backup</button>
      <button class="btn green" id="backupGithubButton" type="button">Back up to GitHub</button>
@@ -362,6 +360,8 @@
      <input class="field" id="backupLocalPath" type="text" placeholder="Choose Restore from Saved backups, or enter an exact archive path" autocomplete="off" spellcheck="false">
      <button class="btn secondary" id="chooseRestoreFolder" type="button">Browse</button>
     </div>
+    <label class="section-label" for="backupRestoreRepo">Private GitHub repository <span class="optional-label">For GitHub restore</span></label>
+    <input class="field" id="backupRestoreRepo" type="text" placeholder="your-account/termux-devconsole-backups" autocomplete="off" spellcheck="false">
     <label class="section-label" for="backupGithubTag">GitHub release tag <span class="optional-label">Optional</span></label>
     <input class="field" id="backupGithubTag" type="text" placeholder="Blank uses the latest backup" autocomplete="off" spellcheck="false">
     <label class="section-label" for="backupRestorePassphrase">Passphrase</label>
@@ -421,7 +421,7 @@
    <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
   </section>
 <section class="utility-view hidden" id="deviceChecksView">
-  <div class="kicker">Setup</div><h1 class="heading" tabindex="-1">Pre-build checks</h1>
+  <div class="kicker">Setup</div><h1 class="heading" tabindex="-1">Device readiness</h1>
   <p class="lead">Check that this phone is ready to build and install.</p>
   <section class="card" id="deviceSetupCard">
   <div class="row"><div><div class="card-title">Device readiness</div><p class="card-copy" id="deviceSetupSummary">Checking Termux tools and permissions…</p></div><button class="btn secondary small" id="refreshDeviceReadiness">Recheck</button></div>
@@ -482,7 +482,7 @@
   </details>
   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
  </section>
-</main>
+</div>
 <p class="footer">Runs locally on this phone. Keep signing keys private.</p>
 </div>
 
@@ -507,8 +507,8 @@
 </section>
 <div class="toast-region" id="toastRegion" role="region" aria-label="Notifications" aria-live="polite" aria-atomic="false"></div>
 <dialog class="modal backup-folder-dialog" id="backupFolderDialog" aria-labelledby="backupFolderTitle">
- <h3 id="backupFolderTitle">Choose a backup folder</h3>
- <p class="card-copy">Choose a folder in shared storage.</p>
+ <h3 id="backupFolderTitle">Choose backup or folder</h3>
+ <p class="card-copy">Select a backup archive or folder in shared storage.</p>
  <div class="backup-folder-location">
   <span id="backupFolderCurrentPath">Loading shared storage…</span>
   <button class="btn ghost small" id="backupFolderUp" type="button" disabled>Up one level</button>

@@ -313,18 +313,23 @@
    notify("Redacted diagnostics bundle downloaded. Inspect it before sharing.","success");
   }finally{if(button)button.disabled=false;}
  }
+ let confirmQueue=Promise.resolve();
  function confirmAction(message,title="Confirm action",confirmLabel="Continue"){
-  return new Promise(resolve=>{
+  const next=confirmQueue.then(()=>new Promise(resolve=>{
    const dialog=$("confirmDialog");
+   if(!dialog){resolve(false);return;}
    $("confirmTitle").textContent=title;$("confirmMessage").textContent=message;$("confirmAccept").textContent=confirmLabel;
    dialog.addEventListener("close",()=>resolve(dialog.returnValue==="confirm"),{once:true});
+   if(dialog.open)dialog.close("cancel");
    dialog.showModal();
-  });
+  }));
+  confirmQueue=next.catch(()=>{});
+  return next;
  }
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
  const executionLabels={offline:"On this phone · Offline",online:"On this phone · Online",github:"GitHub Actions"};
  let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false,validationOptionProfileSlug="",buildPreferenceProfileSlug="",lastBuildTask="build";
- let branchFetchInProgress=false,branchFetchRequired=true,branchFetchMessage="",branchFetchCompletedAt=0,sourceSyncInProgress=false,forceFreshSync=false;
+ let branchFetchInProgress=false,branchFetchRequired=false,branchFetchMessage="",branchFetchCompletedAt=0,sourceSyncInProgress=false,forceFreshSync=false;
  let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
  // Jobs can overlap while the server queues shared Termux operations.
  const pollingJobs=new Map();

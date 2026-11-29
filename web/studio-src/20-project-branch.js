@@ -76,7 +76,7 @@
     $("progressPanel").classList.add("hidden");
     $("viewResult").disabled=true;$("viewResult").textContent="View result";
     branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;
-    branchFetchRequired=true;branchFetchMessage="";branchFetchCompletedAt=0;sourceSyncInProgress=false;synced=false;
+    branchFetchRequired=false;branchFetchMessage="";branchFetchCompletedAt=0;sourceSyncInProgress=false;synced=false;
    }
    await refreshState();
    feedback.textContent=result.message||("Removed "+projectName+" from DevConsole.");
@@ -210,7 +210,7 @@
    const detectedVersion=(profile.version_name||profile.version_code)?" · defaultConfig version "+[profile.version_name,profile.version_code].filter(Boolean).join(" / "):" · version unknown";
    const flavors=(profile.flavor_candidates||[]).length?" · flavors declared: "+profile.flavor_candidates.join(", "):"";
    const buildTypes=(profile.build_type_candidates||[]).length?" · build types declared: "+profile.build_type_candidates.join(", "):"";
-   estimate.textContent="Static pre-build estimate · module "+(profile.gradle_module_name||"unknown")+" ("+moduleConfidence+"; "+(profile.gradle_module_source||"source not recorded")+") · application ID "+(profile.package||"unknown")+" ("+appConfidence+"; "+(profile.package_source||"source not recorded")+")"+detectedVersion+flavors+buildTypes+". Select the intended flavor/build type manually; dynamic Gradle expressions are not evaluated.";
+   estimate.textContent=(profile.package||"App ID unknown")+(profile.version_name?" · v"+profile.version_name:"")+(profile.version_code?" ("+profile.version_code+")":"")+(profile.gradle_module_name?" · module :"+profile.gradle_module_name:"")+flavors+buildTypes;
    const technicalDetails=document.createElement("details");technicalDetails.className="technical-details project-technical-details";
    const technicalSummary=document.createElement("summary");technicalSummary.textContent="Detected project details";
    const technicalContent=document.createElement("div");technicalContent.className="learn-content";technicalContent.appendChild(estimate);
@@ -254,6 +254,12 @@
    saveRow.append(save);metadataEditor.append(saveRow,feedback);
   summary.append(title,details,meta,technicalDetails,metadataEditor);
   $("profileSelect").value=profile.slug||$("profileSelect").value;syncCustomSelect($("profileSelect"));
+  const quickBtn=$("quickRebuild");
+  if(quickBtn){
+   const canQuick=!!(profile&&profile.slug&&profile.branch&&profile.build_head);
+   quickBtn.classList.toggle("hidden",!canQuick);
+   if(canQuick)quickBtn.textContent="Quick build · "+profile.branch;
+  }
  }async function selectProject(){
   const slug=$("profileSelect").value;if(!slug)throw new Error("Choose a configured project.");
   if(projectSelectionPromise&&projectSelectionSlug===slug)return projectSelectionPromise;
@@ -263,7 +269,7 @@
   setSelectedProject(slug);
   projectSelectionSlug=slug;
   activeJob=null;lastJobId="";lastLog="";lastJobPurpose="";jobDone=false;lastBuildStatus="";
-  branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;branchFetchRequired=true;branchFetchMessage="";branchFetchCompletedAt=0;sourceSyncInProgress=false;synced=false;
+  branches=[];selectedBranch="";branchSelectionManual=false;branchFetchInProgress=false;branchFetchRequired=false;branchFetchMessage="";branchFetchCompletedAt=0;sourceSyncInProgress=false;synced=false;
   lastBuildArtifacts=[];lastBuildRemoteUrl="";lastBuildJobId="";
   $("removeProject").disabled=true;$("continue1").disabled=true;
   const selectedOption=$("profileSelect").selectedOptions[0];
@@ -282,10 +288,16 @@
   try{return await pending;}
   finally{if(projectSelectionPromise===pending){projectSelectionPromise=null;projectSelectionSlug="";}}
  }
- async function fetchBranches(){
-  branchFetchInProgress=true;branchFetchRequired=true;branchFetchMessage="";
+ function autoFetchBranchesIfStale(){
+  if(branchFetchInProgress||!profile||!profile.slug)return;
+  if(branchFetchCompletedAt&&Date.now()-branchFetchCompletedAt<60000)return;
+  if(navigator.onLine===false)return;
+  fetchBranches(true).catch(()=>{});
+ }
+ async function fetchBranches(silent=false){
+  branchFetchInProgress=true;branchFetchRequired=false;branchFetchMessage="";
   $("fetchBranches").disabled=true;$("fetchBranches").setAttribute("aria-busy","true");
-  $("continue2").disabled=true;$("branchNotice").textContent="";$("branchNotice").classList.add("hidden");
+  if(!silent){$("branchNotice").textContent="";$("branchNotice").classList.add("hidden");}
   try{
    const job=await runJobRequest("/api/branches/fetch",{},"branch-fetch");
    if(job.status!=="completed")throw new Error((job.output||"Branch fetch failed.").slice(-1200));
@@ -297,8 +309,14 @@
   }finally{
    branchFetchInProgress=false;$("fetchBranches").disabled=false;$("fetchBranches").removeAttribute("aria-busy");
    renderBranches();
-   if(branchFetchRequired){$("branchNotice").textContent="Remote branch fetch did not complete. Retry Fetch branches before continuing.";$("branchNotice").classList.remove("hidden");$("branchFetchDiagnostic").textContent=branchFetchMessage||"No diagnostic output was returned.";$("branchFetchDetails").classList.remove("hidden");}
-   else $("branchFetchDetails").classList.add("hidden");
+   if(branchFetchMessage){
+    $("branchNotice").textContent=silent?"Offline or remote unreachable — using local branches.":"Could not refresh remote branches. Local branches are still available.";
+    $("branchNotice").classList.remove("hidden");
+    $("branchFetchDiagnostic").textContent=branchFetchMessage;
+    $("branchFetchDetails").classList.remove("hidden");
+   }else{
+    $("branchFetchDetails").classList.add("hidden");
+   }
   }
  }
  async function loadBranches(reload){
@@ -327,9 +345,8 @@
  function renderBranches(){
   const title=$("branchRefreshTitle"),copy=title&&title.parentElement?title.parentElement.querySelector(".card-copy"):null;
   if(title&&copy){
-   if(branchFetchInProgress){title.textContent="Refreshing remote branches…";copy.textContent="Fetching the latest remote branches. Continue is unavailable until the refresh succeeds."}
-   else if(branchFetchRequired){title.textContent="First, refresh your branches";copy.textContent="Fetch the latest remote branches for this project. Continue unlocks after the refresh succeeds."}
-   else{title.textContent="Branches refreshed";const when=branchFetchCompletedAt?new Date(branchFetchCompletedAt).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"";copy.textContent=(when?"Last successful refresh at "+when+". ":"")+"Your branch list is ready. Refresh again anytime to check for updates."}
+   if(branchFetchInProgress){title.textContent="Syncing branches…";copy.textContent="Checking remote in the background. You can pick a local branch now."}
+   else{const when=branchFetchCompletedAt?new Date(branchFetchCompletedAt).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"";title.textContent=when?"Updated at "+when:"Local branches ready";copy.textContent="Remote updates happen automatically when online.";}
   }
   const query=$("branchSelect").value.trim().toLowerCase(),list=$("branchList");list.innerHTML="";
   const filtered=branches.filter(b=>b.name.toLowerCase().includes(query)).slice(0,100);
@@ -347,6 +364,6 @@
    const right=document.createElement("span");right.className="pill";right.textContent=b.name===profile.branch?"Current target":(b.name===selectedBranch?"Selected":"Select");
    button.append(left,right);button.onclick=()=>{if(selectedBranch!==b.name){synced=false;$("continue3").disabled=true;$("syncState").textContent="Not prepared";$("syncFeedback").textContent="";$("syncFeedback").classList.add("hidden");}selectedBranch=b.name;branchSelectionManual=true;saveBranchWorkflowState();$("branchSelect").value=b.name;renderBranches();};list.append(button);
   });
-  $("continue2").disabled=branchFetchInProgress||branchFetchRequired||!branches.some(b=>b.name===selectedBranch);
+  $("continue2").disabled=!branches.some(b=>b.name===selectedBranch);
   $("branchNotice").textContent="";$("branchNotice").classList.add("hidden");
  }

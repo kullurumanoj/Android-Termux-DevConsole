@@ -1,4 +1,42 @@
  function bind(){
+  const quickBtn=$("quickRebuild");
+  if(quickBtn)quickBtn.onclick=async()=>{
+   try{
+    await selectProject();
+    await loadBranches(false);
+    if(profile&&profile.branch){selectedBranch=profile.branch;synced=!!profile.build_head;}
+    showStep(synced?4:3);
+   }catch(e){notify(e.message,"error");}
+  };
+  document.querySelectorAll(".stepmark").forEach(node=>{
+   node.setAttribute("role","button");node.setAttribute("tabindex","0");
+   const go=()=>{
+    const step=Number(node.dataset.step);
+    if(!step||step===activeStep)return;
+    if(step===5&&!jobDone)return;
+    if(step<=activeStep||(step===2&&profile)||(step===3&&selectedBranch)||(step===4&&synced))showStep(step);
+   };
+   node.addEventListener("click",go);
+   node.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go();}});
+  });
+  const savedRepo=(()=>{try{return localStorage.getItem("devconsole.backupRepo.v1")||"";}catch(_){return "";}})();
+  const repoA=$("backupRepo"),repoB=$("backupRestoreRepo");
+  if(savedRepo){if(repoA&&!repoA.value)repoA.value=savedRepo;if(repoB&&!repoB.value)repoB.value=savedRepo;}
+  const syncRepo=(from,to)=>{
+   const val=from.value.trim();
+   if(to&&to.value!==val)to.value=val;
+   try{localStorage.setItem("devconsole.backupRepo.v1",val);}catch(_){}
+  };
+  if(repoA)repoA.addEventListener("input",()=>syncRepo(repoA,repoB));
+  if(repoB)repoB.addEventListener("input",()=>syncRepo(repoB,repoA));
+  window.addEventListener("popstate",event=>{
+   const st=event.state;if(!st)return;
+   handlingPopstate=true;
+   try{
+    if(st.view==="tools")showToolsView(st.utilityView||"utilityHome",false);
+    else showStep(Number(st.step)||1,true,false);
+   }finally{handlingPopstate=false;}
+  });
   $("workspaceTools").onclick=()=>{if(document.body.dataset.appView==="tools")showStep(activeStep);else openWorkspaceTools();};
   $("toolsHeaderBack").onclick=()=>showStep(activeStep);
   $("openGuideTools").onclick=()=>showToolsView("guideView");
@@ -44,7 +82,7 @@
   $("githubImportSearch").addEventListener("input",renderGitHubRepositories);
   $("refreshDeviceReadiness").onclick=()=>refreshDeviceReadiness().catch(e=>{$("deviceSetupFeedback").textContent=e.message;});
   $("enableTermuxFileSharing").onclick=enableTermuxFileSharing;
-  $("continue2").onclick=()=>{if(!branchFetchInProgress&&!branchFetchRequired&&branches.some(b=>b.name===selectedBranch))showStep(3);};
+  $("continue2").onclick=()=>{if(branches.some(b=>b.name===selectedBranch))showStep(synced?4:3);};
   $("continue3").onclick=()=>{if(synced&&!sourceSyncInProgress)showStep(4);};
   
   $("viewResult").onclick=()=>{if(!jobDone||!isTerminalJob(lastBuildStatus))return;showStep(5);};
@@ -178,7 +216,7 @@
     if(activeJob&&lastJobPurpose==="build"){
      const jobId=activeJob;
      try{
-      const data=await api("/api/jobs/"+jobId),job=data.job;updateJobUi(job,"build");
+      const data=await api("/api/jobs/"+encodeURIComponent(jobId)),job=data.job;updateJobUi(job,"build");
       if(isTerminalJob(job.status)){
        jobDone=true;lastBuildStatus=job.status;lastLog=job.output||lastLog;activeJob=null;rememberBuildJob(jobId);await loadHistory().catch(()=>{});
        renderBuildAvailability();$("viewResult").disabled=false;$("viewResult").textContent="View result";

@@ -71,7 +71,7 @@ for disclosure in expected_disclosures:
 for removed in ("projectLearnMore", "syncLearnMore", "modeLearnMore", "buildLearnMore"):
     if 'id="' + removed + '"' in HTML:
         raise SystemExit("Routine guidance should remain visible, not expandable: " + removed)
-for visible in ("branchLearnMore", "releaseLearnMore", "artifactLearnMore", "deviceLearnMore", "historyLearnMore"):
+for visible in ("releaseLearnMore", "artifactLearnMore", "deviceLearnMore", "historyLearnMore"):
     if '<aside class="inline-guidance" id="' + visible + '"' not in HTML:
         raise SystemExit("Expected visible inline guidance: " + visible)
 intentional_project_disclosures = (
@@ -143,7 +143,7 @@ if "localStorage" in resume_storage:
 restore_function = RUNTIME[RUNTIME.index("async function restoreBuildProgress"):RUNTIME.index("function updateJobUi")]
 if 'api("/api/jobs")' in restore_function:
     raise SystemExit("Build recovery must not enumerate server-wide jobs owned by other tabs.")
-if 'api("/api/jobs/"+rememberedId)' not in restore_function or "rememberedBuildJob()" not in restore_function:
+if 'api("/api/jobs/"+encodeURIComponent(rememberedId))' not in restore_function or "rememberedBuildJob()" not in restore_function:
     raise SystemExit("Build recovery must fetch only the job ID remembered by this tab.")
 backup_restore_function = RUNTIME[
     RUNTIME.index("async function restoreBackupProgress"):
