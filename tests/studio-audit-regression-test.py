@@ -44,6 +44,19 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn("Prepare the selected branch before starting a build", self.js)
         branch_logic = self.js[self.js.index("async function loadBranches"):self.js.index("function renderBranches")]
         self.assertIn("profile.build_head", branch_logic)
+        self.assertIn("function selectedBranchRevision()", self.js)
+        self.assertIn("function isSelectedBranchPrepared()", self.js)
+        self.assertIn("actualHead===expectedHead", self.js)
+        self.assertIn("synced=!forceFreshSync&&isSelectedBranchPrepared()", branch_logic)
+        self.assertIn('"Update available"', branch_logic)
+        quick_rebuild = self.bindings[self.bindings.index('if(quickBtn)quickBtn.onclick'):self.bindings.index('document.querySelectorAll(".stepmark")')]
+        self.assertIn("await fetchBranches(true)", quick_rebuild)
+        self.assertIn("synced=isSelectedBranchPrepared()", quick_rebuild)
+        prepare_source = self.jobs[self.jobs.index("async function prepareSource()"):self.jobs.index("function projectHasMissingJdkToolchain")]
+        self.assertIn("await loadBranches(true)", prepare_source)
+        self.assertIn("synced=isSelectedBranchPrepared()", prepare_source)
+        self.assertIn("The selected branch has advanced since its build worktree was prepared", self.server)
+        self.assertIn('state.get("build_head")!=current_branch_head', self.server)
         self.assertIn("devconsole.branchWorkflowState.v1", self.js)
         self.assertIn("saveBranchWorkflowState()", self.js)
         self.assertIn("sessionStorage.setItem(branchWorkflowStorageKey", self.js)
