@@ -1071,6 +1071,41 @@ function formatBytes(bytes){
   const actualHead=profile&&typeof profile.build_head==="string"?profile.build_head.toLowerCase():"";
   return !!(profile&&profile.branch===selectedBranch&&expectedHead&&actualHead&&actualHead===expectedHead);
  }
+ async function ensureLatestBranches(requireRemote=false){
+  if(branchFetchInProgress){
+   await new Promise(resolve=>{
+    const waitForFetch=()=>branchFetchInProgress?setTimeout(waitForFetch,100):resolve();
+    waitForFetch();
+   });
+   if(branchFetchMessage&&requireRemote)throw new Error(branchFetchMessage);
+   const previousError=branchFetchMessage;
+   await loadBranches(true);
+   if(previousError){
+    branchFetchMessage=previousError;
+    $("branchNotice").textContent="Remote refresh unavailable. Using the last fetched branch references.";
+    $("branchNotice").classList.remove("hidden");
+    $("branchFetchDiagnostic").textContent=previousError;
+    $("branchFetchDetails").classList.remove("hidden");
+   }
+   return;
+  }
+  if(navigator.onLine===false){
+   await loadBranches(true);
+   if(requireRemote)throw new Error("Remote branch verification is unavailable while offline. Choose Local Offline to use the last synchronized revision.");
+   return;
+  }
+  try{
+   await fetchBranches(true);
+  }catch(error){
+   if(requireRemote)throw error;
+   await loadBranches(true);
+   branchFetchMessage=error.message;
+   $("branchNotice").textContent="Remote refresh unavailable. Using the last fetched branch references.";
+   $("branchNotice").classList.remove("hidden");
+   $("branchFetchDiagnostic").textContent=error.message;
+   $("branchFetchDetails").classList.remove("hidden");
+  }
+ }
  async function loadBranches(reload){
   if(!profile)return;
   try{
@@ -1766,8 +1801,12 @@ function formatBytes(bytes){
   buildRetryRequested=false;
   buildSubmitting=true;renderBuildAvailability();
   try{
-   if(!synced||!selectedBranch||!profile||profile.branch!==selectedBranch)throw new Error("Prepare the selected branch before starting a build. Return to Prepare and sync this branch.");
    const task=$("buildKind").value,workflow=$("workflowSelect").value;
+   await ensureLatestBranches(executionMode!=="offline");
+   if(!synced||!selectedBranch||!profile||profile.branch!==selectedBranch){
+    if(profile&&selectedBranch)showStep(3);
+    throw new Error("The selected branch has changed or its worktree is not prepared. Return to Prepare and sync this branch before building.");
+   }
    await ensureProjectTrust(task);
    const localSigningConsent=task==="release"&&executionMode!=="github"&&profile&&profile.signing_mode==="local";
    if(localSigningConsent){
@@ -2973,20 +3012,7 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
    try{
     await selectProject();
     if(profile&&profile.branch){selectedBranch=profile.branch;branchSelectionManual=true;saveBranchWorkflowState();}
-    if(branchFetchInProgress){
-     await new Promise(resolve=>{
-      const waitForFetch=()=>branchFetchInProgress?setTimeout(waitForFetch,100):resolve();
-      waitForFetch();
-     });
-     if(branchFetchMessage&&navigator.onLine!==false)throw new Error(branchFetchMessage);
-     if(branchFetchMessage)await loadBranches(true);
-    }else if(navigator.onLine!==false){
-     await fetchBranches(true);
-    }else{
-     // Offline Quick Build can use the last fetched remote-tracking SHA, but
-     // still requires the same exact worktree/revision match as online builds.
-     await loadBranches(true);
-    }
+    await ensureLatestBranches(executionMode!=="offline");
     synced=isSelectedBranchPrepared();
     showStep(synced?4:3);
    }catch(e){notify(e.message,"error");}
@@ -3213,12 +3239,12 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
       await restoreBuildProgress();
      }
     }else await restoreBuildProgress();
-    if(activeStep===2)await loadBranches(false);
+    if(activeStep===2)await ensureLatestBranches(executionMode!=="offline");
     if(activeStep===4)renderExecution();
    }catch(e){notify("Refresh failed: "+e.message);}
    finally{
     workspaceRefreshInProgress=false;button.disabled=false;button.removeAttribute("aria-busy");
-    button.title="Refresh project state, build status and recent builds";
+    button.title="Refresh project and branch state, build status and recent builds";
    }
   };
   $("checkUpdates").onclick=()=>checkUpdates(true);$("applyUpdate").onclick=applyUpdate;
