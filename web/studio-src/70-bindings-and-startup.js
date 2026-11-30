@@ -236,7 +236,7 @@
    }catch(e){notify("Refresh failed: "+e.message);}
    finally{
     workspaceRefreshInProgress=false;button.disabled=false;button.removeAttribute("aria-busy");
-    button.title="Refresh project state, build status and recent builds";
+    button.title="Refresh project and branch state, build status and recent builds";
    }
   };
   $("checkUpdates").onclick=()=>checkUpdates(true);$("applyUpdate").onclick=applyUpdate;
