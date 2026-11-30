@@ -269,7 +269,10 @@
   try{
    const job=await runJobRequest("/api/branches/sync",{branch:selectedBranch},"source");
    if(job.status!=="completed")throw new Error((job.output||"Source synchronization failed.").slice(-1200));
-   await refreshState();synced=profile.branch===selectedBranch&&!!profile.build_head;
+   await refreshState();
+   forceFreshSync=false;
+   await loadBranches(true);
+   synced=isSelectedBranchPrepared();
    $("syncBranch").textContent=selectedBranch;$("syncProject").textContent=profile.name;
    $("syncState").textContent=synced?"Ready":"Not ready";
    $("sourceHead").textContent=shortRevision(profile.source_head||profile.source_commit);$("worktreeHead").textContent=shortRevision(profile.build_head||profile.build_commit);
