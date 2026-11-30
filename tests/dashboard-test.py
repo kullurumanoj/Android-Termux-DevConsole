@@ -853,8 +853,48 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
             assert "not trusted" in trust_error.get("error", "").lower()
 
         accepted_test_trust = accept_project_trust(base, token, "test")
-        assert accepted_test_trust.get("branch") == "feature/workspace-test"
-        assert accepted_test_trust.get("commit") == feature_sha
+        # A refreshed remote branch must invalidate an older build worktree, and
+        # Sync must fetch again so a push between Refresh and Prepare is not missed.
+        remote_writer = tmp / "remote-writer"
+        run(["git", "clone", str(bare), str(remote_writer)])
+        run(["git", "config", "user.name", "DevConsole Remote Writer"], cwd=remote_writer)
+        run(["git", "config", "user.email", "remote-writer@example.invalid"], cwd=remote_writer)
+        run(["git", "switch", "--track", "-c", "feature/workspace-test", "origin/feature/workspace-test"], cwd=remote_writer)
+        (remote_writer / "README.md").write_text("feature branch advanced once\\n", encoding="utf-8")
+        run(["git", "commit", "-am", "Advance feature branch once"], cwd=remote_writer)
+        run(["git", "push", "origin", "HEAD:feature/workspace-test"], cwd=remote_writer)
+        first_remote_sha = run(["git", "rev-parse", "HEAD"], cwd=remote_writer).stdout.strip()
+        refresh_job_id = request(base, token, "/api/branches/fetch", {}, "POST")["job_id"]
+        refresh_job = wait_job(base, token, refresh_job_id, timeout=15)
+        assert refresh_job["status"] == "completed", refresh_job["output"]
+        refreshed_branches = request(base, token, "/api/branches")["branches"]
+        refreshed_feature = next(item for item in refreshed_branches if item["name"] == "feature/workspace-test")
+        assert refreshed_feature["sha"] == first_remote_sha
+        stale_state = request(base, token, "/api/state")["profile"]
+        assert stale_state["build_head"] == feature_sha
+        try:
+            request(base, token, "/api/build", {
+                "task": "build", "mode": "offline", "branch": "feature/workspace-test", "inputs": []
+            }, "POST")
+            raise AssertionError("a build was allowed from a stale branch worktree after branch refresh")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+            stale_build_error = json.loads(exc.read().decode("utf-8"))
+            assert "advanced since its build worktree was prepared" in stale_build_error.get("error", "")
+        (remote_writer / "README.md").write_text("feature branch advanced twice\\n", encoding="utf-8")
+        run(["git", "commit", "-am", "Advance feature branch again"], cwd=remote_writer)
+        run(["git", "push", "origin", "HEAD:feature/workspace-test"], cwd=remote_writer)
+        latest_remote_sha = run(["git", "rev-parse", "HEAD"], cwd=remote_writer).stdout.strip()
+        sync_latest_id = request(base, token, "/api/branches/sync", {
+            "branch": "feature/workspace-test"
+        }, "POST")["job_id"]
+        sync_latest = wait_job(base, token, sync_latest_id, timeout=15)
+        assert sync_latest["status"] == "completed", sync_latest["output"]
+        latest_state = request(base, token, "/api/state")["profile"]
+        assert latest_state["build_head"] == latest_remote_sha
+        assert (Path(latest_state["build_dir"]) / "README.md").read_text(encoding="utf-8") == "feature branch advanced twice\\n"
+        latest_trust = accept_project_trust(base, token, "test")
+        assert latest_trust.get("commit") == latest_remote_sha
 
         # Gradle mode is propagated to the CLI, and invalid modes are rejected.
         try:
