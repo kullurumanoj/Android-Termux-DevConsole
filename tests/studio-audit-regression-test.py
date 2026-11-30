@@ -56,7 +56,9 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn("async function ensureLatestBranches(requireRemote=false)", self.js)
         refresh_handler = self.bindings[self.bindings.index('$("refresh").onclick'):self.bindings.index('$("checkUpdates").onclick')]
         self.assertIn('if(activeStep===2)await ensureLatestBranches(executionMode!=="offline")', refresh_handler)
-        start_build = self.build[self.build.index("async function startBuild"):self.build.index("function renderBuildAvailability")]
+        start_build_start = self.build.index("async function startBuild")
+        start_build_end = self.build.index("async function cancelBuild", start_build_start)
+        start_build = self.build[start_build_start:start_build_end]
         self.assertIn('await ensureLatestBranches(executionMode!=="offline")', start_build)
         prepare_source = self.jobs[self.jobs.index("async function prepareSource()"):self.jobs.index("function projectHasMissingJdkToolchain")]
         self.assertIn("await loadBranches(true)", prepare_source)
