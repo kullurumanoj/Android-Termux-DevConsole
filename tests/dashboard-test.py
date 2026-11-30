@@ -892,7 +892,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert sync_latest["status"] == "completed", sync_latest["output"]
         latest_state = request(base, token, "/api/state")["profile"]
         assert latest_state["build_head"] == latest_remote_sha
-        assert (Path(latest_state["build_dir"]) / "README.md").read_text(encoding="utf-8") == "feature branch advanced twice\\n"
+        assert (Path(latest_state["build_dir"]) / "README.md").read_text(encoding="utf-8") == "feature branch advanced twice\n"
         latest_trust = accept_project_trust(base, token, "test")
         assert latest_trust.get("commit") == latest_remote_sha
 
