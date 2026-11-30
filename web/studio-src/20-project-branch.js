@@ -319,6 +319,16 @@
    }
   }
  }
+ function selectedBranchRevision(){
+  const selected=branches.find(item=>item.name===selectedBranch);
+  const revision=selected&&typeof selected.sha==="string"?selected.sha.toLowerCase():"";
+  return /^[0-9a-f]{40}$/.test(revision)?revision:"";
+ }
+ function isSelectedBranchPrepared(){
+  const expectedHead=selectedBranchRevision();
+  const actualHead=profile&&typeof profile.build_head==="string"?profile.build_head.toLowerCase():"";
+  return !!(profile&&profile.branch===selectedBranch&&expectedHead&&actualHead&&actualHead===expectedHead);
+ }
  async function loadBranches(reload){
   if(!profile)return;
   try{
@@ -335,8 +345,10 @@
    $("branchSelect").value=selectedBranch;
    const datalist=$("branchOptions");datalist.innerHTML="";
    branches.forEach(b=>{const opt=document.createElement("option");opt.value=b.name;datalist.appendChild(opt);});
-   synced=!forceFreshSync&&!!(profile&&profile.branch===selectedBranch&&profile.build_head);
-   $("syncState").textContent=synced?"Ready":"Not prepared";
+   synced=!forceFreshSync&&isSelectedBranchPrepared();
+   const selectedRevision=selectedBranchRevision();
+   const updateAvailable=!!(profile&&profile.branch===selectedBranch&&profile.build_head&&selectedRevision&&profile.build_head.toLowerCase()!==selectedRevision);
+   $("syncState").textContent=synced?"Ready":updateAvailable?"Update available":"Not prepared";
    $("continue3").disabled=!synced;
    renderBranches();
    $("branchNotice").textContent="";$("branchNotice").classList.add("hidden");
@@ -361,7 +373,9 @@
    if(timestamp){updated.dateTime=timestamp.toISOString();updated.title="Commit timestamp (UTC): "+timestamp.toISOString();}
    updated.textContent=branchUpdatedLabel(b.last_commit_at);
    meta.append(document.createTextNode((b.remote?"Remote branch":"Local only")+" · "),updated);left.append(name,meta);
-   const right=document.createElement("span");right.className="pill";right.textContent=b.name===profile.branch?"Current target":(b.name===selectedBranch?"Selected":"Select");
+   const right=document.createElement("span");right.className="pill";
+   const branchNeedsUpdate=!!(profile&&b.name===profile.branch&&profile.build_head&&typeof b.sha==="string"&&b.sha.toLowerCase()!==profile.build_head.toLowerCase());
+   right.textContent=branchNeedsUpdate?"Update available":(b.name===profile.branch?"Current target":(b.name===selectedBranch?"Selected":"Select"));
    button.append(left,right);button.onclick=()=>{if(selectedBranch!==b.name){synced=false;$("continue3").disabled=true;$("syncState").textContent="Not prepared";$("syncFeedback").textContent="";$("syncFeedback").classList.add("hidden");}selectedBranch=b.name;branchSelectionManual=true;saveBranchWorkflowState();$("branchSelect").value=b.name;renderBranches();};list.append(button);
   });
   $("continue2").disabled=!branches.some(b=>b.name===selectedBranch);
