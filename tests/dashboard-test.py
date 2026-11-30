@@ -853,6 +853,8 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
             assert "not trusted" in trust_error.get("error", "").lower()
 
         accepted_test_trust = accept_project_trust(base, token, "test")
+        assert accepted_test_trust.get("branch") == "feature/workspace-test"
+        assert accepted_test_trust.get("commit") == feature_sha
         # A refreshed remote branch must invalidate an older build worktree, and
         # Sync must fetch again so a push between Refresh and Prepare is not missed.
         remote_writer = tmp / "remote-writer"
