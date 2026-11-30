@@ -329,6 +329,33 @@
   const actualHead=profile&&typeof profile.build_head==="string"?profile.build_head.toLowerCase():"";
   return !!(profile&&profile.branch===selectedBranch&&expectedHead&&actualHead&&actualHead===expectedHead);
  }
+ async function ensureLatestBranches(requireRemote=false){
+  if(branchFetchInProgress){
+   await new Promise(resolve=>{
+    const waitForFetch=()=>branchFetchInProgress?setTimeout(waitForFetch,100):resolve();
+    waitForFetch();
+   });
+   if(branchFetchMessage&&requireRemote)throw new Error(branchFetchMessage);
+   await loadBranches(true);
+   return;
+  }
+  if(navigator.onLine===false){
+   await loadBranches(true);
+   if(requireRemote)throw new Error("Remote branch verification is unavailable while offline. Choose Local Offline to use the last synchronized revision.");
+   return;
+  }
+  try{
+   await fetchBranches(true);
+  }catch(error){
+   if(requireRemote)throw error;
+   await loadBranches(true);
+   branchFetchMessage=error.message;
+   $("branchNotice").textContent="Remote refresh unavailable. Using the last fetched branch references.";
+   $("branchNotice").classList.remove("hidden");
+   $("branchFetchDiagnostic").textContent=error.message;
+   $("branchFetchDetails").classList.remove("hidden");
+  }
+ }
  async function loadBranches(reload){
   if(!profile)return;
   try{
