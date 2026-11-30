@@ -336,7 +336,15 @@
     waitForFetch();
    });
    if(branchFetchMessage&&requireRemote)throw new Error(branchFetchMessage);
+   const previousError=branchFetchMessage;
    await loadBranches(true);
+   if(previousError){
+    branchFetchMessage=previousError;
+    $("branchNotice").textContent="Remote refresh unavailable. Using the last fetched branch references.";
+    $("branchNotice").classList.remove("hidden");
+    $("branchFetchDiagnostic").textContent=previousError;
+    $("branchFetchDetails").classList.remove("hidden");
+   }
    return;
   }
   if(navigator.onLine===false){
