@@ -145,8 +145,12 @@
   buildRetryRequested=false;
   buildSubmitting=true;renderBuildAvailability();
   try{
-   if(!synced||!selectedBranch||!profile||profile.branch!==selectedBranch)throw new Error("Prepare the selected branch before starting a build. Return to Prepare and sync this branch.");
    const task=$("buildKind").value,workflow=$("workflowSelect").value;
+   await ensureLatestBranches(executionMode!=="offline");
+   if(!synced||!selectedBranch||!profile||profile.branch!==selectedBranch){
+    if(profile&&selectedBranch)showStep(3);
+    throw new Error("The selected branch has changed or its worktree is not prepared. Return to Prepare and sync this branch before building.");
+   }
    await ensureProjectTrust(task);
    const localSigningConsent=task==="release"&&executionMode!=="github"&&profile&&profile.signing_mode==="local";
    if(localSigningConsent){
