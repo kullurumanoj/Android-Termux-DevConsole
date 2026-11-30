@@ -4,20 +4,7 @@
    try{
     await selectProject();
     if(profile&&profile.branch){selectedBranch=profile.branch;branchSelectionManual=true;saveBranchWorkflowState();}
-    if(branchFetchInProgress){
-     await new Promise(resolve=>{
-      const waitForFetch=()=>branchFetchInProgress?setTimeout(waitForFetch,100):resolve();
-      waitForFetch();
-     });
-     if(branchFetchMessage&&navigator.onLine!==false)throw new Error(branchFetchMessage);
-     if(branchFetchMessage)await loadBranches(true);
-    }else if(navigator.onLine!==false){
-     await fetchBranches(true);
-    }else{
-     // Offline Quick Build can use the last fetched remote-tracking SHA, but
-     // still requires the same exact worktree/revision match as online builds.
-     await loadBranches(true);
-    }
+    await ensureLatestBranches(executionMode!=="offline");
     synced=isSelectedBranchPrepared();
     showStep(synced?4:3);
    }catch(e){notify(e.message,"error");}
@@ -244,7 +231,7 @@
       await restoreBuildProgress();
      }
     }else await restoreBuildProgress();
-    if(activeStep===2)await loadBranches(false);
+    if(activeStep===2)await ensureLatestBranches(executionMode!=="offline");
     if(activeStep===4)renderExecution();
    }catch(e){notify("Refresh failed: "+e.message);}
    finally{
