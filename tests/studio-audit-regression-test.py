@@ -17,6 +17,7 @@ class StudioAuditRegressionTests(unittest.TestCase):
         cls.design = (ROOT / "docs/STUDIO-DESIGN-SYSTEM.md").read_text(encoding="utf-8")
         cls.core = (ROOT / "web/studio-src/00-core.js").read_text(encoding="utf-8")
         cls.jobs = (ROOT / "web/studio-src/30-jobs-and-jdk.js").read_text(encoding="utf-8")
+        cls.build = (ROOT / "web/studio-src/40-build-and-results.js").read_text(encoding="utf-8")
         cls.backup = (ROOT / "web/studio-src/50-updates-signing-backup.js").read_text(encoding="utf-8")
         cls.bindings = (ROOT / "web/studio-src/70-bindings-and-startup.js").read_text(encoding="utf-8")
 
@@ -50,8 +51,13 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn("synced=!forceFreshSync&&isSelectedBranchPrepared()", branch_logic)
         self.assertIn('"Update available"', branch_logic)
         quick_rebuild = self.bindings[self.bindings.index('if(quickBtn)quickBtn.onclick'):self.bindings.index('document.querySelectorAll(".stepmark")')]
-        self.assertIn("await fetchBranches(true)", quick_rebuild)
+        self.assertIn('await ensureLatestBranches(executionMode!=="offline")', quick_rebuild)
         self.assertIn("synced=isSelectedBranchPrepared()", quick_rebuild)
+        self.assertIn("async function ensureLatestBranches(requireRemote=false)", self.js)
+        refresh_handler = self.bindings[self.bindings.index('$("refresh").onclick'):self.bindings.index('$("checkUpdates").onclick')]
+        self.assertIn('if(activeStep===2)await ensureLatestBranches(executionMode!=="offline")', refresh_handler)
+        start_build = self.build[self.build.index("async function startBuild"):self.build.index("function renderBuildAvailability")]
+        self.assertIn('await ensureLatestBranches(executionMode!=="offline")', start_build)
         prepare_source = self.jobs[self.jobs.index("async function prepareSource()"):self.jobs.index("function projectHasMissingJdkToolchain")]
         self.assertIn("await loadBranches(true)", prepare_source)
         self.assertIn("synced=isSelectedBranchPrepared()", prepare_source)
