@@ -63,6 +63,8 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn("synced=isSelectedBranchPrepared()", prepare_source)
         self.assertIn("The selected branch has advanced since its build worktree was prepared", self.server)
         self.assertIn('state.get("build_head")!=current_branch_head', self.server)
+        self.assertIn('"branch_revision_preflight"', self.server)
+        self.assertIn('"branch_revision_preflight"', self.js)
         self.assertIn("devconsole.branchWorkflowState.v1", self.js)
         self.assertIn("saveBranchWorkflowState()", self.js)
         self.assertIn("sessionStorage.setItem(branchWorkflowStorageKey", self.js)
