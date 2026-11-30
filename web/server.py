@@ -2691,7 +2691,7 @@ class Handler(BaseHTTPRequestHandler):
                                  "jdk_manager_self_repair", "termux_jdk_auto_install",
                                  "shared_storage_backup_locations", "portable_studio_preferences",
                                  "measurable_backup_restore_progress", "remembered_local_signing_credentials",
-                                 "operation_scoped_locking",
+                                 "operation_scoped_locking", "branch_revision_preflight",
                                  "queued_job_admission", "client_diagnostics", "diagnostics_bundle", "server_supervision_diagnostics",
                                  "detached_job_runner", "detached_gradle_process_tracking",
                                  "safe_server_auto_recovery", "android_memory_pressure_diagnostics"] + (["on_demand_thread_dump"] if THREAD_DUMP_SIGNAL_READY else []),
