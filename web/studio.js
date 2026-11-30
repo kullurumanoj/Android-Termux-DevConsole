@@ -2978,9 +2978,14 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
       const waitForFetch=()=>branchFetchInProgress?setTimeout(waitForFetch,100):resolve();
       waitForFetch();
      });
-     if(branchFetchMessage)throw new Error(branchFetchMessage);
-    }else{
+     if(branchFetchMessage&&navigator.onLine!==false)throw new Error(branchFetchMessage);
+     if(branchFetchMessage)await loadBranches(true);
+    }else if(navigator.onLine!==false){
      await fetchBranches(true);
+    }else{
+     // Offline Quick Build can use the last fetched remote-tracking SHA, but
+     // still requires the same exact worktree/revision match as online builds.
+     await loadBranches(true);
     }
     synced=isSelectedBranchPrepared();
     showStep(synced?4:3);
