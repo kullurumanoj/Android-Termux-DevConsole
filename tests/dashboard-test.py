@@ -860,7 +860,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         run(["git", "config", "user.name", "DevConsole Remote Writer"], cwd=remote_writer)
         run(["git", "config", "user.email", "remote-writer@example.invalid"], cwd=remote_writer)
         run(["git", "switch", "--track", "-c", "feature/workspace-test", "origin/feature/workspace-test"], cwd=remote_writer)
-        (remote_writer / "README.md").write_text("feature branch advanced once\\n", encoding="utf-8")
+        (remote_writer / "README.md").write_text("feature branch advanced once\n", encoding="utf-8")
         run(["git", "commit", "-am", "Advance feature branch once"], cwd=remote_writer)
         run(["git", "push", "origin", "HEAD:feature/workspace-test"], cwd=remote_writer)
         first_remote_sha = run(["git", "rev-parse", "HEAD"], cwd=remote_writer).stdout.strip()
@@ -881,7 +881,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
             assert exc.code == 400
             stale_build_error = json.loads(exc.read().decode("utf-8"))
             assert "advanced since its build worktree was prepared" in stale_build_error.get("error", "")
-        (remote_writer / "README.md").write_text("feature branch advanced twice\\n", encoding="utf-8")
+        (remote_writer / "README.md").write_text("feature branch advanced twice\n", encoding="utf-8")
         run(["git", "commit", "-am", "Advance feature branch again"], cwd=remote_writer)
         run(["git", "push", "origin", "HEAD:feature/workspace-test"], cwd=remote_writer)
         latest_remote_sha = run(["git", "rev-parse", "HEAD"], cwd=remote_writer).stdout.strip()
