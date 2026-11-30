@@ -3,8 +3,17 @@
   if(quickBtn)quickBtn.onclick=async()=>{
    try{
     await selectProject();
-    await loadBranches(false);
-    if(profile&&profile.branch){selectedBranch=profile.branch;synced=!!profile.build_head;}
+    if(profile&&profile.branch){selectedBranch=profile.branch;branchSelectionManual=true;saveBranchWorkflowState();}
+    if(branchFetchInProgress){
+     await new Promise(resolve=>{
+      const waitForFetch=()=>branchFetchInProgress?setTimeout(waitForFetch,100):resolve();
+      waitForFetch();
+     });
+     if(branchFetchMessage)throw new Error(branchFetchMessage);
+    }else{
+     await fetchBranches(true);
+    }
+    synced=isSelectedBranchPrepared();
     showStep(synced?4:3);
    }catch(e){notify(e.message,"error");}
   };
