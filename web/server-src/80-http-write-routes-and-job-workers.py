@@ -512,6 +512,19 @@
                 if not isinstance(inputs,list) or len(inputs)>3 or any(not isinstance(v,str) or len(v)>4096 or "\n" in v or "\r" in v for v in inputs):
                     raise ValueError("Invalid build input.")
                 state,values,_=self._profile_or_error(profile_slug)
+                if not isinstance(branch,str) or not self._valid_branch(branch) or branch!=state["branch"]:
+                    raise ValueError("Prepare the selected branch before starting a build.")
+                remote=values.get("REMOTE_NAME","origin")
+                if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}",remote):
+                    raise ValueError("The configured Git remote name is invalid.")
+                remote_ref=f"refs/remotes/{remote}/{branch}"
+                local_ref=f"refs/heads/{branch}"
+                current_branch_head=(
+                    _git_output(state["project_dir"],"rev-parse","--verify",remote_ref)
+                    or _git_output(state["project_dir"],"rev-parse","--verify",local_ref)
+                )
+                if not current_branch_head or state.get("build_head")!=current_branch_head:
+                    raise ValueError("The selected branch has advanced since its build worktree was prepared. Refresh branches and prepare the branch again before building.")
                 remember_signing_credentials = payload.get("remember_signing_credentials") is True
                 if remember_signing_credentials and not (
                     task == "release" and mode != "github" and state.get("signing_mode") == "local"
