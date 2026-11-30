@@ -297,10 +297,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self.send_payload(202, {"job_id": job["id"]})
         if path == "/api/branches/sync":
             PROFILE["branch"] = body.get("branch", PROFILE["branch"])
-            selected = next((item for item in PROFILE.get("branches", []) if item.get("name") == PROFILE["branch"]), None)
-            if selected and selected.get("sha"):
-                PROFILE["build_head"] = selected["sha"]
-                PROFILE["build_commit"] = selected["sha"][:12]
+            selected_sha = {"main": "a" * 40, "feature/latest": "b" * 40}.get(PROFILE["branch"])
+            if selected_sha:
+                PROFILE["build_head"] = selected_sha
+                PROFILE["build_commit"] = selected_sha[:12]
             scenarios = getattr(self.server, "sync_scenarios", [])
             statuses = list(scenarios.pop(0)) if scenarios else ["queued", "running", "completed"]
             job = {"id": "sync-browser-1", "action": "branch-sync", "label": "Prepare main",
