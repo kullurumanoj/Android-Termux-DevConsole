@@ -139,33 +139,36 @@ function formatBytes(bytes){
     return url.protocol==="https:"&&url.hostname==="github.com"&&!url.username&&!url.password&&!url.search&&!url.hash&&/^\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/actions\/runs\/[0-9]+$/.test(url.pathname)?url.href:"";
    }catch(_){return "";}
   }
-  async function loadHistory(){
+   function friendlyValidationLabel(value){
+    const key=String(value||"not_verified").toLowerCase();
+    return ({fully_validated:"Verified",signature_valid:"Signed",structurally_valid:"Verified",not_verified:"Unverified"})[key]||key.replaceAll("_"," ");
+   }
+   async function loadHistory(){
    const list=$("historyList");if(!list)return;
    list.replaceChildren();
    const loading=document.createElement("div");loading.className="history-empty";loading.textContent="Loading build history…";list.append(loading);
    try{
     const data=await api("/api/history"),jobs=data.jobs||[];list.replaceChildren();
-    if(!jobs.length){const empty=document.createElement("div");empty.className="history-empty";empty.textContent="No saved builds yet. Completed, failed and interrupted builds will appear here.";list.append(empty);return;}
+    if(!jobs.length){const empty=document.createElement("div");empty.className="history-empty";empty.textContent="No builds yet.";list.append(empty);return;}
     jobs.forEach(job=>{
      const item=document.createElement("article");item.className="history-item";
      const top=document.createElement("div");top.className="history-top";
      const name=document.createElement("div");name.className="history-name";name.textContent=job.label||job.task||"Build";
      const status=document.createElement("span");status.className="history-status "+(job.status||"");status.textContent=friendlyStatus(job.status);top.append(name,status);
      const meta=document.createElement("div");meta.className="history-meta";
-     const date=job.started_at?new Date(job.started_at).toLocaleString():"Date unavailable";
-     const mode={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"}[job.mode]||"Execution mode unavailable";
+     const date=job.started_at?new Date(job.started_at).toLocaleString():"";
+     const mode={offline:"Offline",online:"Online",github:"GitHub Actions"}[job.mode]||"";
      meta.textContent=[job.profile_name||"Project",job.branch||"",mode,date,formatTime(job.elapsed_seconds||0)].filter(Boolean).join(" · ");
      item.append(top,meta);
      const runUrl=safeGitHubRunUrl(job.remote_run_url);
      if(runUrl){
       const runActions=document.createElement("div");runActions.className="history-controls";
-      const openRun=document.createElement("a");openRun.className="btn secondary small";openRun.href=runUrl;openRun.target="_blank";openRun.rel="noopener noreferrer";openRun.textContent="Open GitHub Actions run";
-      openRun.setAttribute("aria-label","Open the matching GitHub Actions run in a new tab");runActions.append(openRun);item.append(runActions);
+      const openRun=document.createElement("a");openRun.className="btn secondary small";openRun.href=runUrl;openRun.target="_blank";openRun.rel="noopener noreferrer";openRun.textContent="Open on GitHub";
+      openRun.setAttribute("aria-label","Open GitHub Actions run in a new tab");runActions.append(openRun);item.append(runActions);
      }
-          if(job.commit||job.action){
+     if(job.commit){
       const technical=document.createElement("div");technical.className="history-meta history-technical-meta";
-      const values=[];if(job.commit)values.push("Commit "+shortRevision(job.commit));if(job.action)values.push(job.action.replace(/-/g," "));
-      technical.textContent=values.join(" · ");item.append(technical);
+      technical.textContent="Commit "+shortRevision(job.commit);item.append(technical);
      }
      const artifacts=Array.isArray(job.artifacts)?job.artifacts:[];
      if(artifacts.length){
@@ -180,44 +183,44 @@ function formatBytes(bytes){
         const releaseArtifact=["Release APK","Release AAB"].includes(artifact.label);
         const valid=releaseArtifact?["signature_valid","fully_validated"].includes(validationState):["structurally_valid","signature_valid","fully_validated"].includes(validationState);
         download.disabled=!valid;
-        download.title=valid?"Download validated artifact":"Download blocked: validation is "+validationState;
+        download.title=valid?"Download file":"Unavailable ("+friendlyValidationLabel(validationState)+")";
         download.addEventListener("click",()=>downloadHistoryArtifact(job.id,index,artifact.filename,download));
        row.append(icon,label,download);artifactList.append(row);
       });item.append(artifactList);
      }else{
       const note=document.createElement("div");note.className="history-meta";
-      note.textContent=job.mode==="github"&&job.status==="completed"?"Build completed on GitHub Actions. Open the workflow run to check uploaded artifacts.":"No APK or AAB was generated for this build.";
+      note.textContent=job.mode==="github"&&job.status==="completed"?"Built on GitHub. Open the run to download files.":"No APK or AAB generated.";
       item.append(note);
      }
      const historyLog=document.createElement("div");historyLog.className="history-log";
       const controls=document.createElement("div");controls.className="history-log-actions";
-      const toggle=document.createElement("button");toggle.type="button";toggle.className="btn ghost small";toggle.textContent="View saved log";toggle.setAttribute("aria-expanded","false");
+      const toggle=document.createElement("button");toggle.type="button";toggle.className="btn ghost small";toggle.textContent="View log";toggle.setAttribute("aria-expanded","false");
       const copy=document.createElement("button");copy.type="button";copy.className="btn secondary small";copy.textContent="Copy log";
-      const pre=document.createElement("pre");pre.className="log hidden";pre.textContent="Loading saved log…";
+      const pre=document.createElement("pre");pre.className="log hidden";pre.textContent="Loading log…";
       async function loadHistoryLog(){if(historyLog.dataset.loaded==="true")return pre.textContent;const content=await api("/api/jobs/"+encodeURIComponent(job.id)+"/log",{raw:true});pre.textContent=content;historyLog.dataset.loaded="true";return content;}
-      toggle.addEventListener("click",async()=>{const opening=pre.classList.contains("hidden");pre.classList.toggle("hidden",!opening);toggle.textContent=opening?"Hide saved log":"View saved log";toggle.setAttribute("aria-expanded",opening?"true":"false");if(opening)try{await loadHistoryLog();}catch(error){pre.textContent="Could not load this log: "+error.message;}});
-      copy.addEventListener("click",async()=>{try{await copyText(await loadHistoryLog());notify("Build log copied.","success");}catch(error){notify("Could not copy this build log: "+error.message,"error");}});
+      toggle.addEventListener("click",async()=>{const opening=pre.classList.contains("hidden");pre.classList.toggle("hidden",!opening);toggle.textContent=opening?"Hide log":"View log";toggle.setAttribute("aria-expanded",opening?"true":"false");if(opening)try{await loadHistoryLog();}catch(error){pre.textContent="Could not load this log: "+error.message;}});
+      copy.addEventListener("click",async()=>{try{await copyText(await loadHistoryLog());notify("Log copied.","success");}catch(error){notify("Could not copy log: "+error.message,"error");}});
       controls.append(toggle,copy);historyLog.append(controls,pre);item.append(historyLog);list.append(item);
     });
-   }catch(error){list.replaceChildren();const failed=document.createElement("div");failed.className="history-empty";failed.textContent="Build history is unavailable. Refresh and try again.";list.append(failed);}
+   }catch(error){list.replaceChildren();const failed=document.createElement("div");failed.className="history-empty";failed.textContent="Could not load build history. Try refreshing.";list.append(failed);}
   }
  async function clearHistory(){
-   if(!(await confirmAction("Remove saved build records and their matching DevConsole logs? APK/AAB outputs in worktrees and Downloads will not be deleted. Logs for other DevConsole operations will be preserved.","Clear build history","Clear history")))return;
+   if(!(await confirmAction("Remove saved build records and logs? Your APKs and Downloads stay untouched.","Clear history?","Clear")))return;
    const result=await api("/api/history/clear",{method:"POST"});
    notify(result.message||"Build history cleared.","success");await loadHistory();
   }
   async function loadConcurrencySettings(){
    const input=$("maxConcurrentJobs"),button=$("saveConcurrencySettings"),feedback=$("concurrencyFeedback");
    if(!input||!button||!feedback)return;
-   input.disabled=true;button.disabled=true;feedback.textContent="Loading saved concurrency settings…";
+   input.disabled=true;button.disabled=true;feedback.textContent="Loading…";
    try{
     const settings=await api("/api/settings");
     input.value=String(settings.max_concurrent_project_jobs);
     input.min=String(settings.minimum_max_concurrent_project_jobs||1);
     input.max=String(settings.maximum_max_concurrent_project_jobs||10);
     const active=Number(settings.active_project_jobs)||0;
-    feedback.textContent=active+" project job"+(active===1?" is":"s are")+" active. Current limit: "+settings.max_concurrent_project_jobs+".";
-   }catch(error){feedback.textContent="Could not load concurrency settings: "+error.message;}
+    feedback.textContent=active+" active · limit "+settings.max_concurrent_project_jobs+".";
+   }catch(error){feedback.textContent="Could not load settings: "+error.message;}
    finally{input.disabled=false;button.disabled=false;}
   }
   async function saveConcurrencySettings(){
@@ -226,13 +229,13 @@ function formatBytes(bytes){
    if(!Number.isInteger(value)||value<1||value>10){
     feedback.textContent="Enter a whole number from 1 to 10.";input.focus();return;
    }
-   button.disabled=true;feedback.textContent="Saving concurrency limit…";
+   button.disabled=true;feedback.textContent="Saving…";
    try{
     const settings=await api("/api/settings/concurrency",{method:"POST",body:JSON.stringify({max_concurrent_project_jobs:value})});
     input.value=String(settings.max_concurrent_project_jobs);
     const active=Number(settings.active_project_jobs)||0;
-    feedback.textContent="Saved. "+active+" project job"+(active===1?" is":"s are")+" currently active. New jobs will use the updated limit.";
-    notify("Concurrency limit saved: "+settings.max_concurrent_project_jobs+" project jobs.","success");
-   }catch(error){feedback.textContent="Could not save concurrency settings: "+error.message;notify(error.message,"error");}
+    feedback.textContent="Saved · limit "+settings.max_concurrent_project_jobs+" ("+active+" active).";
+    notify("Parallel build limit saved: "+settings.max_concurrent_project_jobs+".","success");
+   }catch(error){feedback.textContent="Could not save: "+error.message;notify(error.message,"error");}
    finally{button.disabled=false;}
   }

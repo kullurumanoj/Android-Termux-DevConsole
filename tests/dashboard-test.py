@@ -534,7 +534,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'if(expectedSlug!==selectedProfileSlug)return profile;' in html
         assert 'profile.slug!==slug' in html
         assert 'async function removeSelectedProject()' in html
-        assert 'This removes its project profile and DevConsole signing-settings record only.' in html
+        assert 'Your project files, keystores, APKs and build history stay on your phone.' in html
         assert 'if path=="/api/projects/remove":' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert 'if path=="/api/jdk":' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert 'if path=="/api/profile/jdk":' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")

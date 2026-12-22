@@ -283,6 +283,33 @@
  function toggleOperationDetails(){const el=$("operationDetails"),open=el.classList.contains("hidden");el.classList.toggle("hidden",!open);$("operationDetailsToggle").textContent=open?"Hide output":"View output";$("operationDetailsToggle").setAttribute("aria-expanded",open?"true":"false");syncOperationControls(activeOperationPurpose,$("operationDock").dataset.state,!!$("operationLog").textContent.trim());}
  function dismissOperation(){const d=$("operationDock");if(d.getAttribute("aria-busy")!=="true"){if(activeOperationPurpose==="backup")rememberBackupOperationDismissal(activeOperationJobId);d.classList.add("hidden");$("operationDetails").classList.add("hidden");$("operationDetailsToggle").setAttribute("aria-expanded","false");}}
  async function copyOperationLogs(){let content=$("operationLog").textContent||"";if(activeOperationJobId){try{content=await api("/api/jobs/"+activeOperationJobId+"/log",{raw:true});}catch(error){if(!content.trim())throw error;}}content=visibleOperationLogText(content,activeOperationPurpose);if(!content.trim())throw new Error("No operation logs are available yet.");await copyText(content);notify("Operation logs copied.","success");}
+ function openDiagnosticsDialog(preview){
+  return new Promise(resolve=>{
+   const dialog=$("diagnosticsDialog");
+   if(!dialog){resolve(null);return;}
+   const summary=$("diagnosticsSummary");
+   if(summary){
+    const count=Number(preview.job_count||0);
+    summary.textContent="Includes up to "+count+" recent job"+(count===1?"":"s")+". Sensitive values and paths are redacted automatically.";
+   }
+   const logs=$("diagIncludeLogs"),history=$("diagIncludeHistory"),repo=$("diagIncludeRepo");
+   if(logs)logs.checked=true;
+   if(history)history.checked=true;
+   if(repo)repo.checked=true;
+   const onClose=()=>{
+    if(dialog.returnValue==="download"){
+     resolve({
+      logs:logs?logs.checked:true,
+      history:history?history.checked:true,
+      repo:repo?repo.checked:true
+     });
+    }else resolve(null);
+   };
+   dialog.addEventListener("close",onClose,{once:true});
+   if(dialog.open)dialog.close("cancel");
+   dialog.showModal();
+  });
+ }
  async function downloadDiagnostics(triggerButton=$("downloadDiagnostics")){
   const button=triggerButton;if(button)button.disabled=true;
   try{
@@ -291,26 +318,15 @@
    const previewResponse=await fetch("/api/diagnostics?preview=1",{headers,cache:"no-store"});
    if(!previewResponse.ok){const message=await previewResponse.text().catch(()=>"");throw new Error(message||("HTTP "+previewResponse.status));}
    const preview=await previewResponse.json();
-   const names=Array.isArray(preview.logs)?preview.logs.map(item=>item.name+" (last "+Math.round(Number(item.included_tail_bytes_max||0)/1024)+" KiB max)"):[];
-   const lines=[
-    "This export contains "+Number(preview.job_count||0)+" recent job record(s).",
-    "Log files: "+(names.length?names.join(", "):"none"),
-    "Job history: "+(preview.history_included?"included (last "+Math.round(Number(preview.history_max_bytes||0)/1024)+" KiB max)":"not present"),
-    "Automatic redaction: passwords/passphrases, tokens/API keys, authorization values, URL credentials, private-key blocks, GitHub repository URLs and common local path prefixes.",
-    "The export stays on this device until you choose to share it. Inspect the ZIP before sending it."
-   ];
-   const accepted=await confirmAction(lines.join("\\n\\n"),"Review diagnostics export","Choose export contents");
-   if(!accepted)return;
-   const includeLogs=await confirmAction("Include the recent bounded server and browser logs? Log text is automatically redacted, but may still contain useful project or device context.","Include diagnostic logs?","Include logs");
-   const includeHistory=await confirmAction("Include saved job history and artifact provenance records?","Include job history?","Include history");
-   const includeRepository=await confirmAction("Include repository, branch, commit, profile and build-path metadata from history? Choose No to omit those identifiers from the exported history.","Include repository metadata?","Include metadata");
-   const query="?logs="+(includeLogs?"1":"0")+"&history="+(includeHistory?"1":"0")+"&repo="+(includeRepository?"1":"0");
+   const choice=await openDiagnosticsDialog(preview);
+   if(!choice)return;
+   const query="?logs="+(choice.logs?"1":"0")+"&history="+(choice.history?"1":"0")+"&repo="+(choice.repo?"1":"0");
    const response=await fetch("/api/diagnostics"+query,{headers,cache:"no-store"});
    if(!response.ok){const message=await response.text().catch(()=>"");throw new Error(message||("HTTP "+response.status));}
    const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement("a");
    link.href=url;link.download="devconsole-diagnostics-redacted-"+new Date().toISOString().replace(/[:.]/g,"-")+".zip";
    document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
-   notify("Redacted diagnostics bundle downloaded. Inspect it before sharing.","success");
+   notify("Diagnostics downloaded. Review the file before sharing.","success");
   }finally{if(button)button.disabled=false;}
  }
  let confirmQueue=Promise.resolve();
@@ -480,8 +496,17 @@
   const scopedPath=path.startsWith("/api/")&&selectedProfileSlug
    ?path+(path.includes("?")?"&":"?")+"profile="+encodeURIComponent(selectedProfileSlug)
    :path;
+  const method=String(options.method||"GET").toUpperCase();
+  const canRetry=method==="GET"&&!options.signal;
   let response;
-  try{response=await fetch(scopedPath,{...options,headers,cache:"no-store"});}
+  try{
+   try{response=await fetch(scopedPath,{...options,headers,cache:"no-store"});}
+   catch(firstError){
+    if(!canRetry)throw firstError;
+    await new Promise(resolve=>setTimeout(resolve,350));
+    response=await fetch(scopedPath,{...options,headers,cache:"no-store"});
+   }
+  }
   catch(error){
    if(!connectionLost){connectionLost=true;pendingBuildScreenRestore=!!rememberedBuildJob();recordClientDiagnostic("api-connection-lost",(error&&error.name?error.name+": ":"")+((error&&error.message)||"Dashboard request failed"));}
    throw error;

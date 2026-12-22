@@ -119,18 +119,18 @@
    if(next===previous){feedback.textContent="The expected signer fingerprint is unchanged.";return;}
    const action=!previous&&next?"Add publisher pin":previous&&!next?"Clear publisher pin":"Rotate publisher pin";
    const explanation=!previous&&next
-    ?"This establishes the expected production publisher certificate. Future Release APK/AAB validation will reject a different signer."
+    ?"Future Release builds will fail if signed with a different certificate."
     :previous&&!next
-     ?"This removes publisher identity enforcement. Future Release artifacts may still have a mathematically valid signature but will no longer be checked against the previous publisher fingerprint."
-     :"This changes the expected production publisher identity. Verify your Play App Signing/key-rotation plan before proceeding.";
-   if(!await confirmAction(explanation+"\\n\\nCurrent: "+(previous||"not configured")+"\\nNew: "+(next||"cleared")+"\\n\\nThis change is recorded in the project audit history. Continue?","Confirm signer pin change",action))return;
-   button.disabled=true;feedback.textContent="Saving the signer pin and recording the change…";
+     ?"Future Release builds will no longer check the signer certificate."
+     :"Change the expected Release signer certificate?";
+   if(!await confirmAction(explanation+"\n\nCurrent: "+(previous?previous.slice(0,16)+"…":"none")+"\nNew: "+(next?next.slice(0,16)+"…":"cleared"),action+"?",action))return;
+   button.disabled=true;feedback.textContent="Saving…";
    try{
     const result=await api("/api/profile/signer",{method:"POST",body:JSON.stringify({sha256:next,confirmed:true})});
-    if(!result.saved)throw new Error("The signer pin was not saved.");
+    if(!result.saved)throw new Error("Could not save signer pin.");
     await refreshState();$("expectedSignerFingerprint").dataset.dirty="false";renderExecution();
-    feedback.textContent=next?"Expected production signer saved. Release validation will enforce this fingerprint.":"Publisher pin cleared. Release identity will no longer be pinned.";
-    notify("Expected production signer updated.","success");
+    feedback.textContent=next?"Signer pin saved.":"Signer pin cleared.";
+    notify("Signer pin updated.","success");
    }catch(error){feedback.textContent=error.message;notify(error.message,"error");}
    finally{button.disabled=false;}
   };
@@ -164,7 +164,7 @@
     $("useSavedSigningRow").classList.add("hidden");$("useSavedSigning").checked=false;
     $("forgetSavedSigning").classList.add("hidden");$("rememberSigning").checked=false;
     setReleaseSigningPasswordMode();
-    notify("Saved signing passwords forgotten on this device.","success");
+    notify("Saved passwords removed.","success");
    }catch(error){notify(error.message,"error");}
    finally{button.disabled=false;}
   };
@@ -184,7 +184,7 @@
    try{await startBuild(inputs,remember);}catch(e){
     if(useSaved&&e.message.includes("No usable remembered signing passwords")){
      if(profile)profile.remembered_signing_credentials=false;
-     notify("The saved passwords no longer match this keystore. Enter them again.","warning");
+     notify("Saved passwords no longer match. Enter them again.","warning");
      openReleaseSigningDialog();return;
     }
     notify(e.message);
@@ -196,17 +196,15 @@
   $("installRelease").onclick=()=>runInstall("installrelease");
   $("copyDebug").onclick=()=>copyApk("debug");
   $("copyRelease").onclick=()=>copyApk("release");
-  $("copyDebugPath").onclick=()=>copyText($("debugPath").textContent).then(()=>notify("Debug APK path copied.","success")).catch(error=>notify(error.message,"error"));
-  $("copyReleasePath").onclick=()=>copyText($("releasePath").textContent).then(()=>notify("Release APK path copied.","success")).catch(error=>notify(error.message,"error"));
-  $("copyAabPath").onclick=()=>copyText($("aabPath").textContent).then(()=>notify("Release AAB path copied.","success")).catch(error=>notify(error.message,"error"));
+  $("copyDebugPath").onclick=()=>copyText($("debugPath").textContent).then(()=>notify("Path copied.","success")).catch(error=>notify(error.message,"error"));
+  $("copyReleasePath").onclick=()=>copyText($("releasePath").textContent).then(()=>notify("Path copied.","success")).catch(error=>notify(error.message,"error"));
+  $("copyAabPath").onclick=()=>copyText($("aabPath").textContent).then(()=>notify("Path copied.","success")).catch(error=>notify(error.message,"error"));
   $("downloadAab").onclick=()=>downloadCurrentArtifact("Release AAB",$("downloadAab")).catch(error=>notify(error.message,"error"));
   $("copyResultLog").onclick=()=>copyLogs().catch(e=>notify(e.message));$("shareResultLog").onclick=shareLogs;
-  $("buildAgain").onclick=()=>{if(!hasStartedBuild()||!isTerminalJob(lastBuildStatus)){notify("The current build must finish before it can be retried.","warning");return;}buildRetryRequested=true;renderBuildAvailability();showStep(4);};
-  $("newWorkflow").onclick=()=>{if(hasStartedBuild()&&!(lastJobPurpose==="build"&&jobDone&&isTerminalJob(lastBuildStatus))){notify("Wait until the current build reaches a confirmed final state before starting a new build.","warning");return;}clearBuildResumeStateForNewWorkflow();showStep(1);};
+  $("buildAgain").onclick=()=>{if(!hasStartedBuild()||!isTerminalJob(lastBuildStatus)){notify("Wait for the current build to finish.","warning");return;}buildRetryRequested=true;renderBuildAvailability();showStep(4);};
+  $("newWorkflow").onclick=()=>{if(hasStartedBuild()&&!(lastJobPurpose==="build"&&jobDone&&isTerminalJob(lastBuildStatus))){notify("Wait for the current build to finish.","warning");return;}clearBuildResumeStateForNewWorkflow();showStep(1);};
   $("refreshHistory").onclick=()=>loadHistory();
   $("downloadDiagnostics").onclick=()=>downloadDiagnostics().catch(error=>notify("Diagnostics download failed: "+error.message,"error"));
-  $("exportBuildDiagnostics").onclick=event=>downloadDiagnostics(event.currentTarget).catch(error=>notify("Diagnostics download failed: "+error.message,"error"));
-  $("exportResultDiagnostics").onclick=event=>downloadDiagnostics(event.currentTarget).catch(error=>notify("Diagnostics download failed: "+error.message,"error"));
   $("clearHistory").onclick=()=>clearHistory().catch(error=>notify(error.message,"error"));
   $("refresh").onclick=async()=>{
    const button=$("refresh");

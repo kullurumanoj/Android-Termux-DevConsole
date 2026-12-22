@@ -1261,6 +1261,9 @@ body{
   var(--bg);
  background-attachment:fixed;
 }
+@media(max-width:640px){
+ body,:root[data-theme="dark"] body{background-attachment:scroll}
+}
 .top,.updatebar,.stepmark,.panel,.card,.stat,.notice,.mode-choice,.utility-option,
 .history-panel,.dialog-card,.guide-step,.backup-flow-card,.operation-card{
  border-color:color-mix(in srgb,var(--line-strong) 58%,transparent);

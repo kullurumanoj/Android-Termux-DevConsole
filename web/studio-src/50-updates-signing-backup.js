@@ -116,19 +116,18 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
     const branchSwitch=!!data.branch_switch,switching=branchSwitch&&!automaticTrack,technical=$("updateTechnicalDetails");
     $("updateTechnicalText").textContent=branchSwitch?"Installed: "+installedUpdateBranch+" · "+(data.installed_short||"unavailable")+" → "+data.branch+" · "+(data.latest_short||"unavailable"):"Installed and latest: "+data.branch+" · revision "+(data.latest_short||"unavailable");
     if(data.update_available){
-     const summary=data.latest_message?" · "+data.latest_message:"";
-     $("updateText").textContent=automaticTrack?"DevConsole update available · "+(data.latest_short||"latest")+summary:switching?"A DevConsole source switch is available for "+data.branch+".":"A DevConsole update is available for "+data.branch+".";
-     if(selectionChanged)$("updateText").textContent="The previous branch is no longer available. "+$("updateText").textContent;
+     $("updateText").textContent=automaticTrack?"Update available":switching?"Switch to "+data.branch+"?":"Update available for "+data.branch;
+     if(selectionChanged)$("updateText").textContent="Previous branch removed. "+$("updateText").textContent;
      $("applyUpdate").textContent=switching?"Switch & update":"Update";$("applyUpdate").classList.remove("hidden");
     }else{
-     $("updateText").textContent=automaticTrack?"DevConsole is up to date on the automatic update track.":"DevConsole is up to date on "+data.branch+".";
-     if(selectionChanged)$("updateText").textContent="The previous branch is no longer available. "+$("updateText").textContent;
+     $("updateText").textContent=automaticTrack?"Up to date":"Up to date on "+data.branch;
+     if(selectionChanged)$("updateText").textContent="Previous branch removed. "+$("updateText").textContent;
      $("applyUpdate").classList.add("hidden");
     }
    }catch(error){
     updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
     $("updateTechnicalDetails").classList.remove("hidden");$("updateTechnicalText").textContent=error.message;
-    $("updateText").textContent=refreshFailed?"Could not refresh source branches. Check GitHub access and retry.":"Could not check for updates. Check GitHub access and retry.";
+    $("updateText").textContent=refreshFailed?"Could not load branches.":"Could not check updates.";
    }finally{$("checkUpdates").disabled=false;$("updateBranch").disabled=sourceBranches.length===0;}
   }
  async function loadUpdateBranches(){
@@ -142,7 +141,7 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
     $("updateBranchSubtext").textContent="Tap Check to retry";$("updateBranchMeta").textContent="Last updated unavailable";
     $("updateBranchCount").textContent="Unavailable";$("updateBranchOptions").replaceChildren();trigger.disabled=true;
     updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
-    $("updateTechnicalDetails").classList.remove("hidden");$("updateTechnicalText").textContent=e.message;$("updateText").textContent="DevConsole source branches are unavailable. Tap Check to retry.";
+    $("updateTechnicalDetails").classList.remove("hidden");$("updateTechnicalText").textContent=e.message;$("updateText").textContent="Updates unavailable. Tap Check to retry.";
    }
   }
   async function applyUpdate(){
@@ -151,21 +150,19 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
    const automaticTrack=target===DEVCONSOLE_UPDATE_TRACK;
    const switching=target!==source&&!automaticTrack;
    const message=switching
-    ?"Switch the DevConsole source from "+source+" to "+target+"? Only the DevConsole CLI and dashboard runtime will be replaced. Your project checkout, project branches, build worktrees, profiles, signing files and build outputs will not be changed."
-    :automaticTrack&&target!==source
-     ?"Move DevConsole to its automatic update track ("+target+") and install the latest version? Only the DevConsole CLI and dashboard runtime will be replaced. Your project checkout, profiles, signing files and build outputs will not be changed."
-     :"Update the DevConsole source from "+target+"? Only the DevConsole CLI and dashboard runtime will be replaced. Your project checkout, profiles, signing files and build outputs will not be changed.";
-   if(!(await confirmAction(message,switching?"Switch DevConsole source":"Install Studio update",switching?"Switch & update":"Update")))return;
+    ?"Switch DevConsole from "+source+" to "+target+"? Your projects, keys and builds stay untouched."
+    :"Update DevConsole from "+target+"? Your projects, keys and builds stay untouched.";
+   if(!(await confirmAction(message,switching?"Switch source?":"Install update?",switching?"Switch & update":"Update")))return;
    let restartPending=false;
    $("applyUpdate").disabled=true;$("checkUpdates").disabled=true;$("updateBranch").disabled=true;closeSourceBranchMenu(false);
    try{
-    beginOperation("studio-update",switching?"Switching DevConsole to "+target:"Updating DevConsole from "+target,"Submitting update to Termux…");
+    beginOperation("studio-update",switching?"Switching to "+target:"Updating DevConsole","Starting update…");
     let started;try{started=await postWithQueue("/api/update",{branch:target,commit_sha:updateCommit},"DevConsole update");}
     catch(error){operationFailure(error.message,false,"studio-update");throw error;}
     const job=await pollJob(started.job_id,"studio-update");
     if(job.status==="completed"){
      restartPending=true;
-     $("updateText").textContent=switching?"DevConsole source switched to "+target+". Restarting Studio…":"DevConsole updated from "+target+". Restarting Studio…";
+     $("updateText").textContent="Updated. Restarting Studio…";
      setTimeout(()=>location.reload(),2500);
     }else notify((job.output||"Update failed.").slice(-1200));
    }catch(e){notify(e.message);}
@@ -581,8 +578,8 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
  async function deleteBackupSnapshot(item,button){
   const folder=$("backupDestinationPath").value.trim();
   const accepted=await confirmAction(
-   "Delete this local backup and its checksum?\n\n"+item.name+"\n"+formatBackupSize(item.size_bytes)+"\n\nA GitHub Release copy is not affected. This cannot be undone.",
-   "Delete saved backup","Delete backup"
+   "Delete this local backup?\n\n"+item.name+"\n"+formatBackupSize(item.size_bytes)+"\n\nA GitHub Release copy is not affected.",
+   "Delete backup?","Delete"
   );
   if(!accepted)return;
   if(button)button.disabled=true;
@@ -608,9 +605,9 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
   if(button&&button.disabled)return;
   const isRestore=/restore/i.test(activeOperationTitle);
   const message=isRestore
-   ?"Stop this restore? If file application is underway, DevConsole will attempt to roll back the file transaction. Package changes already completed after the file transaction was committed cannot be automatically undone."
-   :"Stop this backup? An incomplete local archive will be cleaned up. A GitHub upload already accepted remotely may not be retractable.";
-  if(!(await confirmAction(message,isRestore?"Cancel restore?":"Cancel backup?","Stop operation")))return;
+   ?"Stop this restore? Files already committed will attempt rollback, but installed package changes cannot be undone."
+   :"Stop this backup? Incomplete local files will be cleaned up.";
+  if(!(await confirmAction(message,isRestore?"Stop restore?":"Stop backup?","Stop")))return;
   if(button){
    button.disabled=true;
    button.textContent="Stopping…";
@@ -661,41 +658,42 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
    feedback.textContent="Select a specific backup using a Restore button in Saved backups, or enter its exact encrypted archive path.";
    notify("Choose a specific local backup before restoring.","error");return;
   }
-  if(passphrase.length<12){feedback.textContent="Use an encryption passphrase with at least 12 characters.";notify("Encryption passphrase must be at least 12 characters.","error");return;}
-  if(isBackup&&passphrase!==confirmation){feedback.textContent="The confirmation does not match the encryption passphrase.";notify("The passphrases do not match.","error");return;}
+  if(passphrase.length<12){feedback.textContent="Passphrase must be at least 12 characters.";notify("Passphrase must be at least 12 characters.","error");return;}
+  if(isBackup&&passphrase!==confirmation){feedback.textContent="Passphrases do not match.";notify("Passphrases do not match.","error");return;}
   let inputs=[],label="",confirmationText="";
   if(action==="backup-local"){
-   label="Create encrypted local Termux snapshot";
+   label="Local backup";
    inputs=[passphrase,backupDestination,createPortableStudioPreferences()];
    if($("backupLightweight")&&$("backupLightweight").checked)inputs.push("lightweight");
-   confirmationText="Create an encrypted backup in "+effectiveDestination+"? It will stay on this device.";
   }else if(action==="backup-github"){
-   label="Create and upload encrypted Termux snapshot";
+   label="GitHub backup";
    inputs=[repoName,passphrase,backupDestination,createPortableStudioPreferences()];
    if($("backupLightweight")&&$("backupLightweight").checked)inputs.push("lightweight");
-   confirmationText="Create an encrypted backup in "+effectiveDestination+" and upload it to a private GitHub repository? Only the encrypted archive is uploaded.";
+   confirmationText="Upload an encrypted backup to your private GitHub repository?";
   }else if(action==="restore-local"){
-   label="Restore encrypted local Termux snapshot";
+   label="Local restore";
    inputs=[localPath,passphrase];
-   confirmationText="Restore this local backup? Matching files will be replaced; unrelated files will remain.";
+   confirmationText="Restore this backup? Matching files will be replaced.";
   }else{
-   label="Restore encrypted Termux snapshot from GitHub";
+   label="GitHub restore";
    inputs=[repoName,releaseTag,passphrase];
-   confirmationText="Download and restore this GitHub backup? The archive is verified before files are restored.";
+   confirmationText="Download and restore this backup from GitHub? Matching files will be replaced.";
   }
   if(action==="restore-local"||action==="restore-github"){
-   if(!(await confirmAction(confirmationText,"Confirm Termux restore","Verify and restore")))return;
-  }else if(!(await confirmAction(confirmationText,"Confirm encrypted backup","Create backup")))return;
+   if(!(await confirmAction(confirmationText,"Restore backup?","Restore")))return;
+  }else if(action==="backup-github"){
+   if(!(await confirmAction(confirmationText,"Upload backup?","Upload")))return;
+  }
   setBackupButtonsBusy(true);feedback.textContent=label+"…";
   try{
    const res=await startAction(action,inputs,label,false,"backup");
    const outText=String(res&&res.job&&res.job.output||"");
    if(!isBackup&&outText.includes("[RESTORE_WARNING]")){
-    feedback.textContent="Restore applied files, but toolchain verification reported warnings. Run android-devconsole doctor --toolchain in Termux.";
-    notify("Restore finished with toolchain warnings — check Live output or run doctor --toolchain.","warning");
+    feedback.textContent="Restore finished with warnings. Run android-devconsole doctor --toolchain in Termux.";
+    notify("Restore finished with warnings.","warning");
    }else if(!isBackup&&outText.includes("[RESTART_REQUIRED]")){
-    feedback.textContent="Restore finished. Restart the server in Termux: android-devconsole --web-stop && android-devconsole --web";
-    notify("Restore complete — restart DevConsole in Termux to load updated files.","warning");
+    feedback.textContent="Restore complete. Restart DevConsole in Termux to load updated files.";
+    notify("Restart DevConsole in Termux to finish.","warning");
    }else{
     feedback.textContent=label+" completed.";
     notify(label+" completed.","success");

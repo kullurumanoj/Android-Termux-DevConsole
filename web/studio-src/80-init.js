@@ -91,11 +91,21 @@
   }
   bind();
   let resumeBuildCheck=null,studioReady=false;
+  let resumeRetryTimer=null,resumeRetryCount=0;
+  const clearResumeRetry=()=>{if(resumeRetryTimer!==null){window.clearTimeout(resumeRetryTimer);resumeRetryTimer=null;}};
+  const scheduleResumeRetry=()=>{
+   clearResumeRetry();
+   if(!studioReady||document.hidden||resumeRetryCount>=4)return;
+   const delayMs=Math.min(4000,500*Math.pow(2,resumeRetryCount++));
+   resumeRetryTimer=window.setTimeout(()=>{resumeRetryTimer=null;resumeCurrentTabBuild();},delayMs);
+  };
   const resumeCurrentTabBuild=()=>{
    if(!studioReady||document.hidden||resumeBuildCheck)return;
+   if(!rememberedBuildJob()&&!pendingBuildScreenRestore){clearResumeRetry();return;}
    const shouldReturnToBuild=pendingBuildScreenRestore;
    resumeBuildCheck=restoreBuildProgress()
     .then(restored=>{
+     clearResumeRetry();resumeRetryCount=0;
      if(restored&&lastJobPurpose==="build"&&rememberedBuildJob()){
       pendingBuildScreenRestore=false;
       if(activeJob&&!jobDone){
@@ -109,13 +119,17 @@
       }
      }
     })
-    .catch(error=>console.warn("Could not resume this tab's build",error))
+    .catch(error=>{
+     console.warn("Could not resume this tab's build",error);
+     scheduleResumeRetry();
+    })
     .finally(()=>{resumeBuildCheck=null;});
   };
   const resumeBackupJob=()=>{if(!document.hidden)restoreBackupProgress().catch(error=>console.warn("Could not reconnect backup or restore progress",error));};
-  window.addEventListener("online",()=>{recordClientDiagnostic("browser-online","Browser connectivity was restored.");flushClientDiagnostics();resumeCurrentTabBuild();resumeBackupJob();});
-  document.addEventListener("visibilitychange",()=>{recordClientDiagnostic("visibility-change",document.visibilityState||"");resumeCurrentTabBuild();resumeBackupJob();});
-  window.addEventListener("pageshow",event=>{recordClientDiagnostic("pageshow",event.persisted?"page restored from back-forward cache":"page shown");resumeCurrentTabBuild();resumeBackupJob();});
+  window.addEventListener("online",()=>{resumeRetryCount=0;recordClientDiagnostic("browser-online","Browser connectivity was restored.");flushClientDiagnostics();resumeCurrentTabBuild();resumeBackupJob();});
+  window.addEventListener("focus",()=>{resumeRetryCount=0;resumeCurrentTabBuild();});
+  document.addEventListener("visibilitychange",()=>{recordClientDiagnostic("visibility-change",document.visibilityState||"");if(document.visibilityState==="hidden")clearResumeRetry();else{resumeRetryCount=0;resumeCurrentTabBuild();resumeBackupJob();}});
+  window.addEventListener("pageshow",event=>{recordClientDiagnostic("pageshow",event.persisted?"page restored from back-forward cache":"page shown");resumeRetryCount=0;resumeCurrentTabBuild();resumeBackupJob();});
   try{await checkServerCompatibility();}catch(error){console.warn("Dashboard API compatibility check failed",error);}
   try{await refreshState();$("branchSelect").value="";selectedBranch="";branchSelectionManual=false;}
   catch(e){$("projectSummary").textContent=e.message;}
@@ -125,13 +139,16 @@
    const navigationEntries=window.performance&&window.performance.getEntriesByType("navigation");
    if(navigationEntries&&navigationEntries.length)freshPageLaunch=navigationEntries[0].type==="navigate";
   }catch(_){}
-  const navigation=freshPageLaunch?{view:"workflow",step:1}:rememberedTabNavigation();
+  const hashStepMatch=String(window.location.hash||"").match(/^#step-([1-5])$/);
+  const navigation=freshPageLaunch
+   ?(hashStepMatch&&rememberedBuildJob()?{view:"workflow",step:Number(hashStepMatch[1])}:{view:"workflow",step:1})
+   :rememberedTabNavigation();
   if(freshPageLaunch)persistTabNavigation(navigation);
-  let recoveredAfterDisconnect=false;
+  let recoveredAfterDisconnect=false,startupRestoreFailed=false;
   try{
    const restored=await restoreBuildProgress();
    recoveredAfterDisconnect=restored&&lastJobPurpose==="build"&&!!rememberedBuildJob();
-  }catch(e){$("quietNotice").textContent="Could not restore build progress: "+e.message;}
+  }catch(e){startupRestoreFailed=true;$("quietNotice").textContent="Could not restore build progress: "+e.message;}
   if(recoveredAfterDisconnect&&!jobDone){
    pendingBuildScreenRestore=false;
    recordClientDiagnostic("build-screen-restored",startupHadConnectionLoss
@@ -149,6 +166,7 @@
    if(!jobDone)showStep(4,false,false);
   }
   studioReady=true;
+  if(startupRestoreFailed&&rememberedBuildJob()){pendingBuildScreenRestore=true;scheduleResumeRetry();}
   restoreBackupProgress().catch(error=>console.warn("Could not restore backup or restore progress",error));
   if(startupHadConnectionLoss)flushClientDiagnostics();
   loadUpdateBranches();

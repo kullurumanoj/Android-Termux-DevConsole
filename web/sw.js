@@ -1,8 +1,28 @@
 "use strict";
 
 // The offline recovery guide was first cached as devconsole-studio-offline-v11; keep this generation newer so updated recovery steps replace stale copies.
-const CACHE_NAME = "devconsole-studio-offline-v14";
+const CACHE_NAME = "devconsole-studio-offline-v15";
 const OFFLINE_URL = new URL("/offline.html", self.registration.scope).toString();
+const RETRY_DELAYS_MS = [350, 800];
+
+function delay(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function fetchNavigationWithRetry(request) {
+  let lastError;
+  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      return await fetch(request);
+    } catch (error) {
+      lastError = error;
+      if (attempt < RETRY_DELAYS_MS.length) {
+        await delay(RETRY_DELAYS_MS[attempt]);
+      }
+    }
+  }
+  throw lastError;
+}
 
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
@@ -36,7 +56,7 @@ self.addEventListener("fetch", event => {
 
   event.respondWith((async () => {
     try {
-      return await fetch(request);
+      return await fetchNavigationWithRetry(request);
     } catch (_error) {
       const cache = await caches.open(CACHE_NAME);
       const fallback = await cache.match(OFFLINE_URL);
