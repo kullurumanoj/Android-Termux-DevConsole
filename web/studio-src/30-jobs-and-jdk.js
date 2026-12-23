@@ -62,10 +62,30 @@
    $("cancelBuild").disabled=false;
    $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
   }
-  return await pollJob(started.job_id,purpose);
+  if(purpose==="build")return await pollJob(started.job_id,purpose);
+  try{return await pollJob(started.job_id,purpose);}
+  catch(error){operationFailure(error.message,false,purpose);throw error;}
+ }
+ const pollWakeResolvers=new Set();
+ function wakeActivePolls(){
+  pollWakeResolvers.forEach(wake=>wake());
+ }
+ function waitForPollDelay(ms){
+  return new Promise(resolve=>{
+   let settled=false;
+   const finish=()=>{
+    if(settled)return;
+    settled=true;
+    clearTimeout(timer);
+    pollWakeResolvers.delete(finish);
+    resolve();
+   };
+   const timer=setTimeout(finish,ms);
+   pollWakeResolvers.add(finish);
+  });
  }
  async function pollJob(jobId,purpose){
-  if(!jobId)throw new Error("The server did not return a valid job ID. Refresh the workspace and retry.");
+  if(!jobId)throw new Error("Could not start this operation. Refresh and try again.");
   const existing=pollingJobs.get(jobId);
   if(existing)return await existing;
   const pending=pollJobLoop(jobId,purpose);
@@ -90,12 +110,12 @@
     catch(error){
      if(error.status===404){
       const message=purpose==="source"
-       ?"Studio lost the sync-job record, usually because it restarted during synchronization. The result is unknown; refresh the workspace status and retry sync before continuing."
+       ?"Sync status was lost, usually because Studio restarted. Refresh and prepare again."
        :purpose==="branch-fetch"
-       ?"Studio lost the branch-fetch job record. Refresh the branch list and retry Fetch branches."
+       ?"Branch refresh was interrupted. Tap Refresh branches to try again."
        :purpose==="build"
-       ?"The build-job record is no longer available, usually because Studio restarted. Its final result cannot be confirmed; check Termux/Gradle output before starting another build."
-       :"This operation's job record is no longer available. Refresh the workspace and retry if needed.";
+       ?"Build status was lost, usually because Studio restarted. Check Termux output before starting another build."
+       :"This operation was interrupted. Refresh and try again.";
       if(purpose==="build")buildFailure(message,true);else operationFailure(message,true,purpose,jobId);
       if(purpose==="build"){
        activeJob=null;lastJobId="";lastLog="";jobDone=false;lastBuildStatus="unknown";buildWorkflowLocked=true;applyBuildWorkflowLock();
@@ -110,16 +130,16 @@
      }
      consecutiveErrors++;
      if(purpose==="build"&&consecutiveErrors===1)recordClientDiagnostic("build-connection-lost","job="+jobId+" · "+(error.status?"HTTP "+error.status:(error.name||"network error")));
-     if(purpose==="build")$("quietNotice").textContent="Dashboard connection interrupted. Reconnecting to the same build…";
-     if(consecutiveErrors>=120)throw new Error("Could not reconnect to this job after repeated attempts. The job may still be running; use Refresh to reconnect. "+error.message);
-     await new Promise(resolve=>setTimeout(resolve,1200));continue;
+     if(purpose==="build")$("quietNotice").textContent="Reconnecting to the running build…";
+     if(consecutiveErrors>=120)throw new Error("Lost connection to this job. Use Refresh to reconnect. "+error.message);
+     await waitForPollDelay(1200);continue;
     }
     const job=data.job;
     if(purpose==="build"){
      const knownStatus=["queued","running","completed","failed","cancelled","interrupted"].includes(job.status);
      if(!knownStatus){
       activeJob=null;lastBuildStatus="unknown";jobDone=false;buildWorkflowLocked=true;applyBuildWorkflowLock();
-      buildFailure("DevConsole returned an unrecognized build state. The saved run ID is retained so this tab can check again.",true);
+      buildFailure("Build status could not be read. Use Refresh to check again.",true);
       renderBuildAvailability();
       return {status:"unknown",job_id:jobId,output:job.output||""};
      }
@@ -135,12 +155,12 @@
       jobDone=true;activeJob=null;lastBuildStatus=job.status;rememberBuildJob(jobId);recordClientDiagnostic("build-terminal",job.status+" · job="+jobId+" · exit="+(job.exit_code===null?"unknown":job.exit_code));await loadHistory().catch(()=>{});
       await refreshState().catch(()=>{});
       renderBuildAvailability();$("viewResult").disabled=false;$("viewResult").textContent="View result";
-      $("quietNotice").textContent=job.status==="completed"?"Build finished. Review the logs, then open the result.":"Build ended with status: "+job.status+". Review the logs before proceeding.";
+      $("quietNotice").textContent=job.status==="completed"?"Build finished.":"Build ended ("+job.status+"). Check the log.";
      }
      return job;
     }
     const pollDelay=consecutiveErrors>0?2500:(job.elapsed_seconds>60?2000:job.elapsed_seconds>15?1400:900);
-   await new Promise(resolve=>setTimeout(resolve,pollDelay));
+    await waitForPollDelay(pollDelay);
    }
   }catch(error){
    if(purpose==="build"){
@@ -204,15 +224,15 @@
    $("progressPanel").classList.remove("hidden");$("progressActivity").dataset.state=job.status||"running";
    $("progressTitle").textContent=job.label||"Build running";$("progressStatus").textContent=friendlyStatus(job.status);
    const rawTask=String(job.current_task||"");const task=rawTask.toLowerCase();
-   $("currentTask").textContent=job.status==="queued"?(rawTask||"Waiting in the operation queue…"):/resolve|download|dependenc/.test(task)?"Resolving dependencies":/compile|kotlin|javac/.test(task)?"Compiling code":/test|lint|check/.test(task)?"Running checks":/assembl|package|merge|bundle/.test(task)?"Packaging app":/wait|queue/.test(task)?"Preparing build":rawTask||"Preparing build";
+   $("currentTask").textContent=job.status==="queued"?(rawTask||"Waiting in queue…"):/resolve|download|dependenc/.test(task)?"Resolving dependencies":/compile|kotlin|javac/.test(task)?"Compiling code":/test|lint|check/.test(task)?"Running checks":/assembl|package|merge|bundle/.test(task)?"Packaging app":/wait|queue/.test(task)?"Preparing build":rawTask||"Preparing build";
    $("currentTask").title=rawTask;$("elapsed").textContent=formatTime(job.elapsed_seconds);
    $("lastOutput").textContent=job.last_output_at?new Date(job.last_output_at).toLocaleTimeString():"—";
    $("exitCode").textContent=job.exit_code===null?"—":String(job.exit_code);
    $("buildLog").textContent=lastLog||job.tail||"Waiting for build output…";$("buildLog").scrollTop=$("buildLog").scrollHeight;
    const logLines=String(lastLog||job.tail||"").split(/\r?\n/).filter(Boolean).length;
-   $("liveLogMeta").textContent=logLines?logLines+" lines · updated live":"Waiting for task output";
+   $("liveLogMeta").textContent=logLines?logLines+(logLines===1?" line":" lines")+" · live":"Tap to view";
    const age=job.last_output_at?Math.max(0,Math.floor((Date.now()-new Date(job.last_output_at).getTime())/1000)):0;
-   $("quietNotice").textContent=job.status==="running"&&age>45?"No recent build output. Gradle may be resolving dependencies or waiting on a task; the build can still be active.":"";
+   $("quietNotice").textContent=job.status==="running"&&age>45?"Still working. Waiting for new output…":"";
    const active=job.status==="queued"||job.status==="running";
    $("cancelBuild").disabled=!active;$("viewResult").disabled=!terminal;
    $("viewResult").textContent=terminal?"View result":active?"Build running…":"Status unavailable";
@@ -221,16 +241,16 @@
    $("progressStatus").classList.remove("status-danger","status-success","status-warning");$("progressStatus").classList.add(tone);
   }else if(purpose==="source"){
    $("syncState").textContent=job.status==="completed"?"Ready":friendlyStatus(job.status);
-   const syncFailed=isTerminalJob(job.status)&&job.status!=="completed";$("syncFeedback").textContent=syncFailed?"Could not prepare this branch. Review the operation output and retry.":"";$("syncFeedback").classList.toggle("hidden",!syncFailed);
+   const syncFailed=isTerminalJob(job.status)&&job.status!=="completed";$("syncFeedback").textContent=syncFailed?"Could not prepare this branch. Check the log and retry.":"";$("syncFeedback").classList.toggle("hidden",!syncFailed);
   }else if(purpose==="branch-fetch"){
-   const fetchFailed=isTerminalJob(job.status)&&job.status!=="completed";$("branchNotice").textContent=fetchFailed?"Remote branch fetch did not complete. Retry Fetch branches.":"";$("branchNotice").classList.toggle("hidden",!fetchFailed);
+   const fetchFailed=isTerminalJob(job.status)&&job.status!=="completed";$("branchNotice").textContent=fetchFailed?"Could not refresh remote branches.":"";$("branchNotice").classList.toggle("hidden",!fetchFailed);
   }else if(purpose==="install"){
    const label=lastInstallAction==="installrelease"?"Release APK":"Debug APK";
    $("installFeedback").classList.remove("hidden");$("installDiagnostics").classList.remove("hidden");
-   $("installFeedback").textContent=isTerminalJob(job.status)?(job.status==="completed"?"Android Package Installer was requested for "+label+". Complete the confirmation in Android.":"Could not open the installer for "+label+". Open Transfer diagnostics for details."):"Preparing "+label+" installer hand-off…";
-   $("installLog").textContent=job.output||job.tail||"Waiting for Termux to request the Android installer…";$("installLog").scrollTop=$("installLog").scrollHeight;
+   $("installFeedback").textContent=isTerminalJob(job.status)?(job.status==="completed"?"Installer opened for "+label+". Finish installing in Android.":"Could not open installer for "+label+". See transfer log."):"Opening installer…";
+   $("installLog").textContent=job.output||job.tail||"Opening Android installer…";$("installLog").scrollTop=$("installLog").scrollHeight;
   }else if(purpose==="import"){
-   $("githubImportFeedback").textContent=job.status==="completed"?"Repository imported. Loading the project profile…":isTerminalJob(job.status)?"Import could not be completed. Review the message and retry.":"Importing repository…";
+   $("githubImportFeedback").textContent=job.status==="completed"?"Imported. Loading project…":isTerminalJob(job.status)?"Import failed. Check the message and retry.":"Importing repository…";
   }else if(purpose==="studio-update"){
    $("updateText").textContent=job.status==="completed"?"DevConsole update installed. Studio is restarting…":isTerminalJob(job.status)?"DevConsole update failed. Review the operation details and retry.":"Applying the selected DevConsole update…";
   }else if(purpose==="action"){
@@ -240,8 +260,8 @@
   }else if(purpose==="copy"){
    const label=lastCopyAction==="copyrelease"?"Release APK":"Debug APK";
    $("installFeedback").classList.remove("hidden");$("installDiagnostics").classList.remove("hidden");
-   $("installFeedback").textContent=isTerminalJob(job.status)?(job.status==="completed"?label+" copied to Android Downloads. Open Downloads to install it.":label+" could not be copied. Open Transfer diagnostics for details."):"Copying "+label+" to Android Downloads…";
-   $("installLog").textContent=job.output||"Preparing the versioned APK copy…";
+   $("installFeedback").textContent=isTerminalJob(job.status)?(job.status==="completed"?label+" saved to Downloads.":label+" could not be saved. See Transfer log."):"Saving "+label+" to Downloads…";
+   $("installLog").textContent=job.output||"Saving APK…";
   }
  }
  async function startAction(action,inputs,label,returnJob=false,purpose="action",networkMode=null){
@@ -277,12 +297,12 @@
    $("syncState").textContent=synced?"Ready":"Not ready";
    $("sourceHead").textContent=shortRevision(profile.source_head||profile.source_commit);$("worktreeHead").textContent=shortRevision(profile.build_head||profile.build_commit);
     $("sourceHeadFull").textContent=profile.source_head||profile.source_commit||"Not available";$("worktreeHeadFull").textContent=profile.build_head||profile.build_commit||"Not available";
-   if(!synced)throw new Error("Sync finished, but Studio could not confirm a ready build worktree for the selected branch.");
+   if(!synced)throw new Error("Prepare finished, but the build copy could not be confirmed.");
    forceFreshSync=false;
    saveBranchWorkflowState();
    $("syncFeedback").textContent="";$("syncFeedback").classList.add("hidden");return job;
   }catch(error){
-   synced=false;$("syncState").textContent="Not ready";$("syncFeedback").textContent="Could not prepare this branch. Review the operation output and retry.";$("syncFeedback").classList.remove("hidden");throw error;
+   synced=false;$("syncState").textContent="Not ready";$("syncFeedback").textContent="Could not prepare this branch. Check the output and retry.";$("syncFeedback").classList.remove("hidden");throw error;
   }finally{
    sourceSyncInProgress=false;$("syncSource").disabled=false;$("syncSource").removeAttribute("aria-busy");
    $("continue3").disabled=!synced;
@@ -299,27 +319,33 @@
   const selectedHome=selection==="custom"?$("jdkHomeSelect").value:"";
   const savedHome=(profile&&profile.jdk_home)||"";
   let reason="";
-  if(buildSubmitting||(activeJob&&!jobDone))reason="A build is already running.";
-  else if(hasStartedBuild()&&!buildRetryRequested)reason="This workflow has already started. Use Build Again to retry the same configuration.";
-  else if(!profile||!selectedProfileSlug)reason="Select a project before starting a build.";
-  else if(!synced||!selectedBranch||profile.branch!==selectedBranch)reason="Prepare the selected branch before starting a build. Return to Prepare and sync this branch.";
+  if(buildSubmitting||(activeJob&&!jobDone))reason="Build already running.";
+  else if(hasStartedBuild()&&!buildRetryRequested)reason="This build already started. Use Build again to retry.";
+  else if(!profile||!selectedProfileSlug)reason="Choose a project first.";
+  else if(!synced||!selectedBranch||profile.branch!==selectedBranch)reason="Prepare the selected branch before starting a build.";
   else if(local){
-   if(jdkLoading||jdkInstalling||jdkRepairing)reason=jdkInstalling?"Wait for JDK installation and verification to finish.":"Wait for automatic JDK detection to finish.";
-   else if(!jdkInspection||jdkLastLoadedSlug!==selectedProfileSlug)reason="Wait for automatic JDK detection to finish.";
-   else if(!jdkInspection.ok||!jdkInspection.selected)reason="Install or select a healthy JDK compatible with this project's Gradle requirements.";
-   else if(projectHasMissingJdkToolchain(jdkInspection))reason="Install the missing Java toolchain before starting a build.";
-   else if(selection!==savedSelection||(selection==="custom"&&selectedHome!==savedHome))reason="Save the changed JDK preference before starting a build.";
+   if(jdkLoading||jdkInstalling||jdkRepairing)reason=jdkInstalling?"Installing Java… wait for it to finish.":"Checking Java…";
+   else if(!jdkInspection||jdkLastLoadedSlug!==selectedProfileSlug)reason="Checking Java…";
+   else if(!jdkInspection.ok||!jdkInspection.selected)reason="No compatible Java version ready. Open Java settings to install or pick one.";
+   else if(projectHasMissingJdkToolchain(jdkInspection))reason="Install the required Java version in Java settings first.";
+   else if(selection!==savedSelection||(selection==="custom"&&selectedHome!==savedHome))reason="Save your Java setting change first.";
   }
   if(!reason&&task==="release"&&local&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))
-   reason="Configure and enable the existing production signing key before a local Release build.";
-  if(!reason&&!local&&!$("workflowSelect").value)reason="Select a GitHub Actions workflow before starting a build.";
+   reason="Set up a signing key in Release signing first.";
+  if(!reason&&!local&&!$("workflowSelect").value)reason="Select a GitHub Actions workflow first.";
   if(!reason&&!local&&task==="release"&&profile){
    const releaseRef=(profile.github_release_ref||"main").trim()||"main";
-   if(profile.branch!==releaseRef)reason="Select the configured GitHub Release branch before starting this build.";
+   if(profile.branch!==releaseRef)reason="GitHub Release builds only run on "+releaseRef+". Switch to "+releaseRef+" in Branch, or choose Debug APK.";
   }
   button.disabled=!!reason;
   button.setAttribute("aria-disabled",String(!!reason));
   button.title=reason||"Start the selected build.";
+  const note=$("startBuildReason");
+  if(note){
+   const hideReason=!reason||buildSubmitting||!!(activeJob&&!jobDone);
+   note.textContent=hideReason?"":reason;
+   note.classList.toggle("hidden",hideReason);
+  }
   applyBuildWorkflowLock();
  }
  function renderJdkSettings(){
@@ -360,45 +386,36 @@
   const project=inspection.project||{};
   const selected=inspection.selected;
   const parts=[];
-  if(project.gradle_version)parts.push("Gradle "+project.gradle_version);else parts.push("Gradle version not detected");
-  if(project.agp_version)parts.push("AGP "+project.agp_version+" · "+(project.agp_version_confidence||"unknown")+" confidence · "+(project.agp_version_source||"source not recorded"));
-  if(project.minimum_java)parts.push("minimum JDK "+project.minimum_java);
-  if(project.agp_compatibility_unknown)parts.push("Automatic JDK selection/install paused: AGP compatibility is unknown.");
-  if(selected)parts.push("selected Java "+selected.version+" · "+selected.home);
-  $("jdkDetails").textContent=parts.join(" · ")+(inspection.project_directory?"\n"+inspection.project_directory:"");
+  if(project.gradle_version)parts.push("Gradle "+project.gradle_version);
+  if(project.agp_version)parts.push("AGP "+project.agp_version);
+  if(project.minimum_java)parts.push("Min Java "+project.minimum_java);
+  if(selected)parts.push("Using Java "+selected.version);
+  $("jdkDetails").textContent=parts.join(" · ")||"Java compatibility checked.";
   $("jdkDetails").style.whiteSpace="pre-line";
   const warnings=inspection.warnings||[];
   if(warnings.length)$("jdkDetails").textContent+="\n"+warnings.join("\n");
-  const rejectedCandidates=candidates.filter(item=>!item.healthy||!item.compatible).slice(0,4);
-  if(rejectedCandidates.length){
-   const details=rejectedCandidates.map(item=>{
-    const version=item.version||item.major||"unknown";
-    const reason=!item.healthy?(item.reason||"JDK health check failed."):(item.compatibility_reason||"Not compatible with this project.");
-    return "Java "+version+" · "+item.home+": "+reason;
-   });
-   $("jdkDetails").textContent+="\nJDK candidate diagnostics:\n"+details.join("\n");
-  }
+  if(project.agp_compatibility_unknown)$("jdkDetails").textContent+="\nCould not verify AGP compatibility automatically.";
   const missingToolchain=(inspection.warnings||[]).some(item=>String(item).startsWith("Project toolchain JDK(s) not currently installed:"));
   const needsJdkInstall=!inspection.ok||missingToolchain;
   if(jdkOptions&&(needsJdkInstall||jdkManagerMissing))jdkOptions.open=true;
   if(inspection.ok&&!missingToolchain){
-   $("jdkStatus").textContent=mode==="custom"?"Manual override":"Auto · Java "+selected.version;
+   $("jdkStatus").textContent=mode==="custom"?"Manual":"Java "+selected.version;
    $("jdkStatus").className="pill jdk-status";
   }else{
-   $("jdkStatus").textContent=missingToolchain&&inspection.ok?"Java toolchain missing":"JDK unavailable";
+   $("jdkStatus").textContent=missingToolchain&&inspection.ok?"Java missing":"Unavailable";
    $("jdkStatus").className="pill jdk-status status-result-warning";
-   if(!inspection.ok)$("jdkDetails").textContent+="\n"+(inspection.error||"No compatible JDK is available.");
+   if(!inspection.ok)$("jdkDetails").textContent+="\n"+(inspection.error||"No compatible Java version found.");
   }
   const cannotAutoInstall=!!(project.gradle_agp_conflict||project.agp_compatibility_unknown);
   const savedMode=(profile&&profile.jdk_selection)||"auto";
   const showInstaller=needsJdkInstall&&mode==="auto"&&savedMode==="auto"&&!cannotAutoInstall&&!jdkManagerMissing;
   $("installCompatibleJdk").classList.toggle("hidden",!showInstaller);
   $("installCompatibleJdk").disabled=jdkLoading||jdkInstalling;
-  $("installCompatibleJdk").textContent=jdkInstalling?"Installing compatible JDK…":"Install compatible JDK";
+  $("installCompatibleJdk").textContent=jdkInstalling?"Installing…":"Install Java";
   const changed=mode!==savedMode||(mode==="custom"&&homeSelect.value!==savedHome);
   $("saveJdkPreference").classList.toggle("hidden",!changed);
   $("saveJdkPreference").disabled=!changed||jdkLoading||(mode==="custom"&&!homeSelect.value);
-  $("saveJdkPreference").textContent="Save JDK preference";
+  $("saveJdkPreference").textContent="Save";
   renderBuildAvailability();
  }
  async function loadJdkSettings(force=false){
@@ -406,7 +423,7 @@
   if(jdkLoading){renderBuildAvailability();return null;}
   if(!force&&jdkInspection&&jdkLastLoadedSlug===selectedProfileSlug){renderJdkSettings();return jdkInspection;}
   const expected=selectedProfileSlug;
-  jdkLoading=true;$("jdkFeedback").textContent="Checking Java compatibility…";
+  jdkLoading=true;$("jdkFeedback").textContent="Checking Java…";
   $("jdkStatus").textContent="Checking…";$("saveJdkPreference").disabled=true;renderBuildAvailability();
   try{
    const data=await api("/api/jdk");
@@ -414,15 +431,15 @@
    jdkInspection=data;jdkLastLoadedSlug=expected;jdkManagerMissing=false;
    $("jdkSelection").value=(profile&&profile.jdk_selection)||"auto";
    renderJdkSettings();
-   $("jdkFeedback").textContent=data.ok?"Compatible Java is ready.":"Java setup needs attention. Open Java settings for details.";
+   $("jdkFeedback").textContent=data.ok?"Ready.":"Needs attention. Open Java settings.";
    return data;
   }catch(error){
    if(expected===selectedProfileSlug){
     jdkInspection=null;jdkLastLoadedSlug=expected;jdkManagerMissing=error.status===503;
-    $("jdkStatus").textContent=jdkManagerMissing?"JDK manager missing":"Check failed";
+    $("jdkStatus").textContent=jdkManagerMissing?"Tools missing":"Check failed";
     $("jdkDetails").textContent=error.message;
     $("jdkFeedback").textContent=jdkManagerMissing
-     ?"DevConsole can try to restore the missing JDK manager.":"Could not inspect this project's JDK.";
+     ?"Repair Java tools to continue.":"Could not check Java for this project.";
    }
    return null;
   }finally{
@@ -433,44 +450,44 @@
  async function repairJdkManager(){
   const button=$("repairJdkManager");button.disabled=true;button.textContent="Repairing…";
   jdkRepairing=true;renderBuildAvailability();
-  $("jdkFeedback").textContent="Restoring the JDK manager from the recorded DevConsole source checkout…";
+  $("jdkFeedback").textContent="Repairing Java tools…";
   try{
    const result=await api("/api/jdk/repair",{method:"POST",body:"{}"});
    jdkInspection=result;jdkLastLoadedSlug=selectedProfileSlug;jdkManagerMissing=false;
    $("jdkSelection").value=(profile&&profile.jdk_selection)||"auto";
    renderJdkSettings();
-   $("jdkFeedback").textContent=result.ok?"DevConsole JDK tools repaired. A compatible JDK is ready.":"DevConsole JDK tools repaired. Install the compatible JDK to continue.";
+   $("jdkFeedback").textContent=result.ok?"Java tools repaired. Ready.":"Java tools repaired. Install Java to continue.";
   }catch(error){
    jdkManagerMissing=error.status===503;
    $("jdkDetails").textContent=error.message;
    $("jdkFeedback").textContent=error.message;
    renderJdkSettings();
   }finally{
-   jdkRepairing=false;button.disabled=false;button.textContent="Repair DevConsole JDK tools";
+   jdkRepairing=false;button.disabled=false;button.textContent="Repair Java tools";
    renderJdkSettings();renderBuildAvailability();
   }
  }
  async function installCompatibleJdk(){
   if(($("jdkSelection").value||"auto")!=="auto")
-   throw new Error("Switch this project's JDK selection to Auto before installing a compatible JDK.");
+   throw new Error("Switch Java selection to Automatic first.");
   const accepted=await confirmAction(
-   "DevConsole will refresh Termux package indexes and install only the OpenJDK version(s) required by this project's Gradle and Java toolchain settings. This needs an internet connection and device storage. Project source files will not be changed. Continue?",
-   "Install compatible JDK","Install JDK"
+   "Install the required Java version from Termux? Uses internet and storage. Your project files stay untouched.",
+   "Install Java?","Install"
   );
   if(!accepted)return;
   jdkInstalling=true;$("installCompatibleJdk").disabled=true;renderBuildAvailability();
-  $("jdkFeedback").textContent="Installing the project-compatible Termux OpenJDK package(s)…";
+  $("jdkFeedback").textContent="Installing Java…";
   try{
    const job=await runJobRequest("/api/jdk/install",{},"jdk-install");
    if(job.status!=="completed")
-    throw new Error((job.output||"Termux could not install a compatible JDK.").slice(-1200));
+    throw new Error((job.output||"Could not install Java.").slice(-1200));
    jdkInspection=null;jdkLastLoadedSlug="";
    const refreshed=await loadJdkSettings(true);
    const missingToolchain=refreshed&&(refreshed.warnings||[]).some(item=>String(item).startsWith("Project toolchain JDK(s) not currently installed:"));
    if(!refreshed||!refreshed.ok||missingToolchain)
-    throw new Error((refreshed&&refreshed.error)||"Installation finished, but DevConsole could not verify every required JDK.");
-   $("jdkFeedback").textContent="Compatible JDK installed and verified. Local builds are ready.";
-   notify("Compatible JDK installed and verified.","success");
+    throw new Error((refreshed&&refreshed.error)||"Install finished, but Java could not be verified.");
+   $("jdkFeedback").textContent="Java installed and ready.";
+   notify("Java installed.","success");
   }catch(error){
    $("jdkFeedback").textContent=error.message;
    throw error;

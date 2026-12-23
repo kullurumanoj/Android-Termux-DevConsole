@@ -19,9 +19,9 @@
   }catch(e){$("workflowHint").textContent=e.message;renderBuildAvailability();}
  }
  function renderReleaseSigning(){
-  const panel=$("releaseSigningPanel"),release=$("buildKind").value==="release";
-  panel.classList.toggle("hidden",!release);
-  if(!release){
+  const panel=$("releaseSigningPanel"),release=$("buildKind").value==="release",local=executionMode!=="github";
+  panel.classList.toggle("hidden",!release||!local);
+  if(!release||!local){
    renderBuildAvailability();
    return;
   }
@@ -35,13 +35,13 @@
   if(profile&&profile.local_keystore_alias&&!$("releaseKeyAlias").value)$("releaseKeyAlias").value=profile.local_keystore_alias;
   if(!hasKey){
    $("releaseSigningContext").textContent="Needed for signed Release builds.";
-   $("releaseSigningNotice").textContent="Use the original key for an installed app.";
+   $("releaseSigningNotice").textContent="Use the original key to update an installed app.";
   }else if(!localMode){
    $("releaseSigningContext").textContent="Key saved. Enable local signing.";
-   $("releaseSigningReadyNote").textContent="Validated key ready. Enable local signing below.";
+   $("releaseSigningReadyNote").textContent="Key ready. Tap Use this key to sign locally.";
   }else{
    $("releaseSigningContext").textContent="Signing key ready.";
-   $("releaseSigningReadyNote").textContent="Release signing is ready. Your key stays private.";
+   $("releaseSigningReadyNote").textContent="Ready. Your key stays private on this phone.";
   }
   $("useLocalReleaseSigning").classList.toggle("hidden",!hasKey||localMode);
   $("replaceReleaseKey").classList.toggle("hidden",!hasKey||editingReleaseKey);
@@ -57,22 +57,16 @@
    }
    const pinned=!!profile.expected_signer_configured&&/^[0-9a-f]{64}$/.test(String(profile.expected_signer_sha256||""));
    if(profile.expected_signer_invalid&&$("signerPinPanel"))$("signerPinPanel").open=true;
-   $("signerPinStatus").textContent=profile.expected_signer_invalid?"Invalid profile fingerprint":pinned?"Publisher pin active":"No publisher pin";
+   $("signerPinStatus").textContent=profile.expected_signer_invalid?"Invalid fingerprint":pinned?"Pinned":"Not pinned";
    $("signerPinStatus").className="pill "+(pinned?"status-result-success":"status-result-warning");
    const history=Array.isArray(profile.signer_rotation_history)?profile.signer_rotation_history:[];
    const historyList=$("signerRotationHistory");historyList.replaceChildren();
-   if(!history.length){const empty=document.createElement("li");empty.textContent="No signer pin changes recorded.";historyList.appendChild(empty);}
+   if(!history.length){const empty=document.createElement("li");empty.textContent="No changes yet.";historyList.appendChild(empty);}
    else history.slice(-10).reverse().forEach(entry=>{
     const item=document.createElement("li");
     item.textContent=(entry.at||"Unknown date")+" · "+String(entry.action||"change").replaceAll("_"," ")+" · "+(entry.old_sha256||"none")+" → "+(entry.new_sha256||"cleared");
     historyList.appendChild(item);
    });
-  }
-  if(executionMode==="github"&&profile){
-   const releaseRef=(profile.github_release_ref||"main").trim()||"main";
-   if(profile.branch!==releaseRef){
-    $("releaseSigningContext").textContent="Choose "+releaseRef+" for GitHub Release.";
-   }
   }
   renderBuildAvailability();
  }
@@ -129,19 +123,22 @@
   const commit=String(current.commit||"").trim();
   const repository=String(current.repository||"").trim()||"Local project";
   const branch=String(current.branch||"").trim()||"Not prepared";
-  const execution=executionMode==="github"?"The selected GitHub Actions workflow will execute repository-controlled build scripts and plugins on its runner.":"Gradle build scripts, plugins, wrapper code and preparation scripts will execute on this phone with the Termux app user permissions.";
-  const message="Project execution trust is required before Gradle code can run.\n\nRepository: "+repository+"\nBranch: "+branch+"\nCommit: "+(commit||"unavailable")+"\nTask: "+task+"\n\n"+execution+"\n\nThis is NOT a sandbox. Local imported code may read or change files accessible to Termux. DevConsole filters unrelated credentials from Gradle\u2019s environment, but same-user file access cannot be reliably blocked. Trust is reset when the repository, branch, commit or tracked working-tree changes.\n\nTrust this exact project state and allow the build to continue?";
-  if(!current.identity)throw new Error(current.reason||"The selected project has no stable repository/branch/commit identity. Sync the selected branch before building.");
-  if(!(await confirmAction(message,"Review project execution trust","Trust this project")))throw new Error("Project execution trust was not granted. No Gradle code was executed.");
+  const execution=executionMode==="github"
+   ?"This runs the project’s workflow on GitHub."
+   :"This runs the project’s Gradle code on your phone with Termux permissions. Only continue for code you trust.";
+  const target=repository+" · "+branch+(commit?" · "+shortRevision(commit):"");
+  const message=execution+"\n\n"+target;
+  if(!current.identity)throw new Error(current.reason||"Sync this branch before building.");
+  if(!(await confirmAction(message,"Trust this project?","Trust & build")))throw new Error("Build cancelled — project not trusted.");
   const accepted=await api("/api/trust/accept",{method:"POST",body:JSON.stringify({identity:current.identity})});
-  if(!accepted.trusted)throw new Error("The project changed while trust confirmation was open. Review the current project state again.");
+  if(!accepted.trusted)throw new Error("The project changed before confirmation. Try again.");
   if(profile)profile.project_trust=accepted;
   renderProject();
   return accepted;
  }
  async function startBuild(inputs,rememberSigningCredentials=false){
   if(buildSubmitting||(activeJob&&!jobDone))return null;
-  if(hasStartedBuild()&&!buildRetryRequested)throw new Error("This workflow has already started. Use Build Again to retry the same configuration.");
+  if(hasStartedBuild()&&!buildRetryRequested)throw new Error("This build already started. Use Build again to retry.");
   buildRetryRequested=false;
   buildSubmitting=true;renderBuildAvailability();
   try{
@@ -149,30 +146,31 @@
    await ensureLatestBranches(executionMode!=="offline");
    if(!synced||!selectedBranch||!profile||profile.branch!==selectedBranch){
     if(profile&&selectedBranch)showStep(3);
-    throw new Error("The selected branch has changed or its worktree is not prepared. Return to Prepare and sync this branch before building.");
+    throw new Error("Prepare the selected branch before building.");
    }
    await ensureProjectTrust(task);
    const localSigningConsent=task==="release"&&executionMode!=="github"&&profile&&profile.signing_mode==="local";
    if(localSigningConsent){
-    const accepted=await confirmAction("You are authorizing this trusted Gradle project to access the local Release signing material for this build. Its build scripts and plugins can read the keystore file and the signing environment variables needed by the build. DevConsole removes unrelated credentials, but these four signing values are intentionally provided to Gradle for this operation. Do not continue for code you do not personally trust.\n\nRepository: "+(profile.repo||"Local project")+"\nBranch: "+profile.branch+"\nCommit: "+(profile.build_head||"unavailable")+"\n\nAllow Gradle access to this signing material for this Release build?","Local Release signing risk","Allow signing access");
-    if(!accepted)throw new Error("Local Release signing was cancelled. No signing material was passed to Gradle.");
+    const target=(profile.repo||"Local project")+" · "+profile.branch;
+    const accepted=await confirmAction("This lets the project’s Gradle build read your keystore and signing passwords. Only continue for code you trust.\n\n"+target,"Allow signing access?","Allow & build");
+    if(!accepted)throw new Error("Release build cancelled.");
    }
    if(executionMode!=="github"){
     const inspection=await loadJdkSettings(!jdkInspection||jdkLastLoadedSlug!==selectedProfileSlug);
-    if(!inspection||!inspection.ok)throw new Error((inspection&&inspection.error)||"A compatible, healthy JDK is required for local Gradle builds. Use Repair DevConsole JDK tools if the manager is missing.");
+    if(!inspection||!inspection.ok)throw new Error((inspection&&inspection.error)||"No compatible Java version is ready. Open Java settings.");
     const missingToolchain=projectHasMissingJdkToolchain(inspection);
-    if(missingToolchain)throw new Error("This project needs an additional Java toolchain JDK. Use Install compatible JDK in the Project JDK panel before building.");
+    if(missingToolchain)throw new Error("Install the required Java version in Java settings before building.");
     const selectedMode=$("jdkSelection").value||"auto",savedMode=(profile&&profile.jdk_selection)||"auto";
     const selectedHome=selectedMode==="custom"?$("jdkHomeSelect").value:"";
     if(selectedMode!==savedMode||(selectedMode==="custom"&&selectedHome!==(profile.jdk_home||"")))
-     throw new Error("Save the changed JDK preference before starting the build.");
+     throw new Error("Save your Java setting change before building.");
    }
     if(executionMode==="github"&&!workflow)throw new Error("Select a GitHub Actions workflow.");
    if(task==="release"&&executionMode==="github"&&profile){
     const releaseRef=(profile.github_release_ref||"main").trim()||"main";
-    if(profile.branch!==releaseRef)throw new Error("This project's GitHub Release ref is configured as "+releaseRef+". Select that branch or change GITHUB_RELEASE_REF in the project profile.");
+    if(profile.branch!==releaseRef)throw new Error("Select "+releaseRef+" for GitHub Release builds.");
    }
-   if(executionMode!=="github"&&task==="release"&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))throw new Error("Release signing is not ready. Configure the existing production keystore in the Release signing section above, then enable Local Termux signing.");
+   if(executionMode!=="github"&&task==="release"&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))throw new Error("Set up and enable a signing key before building a Release APK.");
    if(executionMode!=="github"&&task!=="validate"&&$("runProjectValidation").checked){
      const validationTasks=String(profile&&profile.gradle_tasks&&profile.gradle_tasks.validate||"").trim();
      if(!validationTasks)throw new Error("No project validation tasks are configured. Set GRADLE_VALIDATE_TASKS in this project's profile before enabling pre-build validation.");
@@ -260,41 +258,41 @@
     status.classList.add(ready?"status-result-success":"status-result-warning");
    }
    if(meta)meta.textContent=record
-    ?record.filename+" · "+formatBytes(Number(record.size_bytes)||0)+" · Validation: "+validationState+
+    ?record.filename+" · "+formatBytes(Number(record.size_bytes)||0)+" · "+friendlyValidationLabel(validationState)+
      ((record.validation&&record.validation.version_name)||(record.validation&&record.validation.version_code)
       ?" · "+[record.validation.version_name,record.validation.version_code].filter(Boolean).join(" / "):"")
-    :(item.kind==="aab"?"Build a Release AAB to enable download":"Build this variant to generate an APK");
+    :(item.kind==="aab"?"Build a Release AAB to download":"Build this variant to generate an APK");
    if(!ready){
     hint.textContent=record
-     ?"Artifact is not available for download: validation is "+validationState+". "+((record.validation&&record.validation.missing_tools||[]).join(", ")||"Review the validation report or rebuild.")
+     ?"Not ready ("+friendlyValidationLabel(validationState)+"). "+((record.validation&&record.validation.missing_tools||[]).join(", ")||"Rebuild to verify.")
      :lastBuildStatus==="completed"
-      ?"The latest build did not produce this artifact."
-      :"Only outputs from the latest successful build are shown here.";
+      ?"Not produced by this build."
+      :"Available after a successful build.";
     hint.className="artifact-action-hint missing";
    }else if(item.kind==="aab"){
-    hint.textContent="Ready for Google Play Console. An AAB cannot be installed directly on your phone.";
+    hint.textContent="Ready for Play Console. AAB files cannot be installed directly.";
     hint.className="artifact-action-hint ready";
    }else if(deviceReadiness&&!deviceReadiness.downloads_ready){
-    hint.textContent="APK ready. Enable Downloads access in Device readiness to export it.";
+    hint.textContent="Enable Downloads access in Device readiness to export.";
     hint.className="artifact-action-hint warning";
    }else if(deviceReadiness&&deviceReadiness.downloads_ready){
-    hint.textContent="Ready to copy into Android Downloads. Android will ask before installation.";
+    hint.textContent="Ready to save to Downloads or install.";
     hint.className="artifact-action-hint ready";
    }else{
-    hint.textContent="APK ready. Downloads access will be checked when you copy it.";
+    hint.textContent="Ready to save to Downloads.";
     hint.className="artifact-action-hint ready";
    }
    if(ready)readyCount++;
   }
   const remoteCompleted=lastBuildStatus==="completed"&&!!lastBuildRemoteUrl;
-  $("artifactOverviewStatus").textContent=remoteCompleted?"GitHub Actions":readyCount?readyCount+" available":"None available";
+  $("artifactOverviewStatus").textContent=remoteCompleted?"GitHub Actions":readyCount?readyCount+" ready":"None";
   $("artifactOverview").textContent=remoteCompleted
-   ?"This build completed on GitHub Actions. Open the matching workflow run below to review its artifacts."
-   :readyCount>0?"From the latest successful build."
+   ?"Built on GitHub Actions. Open the run below."
+   :readyCount>0?"From your latest build."
    :lastBuildStatus==="failed"||lastBuildStatus==="cancelled"||lastBuildStatus==="interrupted"
-    ?"The latest build did not complete. Outputs from earlier builds are not shown as current results; use Recent builds to revisit older build records."
-    :lastBuildStatus==="completed"?"The latest build completed, but no APK or AAB output was found. Check build diagnostics."
-    :"No artifacts from a successful build are available yet.";
+    ?"This build didn’t finish. Earlier files stay in Build history."
+    :lastBuildStatus==="completed"?"Build finished with no APK or AAB."
+    :"No files yet.";
   return readyCount;
  }
   function setInstallFeedbackTone(tone){
@@ -315,7 +313,7 @@
   $("resultHeading").textContent=success?"Build completed":status==="cancelled"?"Build cancelled":status==="failed"?"Build failed":"Build result";
   $("resultHeading").classList.remove("result-heading-success","result-heading-danger","result-heading-warning");
   $("resultHeading").classList.add(success?"result-heading-success":status==="failed"?"result-heading-danger":"result-heading-warning");
-  $("resultSummary").textContent=success?"Checking available APKs…":status==="cancelled"?"See diagnostics below for the last completed task.":status==="failed"?"See diagnostics below for failure details.":"Start a build to see its result and available APKs.";
+  $("resultSummary").textContent=success?"Checking available files…":status==="cancelled"?"See the log below for what finished.":status==="failed"?"See the log below for what went wrong.":"Start a build to see results and APKs.";
   $("resultStatus").textContent=status?friendlyStatus(status):"No build run";
   const resultTone=success?"status-result-success":status==="failed"?"status-result-danger":"status-result-warning";
   $("resultStatus").classList.remove("status-result-success","status-result-danger","status-result-warning");$("resultStatus").classList.add(resultTone);
@@ -339,13 +337,12 @@
   $("artifactPrimaryLabel").textContent=releaseWasBuilt?"Release artifacts":"Debug artifacts";
 
   if(success)$("resultSummary").textContent=remoteRunUrl
-   ?"See the matching workflow run below."
-   :availableCount===0?"See build diagnostics below for details."
-   :availableCount===1?"Available artifacts are listed below."
-   :"Available artifacts are listed below.";
+   ?"Open the GitHub Actions run below."
+   :availableCount===0?"See the log below for details."
+   :"Your files are ready below.";
   $("resultLog").textContent=lastLog||"No logs for this operation.";
   const lines=String(lastLog||"").split(/\r?\n/).filter(Boolean).length;
-  $("resultLogMeta").textContent=lines?lines+" lines · saved locally":"No log output";
+  $("resultLogMeta").textContent=lines?lines+(lines===1?" line":" lines")+" · saved locally":"No log output";
   $("resultLogState").textContent=lastLog?"Saved":"No log";
  }
  async function runInstall(action){
@@ -355,21 +352,21 @@
   const label=action==="installrelease"?"Release APK":"Debug APK";
   if(!artifact||!artifact.exists)throw new Error(label+" is not available yet.");
   button.disabled=true;$("installFeedback").classList.remove("hidden");$("installDiagnostics").classList.remove("hidden");setInstallFeedbackTone(null);
-  $("installFeedback").textContent="Opening Android Package Installer for "+label+"…";
-  $("installLog").textContent="Starting Termux installer hand-off…";
+  $("installFeedback").textContent="Opening Android installer for "+label+"…";
+  $("installLog").textContent="Starting installer…";
   try{
-   beginOperation("install","Opening Android Package Installer for "+label,"Requesting the installer hand-off from Termux…");
+   beginOperation("install","Opening Android Package Installer for "+label,"Requesting installer…");
    let started;
    try{started=await api("/api/action",{method:"POST",body:JSON.stringify({action:action,inputs:[],confirmed:true})});}
    catch(error){operationFailure(error.message,false,"install");throw error;}
    const job=await pollJob(started.job_id,"install");
    if(job.status!=="completed"){
-    setInstallFeedbackTone("warn");$("installFeedback").textContent="Android's installer could not be opened. See Transfer diagnostics.";
-    $("installLog").textContent=(job.output||"The Termux installer action failed.").slice(-1800);return;
+    setInstallFeedbackTone("warn");$("installFeedback").textContent="Could not open the installer. See Transfer log.";
+    $("installLog").textContent=(job.output||"Installer failed to open.").slice(-1800);return;
    }
-   setInstallFeedbackTone("ok");$("installFeedback").textContent="Android Package Installer was requested. Complete the confirmation on Android; this request does not confirm that installation finished.";
-   $("installLog").textContent=(job.output||"Termux accepted the installer request.")+"\n\nIf Android's installer did not appear, open Downloads and tap the versioned APK copy.";
-  }catch(error){setInstallFeedbackTone("warn");$("installFeedback").textContent="Could not request Android Package Installer. See Transfer diagnostics.";$("installLog").textContent=error.message;}
+   setInstallFeedbackTone("ok");$("installFeedback").textContent="Installer opened. Finish installing in Android.";
+   $("installLog").textContent=(job.output||"Installer requested.")+"\n\nIf it didn’t open, save the APK to Downloads and tap it there.";
+  }catch(error){setInstallFeedbackTone("warn");$("installFeedback").textContent="Could not open the installer. See Transfer log.";$("installLog").textContent=error.message;}
   finally{button.disabled=!(artifact&&artifact.exists);}
  }
  async function copyApk(kind){
@@ -380,18 +377,18 @@
   if(!artifact||!artifact.exists){notify(label+" is not available yet.","warning");return;}
   lastCopyAction=action;button.disabled=true;
   $("installFeedback").classList.remove("hidden");$("installDiagnostics").classList.remove("hidden");setInstallFeedbackTone(null);
-  $("installFeedback").textContent="Copying "+label+" to Android Downloads…";
-  $("installLog").textContent="Creating a versioned copy. The original build artifact will not be changed.";
+  $("installFeedback").textContent="Saving "+label+" to Downloads…";
+  $("installLog").textContent="Saving a copy to Downloads. Original stays untouched.";
   try{
    const result=await startAction(action,[],label,true,"copy");
    if(result.status==="completed"){
-    setInstallFeedbackTone("ok");$("installFeedback").textContent=label+" copied to Android Downloads. Open Downloads when you are ready to install it.";
-    $("installLog").textContent=result.output||"Copy completed.";await refreshDeviceReadiness().catch(()=>{});
-    setArtifactCopyFeedback(kind,"Copied to Android Downloads. Open Downloads to install it.","ready");
+    setInstallFeedbackTone("ok");$("installFeedback").textContent=label+" saved to Downloads.";
+    $("installLog").textContent=result.output||"Saved.";await refreshDeviceReadiness().catch(()=>{});
+    setArtifactCopyFeedback(kind,"Saved to Downloads.","ready");
    }
   }catch(error){
-   setInstallFeedbackTone("warn");$("installFeedback").textContent="Could not copy "+label+" to Downloads. See Transfer diagnostics.";
-   setArtifactCopyFeedback(kind,"Copy failed. Check Transfer diagnostics for details.","warning");$("installLog").textContent=error.message;
+   setInstallFeedbackTone("warn");$("installFeedback").textContent="Could not save "+label+" to Downloads. See Transfer log.";
+   setArtifactCopyFeedback(kind,"Save failed. See Transfer log.","warning");$("installLog").textContent=error.message;
   }finally{button.disabled=!(artifact&&artifact.exists);}
  }
  async function downloadCurrentArtifact(label,button){
@@ -400,7 +397,7 @@
   if(lastBuildStatus!=="completed"||!lastBuildJobId||index<0)
    throw new Error(label+" is not available from the latest successful build.");
   if(lastBuildRemoteUrl)
-   throw new Error("This artifact belongs to a GitHub Actions run. Open the matching workflow run to download it.");
+   throw new Error("Open the GitHub Actions run to download this file.");
   const record=lastBuildArtifacts[index],previousDisabled=button.disabled;
   button.disabled=true;
   try{

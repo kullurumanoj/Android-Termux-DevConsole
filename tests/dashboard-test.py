@@ -451,7 +451,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="saveReleaseKeyToDevice"' in html and 'id="runDevConsoleTests"' in html
         assert 'id="projectValidationOption"' in html and 'id="runProjectValidation"' in html
         assert 'async function createNewReleaseKeystore()' in html
-        assert 'await startAction("selftest",[],"Complete DevConsole verification suite"' in html
+        assert 'await startAction("selftest",[],"Self-check"' in html
         assert '!["studio-update","selftest","backup"].includes(purpose)' in html
         assert 'id="installFeedback"' in html and 'id="installLog"' in html
         assert 'id="debugCopyHint"' in html and 'id="releaseCopyHint"' in html
@@ -474,7 +474,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'branchSelectionManual' in html and 'branches[0]?.name||""' in html
         assert 'new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"medium"}).format(date)' in html
         assert 'node.dateTime=date.toISOString()' in html
-        assert 'node.title="Last successful sync: "+date.toLocaleString()+" ("+date.toISOString()+")"' in html
+        assert 'node.title="Last synced "+date.toLocaleString()' in html
         assert '"--prune","--no-tags"' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert '%(upstream:track)' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert 'id="projectLearnMore"' not in html and 'id="buildLearnMore"' not in html
@@ -534,7 +534,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'if(expectedSlug!==selectedProfileSlug)return profile;' in html
         assert 'profile.slug!==slug' in html
         assert 'async function removeSelectedProject()' in html
-        assert 'This removes its project profile and DevConsole signing-settings record only.' in html
+        assert 'Your project files, keystores, APKs and build history stay on your phone.' in html
         assert 'if path=="/api/projects/remove":' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert 'if path=="/api/jdk":' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert 'if path=="/api/profile/jdk":' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")

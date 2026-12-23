@@ -4,12 +4,12 @@
   const branch=profile&&typeof profile.last_sync_branch==="string"?profile.last_sync_branch:"";
   if(!raw){
    node.textContent="Never synced";node.removeAttribute("datetime");
-   node.title="No successful synchronization has been recorded for this project profile.";
+   node.title="Not synced yet.";
    return;
   }
   const date=new Date(raw);
   if(Number.isNaN(date.getTime())){
-   node.textContent="Timestamp unavailable";node.removeAttribute("datetime");node.title="The saved synchronization timestamp is invalid.";return;
+   node.textContent="Timestamp unavailable";node.removeAttribute("datetime");node.title="Saved sync date could not be read.";return;
   }
   const exact=new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"medium"}).format(date);
   const elapsed=Math.max(0,Date.now()-date.getTime());let relative="";
@@ -19,7 +19,7 @@
   else if(elapsed<604800000)relative=Math.round(elapsed/86400000)+"d ago";
   node.textContent=(branch?branch+" · ":"")+exact+(relative?" · "+relative:"");
   node.dateTime=date.toISOString();
-  node.title="Last successful sync: "+date.toLocaleString()+" ("+date.toISOString()+")";
+  node.title="Last synced "+date.toLocaleString();
  }
  async function refreshState(expectedSlug=selectedProfileSlug){
   let data;
@@ -58,12 +58,12 @@
   const projectName=option?option.textContent.replace(/\s+·\s+Active$/,""):slug;
   closeProjectActionMenu(false);
   const confirmed=await confirmAction(
-   "Remove "+projectName+" from DevConsole? This removes its project profile and DevConsole signing-settings record only. The original source checkout, build worktree, APK/AAB outputs, actual keystore files and saved build history will remain on disk.",
-   "Remove project from DevConsole","Remove project");
+   "Remove "+projectName+" from DevConsole? Your project files, keystores, APKs and build history stay on your phone.",
+   "Remove project?","Remove");
   closeProjectActionMenu(true);
   if(!confirmed)return;
   const button=$("removeProject"),feedback=$("removeProjectFeedback");
-  button.disabled=true;feedback.textContent="Removing project profile…";
+  button.disabled=true;feedback.textContent="Removing…";
   try{
    const result=await api("/api/projects/remove",{method:"POST",body:JSON.stringify({slug})});
    try{sessionStorage.removeItem(BUILD_JOB_STORAGE_KEY+"."+slug);}catch(_){}
@@ -79,11 +79,11 @@
     branchFetchRequired=false;branchFetchMessage="";branchFetchCompletedAt=0;sourceSyncInProgress=false;synced=false;
    }
    await refreshState();
-   feedback.textContent=result.message||("Removed "+projectName+" from DevConsole.");
-   notify(result.message||("Removed "+projectName+" from DevConsole."),"success");
+   feedback.textContent=result.message||("Removed "+projectName+".");
+   notify(result.message||("Removed "+projectName+"."),"success");
   }catch(error){
    if(error.status===404&&String(error.message).trim()==="Not found"){
-    const restartError=new Error("The running DevConsole server is older than this screen. In Termux, run android-devconsole --web-stop, then android-devconsole --web, and reload this page.");
+    const restartError=new Error("DevConsole needs a restart. Run android-devconsole --web-stop, then android-devconsole --web in Termux.");
     restartError.status=error.status;feedback.textContent=restartError.message;throw restartError;
    }
    feedback.textContent=error.message;
@@ -94,18 +94,18 @@
   if(githubImportLoading)return;
   githubImportLoading=true;
   const list=$("githubRepoList"),feedback=$("githubImportFeedback"),refresh=$("refreshGitHubRepos");
-  refresh.disabled=true;feedback.textContent="Connecting to GitHub and loading your repositories…";
+  refresh.disabled=true;feedback.textContent="Loading repositories…";
   list.innerHTML="<p class=\"hint\">Loading repositories…</p>";
   try{
    const data=await api("/api/github/repositories");
    githubRepositories=Array.isArray(data.repositories)?data.repositories:[];
    renderGitHubRepositories();
    feedback.textContent=githubRepositories.length
-    ?githubRepositories.length+" repositories loaded, including private repositories."
-    :"No personal repositories were returned by the authenticated GitHub account.";
+    ?githubRepositories.length+" repositories ready."
+    :"No repositories found for this GitHub account.";
   }catch(error){
-   list.innerHTML="<p class=\"hint\">Repository discovery failed.</p>";
-   feedback.textContent=error.message+" Check that GitHub CLI is installed and authenticated in Termux (gh auth login), then refresh.";
+   list.innerHTML="<p class=\"hint\">Could not load repositories.</p>";
+   feedback.textContent=error.message+" Check GitHub CLI login in Termux (gh auth login), then refresh.";
   }finally{githubImportLoading=false;refresh.disabled=false;}
  }
  function renderGitHubRepositories(){
@@ -133,9 +133,6 @@
  }
  async function importGitHubRepository(repository){
   const fullName=repository.name_with_owner;
-  if(!(await confirmAction(
-   "DevConsole will reuse an existing matching Git checkout and profile when available. If the destination belongs to something else, it will preserve that folder and import into the next free sibling directory.",
-   "Import GitHub project","Clone and import")))return;
   $("githubImportFeedback").textContent="Importing "+fullName+"…";
   $("githubRepoList").querySelectorAll("button").forEach(button=>button.disabled=true);
   try{
@@ -144,7 +141,7 @@
    setSelectedProject("");
    await refreshState();
    $("githubImportPanel").classList.add("hidden");
-   notify(fullName+" imported. Its profile is ready in the project selector.");
+   notify(fullName+" imported.","success");
   }catch(error){
    $("githubImportFeedback").textContent=error.message;
    notify(error.message,"error");
@@ -156,34 +153,34 @@
   try{
    const data=await api("/api/device-readiness");deviceReadiness=data;if(profile)renderArtifactActions();
    const set=(id,ok,good,bad)=>{const node=$(id);node.textContent=ok?good:bad;node.classList.toggle("status-success",ok);node.classList.toggle("status-warning",!ok);};
-   set("deviceTermuxOpen",data.termux_open_available,"Installed","Optional · not installed");
-   set("deviceFileSharing",data.allow_external_apps,"Enabled","Off · optional");
-   set("deviceJava",data.java_available,"Installed","Required for local builds");
-   set("deviceKeytool",data.keytool_available,"Installed","Optional · local signing");
-   set("deviceGh",data.gh_available,"Installed","Optional · GitHub Actions");
-   set("deviceSsh",data.ssh_available,"Installed","Optional · SSH remotes");
-   set("deviceDownloads",data.downloads_ready,"Ready","Permission needed");
-   $("deviceSetupSummary").textContent=data.downloads_ready?"Android Downloads is ready for APK exports.":"Android Downloads needs permission before APKs can be exported.";
+   set("deviceTermuxOpen",data.termux_open_available,"Installed","Optional");
+   set("deviceFileSharing",data.allow_external_apps,"On","Off");
+   set("deviceJava",data.java_available,"Installed","Missing");
+   set("deviceKeytool",data.keytool_available,"Installed","Optional");
+   set("deviceGh",data.gh_available,"Installed","Optional");
+   set("deviceSsh",data.ssh_available,"Installed","Optional");
+   set("deviceDownloads",data.downloads_ready,"Ready","Needs access");
+   $("deviceSetupSummary").textContent=data.downloads_ready?"Downloads access is ready.":"Grant Downloads access to export APKs.";
    $("enableTermuxFileSharing").classList.toggle("hidden",data.allow_external_apps);$("enableTermuxFileSharing").disabled=!data.termux_open_available;
-   if(!data.downloads_ready)$("deviceSetupFeedback").textContent="Open Termux, run termux-setup-storage, grant access and tap Recheck.";
-   else if(!data.termux_open_available)$("deviceSetupFeedback").textContent="APK export is ready. Direct installer hand-off is optional.";
-   else if(!data.allow_external_apps)$("deviceSetupFeedback").textContent="APK export is ready. Direct app hand-off remains optional.";
-   else $("deviceSetupFeedback").textContent="APK export and direct hand-off are ready.";
+   if(!data.downloads_ready)$("deviceSetupFeedback").textContent="Run termux-setup-storage in Termux, then tap Recheck.";
+   else if(!data.termux_open_available)$("deviceSetupFeedback").textContent="Ready to export APKs. Direct install hand-off is optional.";
+   else if(!data.allow_external_apps)$("deviceSetupFeedback").textContent="Ready to export APKs. Direct install hand-off is off.";
+   else $("deviceSetupFeedback").textContent="Ready to export and open APKs.";
    return data;
-  }catch(error){$("deviceSetupSummary").textContent="Device checks could not be loaded. Tap Recheck to try again.";throw error;}
+  }catch(error){$("deviceSetupSummary").textContent="Could not check this phone. Tap Recheck.";throw error;}
  }
  async function enableTermuxFileSharing(){
-  if(!(await confirmAction("Enable Termux APK file sharing? DevConsole needs allow-external-apps=true so termux-open can share APKs. Apps separately granted Termux RUN_COMMAND permission may then execute commands inside Termux. Only enable this if you trust those apps.","Enable Termux APK hand-off","Enable")))return;
+  if(!(await confirmAction("Allow Termux to open APKs directly? Only enable this if you trust apps that have permission to run Termux commands.","Enable APK hand-off?","Enable")))return;
   const button=$("enableTermuxFileSharing");button.disabled=true;
-  $("deviceSetupFeedback").textContent="Saving the Termux setting and reloading Termux preferences…";
+  $("deviceSetupFeedback").textContent="Enabling APK hand-off…";
   try{
-   beginOperation("device","Enabling Termux APK hand-off","Saving the Termux setting…");
+   beginOperation("device","Enabling APK hand-off","Updating Termux setting…");
    const started=await api("/api/action",{method:"POST",body:JSON.stringify({action:"fileshare",inputs:[],confirmed:true})});
    const job=await pollJob(started.job_id,"device");
    if(job.status!=="completed")throw new Error((job.output||"Termux setup failed.").slice(-1200));
    const readiness=await refreshDeviceReadiness();
-   if(!readiness.allow_external_apps)throw new Error("The setting was not detected after the setup action. Reopen Termux and check ~/.termux/termux.properties.");
-   $("deviceSetupFeedback").textContent="APK hand-off is enabled and saved. You should not need to repeat this setup. Android may still require its separate Install unknown apps approval.";
+   if(!readiness.allow_external_apps)throw new Error("Could not confirm the setting. Reopen Termux and check again.");
+   $("deviceSetupFeedback").textContent="APK hand-off enabled. Android may still ask permission to install unknown apps.";
   }catch(error){
    $("deviceSetupFeedback").textContent="Could not enable APK hand-off: "+error.message;
    notify(error.message);
@@ -200,24 +197,19 @@
   const repositoryLabel=repo&&repo!=="Not configured"?repo.replace(/^https?:\/\/github\.com\//i,"").replace(/\.git$/i,""):"Local Android project";
   const details=document.createElement("p");details.className="card-copy project-repository";details.textContent=repositoryLabel;
   const meta=document.createElement("div");meta.className="project-summary-meta";
-  const branch=document.createElement("span");branch.className="pill";branch.textContent="Target · "+(profile.branch||"Not configured");
-  const isolation=document.createElement("span");isolation.className="pill";isolation.textContent=profile.build_dir?"Separate build copy":"Build location not configured";
-  const trust=document.createElement("span");trust.className="pill "+(profile.project_trust&&profile.project_trust.trusted?"status-result-success":"status-result-warning");trust.textContent=profile.project_trust&&profile.project_trust.trusted?"Project trusted":"Trust review needed";
+  const branch=document.createElement("span");branch.className="pill";branch.textContent=profile.branch||"No branch";
+  const isolation=document.createElement("span");isolation.className="pill";isolation.textContent=profile.build_dir?"Separate copy":"No build copy";
+  const trust=document.createElement("span");trust.className="pill "+(profile.project_trust&&profile.project_trust.trusted?"status-result-success":"status-result-warning");trust.textContent=profile.project_trust&&profile.project_trust.trusted?"Trusted":"Review needed";
   meta.append(branch,isolation,trust);
   const estimate=document.createElement("p");estimate.className="card-copy";
-  const appConfidence=String(profile.package_confidence||"unknown");
-  const moduleConfidence=String(profile.gradle_module_confidence||"unknown");
-   const detectedVersion=(profile.version_name||profile.version_code)?" · defaultConfig version "+[profile.version_name,profile.version_code].filter(Boolean).join(" / "):" · version unknown";
-   const flavors=(profile.flavor_candidates||[]).length?" · flavors declared: "+profile.flavor_candidates.join(", "):"";
-   const buildTypes=(profile.build_type_candidates||[]).length?" · build types declared: "+profile.build_type_candidates.join(", "):"";
-   estimate.textContent=(profile.package||"App ID unknown")+(profile.version_name?" · v"+profile.version_name:"")+(profile.version_code?" ("+profile.version_code+")":"")+(profile.gradle_module_name?" · module :"+profile.gradle_module_name:"")+flavors+buildTypes;
-   const technicalDetails=document.createElement("details");technicalDetails.className="technical-details project-technical-details";
-   const technicalSummary=document.createElement("summary");technicalSummary.textContent="Detected project details";
-   const technicalContent=document.createElement("div");technicalContent.className="learn-content";technicalContent.appendChild(estimate);
-   technicalDetails.append(technicalSummary,technicalContent);
-   const metadataEditor=document.createElement("details");metadataEditor.className="project-metadata-editor";
-   const editorSummary=document.createElement("summary");editorSummary.textContent="Project metadata · manual overrides";metadataEditor.appendChild(editorSummary);
-   const editorNote=document.createElement("p");editorNote.className="card-copy";editorNote.textContent="Use values verified from your project or its release artifact. DevConsole does not guess dynamic Gradle values.";metadataEditor.appendChild(editorNote);
+  estimate.textContent=[profile.package||"",profile.version_name?"v"+profile.version_name:"",profile.gradle_module_name?":"+profile.gradle_module_name:""].filter(Boolean).join(" · ")||"No app metadata detected yet.";
+  const technicalDetails=document.createElement("details");technicalDetails.className="technical-details project-technical-details";
+  const technicalSummary=document.createElement("summary");technicalSummary.textContent="Detected project details";
+  const technicalContent=document.createElement("div");technicalContent.className="learn-content";technicalContent.appendChild(estimate);
+  technicalDetails.append(technicalSummary,technicalContent);
+  const metadataEditor=document.createElement("details");metadataEditor.className="project-metadata-editor";
+  const editorSummary=document.createElement("summary");editorSummary.textContent="Project metadata · manual overrides";metadataEditor.appendChild(editorSummary);
+  const editorNote=document.createElement("p");editorNote.className="card-copy";editorNote.textContent="Only needed if Gradle values can’t be detected automatically.";metadataEditor.appendChild(editorNote);
    const fields=[
     {key:"package",label:"Application ID",value:profile.package||"",placeholder:"com.example.app",max:160},
     {key:"version_name",label:"Version name",value:profile.version_name||"",placeholder:"1.2.3",max:160},
@@ -258,7 +250,7 @@
   if(quickBtn){
    const canQuick=!!(profile&&profile.slug&&profile.branch&&profile.build_head);
    quickBtn.classList.toggle("hidden",!canQuick);
-   if(canQuick)quickBtn.textContent="Quick build · "+profile.branch;
+   if(canQuick){quickBtn.textContent="Quick build";quickBtn.title="Quick build · "+profile.branch;}
   }
  }async function selectProject(){
   const slug=$("profileSelect").value;if(!slug)throw new Error("Choose a configured project.");
@@ -340,7 +332,7 @@
    await loadBranches(true);
    if(previousError){
     branchFetchMessage=previousError;
-    $("branchNotice").textContent="Remote refresh unavailable. Using the last fetched branch references.";
+    $("branchNotice").textContent="Remote refresh unavailable — using saved branches.";
     $("branchNotice").classList.remove("hidden");
     $("branchFetchDiagnostic").textContent=previousError;
     $("branchFetchDetails").classList.remove("hidden");
@@ -349,7 +341,7 @@
   }
   if(navigator.onLine===false){
    await loadBranches(true);
-   if(requireRemote)throw new Error("Remote branch verification is unavailable while offline. Choose Local Offline to use the last synchronized revision.");
+   if(requireRemote)throw new Error("Offline — switch to On this phone · Offline to use your prepared branch.");
    return;
   }
   try{
@@ -358,7 +350,7 @@
    if(requireRemote)throw error;
    await loadBranches(true);
    branchFetchMessage=error.message;
-   $("branchNotice").textContent="Remote refresh unavailable. Using the last fetched branch references.";
+   $("branchNotice").textContent="Remote refresh unavailable — using saved branches.";
    $("branchNotice").classList.remove("hidden");
    $("branchFetchDiagnostic").textContent=error.message;
    $("branchFetchDetails").classList.remove("hidden");
@@ -387,7 +379,7 @@
    $("continue3").disabled=!synced;
    renderBranches();
    $("branchNotice").textContent="";$("branchNotice").classList.add("hidden");
-  }catch(e){$("branchList").textContent=e.message;$("branchNotice").textContent="Unable to read branches. Verify this project is a Git checkout.";$("branchNotice").classList.remove("hidden");if(reload)throw e;}
+  }catch(e){$("branchList").textContent=e.message;$("branchNotice").textContent="Could not read branches. Check that this folder is a Git project.";$("branchNotice").classList.remove("hidden");if(reload)throw e;}
  }
  function renderBranches(){
   const title=$("branchRefreshTitle"),copy=title&&title.parentElement?title.parentElement.querySelector(".card-copy"):null;

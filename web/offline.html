@@ -99,19 +99,19 @@ code{font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--ac
   <span class="status-icon" aria-hidden="true">!</span>
   <div class="status-copy">
    <strong>OFFLINE · DEVCONSOLE UNAVAILABLE</strong>
-   <span id="reconnect-status" role="status" aria-live="polite">This tab will keep checking for DevConsole and reopen automatically when it is available.</span>
+   <span id="reconnect-status" role="status" aria-live="polite">Checking for DevConsole automatically. This page will reopen as soon as it is back.</span>
   </div>
  </section>
- <div class="logo-row"><div class="logo" aria-hidden="true">DC</div><span class="eyebrow">DEVCONSOLE RECOVERY</span></div>
+ <div class="logo-row"><div class="logo" aria-hidden="true">DC</div><span class="eyebrow">DEVCONSOLE</span></div>
  <h1>DevConsole is not running</h1>
- <p class="intro">The dashboard server in Termux is stopped or cannot be reached. If Termux was only closed, your files remain in its private storage. If you uninstalled Termux, Android erased that private storage; use the encrypted backup recovery steps below before expecting your projects, SDK or signing files to return. This browser page cannot restore them by itself.</p>
- <details class="recovery-panel" id="termux-recovery-guide" open>
+ <p class="intro">Start DevConsole in Termux to reconnect. Your projects and builds stay safe on this phone.</p>
+ <details class="recovery-panel" id="termux-recovery-guide">
   <summary>
    <span class="recovery-icon" aria-hidden="true">↻</span>
-   <span class="recovery-heading"><strong>Termux reinstall recovery</strong><small>Restore your encrypted development environment after reinstalling Termux</small></span>
+   <span class="recovery-heading"><strong>Termux reinstall recovery</strong><small>Only needed if you uninstalled Termux</small></span>
   </summary>
   <div class="recovery-body">
-   <div class="recovery-warning"><strong>Important:</strong> This is a guided recovery page, not a Termux command runner. Android does not allow this browser page to install packages, execute the restore utility or inspect your shared-storage backup. Copy the commands below into Termux when asked.</div>
+   <div class="recovery-warning"><strong>Important:</strong> This is a guided recovery page, not a Termux command runner. Copy the commands below into Termux when needed.</div>
    <section class="recovery-sequence" aria-labelledby="recovery-sequence-title">
     <h2 id="recovery-sequence-title">Safe recovery order</h2>
     <ol class="recovery-steps">
@@ -216,7 +216,7 @@ echo "PASS: every archive checksum and all restore helpers verified."</pre>
 
   </div>
  </details>
- <ol><li>Open the <strong>Termux</strong> app.</li><li>At the shell prompt, run this command:</li></ol>
+ <ol><li>Open <strong>Termux</strong> and run:</li></ol>
  <section class="command-card" aria-label="Start DevConsole command">
   <div class="command-heading">
    <strong>Start DevConsole</strong>
@@ -228,13 +228,12 @@ echo "PASS: every archive checksum and all restore helpers verified."</pre>
   <pre id="launch-command">android-devconsole --web</pre>
   <div class="copy-feedback" id="launch-feedback" role="status" aria-live="polite"></div>
  </section>
- <p>Wait until Termux reports that DevConsole Studio is listening on <code>127.0.0.1:8765</code>.</p>
- <a class="button" href="/">Try dashboard again</a>
+ <a class="button" href="/">Open dashboard</a>
  <button class="button retry-button" id="retry-check" type="button">Check now</button>
- <p class="small">If the restore summary says the DevConsole checkout could not be recovered, or <code>android-devconsole</code> is still not found, use this recovery command. It reads the previously saved branch instead of switching to <code>main</code>:</p>
+ <p class="small">If <code>android-devconsole</code> is not found, recover your saved branch:</p>
  <section class="command-card" aria-label="Recover DevConsole checkout commands">
   <div class="command-heading">
-   <strong>Recover DevConsole checkout</strong>
+   <strong>Recover DevConsole</strong>
    <button class="copy-btn" type="button" data-copy-target="update-command" data-default-label="Copy all commands">
     <span class="copy-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></span>
     <span class="copy-label">Copy all commands</span>
@@ -256,7 +255,7 @@ hash -r &amp;&amp;
 android-devconsole --web</pre>
   <div class="copy-feedback" id="update-feedback" role="status" aria-live="polite"></div>
  </section>
- <p class="note"><strong>Why you're seeing this:</strong> the browser saved this recovery page for offline use. It cannot start Termux or the dashboard server automatically. Automatic checks start at two seconds and back off to a maximum of 30 seconds. Use Check now to retry immediately; checks pause while this page is hidden. Once you start DevConsole in Termux, this page reloads automatically. The Build session is restored when the browser keeps this tab's session state.</p>
+ <p class="note"><strong>Reconnecting automatically.</strong> This page cannot start Termux itself. Tap <strong>Check now</strong> to retry right away.</p>
 </main>
 <script>
 "use strict";
@@ -381,8 +380,10 @@ async function checkDevConsoleAvailability(){
   if(!health.ok||health.app!=="DevConsole Studio"||!Array.isArray(health.capabilities)||!health.capabilities.includes("diagnostics_bundle"))throw new Error("Waiting for the updated dashboard server");
   reconnectRedirecting=true;clearReconnectTimer();
   const status=document.getElementById("reconnect-status");
-  if(status)status.textContent="DevConsole is back. Restoring this tab’s Build screen…";
-  window.location.replace("/");
+  if(status)status.textContent="DevConsole is back. Reopening…";
+  const currentHash=window.location&&typeof window.location.hash==="string"?window.location.hash:"";
+  const safeHash=/^#(step-[1-5]|tools\/[A-Za-z]+)$/.test(currentHash)?currentHash:"";
+  window.location.replace("/"+safeHash);
  }catch(_error){
   reconnectAttempts++;
   reconnectDelayMs=Math.min(MAX_RETRY_DELAY_MS,BASE_RETRY_DELAY_MS*Math.pow(2,Math.min(reconnectAttempts-1,5)));

@@ -65,9 +65,10 @@
   const tools=$("workspaceTools");if(tools){if(locked){if(tools.dataset.buildLockDisabled===undefined)tools.dataset.buildLockDisabled=tools.disabled?"1":"0";tools.disabled=true;}else if(tools.dataset.buildLockDisabled!==undefined){tools.disabled=tools.dataset.buildLockDisabled==="1";delete tools.dataset.buildLockDisabled;}}
   document.querySelectorAll("[data-back]").forEach(button=>{if(locked){if(button.dataset.buildLockDisabled===undefined)button.dataset.buildLockDisabled=button.disabled?"1":"0";button.disabled=true;}else if(button.dataset.buildLockDisabled!==undefined){button.disabled=button.dataset.buildLockDisabled==="1";delete button.dataset.buildLockDisabled;}button.setAttribute("aria-disabled",String(button.disabled));});
   const newWorkflow=$("newWorkflow");if(newWorkflow){const terminalBuild=locked&&lastJobPurpose==="build"&&jobDone&&isTerminalJob(lastBuildStatus);if(locked&&!terminalBuild){if(newWorkflow.dataset.buildLockHidden===undefined)newWorkflow.dataset.buildLockHidden=newWorkflow.classList.contains("hidden")?"1":"0";newWorkflow.disabled=true;newWorkflow.classList.add("hidden");}else{newWorkflow.disabled=false;if(newWorkflow.dataset.buildLockHidden==="1")newWorkflow.classList.add("hidden");else if(newWorkflow.dataset.buildLockHidden==="0")newWorkflow.classList.remove("hidden");delete newWorkflow.dataset.buildLockHidden;}}
-  const start=$("startBuild");if(start&&locked&&!buildRetryRequested){start.disabled=true;start.setAttribute("aria-disabled","true");start.title="This workflow has already started. Use Build Again to retry the same project and configuration.";}
+  const start=$("startBuild");if(start&&locked&&!buildRetryRequested){start.disabled=true;start.setAttribute("aria-disabled","true");start.title="This build already started. Use Build again to retry.";}
   document.body.dataset.buildLocked=locked?"true":"false";
  }
+ let userNavigatedDuringInit=false;
  let lastBuildArtifacts=[],lastBuildRemoteUrl="",workspaceRefreshInProgress=false;
  function mountOperationDock(purpose){
   const dock=$("operationDock");let host=null,before=null;
@@ -118,16 +119,16 @@
   d.dataset.expanded=activeOperationPurpose==="backup"&&backupView?"true":"false";
   d.dataset.compact=activeOperationPurpose==="backup"&&!backupView?"true":"false";
   d.setAttribute("aria-busy","true");$("operationActivity").dataset.state="queued";
-  $("operationTitle").textContent=activeOperationTitle;$("operationStatus").textContent="Starting";$("operationTask").classList.remove("hidden");$("operationTask").textContent=detail||"Sending the request to Termux…";$("operationElapsed").textContent="00:00";
+  $("operationTitle").textContent=activeOperationTitle;$("operationStatus").textContent="Starting";$("operationTask").classList.remove("hidden");$("operationTask").textContent=detail||"Starting…";$("operationElapsed").textContent="00:00";
   $("operationEta").textContent=activeOperationPurpose==="backup"?"Estimating…":"—";
   $("operationBubblePercent").textContent="0%";$("operationBubbleFill").style.width="0%";$("operationBubble").style.setProperty("--backup-progress","0%");syncBackupBubbleStatus("queued");
   $("operationBubble").classList.toggle("hidden",activeOperationPurpose!=="backup"||d.dataset.compact!=="true");
   $("operationMinimize").classList.toggle("hidden",activeOperationPurpose!=="backup"||d.dataset.compact==="true");
   $("operationProgress").classList.toggle("hidden",activeOperationPurpose!=="backup");
-  $("operationProgressPhase").textContent=activeOperationPurpose==="backup"?"Preparing backup or restore…":"";
+  $("operationProgressPhase").textContent=activeOperationPurpose==="backup"?"Preparing…":"";
   $("operationProgressPercent").textContent=activeOperationPurpose==="backup"?"0%":"";
   $("operationProgressFill").style.width="0%";$("operationProgressTrack").setAttribute("aria-valuenow","0");$("operationProgressTrack").dataset.indeterminate=activeOperationPurpose==="backup"?"true":"false";
-  $("operationLastOutput").textContent="Waiting for the server to accept the operation…";$("operationLog").textContent="Starting operation…";
+  $("operationLastOutput").textContent="Waiting to start…";$("operationLog").textContent="Starting…";
   $("operationDetails").classList.add("hidden");$("operationDetailsToggle").classList.add("hidden");$("operationDetailsToggle").textContent="View output";$("operationDetailsToggle").setAttribute("aria-expanded","false");$("operationCopyLog").classList.add("hidden");$("operationDismiss").classList.add("hidden");
   const cancelButton=$("operationCancel");if(cancelButton){cancelButton.classList.add("hidden");cancelButton.disabled=false;cancelButton.textContent="Cancel";cancelButton.dataset.requested="false";cancelButton.dataset.jobId="";}
  }
@@ -283,6 +284,33 @@
  function toggleOperationDetails(){const el=$("operationDetails"),open=el.classList.contains("hidden");el.classList.toggle("hidden",!open);$("operationDetailsToggle").textContent=open?"Hide output":"View output";$("operationDetailsToggle").setAttribute("aria-expanded",open?"true":"false");syncOperationControls(activeOperationPurpose,$("operationDock").dataset.state,!!$("operationLog").textContent.trim());}
  function dismissOperation(){const d=$("operationDock");if(d.getAttribute("aria-busy")!=="true"){if(activeOperationPurpose==="backup")rememberBackupOperationDismissal(activeOperationJobId);d.classList.add("hidden");$("operationDetails").classList.add("hidden");$("operationDetailsToggle").setAttribute("aria-expanded","false");}}
  async function copyOperationLogs(){let content=$("operationLog").textContent||"";if(activeOperationJobId){try{content=await api("/api/jobs/"+activeOperationJobId+"/log",{raw:true});}catch(error){if(!content.trim())throw error;}}content=visibleOperationLogText(content,activeOperationPurpose);if(!content.trim())throw new Error("No operation logs are available yet.");await copyText(content);notify("Operation logs copied.","success");}
+ function openDiagnosticsDialog(preview){
+  return new Promise(resolve=>{
+   const dialog=$("diagnosticsDialog");
+   if(!dialog){resolve(null);return;}
+   const summary=$("diagnosticsSummary");
+   if(summary){
+    const count=Number(preview.job_count||0);
+    summary.textContent="Includes up to "+count+" recent job"+(count===1?"":"s")+". Sensitive values and paths are redacted automatically.";
+   }
+   const logs=$("diagIncludeLogs"),history=$("diagIncludeHistory"),repo=$("diagIncludeRepo");
+   if(logs)logs.checked=true;
+   if(history)history.checked=true;
+   if(repo)repo.checked=true;
+   const onClose=()=>{
+    if(dialog.returnValue==="download"){
+     resolve({
+      logs:logs?logs.checked:true,
+      history:history?history.checked:true,
+      repo:repo?repo.checked:true
+     });
+    }else resolve(null);
+   };
+   dialog.addEventListener("close",onClose,{once:true});
+   if(dialog.open)dialog.close("cancel");
+   dialog.showModal();
+  });
+ }
  async function downloadDiagnostics(triggerButton=$("downloadDiagnostics")){
   const button=triggerButton;if(button)button.disabled=true;
   try{
@@ -291,26 +319,15 @@
    const previewResponse=await fetch("/api/diagnostics?preview=1",{headers,cache:"no-store"});
    if(!previewResponse.ok){const message=await previewResponse.text().catch(()=>"");throw new Error(message||("HTTP "+previewResponse.status));}
    const preview=await previewResponse.json();
-   const names=Array.isArray(preview.logs)?preview.logs.map(item=>item.name+" (last "+Math.round(Number(item.included_tail_bytes_max||0)/1024)+" KiB max)"):[];
-   const lines=[
-    "This export contains "+Number(preview.job_count||0)+" recent job record(s).",
-    "Log files: "+(names.length?names.join(", "):"none"),
-    "Job history: "+(preview.history_included?"included (last "+Math.round(Number(preview.history_max_bytes||0)/1024)+" KiB max)":"not present"),
-    "Automatic redaction: passwords/passphrases, tokens/API keys, authorization values, URL credentials, private-key blocks, GitHub repository URLs and common local path prefixes.",
-    "The export stays on this device until you choose to share it. Inspect the ZIP before sending it."
-   ];
-   const accepted=await confirmAction(lines.join("\\n\\n"),"Review diagnostics export","Choose export contents");
-   if(!accepted)return;
-   const includeLogs=await confirmAction("Include the recent bounded server and browser logs? Log text is automatically redacted, but may still contain useful project or device context.","Include diagnostic logs?","Include logs");
-   const includeHistory=await confirmAction("Include saved job history and artifact provenance records?","Include job history?","Include history");
-   const includeRepository=await confirmAction("Include repository, branch, commit, profile and build-path metadata from history? Choose No to omit those identifiers from the exported history.","Include repository metadata?","Include metadata");
-   const query="?logs="+(includeLogs?"1":"0")+"&history="+(includeHistory?"1":"0")+"&repo="+(includeRepository?"1":"0");
+   const choice=await openDiagnosticsDialog(preview);
+   if(!choice)return;
+   const query="?logs="+(choice.logs?"1":"0")+"&history="+(choice.history?"1":"0")+"&repo="+(choice.repo?"1":"0");
    const response=await fetch("/api/diagnostics"+query,{headers,cache:"no-store"});
    if(!response.ok){const message=await response.text().catch(()=>"");throw new Error(message||("HTTP "+response.status));}
    const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement("a");
    link.href=url;link.download="devconsole-diagnostics-redacted-"+new Date().toISOString().replace(/[:.]/g,"-")+".zip";
    document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
-   notify("Redacted diagnostics bundle downloaded. Inspect it before sharing.","success");
+   notify("Diagnostics downloaded. Review the file before sharing.","success");
   }finally{if(button)button.disabled=false;}
  }
  let confirmQueue=Promise.resolve();
@@ -480,8 +497,17 @@
   const scopedPath=path.startsWith("/api/")&&selectedProfileSlug
    ?path+(path.includes("?")?"&":"?")+"profile="+encodeURIComponent(selectedProfileSlug)
    :path;
+  const method=String(options.method||"GET").toUpperCase();
+  const canRetry=method==="GET"&&!options.signal;
   let response;
-  try{response=await fetch(scopedPath,{...options,headers,cache:"no-store"});}
+  try{
+   try{response=await fetch(scopedPath,{...options,headers,cache:"no-store"});}
+   catch(firstError){
+    if(!canRetry)throw firstError;
+    await new Promise(resolve=>setTimeout(resolve,350));
+    response=await fetch(scopedPath,{...options,headers,cache:"no-store"});
+   }
+  }
   catch(error){
    if(!connectionLost){connectionLost=true;pendingBuildScreenRestore=!!rememberedBuildJob();recordClientDiagnostic("api-connection-lost",(error&&error.name?error.name+": ":"")+((error&&error.message)||"Dashboard request failed"));}
    throw error;
@@ -525,7 +551,7 @@
    const tools=view==="tools";
    document.body.dataset.appView=tools?"tools":"workflow";
    const subtitle=$("appContextSubtitle");
-   if(subtitle)subtitle.textContent=tools?"Workspace tools · Settings and maintenance":"Android build workspace · Termux local";
+   if(subtitle)subtitle.textContent=tools?"Settings, backups & history":"Build Android apps";
    const button=$("workspaceTools");
    if(button){
     const label=tools?"Back to build workflow":"Open workspace tools";
@@ -612,7 +638,7 @@
   function openWorkspaceTools(){showToolsView("utilityHome");}
   function friendlyStatus(value){const key=String(value||"").toLowerCase();return ({queued:"Queued",running:"Running",completed:"Completed",failed:"Failed",cancelled:"Cancelled",interrupted:"Interrupted",unknown:"Unknown",prepared:"Ready"})[key]||"Status unavailable";}
   function shortRevision(value){const raw=String(value||"").trim();return raw?raw.slice(0,8):"—";}
-  async function copyText(value){const content=String(value||"");if(!content)throw new Error("There is no path to copy.");if(navigator.clipboard&&navigator.clipboard.writeText){try{await navigator.clipboard.writeText(content);return;}catch(_){}}const field=document.createElement("textarea");field.value=content;field.setAttribute("readonly","");field.style.position="fixed";field.style.opacity="0";field.style.pointerEvents="none";document.body.append(field);field.select();const copied=document.execCommand&&document.execCommand("copy");field.remove();if(!copied)throw new Error("Clipboard access is unavailable. Select the path in Technical details to copy it.");}
+  async function copyText(value){const content=String(value||"");if(!content)throw new Error("There is no path to copy.");if(navigator.clipboard&&navigator.clipboard.writeText){try{await navigator.clipboard.writeText(content);return;}catch(_){}}const field=document.createElement("textarea");field.value=content;field.setAttribute("readonly","");field.style.position="fixed";field.style.opacity="0";field.style.pointerEvents="none";document.body.append(field);field.select();const copied=document.execCommand&&document.execCommand("copy");field.remove();if(!copied)throw new Error("Clipboard unavailable. Select the text under File path to copy it.");}
   function formatTime(seconds){
   const s=Math.max(0,Number(seconds)||0),m=Math.floor(s/60),r=s%60,h=Math.floor(m/60);
   return h?String(h).padStart(2,"0")+":"+String(m%60).padStart(2,"0")+":"+String(r).padStart(2,"0"):String(m).padStart(2,"0")+":"+String(r).padStart(2,"0");
@@ -643,33 +669,36 @@ function formatBytes(bytes){
     return url.protocol==="https:"&&url.hostname==="github.com"&&!url.username&&!url.password&&!url.search&&!url.hash&&/^\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/actions\/runs\/[0-9]+$/.test(url.pathname)?url.href:"";
    }catch(_){return "";}
   }
-  async function loadHistory(){
+   function friendlyValidationLabel(value){
+    const key=String(value||"not_verified").toLowerCase();
+    return ({fully_validated:"Verified",signature_valid:"Signed",structurally_valid:"Verified",not_verified:"Unverified"})[key]||key.replaceAll("_"," ");
+   }
+   async function loadHistory(){
    const list=$("historyList");if(!list)return;
    list.replaceChildren();
    const loading=document.createElement("div");loading.className="history-empty";loading.textContent="Loading build history…";list.append(loading);
    try{
     const data=await api("/api/history"),jobs=data.jobs||[];list.replaceChildren();
-    if(!jobs.length){const empty=document.createElement("div");empty.className="history-empty";empty.textContent="No saved builds yet. Completed, failed and interrupted builds will appear here.";list.append(empty);return;}
+    if(!jobs.length){const empty=document.createElement("div");empty.className="history-empty";empty.textContent="No builds yet.";list.append(empty);return;}
     jobs.forEach(job=>{
      const item=document.createElement("article");item.className="history-item";
      const top=document.createElement("div");top.className="history-top";
      const name=document.createElement("div");name.className="history-name";name.textContent=job.label||job.task||"Build";
      const status=document.createElement("span");status.className="history-status "+(job.status||"");status.textContent=friendlyStatus(job.status);top.append(name,status);
      const meta=document.createElement("div");meta.className="history-meta";
-     const date=job.started_at?new Date(job.started_at).toLocaleString():"Date unavailable";
-     const mode={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"}[job.mode]||"Execution mode unavailable";
+     const date=job.started_at?new Date(job.started_at).toLocaleString():"";
+     const mode={offline:"Offline",online:"Online",github:"GitHub Actions"}[job.mode]||"";
      meta.textContent=[job.profile_name||"Project",job.branch||"",mode,date,formatTime(job.elapsed_seconds||0)].filter(Boolean).join(" · ");
      item.append(top,meta);
      const runUrl=safeGitHubRunUrl(job.remote_run_url);
      if(runUrl){
       const runActions=document.createElement("div");runActions.className="history-controls";
-      const openRun=document.createElement("a");openRun.className="btn secondary small";openRun.href=runUrl;openRun.target="_blank";openRun.rel="noopener noreferrer";openRun.textContent="Open GitHub Actions run";
-      openRun.setAttribute("aria-label","Open the matching GitHub Actions run in a new tab");runActions.append(openRun);item.append(runActions);
+      const openRun=document.createElement("a");openRun.className="btn secondary small";openRun.href=runUrl;openRun.target="_blank";openRun.rel="noopener noreferrer";openRun.textContent="Open on GitHub";
+      openRun.setAttribute("aria-label","Open GitHub Actions run in a new tab");runActions.append(openRun);item.append(runActions);
      }
-          if(job.commit||job.action){
+     if(job.commit){
       const technical=document.createElement("div");technical.className="history-meta history-technical-meta";
-      const values=[];if(job.commit)values.push("Commit "+shortRevision(job.commit));if(job.action)values.push(job.action.replace(/-/g," "));
-      technical.textContent=values.join(" · ");item.append(technical);
+      technical.textContent="Commit "+shortRevision(job.commit);item.append(technical);
      }
      const artifacts=Array.isArray(job.artifacts)?job.artifacts:[];
      if(artifacts.length){
@@ -684,44 +713,44 @@ function formatBytes(bytes){
         const releaseArtifact=["Release APK","Release AAB"].includes(artifact.label);
         const valid=releaseArtifact?["signature_valid","fully_validated"].includes(validationState):["structurally_valid","signature_valid","fully_validated"].includes(validationState);
         download.disabled=!valid;
-        download.title=valid?"Download validated artifact":"Download blocked: validation is "+validationState;
+        download.title=valid?"Download file":"Unavailable ("+friendlyValidationLabel(validationState)+")";
         download.addEventListener("click",()=>downloadHistoryArtifact(job.id,index,artifact.filename,download));
        row.append(icon,label,download);artifactList.append(row);
       });item.append(artifactList);
      }else{
       const note=document.createElement("div");note.className="history-meta";
-      note.textContent=job.mode==="github"&&job.status==="completed"?"Build completed on GitHub Actions. Open the workflow run to check uploaded artifacts.":"No APK or AAB was generated for this build.";
+      note.textContent=job.mode==="github"&&job.status==="completed"?"Built on GitHub. Open the run to download files.":"No APK or AAB generated.";
       item.append(note);
      }
      const historyLog=document.createElement("div");historyLog.className="history-log";
       const controls=document.createElement("div");controls.className="history-log-actions";
-      const toggle=document.createElement("button");toggle.type="button";toggle.className="btn ghost small";toggle.textContent="View saved log";toggle.setAttribute("aria-expanded","false");
+      const toggle=document.createElement("button");toggle.type="button";toggle.className="btn ghost small";toggle.textContent="View log";toggle.setAttribute("aria-expanded","false");
       const copy=document.createElement("button");copy.type="button";copy.className="btn secondary small";copy.textContent="Copy log";
-      const pre=document.createElement("pre");pre.className="log hidden";pre.textContent="Loading saved log…";
+      const pre=document.createElement("pre");pre.className="log hidden";pre.textContent="Loading log…";
       async function loadHistoryLog(){if(historyLog.dataset.loaded==="true")return pre.textContent;const content=await api("/api/jobs/"+encodeURIComponent(job.id)+"/log",{raw:true});pre.textContent=content;historyLog.dataset.loaded="true";return content;}
-      toggle.addEventListener("click",async()=>{const opening=pre.classList.contains("hidden");pre.classList.toggle("hidden",!opening);toggle.textContent=opening?"Hide saved log":"View saved log";toggle.setAttribute("aria-expanded",opening?"true":"false");if(opening)try{await loadHistoryLog();}catch(error){pre.textContent="Could not load this log: "+error.message;}});
-      copy.addEventListener("click",async()=>{try{await copyText(await loadHistoryLog());notify("Build log copied.","success");}catch(error){notify("Could not copy this build log: "+error.message,"error");}});
+      toggle.addEventListener("click",async()=>{const opening=pre.classList.contains("hidden");pre.classList.toggle("hidden",!opening);toggle.textContent=opening?"Hide log":"View log";toggle.setAttribute("aria-expanded",opening?"true":"false");if(opening)try{await loadHistoryLog();}catch(error){pre.textContent="Could not load this log: "+error.message;}});
+      copy.addEventListener("click",async()=>{try{await copyText(await loadHistoryLog());notify("Log copied.","success");}catch(error){notify("Could not copy log: "+error.message,"error");}});
       controls.append(toggle,copy);historyLog.append(controls,pre);item.append(historyLog);list.append(item);
     });
-   }catch(error){list.replaceChildren();const failed=document.createElement("div");failed.className="history-empty";failed.textContent="Build history is unavailable. Refresh and try again.";list.append(failed);}
+   }catch(error){list.replaceChildren();const failed=document.createElement("div");failed.className="history-empty";failed.textContent="Could not load build history. Try refreshing.";list.append(failed);}
   }
  async function clearHistory(){
-   if(!(await confirmAction("Remove saved build records and their matching DevConsole logs? APK/AAB outputs in worktrees and Downloads will not be deleted. Logs for other DevConsole operations will be preserved.","Clear build history","Clear history")))return;
+   if(!(await confirmAction("Remove saved build records and logs? Your APKs and Downloads stay untouched.","Clear history?","Clear")))return;
    const result=await api("/api/history/clear",{method:"POST"});
    notify(result.message||"Build history cleared.","success");await loadHistory();
   }
   async function loadConcurrencySettings(){
    const input=$("maxConcurrentJobs"),button=$("saveConcurrencySettings"),feedback=$("concurrencyFeedback");
    if(!input||!button||!feedback)return;
-   input.disabled=true;button.disabled=true;feedback.textContent="Loading saved concurrency settings…";
+   input.disabled=true;button.disabled=true;feedback.textContent="Loading…";
    try{
     const settings=await api("/api/settings");
     input.value=String(settings.max_concurrent_project_jobs);
     input.min=String(settings.minimum_max_concurrent_project_jobs||1);
     input.max=String(settings.maximum_max_concurrent_project_jobs||10);
     const active=Number(settings.active_project_jobs)||0;
-    feedback.textContent=active+" project job"+(active===1?" is":"s are")+" active. Current limit: "+settings.max_concurrent_project_jobs+".";
-   }catch(error){feedback.textContent="Could not load concurrency settings: "+error.message;}
+    feedback.textContent=active+" active · limit "+settings.max_concurrent_project_jobs+".";
+   }catch(error){feedback.textContent="Could not load settings: "+error.message;}
    finally{input.disabled=false;button.disabled=false;}
   }
   async function saveConcurrencySettings(){
@@ -730,14 +759,14 @@ function formatBytes(bytes){
    if(!Number.isInteger(value)||value<1||value>10){
     feedback.textContent="Enter a whole number from 1 to 10.";input.focus();return;
    }
-   button.disabled=true;feedback.textContent="Saving concurrency limit…";
+   button.disabled=true;feedback.textContent="Saving…";
    try{
     const settings=await api("/api/settings/concurrency",{method:"POST",body:JSON.stringify({max_concurrent_project_jobs:value})});
     input.value=String(settings.max_concurrent_project_jobs);
     const active=Number(settings.active_project_jobs)||0;
-    feedback.textContent="Saved. "+active+" project job"+(active===1?" is":"s are")+" currently active. New jobs will use the updated limit.";
-    notify("Concurrency limit saved: "+settings.max_concurrent_project_jobs+" project jobs.","success");
-   }catch(error){feedback.textContent="Could not save concurrency settings: "+error.message;notify(error.message,"error");}
+    feedback.textContent="Saved · limit "+settings.max_concurrent_project_jobs+" ("+active+" active).";
+    notify("Parallel build limit saved: "+settings.max_concurrent_project_jobs+".","success");
+   }catch(error){feedback.textContent="Could not save: "+error.message;notify(error.message,"error");}
    finally{button.disabled=false;}
   }
   function renderSyncTimestamp(){
@@ -746,12 +775,12 @@ function formatBytes(bytes){
   const branch=profile&&typeof profile.last_sync_branch==="string"?profile.last_sync_branch:"";
   if(!raw){
    node.textContent="Never synced";node.removeAttribute("datetime");
-   node.title="No successful synchronization has been recorded for this project profile.";
+   node.title="Not synced yet.";
    return;
   }
   const date=new Date(raw);
   if(Number.isNaN(date.getTime())){
-   node.textContent="Timestamp unavailable";node.removeAttribute("datetime");node.title="The saved synchronization timestamp is invalid.";return;
+   node.textContent="Timestamp unavailable";node.removeAttribute("datetime");node.title="Saved sync date could not be read.";return;
   }
   const exact=new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"medium"}).format(date);
   const elapsed=Math.max(0,Date.now()-date.getTime());let relative="";
@@ -761,7 +790,7 @@ function formatBytes(bytes){
   else if(elapsed<604800000)relative=Math.round(elapsed/86400000)+"d ago";
   node.textContent=(branch?branch+" · ":"")+exact+(relative?" · "+relative:"");
   node.dateTime=date.toISOString();
-  node.title="Last successful sync: "+date.toLocaleString()+" ("+date.toISOString()+")";
+  node.title="Last synced "+date.toLocaleString();
  }
  async function refreshState(expectedSlug=selectedProfileSlug){
   let data;
@@ -800,12 +829,12 @@ function formatBytes(bytes){
   const projectName=option?option.textContent.replace(/\s+·\s+Active$/,""):slug;
   closeProjectActionMenu(false);
   const confirmed=await confirmAction(
-   "Remove "+projectName+" from DevConsole? This removes its project profile and DevConsole signing-settings record only. The original source checkout, build worktree, APK/AAB outputs, actual keystore files and saved build history will remain on disk.",
-   "Remove project from DevConsole","Remove project");
+   "Remove "+projectName+" from DevConsole? Your project files, keystores, APKs and build history stay on your phone.",
+   "Remove project?","Remove");
   closeProjectActionMenu(true);
   if(!confirmed)return;
   const button=$("removeProject"),feedback=$("removeProjectFeedback");
-  button.disabled=true;feedback.textContent="Removing project profile…";
+  button.disabled=true;feedback.textContent="Removing…";
   try{
    const result=await api("/api/projects/remove",{method:"POST",body:JSON.stringify({slug})});
    try{sessionStorage.removeItem(BUILD_JOB_STORAGE_KEY+"."+slug);}catch(_){}
@@ -821,11 +850,11 @@ function formatBytes(bytes){
     branchFetchRequired=false;branchFetchMessage="";branchFetchCompletedAt=0;sourceSyncInProgress=false;synced=false;
    }
    await refreshState();
-   feedback.textContent=result.message||("Removed "+projectName+" from DevConsole.");
-   notify(result.message||("Removed "+projectName+" from DevConsole."),"success");
+   feedback.textContent=result.message||("Removed "+projectName+".");
+   notify(result.message||("Removed "+projectName+"."),"success");
   }catch(error){
    if(error.status===404&&String(error.message).trim()==="Not found"){
-    const restartError=new Error("The running DevConsole server is older than this screen. In Termux, run android-devconsole --web-stop, then android-devconsole --web, and reload this page.");
+    const restartError=new Error("DevConsole needs a restart. Run android-devconsole --web-stop, then android-devconsole --web in Termux.");
     restartError.status=error.status;feedback.textContent=restartError.message;throw restartError;
    }
    feedback.textContent=error.message;
@@ -836,18 +865,18 @@ function formatBytes(bytes){
   if(githubImportLoading)return;
   githubImportLoading=true;
   const list=$("githubRepoList"),feedback=$("githubImportFeedback"),refresh=$("refreshGitHubRepos");
-  refresh.disabled=true;feedback.textContent="Connecting to GitHub and loading your repositories…";
+  refresh.disabled=true;feedback.textContent="Loading repositories…";
   list.innerHTML="<p class=\"hint\">Loading repositories…</p>";
   try{
    const data=await api("/api/github/repositories");
    githubRepositories=Array.isArray(data.repositories)?data.repositories:[];
    renderGitHubRepositories();
    feedback.textContent=githubRepositories.length
-    ?githubRepositories.length+" repositories loaded, including private repositories."
-    :"No personal repositories were returned by the authenticated GitHub account.";
+    ?githubRepositories.length+" repositories ready."
+    :"No repositories found for this GitHub account.";
   }catch(error){
-   list.innerHTML="<p class=\"hint\">Repository discovery failed.</p>";
-   feedback.textContent=error.message+" Check that GitHub CLI is installed and authenticated in Termux (gh auth login), then refresh.";
+   list.innerHTML="<p class=\"hint\">Could not load repositories.</p>";
+   feedback.textContent=error.message+" Check GitHub CLI login in Termux (gh auth login), then refresh.";
   }finally{githubImportLoading=false;refresh.disabled=false;}
  }
  function renderGitHubRepositories(){
@@ -875,9 +904,6 @@ function formatBytes(bytes){
  }
  async function importGitHubRepository(repository){
   const fullName=repository.name_with_owner;
-  if(!(await confirmAction(
-   "DevConsole will reuse an existing matching Git checkout and profile when available. If the destination belongs to something else, it will preserve that folder and import into the next free sibling directory.",
-   "Import GitHub project","Clone and import")))return;
   $("githubImportFeedback").textContent="Importing "+fullName+"…";
   $("githubRepoList").querySelectorAll("button").forEach(button=>button.disabled=true);
   try{
@@ -886,7 +912,7 @@ function formatBytes(bytes){
    setSelectedProject("");
    await refreshState();
    $("githubImportPanel").classList.add("hidden");
-   notify(fullName+" imported. Its profile is ready in the project selector.");
+   notify(fullName+" imported.","success");
   }catch(error){
    $("githubImportFeedback").textContent=error.message;
    notify(error.message,"error");
@@ -898,34 +924,34 @@ function formatBytes(bytes){
   try{
    const data=await api("/api/device-readiness");deviceReadiness=data;if(profile)renderArtifactActions();
    const set=(id,ok,good,bad)=>{const node=$(id);node.textContent=ok?good:bad;node.classList.toggle("status-success",ok);node.classList.toggle("status-warning",!ok);};
-   set("deviceTermuxOpen",data.termux_open_available,"Installed","Optional · not installed");
-   set("deviceFileSharing",data.allow_external_apps,"Enabled","Off · optional");
-   set("deviceJava",data.java_available,"Installed","Required for local builds");
-   set("deviceKeytool",data.keytool_available,"Installed","Optional · local signing");
-   set("deviceGh",data.gh_available,"Installed","Optional · GitHub Actions");
-   set("deviceSsh",data.ssh_available,"Installed","Optional · SSH remotes");
-   set("deviceDownloads",data.downloads_ready,"Ready","Permission needed");
-   $("deviceSetupSummary").textContent=data.downloads_ready?"Android Downloads is ready for APK exports.":"Android Downloads needs permission before APKs can be exported.";
+   set("deviceTermuxOpen",data.termux_open_available,"Installed","Optional");
+   set("deviceFileSharing",data.allow_external_apps,"On","Off");
+   set("deviceJava",data.java_available,"Installed","Missing");
+   set("deviceKeytool",data.keytool_available,"Installed","Optional");
+   set("deviceGh",data.gh_available,"Installed","Optional");
+   set("deviceSsh",data.ssh_available,"Installed","Optional");
+   set("deviceDownloads",data.downloads_ready,"Ready","Needs access");
+   $("deviceSetupSummary").textContent=data.downloads_ready?"Downloads access is ready.":"Grant Downloads access to export APKs.";
    $("enableTermuxFileSharing").classList.toggle("hidden",data.allow_external_apps);$("enableTermuxFileSharing").disabled=!data.termux_open_available;
-   if(!data.downloads_ready)$("deviceSetupFeedback").textContent="Open Termux, run termux-setup-storage, grant access and tap Recheck.";
-   else if(!data.termux_open_available)$("deviceSetupFeedback").textContent="APK export is ready. Direct installer hand-off is optional.";
-   else if(!data.allow_external_apps)$("deviceSetupFeedback").textContent="APK export is ready. Direct app hand-off remains optional.";
-   else $("deviceSetupFeedback").textContent="APK export and direct hand-off are ready.";
+   if(!data.downloads_ready)$("deviceSetupFeedback").textContent="Run termux-setup-storage in Termux, then tap Recheck.";
+   else if(!data.termux_open_available)$("deviceSetupFeedback").textContent="Ready to export APKs. Direct install hand-off is optional.";
+   else if(!data.allow_external_apps)$("deviceSetupFeedback").textContent="Ready to export APKs. Direct install hand-off is off.";
+   else $("deviceSetupFeedback").textContent="Ready to export and open APKs.";
    return data;
-  }catch(error){$("deviceSetupSummary").textContent="Device checks could not be loaded. Tap Recheck to try again.";throw error;}
+  }catch(error){$("deviceSetupSummary").textContent="Could not check this phone. Tap Recheck.";throw error;}
  }
  async function enableTermuxFileSharing(){
-  if(!(await confirmAction("Enable Termux APK file sharing? DevConsole needs allow-external-apps=true so termux-open can share APKs. Apps separately granted Termux RUN_COMMAND permission may then execute commands inside Termux. Only enable this if you trust those apps.","Enable Termux APK hand-off","Enable")))return;
+  if(!(await confirmAction("Allow Termux to open APKs directly? Only enable this if you trust apps that have permission to run Termux commands.","Enable APK hand-off?","Enable")))return;
   const button=$("enableTermuxFileSharing");button.disabled=true;
-  $("deviceSetupFeedback").textContent="Saving the Termux setting and reloading Termux preferences…";
+  $("deviceSetupFeedback").textContent="Enabling APK hand-off…";
   try{
-   beginOperation("device","Enabling Termux APK hand-off","Saving the Termux setting…");
+   beginOperation("device","Enabling APK hand-off","Updating Termux setting…");
    const started=await api("/api/action",{method:"POST",body:JSON.stringify({action:"fileshare",inputs:[],confirmed:true})});
    const job=await pollJob(started.job_id,"device");
    if(job.status!=="completed")throw new Error((job.output||"Termux setup failed.").slice(-1200));
    const readiness=await refreshDeviceReadiness();
-   if(!readiness.allow_external_apps)throw new Error("The setting was not detected after the setup action. Reopen Termux and check ~/.termux/termux.properties.");
-   $("deviceSetupFeedback").textContent="APK hand-off is enabled and saved. You should not need to repeat this setup. Android may still require its separate Install unknown apps approval.";
+   if(!readiness.allow_external_apps)throw new Error("Could not confirm the setting. Reopen Termux and check again.");
+   $("deviceSetupFeedback").textContent="APK hand-off enabled. Android may still ask permission to install unknown apps.";
   }catch(error){
    $("deviceSetupFeedback").textContent="Could not enable APK hand-off: "+error.message;
    notify(error.message);
@@ -942,24 +968,19 @@ function formatBytes(bytes){
   const repositoryLabel=repo&&repo!=="Not configured"?repo.replace(/^https?:\/\/github\.com\//i,"").replace(/\.git$/i,""):"Local Android project";
   const details=document.createElement("p");details.className="card-copy project-repository";details.textContent=repositoryLabel;
   const meta=document.createElement("div");meta.className="project-summary-meta";
-  const branch=document.createElement("span");branch.className="pill";branch.textContent="Target · "+(profile.branch||"Not configured");
-  const isolation=document.createElement("span");isolation.className="pill";isolation.textContent=profile.build_dir?"Separate build copy":"Build location not configured";
-  const trust=document.createElement("span");trust.className="pill "+(profile.project_trust&&profile.project_trust.trusted?"status-result-success":"status-result-warning");trust.textContent=profile.project_trust&&profile.project_trust.trusted?"Project trusted":"Trust review needed";
+  const branch=document.createElement("span");branch.className="pill";branch.textContent=profile.branch||"No branch";
+  const isolation=document.createElement("span");isolation.className="pill";isolation.textContent=profile.build_dir?"Separate copy":"No build copy";
+  const trust=document.createElement("span");trust.className="pill "+(profile.project_trust&&profile.project_trust.trusted?"status-result-success":"status-result-warning");trust.textContent=profile.project_trust&&profile.project_trust.trusted?"Trusted":"Review needed";
   meta.append(branch,isolation,trust);
   const estimate=document.createElement("p");estimate.className="card-copy";
-  const appConfidence=String(profile.package_confidence||"unknown");
-  const moduleConfidence=String(profile.gradle_module_confidence||"unknown");
-   const detectedVersion=(profile.version_name||profile.version_code)?" · defaultConfig version "+[profile.version_name,profile.version_code].filter(Boolean).join(" / "):" · version unknown";
-   const flavors=(profile.flavor_candidates||[]).length?" · flavors declared: "+profile.flavor_candidates.join(", "):"";
-   const buildTypes=(profile.build_type_candidates||[]).length?" · build types declared: "+profile.build_type_candidates.join(", "):"";
-   estimate.textContent=(profile.package||"App ID unknown")+(profile.version_name?" · v"+profile.version_name:"")+(profile.version_code?" ("+profile.version_code+")":"")+(profile.gradle_module_name?" · module :"+profile.gradle_module_name:"")+flavors+buildTypes;
-   const technicalDetails=document.createElement("details");technicalDetails.className="technical-details project-technical-details";
-   const technicalSummary=document.createElement("summary");technicalSummary.textContent="Detected project details";
-   const technicalContent=document.createElement("div");technicalContent.className="learn-content";technicalContent.appendChild(estimate);
-   technicalDetails.append(technicalSummary,technicalContent);
-   const metadataEditor=document.createElement("details");metadataEditor.className="project-metadata-editor";
-   const editorSummary=document.createElement("summary");editorSummary.textContent="Project metadata · manual overrides";metadataEditor.appendChild(editorSummary);
-   const editorNote=document.createElement("p");editorNote.className="card-copy";editorNote.textContent="Use values verified from your project or its release artifact. DevConsole does not guess dynamic Gradle values.";metadataEditor.appendChild(editorNote);
+  estimate.textContent=[profile.package||"",profile.version_name?"v"+profile.version_name:"",profile.gradle_module_name?":"+profile.gradle_module_name:""].filter(Boolean).join(" · ")||"No app metadata detected yet.";
+  const technicalDetails=document.createElement("details");technicalDetails.className="technical-details project-technical-details";
+  const technicalSummary=document.createElement("summary");technicalSummary.textContent="Detected project details";
+  const technicalContent=document.createElement("div");technicalContent.className="learn-content";technicalContent.appendChild(estimate);
+  technicalDetails.append(technicalSummary,technicalContent);
+  const metadataEditor=document.createElement("details");metadataEditor.className="project-metadata-editor";
+  const editorSummary=document.createElement("summary");editorSummary.textContent="Project metadata · manual overrides";metadataEditor.appendChild(editorSummary);
+  const editorNote=document.createElement("p");editorNote.className="card-copy";editorNote.textContent="Only needed if Gradle values can’t be detected automatically.";metadataEditor.appendChild(editorNote);
    const fields=[
     {key:"package",label:"Application ID",value:profile.package||"",placeholder:"com.example.app",max:160},
     {key:"version_name",label:"Version name",value:profile.version_name||"",placeholder:"1.2.3",max:160},
@@ -1000,7 +1021,7 @@ function formatBytes(bytes){
   if(quickBtn){
    const canQuick=!!(profile&&profile.slug&&profile.branch&&profile.build_head);
    quickBtn.classList.toggle("hidden",!canQuick);
-   if(canQuick)quickBtn.textContent="Quick build · "+profile.branch;
+   if(canQuick){quickBtn.textContent="Quick build";quickBtn.title="Quick build · "+profile.branch;}
   }
  }async function selectProject(){
   const slug=$("profileSelect").value;if(!slug)throw new Error("Choose a configured project.");
@@ -1082,7 +1103,7 @@ function formatBytes(bytes){
    await loadBranches(true);
    if(previousError){
     branchFetchMessage=previousError;
-    $("branchNotice").textContent="Remote refresh unavailable. Using the last fetched branch references.";
+    $("branchNotice").textContent="Remote refresh unavailable — using saved branches.";
     $("branchNotice").classList.remove("hidden");
     $("branchFetchDiagnostic").textContent=previousError;
     $("branchFetchDetails").classList.remove("hidden");
@@ -1091,7 +1112,7 @@ function formatBytes(bytes){
   }
   if(navigator.onLine===false){
    await loadBranches(true);
-   if(requireRemote)throw new Error("Remote branch verification is unavailable while offline. Choose Local Offline to use the last synchronized revision.");
+   if(requireRemote)throw new Error("Offline — switch to On this phone · Offline to use your prepared branch.");
    return;
   }
   try{
@@ -1100,7 +1121,7 @@ function formatBytes(bytes){
    if(requireRemote)throw error;
    await loadBranches(true);
    branchFetchMessage=error.message;
-   $("branchNotice").textContent="Remote refresh unavailable. Using the last fetched branch references.";
+   $("branchNotice").textContent="Remote refresh unavailable — using saved branches.";
    $("branchNotice").classList.remove("hidden");
    $("branchFetchDiagnostic").textContent=error.message;
    $("branchFetchDetails").classList.remove("hidden");
@@ -1129,7 +1150,7 @@ function formatBytes(bytes){
    $("continue3").disabled=!synced;
    renderBranches();
    $("branchNotice").textContent="";$("branchNotice").classList.add("hidden");
-  }catch(e){$("branchList").textContent=e.message;$("branchNotice").textContent="Unable to read branches. Verify this project is a Git checkout.";$("branchNotice").classList.remove("hidden");if(reload)throw e;}
+  }catch(e){$("branchList").textContent=e.message;$("branchNotice").textContent="Could not read branches. Check that this folder is a Git project.";$("branchNotice").classList.remove("hidden");if(reload)throw e;}
  }
  function renderBranches(){
   const title=$("branchRefreshTitle"),copy=title&&title.parentElement?title.parentElement.querySelector(".card-copy"):null;
@@ -1222,10 +1243,30 @@ function formatBytes(bytes){
    $("cancelBuild").disabled=false;
    $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
   }
-  return await pollJob(started.job_id,purpose);
+  if(purpose==="build")return await pollJob(started.job_id,purpose);
+  try{return await pollJob(started.job_id,purpose);}
+  catch(error){operationFailure(error.message,false,purpose);throw error;}
+ }
+ const pollWakeResolvers=new Set();
+ function wakeActivePolls(){
+  pollWakeResolvers.forEach(wake=>wake());
+ }
+ function waitForPollDelay(ms){
+  return new Promise(resolve=>{
+   let settled=false;
+   const finish=()=>{
+    if(settled)return;
+    settled=true;
+    clearTimeout(timer);
+    pollWakeResolvers.delete(finish);
+    resolve();
+   };
+   const timer=setTimeout(finish,ms);
+   pollWakeResolvers.add(finish);
+  });
  }
  async function pollJob(jobId,purpose){
-  if(!jobId)throw new Error("The server did not return a valid job ID. Refresh the workspace and retry.");
+  if(!jobId)throw new Error("Could not start this operation. Refresh and try again.");
   const existing=pollingJobs.get(jobId);
   if(existing)return await existing;
   const pending=pollJobLoop(jobId,purpose);
@@ -1250,12 +1291,12 @@ function formatBytes(bytes){
     catch(error){
      if(error.status===404){
       const message=purpose==="source"
-       ?"Studio lost the sync-job record, usually because it restarted during synchronization. The result is unknown; refresh the workspace status and retry sync before continuing."
+       ?"Sync status was lost, usually because Studio restarted. Refresh and prepare again."
        :purpose==="branch-fetch"
-       ?"Studio lost the branch-fetch job record. Refresh the branch list and retry Fetch branches."
+       ?"Branch refresh was interrupted. Tap Refresh branches to try again."
        :purpose==="build"
-       ?"The build-job record is no longer available, usually because Studio restarted. Its final result cannot be confirmed; check Termux/Gradle output before starting another build."
-       :"This operation's job record is no longer available. Refresh the workspace and retry if needed.";
+       ?"Build status was lost, usually because Studio restarted. Check Termux output before starting another build."
+       :"This operation was interrupted. Refresh and try again.";
       if(purpose==="build")buildFailure(message,true);else operationFailure(message,true,purpose,jobId);
       if(purpose==="build"){
        activeJob=null;lastJobId="";lastLog="";jobDone=false;lastBuildStatus="unknown";buildWorkflowLocked=true;applyBuildWorkflowLock();
@@ -1270,16 +1311,16 @@ function formatBytes(bytes){
      }
      consecutiveErrors++;
      if(purpose==="build"&&consecutiveErrors===1)recordClientDiagnostic("build-connection-lost","job="+jobId+" · "+(error.status?"HTTP "+error.status:(error.name||"network error")));
-     if(purpose==="build")$("quietNotice").textContent="Dashboard connection interrupted. Reconnecting to the same build…";
-     if(consecutiveErrors>=120)throw new Error("Could not reconnect to this job after repeated attempts. The job may still be running; use Refresh to reconnect. "+error.message);
-     await new Promise(resolve=>setTimeout(resolve,1200));continue;
+     if(purpose==="build")$("quietNotice").textContent="Reconnecting to the running build…";
+     if(consecutiveErrors>=120)throw new Error("Lost connection to this job. Use Refresh to reconnect. "+error.message);
+     await waitForPollDelay(1200);continue;
     }
     const job=data.job;
     if(purpose==="build"){
      const knownStatus=["queued","running","completed","failed","cancelled","interrupted"].includes(job.status);
      if(!knownStatus){
       activeJob=null;lastBuildStatus="unknown";jobDone=false;buildWorkflowLocked=true;applyBuildWorkflowLock();
-      buildFailure("DevConsole returned an unrecognized build state. The saved run ID is retained so this tab can check again.",true);
+      buildFailure("Build status could not be read. Use Refresh to check again.",true);
       renderBuildAvailability();
       return {status:"unknown",job_id:jobId,output:job.output||""};
      }
@@ -1295,12 +1336,12 @@ function formatBytes(bytes){
       jobDone=true;activeJob=null;lastBuildStatus=job.status;rememberBuildJob(jobId);recordClientDiagnostic("build-terminal",job.status+" · job="+jobId+" · exit="+(job.exit_code===null?"unknown":job.exit_code));await loadHistory().catch(()=>{});
       await refreshState().catch(()=>{});
       renderBuildAvailability();$("viewResult").disabled=false;$("viewResult").textContent="View result";
-      $("quietNotice").textContent=job.status==="completed"?"Build finished. Review the logs, then open the result.":"Build ended with status: "+job.status+". Review the logs before proceeding.";
+      $("quietNotice").textContent=job.status==="completed"?"Build finished.":"Build ended ("+job.status+"). Check the log.";
      }
      return job;
     }
     const pollDelay=consecutiveErrors>0?2500:(job.elapsed_seconds>60?2000:job.elapsed_seconds>15?1400:900);
-   await new Promise(resolve=>setTimeout(resolve,pollDelay));
+    await waitForPollDelay(pollDelay);
    }
   }catch(error){
    if(purpose==="build"){
@@ -1364,15 +1405,15 @@ function formatBytes(bytes){
    $("progressPanel").classList.remove("hidden");$("progressActivity").dataset.state=job.status||"running";
    $("progressTitle").textContent=job.label||"Build running";$("progressStatus").textContent=friendlyStatus(job.status);
    const rawTask=String(job.current_task||"");const task=rawTask.toLowerCase();
-   $("currentTask").textContent=job.status==="queued"?(rawTask||"Waiting in the operation queue…"):/resolve|download|dependenc/.test(task)?"Resolving dependencies":/compile|kotlin|javac/.test(task)?"Compiling code":/test|lint|check/.test(task)?"Running checks":/assembl|package|merge|bundle/.test(task)?"Packaging app":/wait|queue/.test(task)?"Preparing build":rawTask||"Preparing build";
+   $("currentTask").textContent=job.status==="queued"?(rawTask||"Waiting in queue…"):/resolve|download|dependenc/.test(task)?"Resolving dependencies":/compile|kotlin|javac/.test(task)?"Compiling code":/test|lint|check/.test(task)?"Running checks":/assembl|package|merge|bundle/.test(task)?"Packaging app":/wait|queue/.test(task)?"Preparing build":rawTask||"Preparing build";
    $("currentTask").title=rawTask;$("elapsed").textContent=formatTime(job.elapsed_seconds);
    $("lastOutput").textContent=job.last_output_at?new Date(job.last_output_at).toLocaleTimeString():"—";
    $("exitCode").textContent=job.exit_code===null?"—":String(job.exit_code);
    $("buildLog").textContent=lastLog||job.tail||"Waiting for build output…";$("buildLog").scrollTop=$("buildLog").scrollHeight;
    const logLines=String(lastLog||job.tail||"").split(/\r?\n/).filter(Boolean).length;
-   $("liveLogMeta").textContent=logLines?logLines+" lines · updated live":"Waiting for task output";
+   $("liveLogMeta").textContent=logLines?logLines+(logLines===1?" line":" lines")+" · live":"Tap to view";
    const age=job.last_output_at?Math.max(0,Math.floor((Date.now()-new Date(job.last_output_at).getTime())/1000)):0;
-   $("quietNotice").textContent=job.status==="running"&&age>45?"No recent build output. Gradle may be resolving dependencies or waiting on a task; the build can still be active.":"";
+   $("quietNotice").textContent=job.status==="running"&&age>45?"Still working. Waiting for new output…":"";
    const active=job.status==="queued"||job.status==="running";
    $("cancelBuild").disabled=!active;$("viewResult").disabled=!terminal;
    $("viewResult").textContent=terminal?"View result":active?"Build running…":"Status unavailable";
@@ -1381,16 +1422,16 @@ function formatBytes(bytes){
    $("progressStatus").classList.remove("status-danger","status-success","status-warning");$("progressStatus").classList.add(tone);
   }else if(purpose==="source"){
    $("syncState").textContent=job.status==="completed"?"Ready":friendlyStatus(job.status);
-   const syncFailed=isTerminalJob(job.status)&&job.status!=="completed";$("syncFeedback").textContent=syncFailed?"Could not prepare this branch. Review the operation output and retry.":"";$("syncFeedback").classList.toggle("hidden",!syncFailed);
+   const syncFailed=isTerminalJob(job.status)&&job.status!=="completed";$("syncFeedback").textContent=syncFailed?"Could not prepare this branch. Check the log and retry.":"";$("syncFeedback").classList.toggle("hidden",!syncFailed);
   }else if(purpose==="branch-fetch"){
-   const fetchFailed=isTerminalJob(job.status)&&job.status!=="completed";$("branchNotice").textContent=fetchFailed?"Remote branch fetch did not complete. Retry Fetch branches.":"";$("branchNotice").classList.toggle("hidden",!fetchFailed);
+   const fetchFailed=isTerminalJob(job.status)&&job.status!=="completed";$("branchNotice").textContent=fetchFailed?"Could not refresh remote branches.":"";$("branchNotice").classList.toggle("hidden",!fetchFailed);
   }else if(purpose==="install"){
    const label=lastInstallAction==="installrelease"?"Release APK":"Debug APK";
    $("installFeedback").classList.remove("hidden");$("installDiagnostics").classList.remove("hidden");
-   $("installFeedback").textContent=isTerminalJob(job.status)?(job.status==="completed"?"Android Package Installer was requested for "+label+". Complete the confirmation in Android.":"Could not open the installer for "+label+". Open Transfer diagnostics for details."):"Preparing "+label+" installer hand-off…";
-   $("installLog").textContent=job.output||job.tail||"Waiting for Termux to request the Android installer…";$("installLog").scrollTop=$("installLog").scrollHeight;
+   $("installFeedback").textContent=isTerminalJob(job.status)?(job.status==="completed"?"Installer opened for "+label+". Finish installing in Android.":"Could not open installer for "+label+". See transfer log."):"Opening installer…";
+   $("installLog").textContent=job.output||job.tail||"Opening Android installer…";$("installLog").scrollTop=$("installLog").scrollHeight;
   }else if(purpose==="import"){
-   $("githubImportFeedback").textContent=job.status==="completed"?"Repository imported. Loading the project profile…":isTerminalJob(job.status)?"Import could not be completed. Review the message and retry.":"Importing repository…";
+   $("githubImportFeedback").textContent=job.status==="completed"?"Imported. Loading project…":isTerminalJob(job.status)?"Import failed. Check the message and retry.":"Importing repository…";
   }else if(purpose==="studio-update"){
    $("updateText").textContent=job.status==="completed"?"DevConsole update installed. Studio is restarting…":isTerminalJob(job.status)?"DevConsole update failed. Review the operation details and retry.":"Applying the selected DevConsole update…";
   }else if(purpose==="action"){
@@ -1400,8 +1441,8 @@ function formatBytes(bytes){
   }else if(purpose==="copy"){
    const label=lastCopyAction==="copyrelease"?"Release APK":"Debug APK";
    $("installFeedback").classList.remove("hidden");$("installDiagnostics").classList.remove("hidden");
-   $("installFeedback").textContent=isTerminalJob(job.status)?(job.status==="completed"?label+" copied to Android Downloads. Open Downloads to install it.":label+" could not be copied. Open Transfer diagnostics for details."):"Copying "+label+" to Android Downloads…";
-   $("installLog").textContent=job.output||"Preparing the versioned APK copy…";
+   $("installFeedback").textContent=isTerminalJob(job.status)?(job.status==="completed"?label+" saved to Downloads.":label+" could not be saved. See Transfer log."):"Saving "+label+" to Downloads…";
+   $("installLog").textContent=job.output||"Saving APK…";
   }
  }
  async function startAction(action,inputs,label,returnJob=false,purpose="action",networkMode=null){
@@ -1437,12 +1478,12 @@ function formatBytes(bytes){
    $("syncState").textContent=synced?"Ready":"Not ready";
    $("sourceHead").textContent=shortRevision(profile.source_head||profile.source_commit);$("worktreeHead").textContent=shortRevision(profile.build_head||profile.build_commit);
     $("sourceHeadFull").textContent=profile.source_head||profile.source_commit||"Not available";$("worktreeHeadFull").textContent=profile.build_head||profile.build_commit||"Not available";
-   if(!synced)throw new Error("Sync finished, but Studio could not confirm a ready build worktree for the selected branch.");
+   if(!synced)throw new Error("Prepare finished, but the build copy could not be confirmed.");
    forceFreshSync=false;
    saveBranchWorkflowState();
    $("syncFeedback").textContent="";$("syncFeedback").classList.add("hidden");return job;
   }catch(error){
-   synced=false;$("syncState").textContent="Not ready";$("syncFeedback").textContent="Could not prepare this branch. Review the operation output and retry.";$("syncFeedback").classList.remove("hidden");throw error;
+   synced=false;$("syncState").textContent="Not ready";$("syncFeedback").textContent="Could not prepare this branch. Check the output and retry.";$("syncFeedback").classList.remove("hidden");throw error;
   }finally{
    sourceSyncInProgress=false;$("syncSource").disabled=false;$("syncSource").removeAttribute("aria-busy");
    $("continue3").disabled=!synced;
@@ -1459,27 +1500,33 @@ function formatBytes(bytes){
   const selectedHome=selection==="custom"?$("jdkHomeSelect").value:"";
   const savedHome=(profile&&profile.jdk_home)||"";
   let reason="";
-  if(buildSubmitting||(activeJob&&!jobDone))reason="A build is already running.";
-  else if(hasStartedBuild()&&!buildRetryRequested)reason="This workflow has already started. Use Build Again to retry the same configuration.";
-  else if(!profile||!selectedProfileSlug)reason="Select a project before starting a build.";
-  else if(!synced||!selectedBranch||profile.branch!==selectedBranch)reason="Prepare the selected branch before starting a build. Return to Prepare and sync this branch.";
+  if(buildSubmitting||(activeJob&&!jobDone))reason="Build already running.";
+  else if(hasStartedBuild()&&!buildRetryRequested)reason="This build already started. Use Build again to retry.";
+  else if(!profile||!selectedProfileSlug)reason="Choose a project first.";
+  else if(!synced||!selectedBranch||profile.branch!==selectedBranch)reason="Prepare the selected branch before starting a build.";
   else if(local){
-   if(jdkLoading||jdkInstalling||jdkRepairing)reason=jdkInstalling?"Wait for JDK installation and verification to finish.":"Wait for automatic JDK detection to finish.";
-   else if(!jdkInspection||jdkLastLoadedSlug!==selectedProfileSlug)reason="Wait for automatic JDK detection to finish.";
-   else if(!jdkInspection.ok||!jdkInspection.selected)reason="Install or select a healthy JDK compatible with this project's Gradle requirements.";
-   else if(projectHasMissingJdkToolchain(jdkInspection))reason="Install the missing Java toolchain before starting a build.";
-   else if(selection!==savedSelection||(selection==="custom"&&selectedHome!==savedHome))reason="Save the changed JDK preference before starting a build.";
+   if(jdkLoading||jdkInstalling||jdkRepairing)reason=jdkInstalling?"Installing Java… wait for it to finish.":"Checking Java…";
+   else if(!jdkInspection||jdkLastLoadedSlug!==selectedProfileSlug)reason="Checking Java…";
+   else if(!jdkInspection.ok||!jdkInspection.selected)reason="No compatible Java version ready. Open Java settings to install or pick one.";
+   else if(projectHasMissingJdkToolchain(jdkInspection))reason="Install the required Java version in Java settings first.";
+   else if(selection!==savedSelection||(selection==="custom"&&selectedHome!==savedHome))reason="Save your Java setting change first.";
   }
   if(!reason&&task==="release"&&local&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))
-   reason="Configure and enable the existing production signing key before a local Release build.";
-  if(!reason&&!local&&!$("workflowSelect").value)reason="Select a GitHub Actions workflow before starting a build.";
+   reason="Set up a signing key in Release signing first.";
+  if(!reason&&!local&&!$("workflowSelect").value)reason="Select a GitHub Actions workflow first.";
   if(!reason&&!local&&task==="release"&&profile){
    const releaseRef=(profile.github_release_ref||"main").trim()||"main";
-   if(profile.branch!==releaseRef)reason="Select the configured GitHub Release branch before starting this build.";
+   if(profile.branch!==releaseRef)reason="GitHub Release builds only run on "+releaseRef+". Switch to "+releaseRef+" in Branch, or choose Debug APK.";
   }
   button.disabled=!!reason;
   button.setAttribute("aria-disabled",String(!!reason));
   button.title=reason||"Start the selected build.";
+  const note=$("startBuildReason");
+  if(note){
+   const hideReason=!reason||buildSubmitting||!!(activeJob&&!jobDone);
+   note.textContent=hideReason?"":reason;
+   note.classList.toggle("hidden",hideReason);
+  }
   applyBuildWorkflowLock();
  }
  function renderJdkSettings(){
@@ -1520,45 +1567,36 @@ function formatBytes(bytes){
   const project=inspection.project||{};
   const selected=inspection.selected;
   const parts=[];
-  if(project.gradle_version)parts.push("Gradle "+project.gradle_version);else parts.push("Gradle version not detected");
-  if(project.agp_version)parts.push("AGP "+project.agp_version+" · "+(project.agp_version_confidence||"unknown")+" confidence · "+(project.agp_version_source||"source not recorded"));
-  if(project.minimum_java)parts.push("minimum JDK "+project.minimum_java);
-  if(project.agp_compatibility_unknown)parts.push("Automatic JDK selection/install paused: AGP compatibility is unknown.");
-  if(selected)parts.push("selected Java "+selected.version+" · "+selected.home);
-  $("jdkDetails").textContent=parts.join(" · ")+(inspection.project_directory?"\n"+inspection.project_directory:"");
+  if(project.gradle_version)parts.push("Gradle "+project.gradle_version);
+  if(project.agp_version)parts.push("AGP "+project.agp_version);
+  if(project.minimum_java)parts.push("Min Java "+project.minimum_java);
+  if(selected)parts.push("Using Java "+selected.version);
+  $("jdkDetails").textContent=parts.join(" · ")||"Java compatibility checked.";
   $("jdkDetails").style.whiteSpace="pre-line";
   const warnings=inspection.warnings||[];
   if(warnings.length)$("jdkDetails").textContent+="\n"+warnings.join("\n");
-  const rejectedCandidates=candidates.filter(item=>!item.healthy||!item.compatible).slice(0,4);
-  if(rejectedCandidates.length){
-   const details=rejectedCandidates.map(item=>{
-    const version=item.version||item.major||"unknown";
-    const reason=!item.healthy?(item.reason||"JDK health check failed."):(item.compatibility_reason||"Not compatible with this project.");
-    return "Java "+version+" · "+item.home+": "+reason;
-   });
-   $("jdkDetails").textContent+="\nJDK candidate diagnostics:\n"+details.join("\n");
-  }
+  if(project.agp_compatibility_unknown)$("jdkDetails").textContent+="\nCould not verify AGP compatibility automatically.";
   const missingToolchain=(inspection.warnings||[]).some(item=>String(item).startsWith("Project toolchain JDK(s) not currently installed:"));
   const needsJdkInstall=!inspection.ok||missingToolchain;
   if(jdkOptions&&(needsJdkInstall||jdkManagerMissing))jdkOptions.open=true;
   if(inspection.ok&&!missingToolchain){
-   $("jdkStatus").textContent=mode==="custom"?"Manual override":"Auto · Java "+selected.version;
+   $("jdkStatus").textContent=mode==="custom"?"Manual":"Java "+selected.version;
    $("jdkStatus").className="pill jdk-status";
   }else{
-   $("jdkStatus").textContent=missingToolchain&&inspection.ok?"Java toolchain missing":"JDK unavailable";
+   $("jdkStatus").textContent=missingToolchain&&inspection.ok?"Java missing":"Unavailable";
    $("jdkStatus").className="pill jdk-status status-result-warning";
-   if(!inspection.ok)$("jdkDetails").textContent+="\n"+(inspection.error||"No compatible JDK is available.");
+   if(!inspection.ok)$("jdkDetails").textContent+="\n"+(inspection.error||"No compatible Java version found.");
   }
   const cannotAutoInstall=!!(project.gradle_agp_conflict||project.agp_compatibility_unknown);
   const savedMode=(profile&&profile.jdk_selection)||"auto";
   const showInstaller=needsJdkInstall&&mode==="auto"&&savedMode==="auto"&&!cannotAutoInstall&&!jdkManagerMissing;
   $("installCompatibleJdk").classList.toggle("hidden",!showInstaller);
   $("installCompatibleJdk").disabled=jdkLoading||jdkInstalling;
-  $("installCompatibleJdk").textContent=jdkInstalling?"Installing compatible JDK…":"Install compatible JDK";
+  $("installCompatibleJdk").textContent=jdkInstalling?"Installing…":"Install Java";
   const changed=mode!==savedMode||(mode==="custom"&&homeSelect.value!==savedHome);
   $("saveJdkPreference").classList.toggle("hidden",!changed);
   $("saveJdkPreference").disabled=!changed||jdkLoading||(mode==="custom"&&!homeSelect.value);
-  $("saveJdkPreference").textContent="Save JDK preference";
+  $("saveJdkPreference").textContent="Save";
   renderBuildAvailability();
  }
  async function loadJdkSettings(force=false){
@@ -1566,7 +1604,7 @@ function formatBytes(bytes){
   if(jdkLoading){renderBuildAvailability();return null;}
   if(!force&&jdkInspection&&jdkLastLoadedSlug===selectedProfileSlug){renderJdkSettings();return jdkInspection;}
   const expected=selectedProfileSlug;
-  jdkLoading=true;$("jdkFeedback").textContent="Checking Java compatibility…";
+  jdkLoading=true;$("jdkFeedback").textContent="Checking Java…";
   $("jdkStatus").textContent="Checking…";$("saveJdkPreference").disabled=true;renderBuildAvailability();
   try{
    const data=await api("/api/jdk");
@@ -1574,15 +1612,15 @@ function formatBytes(bytes){
    jdkInspection=data;jdkLastLoadedSlug=expected;jdkManagerMissing=false;
    $("jdkSelection").value=(profile&&profile.jdk_selection)||"auto";
    renderJdkSettings();
-   $("jdkFeedback").textContent=data.ok?"Compatible Java is ready.":"Java setup needs attention. Open Java settings for details.";
+   $("jdkFeedback").textContent=data.ok?"Ready.":"Needs attention. Open Java settings.";
    return data;
   }catch(error){
    if(expected===selectedProfileSlug){
     jdkInspection=null;jdkLastLoadedSlug=expected;jdkManagerMissing=error.status===503;
-    $("jdkStatus").textContent=jdkManagerMissing?"JDK manager missing":"Check failed";
+    $("jdkStatus").textContent=jdkManagerMissing?"Tools missing":"Check failed";
     $("jdkDetails").textContent=error.message;
     $("jdkFeedback").textContent=jdkManagerMissing
-     ?"DevConsole can try to restore the missing JDK manager.":"Could not inspect this project's JDK.";
+     ?"Repair Java tools to continue.":"Could not check Java for this project.";
    }
    return null;
   }finally{
@@ -1593,44 +1631,44 @@ function formatBytes(bytes){
  async function repairJdkManager(){
   const button=$("repairJdkManager");button.disabled=true;button.textContent="Repairing…";
   jdkRepairing=true;renderBuildAvailability();
-  $("jdkFeedback").textContent="Restoring the JDK manager from the recorded DevConsole source checkout…";
+  $("jdkFeedback").textContent="Repairing Java tools…";
   try{
    const result=await api("/api/jdk/repair",{method:"POST",body:"{}"});
    jdkInspection=result;jdkLastLoadedSlug=selectedProfileSlug;jdkManagerMissing=false;
    $("jdkSelection").value=(profile&&profile.jdk_selection)||"auto";
    renderJdkSettings();
-   $("jdkFeedback").textContent=result.ok?"DevConsole JDK tools repaired. A compatible JDK is ready.":"DevConsole JDK tools repaired. Install the compatible JDK to continue.";
+   $("jdkFeedback").textContent=result.ok?"Java tools repaired. Ready.":"Java tools repaired. Install Java to continue.";
   }catch(error){
    jdkManagerMissing=error.status===503;
    $("jdkDetails").textContent=error.message;
    $("jdkFeedback").textContent=error.message;
    renderJdkSettings();
   }finally{
-   jdkRepairing=false;button.disabled=false;button.textContent="Repair DevConsole JDK tools";
+   jdkRepairing=false;button.disabled=false;button.textContent="Repair Java tools";
    renderJdkSettings();renderBuildAvailability();
   }
  }
  async function installCompatibleJdk(){
   if(($("jdkSelection").value||"auto")!=="auto")
-   throw new Error("Switch this project's JDK selection to Auto before installing a compatible JDK.");
+   throw new Error("Switch Java selection to Automatic first.");
   const accepted=await confirmAction(
-   "DevConsole will refresh Termux package indexes and install only the OpenJDK version(s) required by this project's Gradle and Java toolchain settings. This needs an internet connection and device storage. Project source files will not be changed. Continue?",
-   "Install compatible JDK","Install JDK"
+   "Install the required Java version from Termux? Uses internet and storage. Your project files stay untouched.",
+   "Install Java?","Install"
   );
   if(!accepted)return;
   jdkInstalling=true;$("installCompatibleJdk").disabled=true;renderBuildAvailability();
-  $("jdkFeedback").textContent="Installing the project-compatible Termux OpenJDK package(s)…";
+  $("jdkFeedback").textContent="Installing Java…";
   try{
    const job=await runJobRequest("/api/jdk/install",{},"jdk-install");
    if(job.status!=="completed")
-    throw new Error((job.output||"Termux could not install a compatible JDK.").slice(-1200));
+    throw new Error((job.output||"Could not install Java.").slice(-1200));
    jdkInspection=null;jdkLastLoadedSlug="";
    const refreshed=await loadJdkSettings(true);
    const missingToolchain=refreshed&&(refreshed.warnings||[]).some(item=>String(item).startsWith("Project toolchain JDK(s) not currently installed:"));
    if(!refreshed||!refreshed.ok||missingToolchain)
-    throw new Error((refreshed&&refreshed.error)||"Installation finished, but DevConsole could not verify every required JDK.");
-   $("jdkFeedback").textContent="Compatible JDK installed and verified. Local builds are ready.";
-   notify("Compatible JDK installed and verified.","success");
+    throw new Error((refreshed&&refreshed.error)||"Install finished, but Java could not be verified.");
+   $("jdkFeedback").textContent="Java installed and ready.";
+   notify("Java installed.","success");
   }catch(error){
    $("jdkFeedback").textContent=error.message;
    throw error;
@@ -1675,9 +1713,9 @@ function formatBytes(bytes){
   }catch(e){$("workflowHint").textContent=e.message;renderBuildAvailability();}
  }
  function renderReleaseSigning(){
-  const panel=$("releaseSigningPanel"),release=$("buildKind").value==="release";
-  panel.classList.toggle("hidden",!release);
-  if(!release){
+  const panel=$("releaseSigningPanel"),release=$("buildKind").value==="release",local=executionMode!=="github";
+  panel.classList.toggle("hidden",!release||!local);
+  if(!release||!local){
    renderBuildAvailability();
    return;
   }
@@ -1691,13 +1729,13 @@ function formatBytes(bytes){
   if(profile&&profile.local_keystore_alias&&!$("releaseKeyAlias").value)$("releaseKeyAlias").value=profile.local_keystore_alias;
   if(!hasKey){
    $("releaseSigningContext").textContent="Needed for signed Release builds.";
-   $("releaseSigningNotice").textContent="Use the original key for an installed app.";
+   $("releaseSigningNotice").textContent="Use the original key to update an installed app.";
   }else if(!localMode){
    $("releaseSigningContext").textContent="Key saved. Enable local signing.";
-   $("releaseSigningReadyNote").textContent="Validated key ready. Enable local signing below.";
+   $("releaseSigningReadyNote").textContent="Key ready. Tap Use this key to sign locally.";
   }else{
    $("releaseSigningContext").textContent="Signing key ready.";
-   $("releaseSigningReadyNote").textContent="Release signing is ready. Your key stays private.";
+   $("releaseSigningReadyNote").textContent="Ready. Your key stays private on this phone.";
   }
   $("useLocalReleaseSigning").classList.toggle("hidden",!hasKey||localMode);
   $("replaceReleaseKey").classList.toggle("hidden",!hasKey||editingReleaseKey);
@@ -1713,22 +1751,16 @@ function formatBytes(bytes){
    }
    const pinned=!!profile.expected_signer_configured&&/^[0-9a-f]{64}$/.test(String(profile.expected_signer_sha256||""));
    if(profile.expected_signer_invalid&&$("signerPinPanel"))$("signerPinPanel").open=true;
-   $("signerPinStatus").textContent=profile.expected_signer_invalid?"Invalid profile fingerprint":pinned?"Publisher pin active":"No publisher pin";
+   $("signerPinStatus").textContent=profile.expected_signer_invalid?"Invalid fingerprint":pinned?"Pinned":"Not pinned";
    $("signerPinStatus").className="pill "+(pinned?"status-result-success":"status-result-warning");
    const history=Array.isArray(profile.signer_rotation_history)?profile.signer_rotation_history:[];
    const historyList=$("signerRotationHistory");historyList.replaceChildren();
-   if(!history.length){const empty=document.createElement("li");empty.textContent="No signer pin changes recorded.";historyList.appendChild(empty);}
+   if(!history.length){const empty=document.createElement("li");empty.textContent="No changes yet.";historyList.appendChild(empty);}
    else history.slice(-10).reverse().forEach(entry=>{
     const item=document.createElement("li");
     item.textContent=(entry.at||"Unknown date")+" · "+String(entry.action||"change").replaceAll("_"," ")+" · "+(entry.old_sha256||"none")+" → "+(entry.new_sha256||"cleared");
     historyList.appendChild(item);
    });
-  }
-  if(executionMode==="github"&&profile){
-   const releaseRef=(profile.github_release_ref||"main").trim()||"main";
-   if(profile.branch!==releaseRef){
-    $("releaseSigningContext").textContent="Choose "+releaseRef+" for GitHub Release.";
-   }
   }
   renderBuildAvailability();
  }
@@ -1785,19 +1817,22 @@ function formatBytes(bytes){
   const commit=String(current.commit||"").trim();
   const repository=String(current.repository||"").trim()||"Local project";
   const branch=String(current.branch||"").trim()||"Not prepared";
-  const execution=executionMode==="github"?"The selected GitHub Actions workflow will execute repository-controlled build scripts and plugins on its runner.":"Gradle build scripts, plugins, wrapper code and preparation scripts will execute on this phone with the Termux app user permissions.";
-  const message="Project execution trust is required before Gradle code can run.\n\nRepository: "+repository+"\nBranch: "+branch+"\nCommit: "+(commit||"unavailable")+"\nTask: "+task+"\n\n"+execution+"\n\nThis is NOT a sandbox. Local imported code may read or change files accessible to Termux. DevConsole filters unrelated credentials from Gradle\u2019s environment, but same-user file access cannot be reliably blocked. Trust is reset when the repository, branch, commit or tracked working-tree changes.\n\nTrust this exact project state and allow the build to continue?";
-  if(!current.identity)throw new Error(current.reason||"The selected project has no stable repository/branch/commit identity. Sync the selected branch before building.");
-  if(!(await confirmAction(message,"Review project execution trust","Trust this project")))throw new Error("Project execution trust was not granted. No Gradle code was executed.");
+  const execution=executionMode==="github"
+   ?"This runs the project’s workflow on GitHub."
+   :"This runs the project’s Gradle code on your phone with Termux permissions. Only continue for code you trust.";
+  const target=repository+" · "+branch+(commit?" · "+shortRevision(commit):"");
+  const message=execution+"\n\n"+target;
+  if(!current.identity)throw new Error(current.reason||"Sync this branch before building.");
+  if(!(await confirmAction(message,"Trust this project?","Trust & build")))throw new Error("Build cancelled — project not trusted.");
   const accepted=await api("/api/trust/accept",{method:"POST",body:JSON.stringify({identity:current.identity})});
-  if(!accepted.trusted)throw new Error("The project changed while trust confirmation was open. Review the current project state again.");
+  if(!accepted.trusted)throw new Error("The project changed before confirmation. Try again.");
   if(profile)profile.project_trust=accepted;
   renderProject();
   return accepted;
  }
  async function startBuild(inputs,rememberSigningCredentials=false){
   if(buildSubmitting||(activeJob&&!jobDone))return null;
-  if(hasStartedBuild()&&!buildRetryRequested)throw new Error("This workflow has already started. Use Build Again to retry the same configuration.");
+  if(hasStartedBuild()&&!buildRetryRequested)throw new Error("This build already started. Use Build again to retry.");
   buildRetryRequested=false;
   buildSubmitting=true;renderBuildAvailability();
   try{
@@ -1805,30 +1840,31 @@ function formatBytes(bytes){
    await ensureLatestBranches(executionMode!=="offline");
    if(!synced||!selectedBranch||!profile||profile.branch!==selectedBranch){
     if(profile&&selectedBranch)showStep(3);
-    throw new Error("The selected branch has changed or its worktree is not prepared. Return to Prepare and sync this branch before building.");
+    throw new Error("Prepare the selected branch before building.");
    }
    await ensureProjectTrust(task);
    const localSigningConsent=task==="release"&&executionMode!=="github"&&profile&&profile.signing_mode==="local";
    if(localSigningConsent){
-    const accepted=await confirmAction("You are authorizing this trusted Gradle project to access the local Release signing material for this build. Its build scripts and plugins can read the keystore file and the signing environment variables needed by the build. DevConsole removes unrelated credentials, but these four signing values are intentionally provided to Gradle for this operation. Do not continue for code you do not personally trust.\n\nRepository: "+(profile.repo||"Local project")+"\nBranch: "+profile.branch+"\nCommit: "+(profile.build_head||"unavailable")+"\n\nAllow Gradle access to this signing material for this Release build?","Local Release signing risk","Allow signing access");
-    if(!accepted)throw new Error("Local Release signing was cancelled. No signing material was passed to Gradle.");
+    const target=(profile.repo||"Local project")+" · "+profile.branch;
+    const accepted=await confirmAction("This lets the project’s Gradle build read your keystore and signing passwords. Only continue for code you trust.\n\n"+target,"Allow signing access?","Allow & build");
+    if(!accepted)throw new Error("Release build cancelled.");
    }
    if(executionMode!=="github"){
     const inspection=await loadJdkSettings(!jdkInspection||jdkLastLoadedSlug!==selectedProfileSlug);
-    if(!inspection||!inspection.ok)throw new Error((inspection&&inspection.error)||"A compatible, healthy JDK is required for local Gradle builds. Use Repair DevConsole JDK tools if the manager is missing.");
+    if(!inspection||!inspection.ok)throw new Error((inspection&&inspection.error)||"No compatible Java version is ready. Open Java settings.");
     const missingToolchain=projectHasMissingJdkToolchain(inspection);
-    if(missingToolchain)throw new Error("This project needs an additional Java toolchain JDK. Use Install compatible JDK in the Project JDK panel before building.");
+    if(missingToolchain)throw new Error("Install the required Java version in Java settings before building.");
     const selectedMode=$("jdkSelection").value||"auto",savedMode=(profile&&profile.jdk_selection)||"auto";
     const selectedHome=selectedMode==="custom"?$("jdkHomeSelect").value:"";
     if(selectedMode!==savedMode||(selectedMode==="custom"&&selectedHome!==(profile.jdk_home||"")))
-     throw new Error("Save the changed JDK preference before starting the build.");
+     throw new Error("Save your Java setting change before building.");
    }
     if(executionMode==="github"&&!workflow)throw new Error("Select a GitHub Actions workflow.");
    if(task==="release"&&executionMode==="github"&&profile){
     const releaseRef=(profile.github_release_ref||"main").trim()||"main";
-    if(profile.branch!==releaseRef)throw new Error("This project's GitHub Release ref is configured as "+releaseRef+". Select that branch or change GITHUB_RELEASE_REF in the project profile.");
+    if(profile.branch!==releaseRef)throw new Error("Select "+releaseRef+" for GitHub Release builds.");
    }
-   if(executionMode!=="github"&&task==="release"&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))throw new Error("Release signing is not ready. Configure the existing production keystore in the Release signing section above, then enable Local Termux signing.");
+   if(executionMode!=="github"&&task==="release"&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))throw new Error("Set up and enable a signing key before building a Release APK.");
    if(executionMode!=="github"&&task!=="validate"&&$("runProjectValidation").checked){
      const validationTasks=String(profile&&profile.gradle_tasks&&profile.gradle_tasks.validate||"").trim();
      if(!validationTasks)throw new Error("No project validation tasks are configured. Set GRADLE_VALIDATE_TASKS in this project's profile before enabling pre-build validation.");
@@ -1916,41 +1952,41 @@ function formatBytes(bytes){
     status.classList.add(ready?"status-result-success":"status-result-warning");
    }
    if(meta)meta.textContent=record
-    ?record.filename+" · "+formatBytes(Number(record.size_bytes)||0)+" · Validation: "+validationState+
+    ?record.filename+" · "+formatBytes(Number(record.size_bytes)||0)+" · "+friendlyValidationLabel(validationState)+
      ((record.validation&&record.validation.version_name)||(record.validation&&record.validation.version_code)
       ?" · "+[record.validation.version_name,record.validation.version_code].filter(Boolean).join(" / "):"")
-    :(item.kind==="aab"?"Build a Release AAB to enable download":"Build this variant to generate an APK");
+    :(item.kind==="aab"?"Build a Release AAB to download":"Build this variant to generate an APK");
    if(!ready){
     hint.textContent=record
-     ?"Artifact is not available for download: validation is "+validationState+". "+((record.validation&&record.validation.missing_tools||[]).join(", ")||"Review the validation report or rebuild.")
+     ?"Not ready ("+friendlyValidationLabel(validationState)+"). "+((record.validation&&record.validation.missing_tools||[]).join(", ")||"Rebuild to verify.")
      :lastBuildStatus==="completed"
-      ?"The latest build did not produce this artifact."
-      :"Only outputs from the latest successful build are shown here.";
+      ?"Not produced by this build."
+      :"Available after a successful build.";
     hint.className="artifact-action-hint missing";
    }else if(item.kind==="aab"){
-    hint.textContent="Ready for Google Play Console. An AAB cannot be installed directly on your phone.";
+    hint.textContent="Ready for Play Console. AAB files cannot be installed directly.";
     hint.className="artifact-action-hint ready";
    }else if(deviceReadiness&&!deviceReadiness.downloads_ready){
-    hint.textContent="APK ready. Enable Downloads access in Device readiness to export it.";
+    hint.textContent="Enable Downloads access in Device readiness to export.";
     hint.className="artifact-action-hint warning";
    }else if(deviceReadiness&&deviceReadiness.downloads_ready){
-    hint.textContent="Ready to copy into Android Downloads. Android will ask before installation.";
+    hint.textContent="Ready to save to Downloads or install.";
     hint.className="artifact-action-hint ready";
    }else{
-    hint.textContent="APK ready. Downloads access will be checked when you copy it.";
+    hint.textContent="Ready to save to Downloads.";
     hint.className="artifact-action-hint ready";
    }
    if(ready)readyCount++;
   }
   const remoteCompleted=lastBuildStatus==="completed"&&!!lastBuildRemoteUrl;
-  $("artifactOverviewStatus").textContent=remoteCompleted?"GitHub Actions":readyCount?readyCount+" available":"None available";
+  $("artifactOverviewStatus").textContent=remoteCompleted?"GitHub Actions":readyCount?readyCount+" ready":"None";
   $("artifactOverview").textContent=remoteCompleted
-   ?"This build completed on GitHub Actions. Open the matching workflow run below to review its artifacts."
-   :readyCount>0?"From the latest successful build."
+   ?"Built on GitHub Actions. Open the run below."
+   :readyCount>0?"From your latest build."
    :lastBuildStatus==="failed"||lastBuildStatus==="cancelled"||lastBuildStatus==="interrupted"
-    ?"The latest build did not complete. Outputs from earlier builds are not shown as current results; use Recent builds to revisit older build records."
-    :lastBuildStatus==="completed"?"The latest build completed, but no APK or AAB output was found. Check build diagnostics."
-    :"No artifacts from a successful build are available yet.";
+    ?"This build didn’t finish. Earlier files stay in Build history."
+    :lastBuildStatus==="completed"?"Build finished with no APK or AAB."
+    :"No files yet.";
   return readyCount;
  }
   function setInstallFeedbackTone(tone){
@@ -1971,7 +2007,7 @@ function formatBytes(bytes){
   $("resultHeading").textContent=success?"Build completed":status==="cancelled"?"Build cancelled":status==="failed"?"Build failed":"Build result";
   $("resultHeading").classList.remove("result-heading-success","result-heading-danger","result-heading-warning");
   $("resultHeading").classList.add(success?"result-heading-success":status==="failed"?"result-heading-danger":"result-heading-warning");
-  $("resultSummary").textContent=success?"Checking available APKs…":status==="cancelled"?"See diagnostics below for the last completed task.":status==="failed"?"See diagnostics below for failure details.":"Start a build to see its result and available APKs.";
+  $("resultSummary").textContent=success?"Checking available files…":status==="cancelled"?"See the log below for what finished.":status==="failed"?"See the log below for what went wrong.":"Start a build to see results and APKs.";
   $("resultStatus").textContent=status?friendlyStatus(status):"No build run";
   const resultTone=success?"status-result-success":status==="failed"?"status-result-danger":"status-result-warning";
   $("resultStatus").classList.remove("status-result-success","status-result-danger","status-result-warning");$("resultStatus").classList.add(resultTone);
@@ -1995,13 +2031,12 @@ function formatBytes(bytes){
   $("artifactPrimaryLabel").textContent=releaseWasBuilt?"Release artifacts":"Debug artifacts";
 
   if(success)$("resultSummary").textContent=remoteRunUrl
-   ?"See the matching workflow run below."
-   :availableCount===0?"See build diagnostics below for details."
-   :availableCount===1?"Available artifacts are listed below."
-   :"Available artifacts are listed below.";
+   ?"Open the GitHub Actions run below."
+   :availableCount===0?"See the log below for details."
+   :"Your files are ready below.";
   $("resultLog").textContent=lastLog||"No logs for this operation.";
   const lines=String(lastLog||"").split(/\r?\n/).filter(Boolean).length;
-  $("resultLogMeta").textContent=lines?lines+" lines · saved locally":"No log output";
+  $("resultLogMeta").textContent=lines?lines+(lines===1?" line":" lines")+" · saved locally":"No log output";
   $("resultLogState").textContent=lastLog?"Saved":"No log";
  }
  async function runInstall(action){
@@ -2011,21 +2046,21 @@ function formatBytes(bytes){
   const label=action==="installrelease"?"Release APK":"Debug APK";
   if(!artifact||!artifact.exists)throw new Error(label+" is not available yet.");
   button.disabled=true;$("installFeedback").classList.remove("hidden");$("installDiagnostics").classList.remove("hidden");setInstallFeedbackTone(null);
-  $("installFeedback").textContent="Opening Android Package Installer for "+label+"…";
-  $("installLog").textContent="Starting Termux installer hand-off…";
+  $("installFeedback").textContent="Opening Android installer for "+label+"…";
+  $("installLog").textContent="Starting installer…";
   try{
-   beginOperation("install","Opening Android Package Installer for "+label,"Requesting the installer hand-off from Termux…");
+   beginOperation("install","Opening Android Package Installer for "+label,"Requesting installer…");
    let started;
    try{started=await api("/api/action",{method:"POST",body:JSON.stringify({action:action,inputs:[],confirmed:true})});}
    catch(error){operationFailure(error.message,false,"install");throw error;}
    const job=await pollJob(started.job_id,"install");
    if(job.status!=="completed"){
-    setInstallFeedbackTone("warn");$("installFeedback").textContent="Android's installer could not be opened. See Transfer diagnostics.";
-    $("installLog").textContent=(job.output||"The Termux installer action failed.").slice(-1800);return;
+    setInstallFeedbackTone("warn");$("installFeedback").textContent="Could not open the installer. See Transfer log.";
+    $("installLog").textContent=(job.output||"Installer failed to open.").slice(-1800);return;
    }
-   setInstallFeedbackTone("ok");$("installFeedback").textContent="Android Package Installer was requested. Complete the confirmation on Android; this request does not confirm that installation finished.";
-   $("installLog").textContent=(job.output||"Termux accepted the installer request.")+"\n\nIf Android's installer did not appear, open Downloads and tap the versioned APK copy.";
-  }catch(error){setInstallFeedbackTone("warn");$("installFeedback").textContent="Could not request Android Package Installer. See Transfer diagnostics.";$("installLog").textContent=error.message;}
+   setInstallFeedbackTone("ok");$("installFeedback").textContent="Installer opened. Finish installing in Android.";
+   $("installLog").textContent=(job.output||"Installer requested.")+"\n\nIf it didn’t open, save the APK to Downloads and tap it there.";
+  }catch(error){setInstallFeedbackTone("warn");$("installFeedback").textContent="Could not open the installer. See Transfer log.";$("installLog").textContent=error.message;}
   finally{button.disabled=!(artifact&&artifact.exists);}
  }
  async function copyApk(kind){
@@ -2036,18 +2071,18 @@ function formatBytes(bytes){
   if(!artifact||!artifact.exists){notify(label+" is not available yet.","warning");return;}
   lastCopyAction=action;button.disabled=true;
   $("installFeedback").classList.remove("hidden");$("installDiagnostics").classList.remove("hidden");setInstallFeedbackTone(null);
-  $("installFeedback").textContent="Copying "+label+" to Android Downloads…";
-  $("installLog").textContent="Creating a versioned copy. The original build artifact will not be changed.";
+  $("installFeedback").textContent="Saving "+label+" to Downloads…";
+  $("installLog").textContent="Saving a copy to Downloads. Original stays untouched.";
   try{
    const result=await startAction(action,[],label,true,"copy");
    if(result.status==="completed"){
-    setInstallFeedbackTone("ok");$("installFeedback").textContent=label+" copied to Android Downloads. Open Downloads when you are ready to install it.";
-    $("installLog").textContent=result.output||"Copy completed.";await refreshDeviceReadiness().catch(()=>{});
-    setArtifactCopyFeedback(kind,"Copied to Android Downloads. Open Downloads to install it.","ready");
+    setInstallFeedbackTone("ok");$("installFeedback").textContent=label+" saved to Downloads.";
+    $("installLog").textContent=result.output||"Saved.";await refreshDeviceReadiness().catch(()=>{});
+    setArtifactCopyFeedback(kind,"Saved to Downloads.","ready");
    }
   }catch(error){
-   setInstallFeedbackTone("warn");$("installFeedback").textContent="Could not copy "+label+" to Downloads. See Transfer diagnostics.";
-   setArtifactCopyFeedback(kind,"Copy failed. Check Transfer diagnostics for details.","warning");$("installLog").textContent=error.message;
+   setInstallFeedbackTone("warn");$("installFeedback").textContent="Could not save "+label+" to Downloads. See Transfer log.";
+   setArtifactCopyFeedback(kind,"Save failed. See Transfer log.","warning");$("installLog").textContent=error.message;
   }finally{button.disabled=!(artifact&&artifact.exists);}
  }
  async function downloadCurrentArtifact(label,button){
@@ -2056,7 +2091,7 @@ function formatBytes(bytes){
   if(lastBuildStatus!=="completed"||!lastBuildJobId||index<0)
    throw new Error(label+" is not available from the latest successful build.");
   if(lastBuildRemoteUrl)
-   throw new Error("This artifact belongs to a GitHub Actions run. Open the matching workflow run to download it.");
+   throw new Error("Open the GitHub Actions run to download this file.");
   const record=lastBuildArtifacts[index],previousDisabled=button.disabled;
   button.disabled=true;
   try{
@@ -2215,19 +2250,18 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
     const branchSwitch=!!data.branch_switch,switching=branchSwitch&&!automaticTrack,technical=$("updateTechnicalDetails");
     $("updateTechnicalText").textContent=branchSwitch?"Installed: "+installedUpdateBranch+" · "+(data.installed_short||"unavailable")+" → "+data.branch+" · "+(data.latest_short||"unavailable"):"Installed and latest: "+data.branch+" · revision "+(data.latest_short||"unavailable");
     if(data.update_available){
-     const summary=data.latest_message?" · "+data.latest_message:"";
-     $("updateText").textContent=automaticTrack?"DevConsole update available · "+(data.latest_short||"latest")+summary:switching?"A DevConsole source switch is available for "+data.branch+".":"A DevConsole update is available for "+data.branch+".";
-     if(selectionChanged)$("updateText").textContent="The previous branch is no longer available. "+$("updateText").textContent;
+     $("updateText").textContent=automaticTrack?"Update available":switching?"Switch to "+data.branch+"?":"Update available for "+data.branch;
+     if(selectionChanged)$("updateText").textContent="Previous branch removed. "+$("updateText").textContent;
      $("applyUpdate").textContent=switching?"Switch & update":"Update";$("applyUpdate").classList.remove("hidden");
     }else{
-     $("updateText").textContent=automaticTrack?"DevConsole is up to date on the automatic update track.":"DevConsole is up to date on "+data.branch+".";
-     if(selectionChanged)$("updateText").textContent="The previous branch is no longer available. "+$("updateText").textContent;
+     $("updateText").textContent=automaticTrack?"Up to date":"Up to date on "+data.branch;
+     if(selectionChanged)$("updateText").textContent="Previous branch removed. "+$("updateText").textContent;
      $("applyUpdate").classList.add("hidden");
     }
    }catch(error){
     updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
     $("updateTechnicalDetails").classList.remove("hidden");$("updateTechnicalText").textContent=error.message;
-    $("updateText").textContent=refreshFailed?"Could not refresh source branches. Check GitHub access and retry.":"Could not check for updates. Check GitHub access and retry.";
+    $("updateText").textContent=refreshFailed?"Could not load branches.":"Could not check updates.";
    }finally{$("checkUpdates").disabled=false;$("updateBranch").disabled=sourceBranches.length===0;}
   }
  async function loadUpdateBranches(){
@@ -2241,7 +2275,7 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
     $("updateBranchSubtext").textContent="Tap Check to retry";$("updateBranchMeta").textContent="Last updated unavailable";
     $("updateBranchCount").textContent="Unavailable";$("updateBranchOptions").replaceChildren();trigger.disabled=true;
     updateCommit="";checkedUpdateBranch="";$("applyUpdate").classList.add("hidden");
-    $("updateTechnicalDetails").classList.remove("hidden");$("updateTechnicalText").textContent=e.message;$("updateText").textContent="DevConsole source branches are unavailable. Tap Check to retry.";
+    $("updateTechnicalDetails").classList.remove("hidden");$("updateTechnicalText").textContent=e.message;$("updateText").textContent="Updates unavailable. Tap Check to retry.";
    }
   }
   async function applyUpdate(){
@@ -2250,21 +2284,19 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
    const automaticTrack=target===DEVCONSOLE_UPDATE_TRACK;
    const switching=target!==source&&!automaticTrack;
    const message=switching
-    ?"Switch the DevConsole source from "+source+" to "+target+"? Only the DevConsole CLI and dashboard runtime will be replaced. Your project checkout, project branches, build worktrees, profiles, signing files and build outputs will not be changed."
-    :automaticTrack&&target!==source
-     ?"Move DevConsole to its automatic update track ("+target+") and install the latest version? Only the DevConsole CLI and dashboard runtime will be replaced. Your project checkout, profiles, signing files and build outputs will not be changed."
-     :"Update the DevConsole source from "+target+"? Only the DevConsole CLI and dashboard runtime will be replaced. Your project checkout, profiles, signing files and build outputs will not be changed.";
-   if(!(await confirmAction(message,switching?"Switch DevConsole source":"Install Studio update",switching?"Switch & update":"Update")))return;
+    ?"Switch DevConsole from "+source+" to "+target+"? Your projects, keys and builds stay untouched."
+    :"Update DevConsole from "+target+"? Your projects, keys and builds stay untouched.";
+   if(!(await confirmAction(message,switching?"Switch source?":"Install update?",switching?"Switch & update":"Update")))return;
    let restartPending=false;
    $("applyUpdate").disabled=true;$("checkUpdates").disabled=true;$("updateBranch").disabled=true;closeSourceBranchMenu(false);
    try{
-    beginOperation("studio-update",switching?"Switching DevConsole to "+target:"Updating DevConsole from "+target,"Submitting update to Termux…");
+    beginOperation("studio-update",switching?"Switching to "+target:"Updating DevConsole","Starting update…");
     let started;try{started=await postWithQueue("/api/update",{branch:target,commit_sha:updateCommit},"DevConsole update");}
     catch(error){operationFailure(error.message,false,"studio-update");throw error;}
     const job=await pollJob(started.job_id,"studio-update");
     if(job.status==="completed"){
      restartPending=true;
-     $("updateText").textContent=switching?"DevConsole source switched to "+target+". Restarting Studio…":"DevConsole updated from "+target+". Restarting Studio…";
+     $("updateText").textContent="Updated. Restarting Studio…";
      setTimeout(()=>location.reload(),2500);
     }else notify((job.output||"Update failed.").slice(-1200));
    }catch(e){notify(e.message);}
@@ -2274,16 +2306,16 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
   }
  async function configureKeystore(){
   const file=$("releaseKeystoreFile").files[0],alias=$("releaseKeyAlias").value.trim(),password=$("releaseKeystorePassword").value;
-  if(!file||!alias||!password)throw new Error("Choose your existing production keystore and enter its alias and password.");
+  if(!file||!alias||!password)throw new Error("Choose a keystore file and enter its alias and password.");
   $("configureReleaseKey").disabled=true;
-  $("releaseSigningFeedback").textContent="Uploading privately and validating the existing signing key…";
+  $("releaseSigningFeedback").textContent="Checking signing key…";
   try{
    const uploaded=await api("/api/keystore-upload",{method:"POST",headers:{"Content-Type":"application/octet-stream","X-File-Name":encodeURIComponent(file.name)},body:file});
-   await startAction("localkey",[uploaded.path,alias,password],"Validating release keystore");
-   await startAction("signmode",["local"],"Enabling Local Termux release signing");
+   await startAction("localkey",[uploaded.path,alias,password],"Checking signing key");
+   await startAction("signmode",["local"],"Enabling local signing");
    editingReleaseKey=false;
    await refreshState();renderExecution();
-   $("releaseSigningFeedback").textContent="Production keystore validated and saved. Passwords are not retained.";
+   $("releaseSigningFeedback").textContent="Signing key saved. Passwords are not stored.";
   }finally{
    $("releaseKeystorePassword").value="";$("releaseKeystoreFile").value="";
    $("configureReleaseKey").disabled=false;
@@ -2302,26 +2334,26 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
   const key=store,keyConfirm=storeConfirm;
   const certificateFields=[first,last,unit,organization,city,state];
   if(!path||!alias||!first||!last||!store||!storeConfirm)
-   throw new Error("Complete the keystore path, alias, first and last name, and password confirmation.");
+   throw new Error("Fill in the path, alias, first and last name, and password.");
   if(!/^[A-Za-z0-9_.-]{1,128}$/.test(alias))throw new Error("Use letters, numbers, dots, underscores or hyphens for the key alias.");
   if(!/^(~\/|\/|[A-Za-z0-9_.-])/.test(path)||!/[.]((jks)|(keystore))$/i.test(path))throw new Error("Enter a valid .jks or .keystore file path.");
-  if(!Number.isInteger(validityYears)||validityYears<1||validityYears>100)throw new Error("Certificate validity must be between 1 and 100 years.");
-  if(country&&!/^[A-Z]{2}$/.test(country))throw new Error("Country code must contain two letters, such as IN or US.");
-  if(certificateFields.some(value=>value.length>128||/[,+=<>#;"\\]/.test(value)))throw new Error("Certificate fields must be at most 128 characters and cannot contain X.500 separator characters.");
-  if(store.length<6)throw new Error("Use a password with at least 6 characters.");
-  if(store!==storeConfirm)throw new Error("The password confirmation does not match.");
+  if(!Number.isInteger(validityYears)||validityYears<1||validityYears>100)throw new Error("Validity must be between 1 and 100 years.");
+  if(country&&!/^[A-Z]{2}$/.test(country))throw new Error("Use a two-letter country code (for example IN or US).");
+  if(certificateFields.some(value=>value.length>128||/[,+=<>#;"\\]/.test(value)))throw new Error("Name and location fields cannot exceed 128 characters or include , + = < > # ; \" \\.");
+  if(store.length<6)throw new Error("Password must be at least 6 characters.");
+  if(store!==storeConfirm)throw new Error("Passwords do not match.");
   const replacementWarning=editingReleaseKey
-   ?"Changes the signing key for this project only. The old key file is kept, but apps signed with the new key normally cannot update installations signed with the old key."
-   :"Creates a new signing identity for this project only. It normally cannot update an app signed with another key.";
-  if(!await confirmAction(replacementWarning+" Continue?","Create new signing key",editingReleaseKey?"Use new key for this project":"Generate key"))return;
+   ?"Replaces the signing key for this project only. The old file stays, but a new key cannot normally update apps signed with the old key."
+   :"Creates a new signing key for this project only. It cannot normally update an app signed with another key.";
+  if(!await confirmAction(replacementWarning+" Continue?","Create new signing key",editingReleaseKey?"Replace key":"Create key"))return;
   const button=$("createReleaseKey");button.disabled=true;
   $("createReleaseKeyFeedback").textContent="Creating signing key…";
   try{
    const inputs=[path,alias,validityDays,first,last,unit,organization,city,state,country,store,key,...(editingReleaseKey?["replace"]:[])];
-   await startAction("createkey",inputs,"Creating new release signing key");
+   await startAction("createkey",inputs,"Creating signing key");
    $("releaseKeyAlias").value=alias;editingReleaseKey=false;
    renderExecution();
-   $("createReleaseKeyFeedback").textContent="New signing key saved. Passwords were not retained.";
+   $("createReleaseKeyFeedback").textContent="Signing key created. Passwords were not stored.";
   }finally{
    $("newReleaseStorePassword").value="";$("newReleaseStorePasswordConfirm").value="";
    button.disabled=false;
@@ -2603,11 +2635,11 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
 
  function formatBackupSize(value){
   let size=Math.max(0,Number(value)||0);
-  for(const unit of ["B","KiB","MiB","GiB","TiB"]){
-   if(size<1024||unit==="TiB")return size.toFixed(1)+" "+unit;
+  for(const unit of ["B","KB","MB","GB","TB"]){
+   if(size<1024||unit==="TB")return (unit==="B"?Math.round(size):size.toFixed(size>=10?1:2))+" "+unit;
    size/=1024;
   }
-  return size.toFixed(1)+" TiB";
+  return size.toFixed(1)+" TB";
  }
  function formatBackupDate(value){
   const date=new Date(value);
@@ -2651,7 +2683,7 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
     const actions=document.createElement("div");actions.className="backup-snapshot-actions";
     const select=document.createElement("button");select.type="button";select.className="btn secondary small";
     select.textContent="Restore";select.disabled=!item.checksum_present;
-    if(!item.checksum_present)select.title="Restore is unavailable because the checksum file is missing.";
+    if(!item.checksum_present)select.title="Restore unavailable — checksum file missing.";
     select.addEventListener("click",()=>{
      $("backupLocalPath").value=item.relative_path;
      $("backupRestoreDetails").open=true;
@@ -2680,8 +2712,8 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
  async function deleteBackupSnapshot(item,button){
   const folder=$("backupDestinationPath").value.trim();
   const accepted=await confirmAction(
-   "Delete this local backup and its checksum?\n\n"+item.name+"\n"+formatBackupSize(item.size_bytes)+"\n\nA GitHub Release copy is not affected. This cannot be undone.",
-   "Delete saved backup","Delete backup"
+   "Delete this local backup?\n\n"+item.name+"\n"+formatBackupSize(item.size_bytes)+"\n\nA GitHub Release copy is not affected.",
+   "Delete backup?","Delete"
   );
   if(!accepted)return;
   if(button)button.disabled=true;
@@ -2707,9 +2739,9 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
   if(button&&button.disabled)return;
   const isRestore=/restore/i.test(activeOperationTitle);
   const message=isRestore
-   ?"Stop this restore? If file application is underway, DevConsole will attempt to roll back the file transaction. Package changes already completed after the file transaction was committed cannot be automatically undone."
-   :"Stop this backup? An incomplete local archive will be cleaned up. A GitHub upload already accepted remotely may not be retractable.";
-  if(!(await confirmAction(message,isRestore?"Cancel restore?":"Cancel backup?","Stop operation")))return;
+   ?"Stop this restore? Files already committed will attempt rollback, but installed package changes cannot be undone."
+   :"Stop this backup? Incomplete local files will be cleaned up.";
+  if(!(await confirmAction(message,isRestore?"Stop restore?":"Stop backup?","Stop")))return;
   if(button){
    button.disabled=true;
    button.textContent="Stopping…";
@@ -2760,41 +2792,42 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
    feedback.textContent="Select a specific backup using a Restore button in Saved backups, or enter its exact encrypted archive path.";
    notify("Choose a specific local backup before restoring.","error");return;
   }
-  if(passphrase.length<12){feedback.textContent="Use an encryption passphrase with at least 12 characters.";notify("Encryption passphrase must be at least 12 characters.","error");return;}
-  if(isBackup&&passphrase!==confirmation){feedback.textContent="The confirmation does not match the encryption passphrase.";notify("The passphrases do not match.","error");return;}
+  if(passphrase.length<12){feedback.textContent="Passphrase must be at least 12 characters.";notify("Passphrase must be at least 12 characters.","error");return;}
+  if(isBackup&&passphrase!==confirmation){feedback.textContent="Passphrases do not match.";notify("Passphrases do not match.","error");return;}
   let inputs=[],label="",confirmationText="";
   if(action==="backup-local"){
-   label="Create encrypted local Termux snapshot";
+   label="Local backup";
    inputs=[passphrase,backupDestination,createPortableStudioPreferences()];
    if($("backupLightweight")&&$("backupLightweight").checked)inputs.push("lightweight");
-   confirmationText="Create an encrypted backup in "+effectiveDestination+"? It will stay on this device.";
   }else if(action==="backup-github"){
-   label="Create and upload encrypted Termux snapshot";
+   label="GitHub backup";
    inputs=[repoName,passphrase,backupDestination,createPortableStudioPreferences()];
    if($("backupLightweight")&&$("backupLightweight").checked)inputs.push("lightweight");
-   confirmationText="Create an encrypted backup in "+effectiveDestination+" and upload it to a private GitHub repository? Only the encrypted archive is uploaded.";
+   confirmationText="Upload an encrypted backup to your private GitHub repository?";
   }else if(action==="restore-local"){
-   label="Restore encrypted local Termux snapshot";
+   label="Local restore";
    inputs=[localPath,passphrase];
-   confirmationText="Restore this local backup? Matching files will be replaced; unrelated files will remain.";
+   confirmationText="Restore this backup? Matching files will be replaced.";
   }else{
-   label="Restore encrypted Termux snapshot from GitHub";
+   label="GitHub restore";
    inputs=[repoName,releaseTag,passphrase];
-   confirmationText="Download and restore this GitHub backup? The archive is verified before files are restored.";
+   confirmationText="Download and restore this backup from GitHub? Matching files will be replaced.";
   }
   if(action==="restore-local"||action==="restore-github"){
-   if(!(await confirmAction(confirmationText,"Confirm Termux restore","Verify and restore")))return;
-  }else if(!(await confirmAction(confirmationText,"Confirm encrypted backup","Create backup")))return;
+   if(!(await confirmAction(confirmationText,"Restore backup?","Restore")))return;
+  }else if(action==="backup-github"){
+   if(!(await confirmAction(confirmationText,"Upload backup?","Upload")))return;
+  }
   setBackupButtonsBusy(true);feedback.textContent=label+"…";
   try{
    const res=await startAction(action,inputs,label,false,"backup");
    const outText=String(res&&res.job&&res.job.output||"");
    if(!isBackup&&outText.includes("[RESTORE_WARNING]")){
-    feedback.textContent="Restore applied files, but toolchain verification reported warnings. Run android-devconsole doctor --toolchain in Termux.";
-    notify("Restore finished with toolchain warnings — check Live output or run doctor --toolchain.","warning");
+    feedback.textContent="Restore finished with warnings. Run android-devconsole doctor --toolchain in Termux.";
+    notify("Restore finished with warnings.","warning");
    }else if(!isBackup&&outText.includes("[RESTART_REQUIRED]")){
-    feedback.textContent="Restore finished. Restart the server in Termux: android-devconsole --web-stop && android-devconsole --web";
-    notify("Restore complete — restart DevConsole in Termux to load updated files.","warning");
+    feedback.textContent="Restore complete. Restart DevConsole in Termux to load updated files.";
+    notify("Restart DevConsole in Termux to finish.","warning");
    }else{
     feedback.textContent=label+" completed.";
     notify(label+" completed.","success");
@@ -3046,21 +3079,21 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
     else showStep(Number(st.step)||1,true,false);
    }finally{handlingPopstate=false;}
   });
-  $("workspaceTools").onclick=()=>{if(document.body.dataset.appView==="tools")showStep(activeStep);else openWorkspaceTools();};
-  $("toolsHeaderBack").onclick=()=>showStep(activeStep);
-  $("openGuideTools").onclick=()=>showToolsView("guideView");
-  $("openDeviceTools").onclick=()=>showToolsView("deviceChecksView");
-  $("openHistoryTools").onclick=()=>showToolsView("historyView");
-  $("openAdvancedTools").onclick=()=>showToolsView("advancedView");
-  $("openBackupTools").onclick=()=>{showToolsView("backupView");loadBackupSnapshots(true);};
+  $("workspaceTools").onclick=()=>{userNavigatedDuringInit=true;if(document.body.dataset.appView==="tools")showStep(activeStep);else openWorkspaceTools();};
+  $("toolsHeaderBack").onclick=()=>{userNavigatedDuringInit=true;showStep(activeStep);};
+  $("openGuideTools").onclick=()=>{userNavigatedDuringInit=true;showToolsView("guideView");};
+  $("openDeviceTools").onclick=()=>{userNavigatedDuringInit=true;showToolsView("deviceChecksView");};
+  $("openHistoryTools").onclick=()=>{userNavigatedDuringInit=true;showToolsView("historyView");};
+  $("openAdvancedTools").onclick=()=>{userNavigatedDuringInit=true;showToolsView("advancedView");};
+  $("openBackupTools").onclick=()=>{userNavigatedDuringInit=true;showToolsView("backupView");loadBackupSnapshots(true);};
   $("runDevConsoleTests").onclick=async()=>{
    const button=$("runDevConsoleTests");button.disabled=true;
    try{
     showToolsView("utilityHome");
-    const result=await startAction("selftest",[],"Complete DevConsole verification suite",false,"selftest");
+    const result=await startAction("selftest",[],"Self-check",false,"selftest");
     const output=String(result&&result.job&&result.job.output||"");
-    notify(output.slice(-500)||"DevConsole verification completed.","success");
-   }catch(error){notify("DevConsole verification failed: "+error.message,"error");}
+    notify(output.slice(-500)||"Self-check passed.","success");
+   }catch(error){notify("Self-check failed: "+error.message,"error");}
    finally{button.disabled=false;}
   };
   $("returnToWorkflow").onclick=()=>showStep(activeStep);
@@ -3127,18 +3160,18 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
    if(next===previous){feedback.textContent="The expected signer fingerprint is unchanged.";return;}
    const action=!previous&&next?"Add publisher pin":previous&&!next?"Clear publisher pin":"Rotate publisher pin";
    const explanation=!previous&&next
-    ?"This establishes the expected production publisher certificate. Future Release APK/AAB validation will reject a different signer."
+    ?"Future Release builds will fail if signed with a different certificate."
     :previous&&!next
-     ?"This removes publisher identity enforcement. Future Release artifacts may still have a mathematically valid signature but will no longer be checked against the previous publisher fingerprint."
-     :"This changes the expected production publisher identity. Verify your Play App Signing/key-rotation plan before proceeding.";
-   if(!await confirmAction(explanation+"\\n\\nCurrent: "+(previous||"not configured")+"\\nNew: "+(next||"cleared")+"\\n\\nThis change is recorded in the project audit history. Continue?","Confirm signer pin change",action))return;
-   button.disabled=true;feedback.textContent="Saving the signer pin and recording the change…";
+     ?"Future Release builds will no longer check the signer certificate."
+     :"Change the expected Release signer certificate?";
+   if(!await confirmAction(explanation+"\n\nCurrent: "+(previous?previous.slice(0,16)+"…":"none")+"\nNew: "+(next?next.slice(0,16)+"…":"cleared"),action+"?",action))return;
+   button.disabled=true;feedback.textContent="Saving…";
    try{
     const result=await api("/api/profile/signer",{method:"POST",body:JSON.stringify({sha256:next,confirmed:true})});
-    if(!result.saved)throw new Error("The signer pin was not saved.");
+    if(!result.saved)throw new Error("Could not save signer pin.");
     await refreshState();$("expectedSignerFingerprint").dataset.dirty="false";renderExecution();
-    feedback.textContent=next?"Expected production signer saved. Release validation will enforce this fingerprint.":"Publisher pin cleared. Release identity will no longer be pinned.";
-    notify("Expected production signer updated.","success");
+    feedback.textContent=next?"Signer pin saved.":"Signer pin cleared.";
+    notify("Signer pin updated.","success");
    }catch(error){feedback.textContent=error.message;notify(error.message,"error");}
    finally{button.disabled=false;}
   };
@@ -3172,7 +3205,7 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
     $("useSavedSigningRow").classList.add("hidden");$("useSavedSigning").checked=false;
     $("forgetSavedSigning").classList.add("hidden");$("rememberSigning").checked=false;
     setReleaseSigningPasswordMode();
-    notify("Saved signing passwords forgotten on this device.","success");
+    notify("Saved passwords removed.","success");
    }catch(error){notify(error.message,"error");}
    finally{button.disabled=false;}
   };
@@ -3192,7 +3225,7 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
    try{await startBuild(inputs,remember);}catch(e){
     if(useSaved&&e.message.includes("No usable remembered signing passwords")){
      if(profile)profile.remembered_signing_credentials=false;
-     notify("The saved passwords no longer match this keystore. Enter them again.","warning");
+     notify("Saved passwords no longer match. Enter them again.","warning");
      openReleaseSigningDialog();return;
     }
     notify(e.message);
@@ -3204,17 +3237,15 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
   $("installRelease").onclick=()=>runInstall("installrelease");
   $("copyDebug").onclick=()=>copyApk("debug");
   $("copyRelease").onclick=()=>copyApk("release");
-  $("copyDebugPath").onclick=()=>copyText($("debugPath").textContent).then(()=>notify("Debug APK path copied.","success")).catch(error=>notify(error.message,"error"));
-  $("copyReleasePath").onclick=()=>copyText($("releasePath").textContent).then(()=>notify("Release APK path copied.","success")).catch(error=>notify(error.message,"error"));
-  $("copyAabPath").onclick=()=>copyText($("aabPath").textContent).then(()=>notify("Release AAB path copied.","success")).catch(error=>notify(error.message,"error"));
+  $("copyDebugPath").onclick=()=>copyText($("debugPath").textContent).then(()=>notify("Path copied.","success")).catch(error=>notify(error.message,"error"));
+  $("copyReleasePath").onclick=()=>copyText($("releasePath").textContent).then(()=>notify("Path copied.","success")).catch(error=>notify(error.message,"error"));
+  $("copyAabPath").onclick=()=>copyText($("aabPath").textContent).then(()=>notify("Path copied.","success")).catch(error=>notify(error.message,"error"));
   $("downloadAab").onclick=()=>downloadCurrentArtifact("Release AAB",$("downloadAab")).catch(error=>notify(error.message,"error"));
   $("copyResultLog").onclick=()=>copyLogs().catch(e=>notify(e.message));$("shareResultLog").onclick=shareLogs;
-  $("buildAgain").onclick=()=>{if(!hasStartedBuild()||!isTerminalJob(lastBuildStatus)){notify("The current build must finish before it can be retried.","warning");return;}buildRetryRequested=true;renderBuildAvailability();showStep(4);};
-  $("newWorkflow").onclick=()=>{if(hasStartedBuild()&&!(lastJobPurpose==="build"&&jobDone&&isTerminalJob(lastBuildStatus))){notify("Wait until the current build reaches a confirmed final state before starting a new build.","warning");return;}clearBuildResumeStateForNewWorkflow();showStep(1);};
+  $("buildAgain").onclick=()=>{if(!hasStartedBuild()||!isTerminalJob(lastBuildStatus)){notify("Wait for the current build to finish.","warning");return;}buildRetryRequested=true;renderBuildAvailability();showStep(4);};
+  $("newWorkflow").onclick=()=>{if(hasStartedBuild()&&!(lastJobPurpose==="build"&&jobDone&&isTerminalJob(lastBuildStatus))){notify("Wait for the current build to finish.","warning");return;}clearBuildResumeStateForNewWorkflow();showStep(1);};
   $("refreshHistory").onclick=()=>loadHistory();
   $("downloadDiagnostics").onclick=()=>downloadDiagnostics().catch(error=>notify("Diagnostics download failed: "+error.message,"error"));
-  $("exportBuildDiagnostics").onclick=event=>downloadDiagnostics(event.currentTarget).catch(error=>notify("Diagnostics download failed: "+error.message,"error"));
-  $("exportResultDiagnostics").onclick=event=>downloadDiagnostics(event.currentTarget).catch(error=>notify("Diagnostics download failed: "+error.message,"error"));
   $("clearHistory").onclick=()=>clearHistory().catch(error=>notify(error.message,"error"));
   $("refresh").onclick=async()=>{
    const button=$("refresh");
@@ -3403,11 +3434,21 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
   }
   bind();
   let resumeBuildCheck=null,studioReady=false;
+  let resumeRetryTimer=null,resumeRetryCount=0;
+  const clearResumeRetry=()=>{if(resumeRetryTimer!==null){window.clearTimeout(resumeRetryTimer);resumeRetryTimer=null;}};
+  const scheduleResumeRetry=()=>{
+   clearResumeRetry();
+   if(!studioReady||document.hidden||resumeRetryCount>=4)return;
+   const delayMs=Math.min(4000,500*Math.pow(2,resumeRetryCount++));
+   resumeRetryTimer=window.setTimeout(()=>{resumeRetryTimer=null;resumeCurrentTabBuild();},delayMs);
+  };
   const resumeCurrentTabBuild=()=>{
    if(!studioReady||document.hidden||resumeBuildCheck)return;
+   if(!rememberedBuildJob()&&!pendingBuildScreenRestore){clearResumeRetry();return;}
    const shouldReturnToBuild=pendingBuildScreenRestore;
    resumeBuildCheck=restoreBuildProgress()
     .then(restored=>{
+     clearResumeRetry();resumeRetryCount=0;
      if(restored&&lastJobPurpose==="build"&&rememberedBuildJob()){
       pendingBuildScreenRestore=false;
       if(activeJob&&!jobDone){
@@ -3421,13 +3462,17 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
       }
      }
     })
-    .catch(error=>console.warn("Could not resume this tab's build",error))
+    .catch(error=>{
+     console.warn("Could not resume this tab's build",error);
+     scheduleResumeRetry();
+    })
     .finally(()=>{resumeBuildCheck=null;});
   };
   const resumeBackupJob=()=>{if(!document.hidden)restoreBackupProgress().catch(error=>console.warn("Could not reconnect backup or restore progress",error));};
-  window.addEventListener("online",()=>{recordClientDiagnostic("browser-online","Browser connectivity was restored.");flushClientDiagnostics();resumeCurrentTabBuild();resumeBackupJob();});
-  document.addEventListener("visibilitychange",()=>{recordClientDiagnostic("visibility-change",document.visibilityState||"");resumeCurrentTabBuild();resumeBackupJob();});
-  window.addEventListener("pageshow",event=>{recordClientDiagnostic("pageshow",event.persisted?"page restored from back-forward cache":"page shown");resumeCurrentTabBuild();resumeBackupJob();});
+  window.addEventListener("online",()=>{resumeRetryCount=0;recordClientDiagnostic("browser-online","Browser connectivity was restored.");flushClientDiagnostics();wakeActivePolls();resumeCurrentTabBuild();resumeBackupJob();});
+  window.addEventListener("focus",()=>{resumeRetryCount=0;wakeActivePolls();resumeCurrentTabBuild();});
+  document.addEventListener("visibilitychange",()=>{recordClientDiagnostic("visibility-change",document.visibilityState||"");if(document.visibilityState==="hidden")clearResumeRetry();else{resumeRetryCount=0;wakeActivePolls();resumeCurrentTabBuild();resumeBackupJob();}});
+  window.addEventListener("pageshow",event=>{recordClientDiagnostic("pageshow",event.persisted?"page restored from back-forward cache":"page shown");resumeRetryCount=0;wakeActivePolls();resumeCurrentTabBuild();resumeBackupJob();});
   try{await checkServerCompatibility();}catch(error){console.warn("Dashboard API compatibility check failed",error);}
   try{await refreshState();$("branchSelect").value="";selectedBranch="";branchSelectionManual=false;}
   catch(e){$("projectSummary").textContent=e.message;}
@@ -3437,30 +3482,36 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
    const navigationEntries=window.performance&&window.performance.getEntriesByType("navigation");
    if(navigationEntries&&navigationEntries.length)freshPageLaunch=navigationEntries[0].type==="navigate";
   }catch(_){}
-  const navigation=freshPageLaunch?{view:"workflow",step:1}:rememberedTabNavigation();
-  if(freshPageLaunch)persistTabNavigation(navigation);
-  let recoveredAfterDisconnect=false;
+  const hashStepMatch=String(window.location.hash||"").match(/^#step-([1-5])$/);
+  const navigation=freshPageLaunch
+   ?(hashStepMatch&&rememberedBuildJob()?{view:"workflow",step:Number(hashStepMatch[1])}:{view:"workflow",step:1})
+   :rememberedTabNavigation();
+  if(freshPageLaunch&&!userNavigatedDuringInit)persistTabNavigation(navigation);
+  let recoveredAfterDisconnect=false,startupRestoreFailed=false;
   try{
    const restored=await restoreBuildProgress();
    recoveredAfterDisconnect=restored&&lastJobPurpose==="build"&&!!rememberedBuildJob();
-  }catch(e){$("quietNotice").textContent="Could not restore build progress: "+e.message;}
+  }catch(e){startupRestoreFailed=true;$("quietNotice").textContent="Could not restore build progress: "+e.message;}
   if(recoveredAfterDisconnect&&!jobDone){
    pendingBuildScreenRestore=false;
    recordClientDiagnostic("build-screen-restored",startupHadConnectionLoss
     ?"Restored this tab to its running build after reconnecting."
     :"Reopened this tab's running build.");
    showStep(4,false);
-  }else if(jobDone&&shouldRestoreResultsScreen()){
+  }else if(jobDone&&shouldRestoreResultsScreen()&&!userNavigatedDuringInit){
    showStep(5,false,false);
-  }else if(navigation.view==="tools"){
-   activeStep=navigation.step;
-   showToolsView(navigation.utilityView,false);
-  }else showStep(navigation.step,false,false);
+  }else if(!userNavigatedDuringInit){
+   if(navigation.view==="tools"){
+    activeStep=navigation.step;
+    showToolsView(navigation.utilityView,false);
+   }else showStep(navigation.step,false,false);
+  }
   if(rememberedBuildJob()){
    buildWorkflowLocked=true;applyBuildWorkflowLock();
    if(!jobDone)showStep(4,false,false);
   }
   studioReady=true;
+  if(startupRestoreFailed&&rememberedBuildJob()){pendingBuildScreenRestore=true;scheduleResumeRetry();}
   restoreBackupProgress().catch(error=>console.warn("Could not restore backup or restore progress",error));
   if(startupHadConnectionLoss)flushClientDiagnostics();
   loadUpdateBranches();
