@@ -679,3 +679,59 @@ button,summary,[role="button"],a.btn{ -webkit-tap-highlight-color:transparent }
 .stepmark[role="button"] { cursor: pointer; }
 .stepmark[role="button"]:focus-visible { outline: 2px solid var(--dc-accent, #147968); outline-offset: 2px; }
 .backup-archive-item { font-weight: 600; border-left: 3px solid var(--dc-accent, #147968); }
+
+/* Pass-2 UX & visual polish */
+.build-availability-note{margin:10px 0 0;padding:10px 13px;border:1px solid var(--warning-line,#edd8b8);border-radius:12px;background:var(--warning-soft,#fff5df);color:var(--dc-warning,#92601d);font-size:12.5px;line-height:1.45;font-weight:600}
+:root[data-theme="dark"] .build-availability-note{background:rgba(146,96,29,.20);border-color:rgba(224,171,91,.36);color:#f0cf95}
+#startBuild:disabled{opacity:.62;filter:saturate(.45)}
+
+/* Clean chevron on More menu and Project metadata disclosure instead of redundant Open/Close pill */
+.project-management-details>summary{gap:7px}
+.project-management-details>summary::after{content:"";width:7px;height:7px;margin-left:2px;padding:0;border:0;border-right:2px solid var(--dc-muted);border-bottom:2px solid var(--dc-muted);border-radius:0;transform:rotate(45deg) translateY(-2px);transition:transform .16s ease}
+.project-management-details[open]>summary::after{content:"";transform:rotate(-135deg) translateY(-1px)}
+.project-management-content{right:0;left:auto;max-width:calc(100vw - 36px)}
+#projectSummary .project-technical-details{margin-top:10px;padding-top:2px;border-top:0}
+#projectSummary .project-technical-details>summary{display:flex;align-items:center;gap:6px;min-height:40px;padding:4px 0;color:var(--dc-ink);font-size:12.5px;font-weight:750;list-style:none}
+#projectSummary .project-technical-details>summary::-webkit-details-marker{display:none}
+#projectSummary .project-technical-details>summary::before{content:"";width:6px;height:6px;border-right:2px solid var(--dc-muted);border-bottom:2px solid var(--dc-muted);transform:rotate(-45deg);transition:transform .16s ease;flex:none}
+#projectSummary .project-technical-details[open]>summary::before{transform:rotate(45deg) translateY(-1px)}
+#projectSummary .project-technical-details .learn-content{padding:4px 0 2px}
+#projectSummary .project-metadata-editor{margin-top:6px;padding-top:8px;border-top:1px solid var(--dc-line)}
+#projectSummary .project-metadata-editor>summary{gap:7px;list-style:none}
+#projectSummary .project-metadata-editor>summary::-webkit-details-marker{display:none}
+#projectSummary .project-metadata-editor>summary::before{content:"";width:6px;height:6px;border-right:2px solid var(--dc-accent);border-bottom:2px solid var(--dc-accent);transform:rotate(-45deg);transition:transform .16s ease;flex:none}
+#projectSummary .project-metadata-editor[open]>summary::before{transform:rotate(45deg) translateY(-1px)}
+
+/* Prevent long branch names from squishing into awkward multi-line pills on Step 4 */
+#step4 .card>.row{flex-wrap:wrap;align-items:flex-start;gap:8px}
+#executionBranch{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Keep the Step 1/mobile header crisp on one horizontal line */
+@media(max-width:700px){
+ .top{flex-wrap:nowrap;gap:8px}
+ .brand{min-width:0;gap:9px}
+ .brand>div:last-child{min-width:0}
+ .title{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .subtitle{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .top-actions{flex:none;gap:2px}
+ .theme-control{position:relative;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;justify-content:center;gap:0}
+ .theme-control>.icon{display:block!important;position:absolute;inset:0;margin:auto;pointer-events:none;width:19px;height:19px}
+ .theme-control>[data-select-label],.theme-control .studio-select-value,.theme-control .studio-select-caret{display:none!important}
+ .theme-control .studio-select{position:relative;width:44px;max-width:44px;min-width:44px}
+ .theme-control .studio-select-trigger{width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border:0;background:transparent!important;box-shadow:none!important}
+ .project-management-content{position:fixed;left:16px;right:16px;top:auto;bottom:auto;width:auto;max-width:none;margin-top:8px}
+}
+@media(max-width:420px){
+ .top{gap:6px}
+ .brand{gap:7px}
+ .logo{width:36px;height:36px;border-radius:11px}
+ .title{font-size:15.5px;letter-spacing:-.5px}
+ .subtitle{font-size:10px}
+}
+@media(max-width:480px){
+ .project-management-details{position:static}
+ .project-management-content{position:absolute;left:0;right:0;top:calc(100% + 6px);width:auto;max-width:100%;margin-top:0}
+ .project-actions{position:relative}
+}
+#quickRebuild{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+

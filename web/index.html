@@ -39,7 +39,7 @@
 <a class="skip-link" href="#workspace-content">Skip to workflow</a>
 <div class="wrap">
 <header class="top">
- <div class="brand"><div class="logo"><svg class="logo-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-terminal"></use></svg></div><div><div class="title">DevConsole Studio</div><div class="subtitle" id="appContextSubtitle">Build Android apps from your phone</div></div></div>
+ <div class="brand"><div class="logo"><svg class="logo-mark" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-terminal"></use></svg></div><div><div class="title">DevConsole Studio</div><div class="subtitle" id="appContextSubtitle">Build Android apps</div></div></div>
  <div class="top-actions">
   <div class="theme-control"><svg class="icon" aria-hidden="true"><use href="#i-sun"></use></svg><span id="themeSelectLabel" data-select-label>Appearance</span>
    <select id="themeSelect" aria-label="Color theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
@@ -200,7 +200,7 @@
     <button class="signing-choice" id="chooseNewKeystore" type="button" aria-pressed="false"><span class="signing-choice-title">Create new key</span></button>
    </div>
    <div id="existingReleaseKeyOptions" class="signing-options">
-    <div class="notice warn" id="releaseSigningNotice">Use the original key to update an installed app.</div>
+    <div class="notice warn hidden" id="releaseSigningNotice">Use the original key to update an installed app.</div>
     <label class="section-label" for="releaseKeystoreFile">Keystore file (.jks, .keystore, .p12, .pfx)</label><input class="field" id="releaseKeystoreFile" type="file" accept=".jks,.keystore,.p12,.pfx">
     <label class="section-label" for="releaseKeyAlias">Key alias</label><input id="releaseKeyAlias" type="text" placeholder="Alias" autocomplete="off">
     <label class="section-label" for="releaseKeystorePassword">Password</label><input id="releaseKeystorePassword" type="password" autocomplete="new-password" placeholder="Used once; not saved">
@@ -249,6 +249,7 @@
  
  <div class="card"><div class="row"><div><div class="card-title" id="executionTitle">On this phone · Online · Debug APK</div><p class="card-copy" id="executionSub">Uses a separate copy on this phone.</p></div><span class="pill" id="executionBranch">Branch: —</span></div></div>
  <button class="btn block green" id="startBuild" type="button" disabled aria-disabled="true" title="Checking Java compatibility…"><svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>Start build</button>
+ <p class="build-availability-note hidden" id="startBuildReason" role="status" aria-live="polite"></p>
  <div class="progress hidden" id="progressPanel" aria-live="off">
   <div class="row"><div class="progress-title" id="progressTitle">Queued</div><span class="pill" id="progressStatus" role="status" aria-live="polite" aria-atomic="true">Queued</span></div>
   <div class="progress-activity" id="progressActivity" data-state="queued" aria-hidden="true"><span></span></div>
@@ -314,7 +315,7 @@
    <button class="utility-option" id="openBackupTools" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-backup"></use></svg></span><span><strong>Backup &amp; Restore</strong><small>Encrypted Termux backups.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
    <button class="utility-option" id="runDevConsoleTests" type="button"><span class="utility-option-icon"><svg class="icon large" aria-hidden="true"><use href="#i-terminal"></use></svg></span><span><strong>Self-check</strong><small>Verify this installation.</small></span><span class="utility-arrow" aria-hidden="true">›</span></button>
   </div>
-  <div class="navrow"><button class="btn secondary" id="returnToWorkflow">Back to build</button></div>
+  <div class="navrow hidden"><button class="btn secondary" id="returnToWorkflow" type="button">Back to build</button></div>
  </section>
  <section class="utility-view hidden" id="backupView">
   <div class="kicker">Backups</div><h1 class="heading" tabindex="-1">Backup &amp; Restore</h1>
@@ -406,19 +407,19 @@
     <ul><li>Copy the APK to Downloads, or choose Install.</li><li>Confirm the installation in Android.</li></ul>
    </section>
    <section class="card guide-section" id="guide-tools"><h2>4. Workspace tools</h2>
-    <p><strong>Pre-build checks</strong> show whether required tools are ready.</p>
+    <p><strong>Device readiness</strong> shows whether required tools are ready.</p>
     <p><strong>Backup &amp; Restore</strong> protects your Termux data. Keep the backup and passphrase safe. See the <a href="https://github.com/kullurumanoj/Android-Termux-DevConsole/blob/main/docs/USAGE-GUIDE.md" target="_blank" rel="noopener noreferrer">full guide</a> for recovery steps.</p>
    </section>
    <section class="card guide-section" id="guide-troubleshoot"><h2>5. Quick troubleshooting</h2>
     <ul>
      <li><strong>Project or branch missing:</strong> Refresh the list.</li>
-     <li><strong>Local build will not start:</strong> Check Java in Pre-build checks.</li>
+     <li><strong>Local build will not start:</strong> Check Java in Device readiness.</li>
      <li><strong>APK copy fails:</strong> Enable Downloads access.</li>
      <li><strong>Dashboard offline:</strong> Run <code>android-devconsole --web</code> in Termux. Use Recent builds → Download diagnostics if it happens again.</li>
     </ul>
     <p class="guide-endnote">More commands and recovery steps are in the <a href="https://github.com/kullurumanoj/Android-Termux-DevConsole/blob/main/docs/USAGE-GUIDE.md" target="_blank" rel="noopener noreferrer">full guide</a>.</p>
    </section>
-   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
+   <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to build</button></div>
   </section>
 <section class="utility-view hidden" id="deviceChecksView">
   <div class="kicker">Setup</div><h1 class="heading" tabindex="-1">Device readiness</h1>
@@ -439,7 +440,7 @@
    <div class="notice warn">Only enable this for apps you trust. It lets them run Termux commands. Android may also ask permission to install unknown apps.</div>
   <aside class="inline-guidance" id="deviceLearnMore"><div class="inline-guidance-copy"><p>To enable Downloads, run <code>termux-setup-storage</code> in Termux.</p></div></aside>
  </section>
-  <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
+  <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to build</button></div>
  </section>
  <section class="utility-view hidden" id="historyView">
   <div class="kicker">Activity</div><h1 class="heading" tabindex="-1">Build history</h1>
@@ -451,19 +452,18 @@
   <aside class="inline-guidance" id="historyLearnMore"><div class="inline-guidance-copy"><p>Clears build records and logs. APKs stay.</p></div></aside>
   <div class="history-list" id="historyList" aria-live="polite" aria-relevant="additions text"><div class="history-empty">Loading build history…</div></div>
  </section>
-  <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to workflow</button></div>
+  <div class="navrow"><button class="btn secondary" data-tool-home>Workspace tools</button><button class="btn" data-workflow-return>Back to build</button></div>
  </section>
  <section class="utility-view hidden" id="advancedView">
   <div class="kicker">Configuration</div><h1 class="heading" tabindex="-1">Advanced settings</h1>
   <p class="lead">Optional workspace settings.</p>
   <div class="setting-block card" id="concurrencySettings">
-   <div class="card-title">Parallel project jobs</div>
-   <p class="card-copy">Set how many projects can run at once. Default: 5.</p>
-   <label class="section-label" for="maxConcurrentJobs">Max parallel builds (1–10)</label>
+   <div class="card-title">Parallel builds</div>
+   <p class="card-copy">Max projects building at once (1–10). Default is 5.</p>
+   <label class="section-label" for="maxConcurrentJobs">Limit</label>
    <input class="field" id="maxConcurrentJobs" type="number" min="1" max="10" step="1" inputmode="numeric" value="5">
    <div class="actions"><button class="btn secondary" id="saveConcurrencySettings" type="button">Save</button></div>
-   <p class="hint" id="concurrencyFeedback" role="status" aria-live="polite">Loading saved settings…</p>
-   <p class="hint">Higher limits use more memory and battery.</p>
+   <p class="hint" id="concurrencyFeedback" role="status" aria-live="polite">Loading…</p>
   </div>
   <details class="settings" id="settings">
    <summary>GitHub secrets &amp; SSH</summary>
@@ -497,11 +497,11 @@
   <div class="operation-title-row"><strong class="operation-title" id="operationTitle">Starting…</strong><span class="operation-status" id="operationStatus" aria-live="polite">Starting</span><button class="operation-dismiss hidden" id="operationDismiss" type="button" aria-label="Dismiss operation notice" title="Dismiss"><svg class="icon close-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
   <p class="operation-task" id="operationTask" aria-live="polite">Starting…</p></div>
   <div class="operation-time"><span>Elapsed</span><strong id="operationElapsed">00:00</strong><span>Remaining</span><strong id="operationEta">—</strong></div>
-  <div class="operation-controls"><button class="btn danger small hidden" id="operationCancel" type="button" aria-label="Cancel backup or restore">Cancel</button><button class="btn ghost small hidden" id="operationMinimize" type="button" aria-label="Minimize backup progress">Minimize</button><button class="btn ghost small hidden" id="operationDetailsToggle" type="button" aria-expanded="false" aria-controls="operationDetails">View output</button></div>
+  <div class="operation-controls"><button class="btn danger small hidden" id="operationCancel" type="button" aria-label="Cancel operation">Cancel</button><button class="btn ghost small hidden" id="operationMinimize" type="button" aria-label="Minimize progress">Minimize</button><button class="btn ghost small hidden" id="operationDetailsToggle" type="button" aria-expanded="false" aria-controls="operationDetails">View output</button></div>
  </div><div class="progress-activity operation-rail" id="operationActivity" data-state="queued" aria-hidden="true"><span></span></div>
  <div class="operation-progress hidden" id="operationProgress" aria-live="polite">
   <div class="operation-progress-heading"><span id="operationProgressPhase">Preparing…</span><strong id="operationProgressPercent">0%</strong></div>
-  <div class="operation-progress-track" id="operationProgressTrack" role="progressbar" aria-label="Backup or restore progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="operationProgressFill"></span></div>
+  <div class="operation-progress-track" id="operationProgressTrack" role="progressbar" aria-label="Operation progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="operationProgressFill"></span></div>
  </div>
  <div class="operation-details hidden" id="operationDetails"><p class="operation-last-output" id="operationLastOutput">Waiting for output…</p><div class="operation-log-head"><div class="operation-log-label">Output</div><button class="btn secondary small hidden" id="operationCopyLog" type="button"><svg class="icon small" aria-hidden="true"><use href="#i-copy"></use></svg>Copy log</button></div><pre class="log" id="operationLog">Waiting for output…</pre></div>
 </section>
@@ -523,8 +523,8 @@
  <h3 id="diagnosticsTitle">Download diagnostics</h3>
  <p id="diagnosticsSummary">Choose what to include. Sensitive values and paths are redacted automatically.</p>
  <label class="check-row"><input id="diagIncludeLogs" type="checkbox" checked><span><strong>Recent logs</strong><small>Server and browser logs.</small></span></label>
- <label class="check-row"><input id="diagIncludeHistory" type="checkbox" checked><span><strong>Build history</strong><small>Past job records and statuses.</small></span></label>
- <label class="check-row"><input id="diagIncludeRepo" type="checkbox" checked><span><strong>Project &amp; branch names</strong><small>Uncheck to omit repo and branch identifiers.</small></span></label>
+ <label class="check-row"><input id="diagIncludeHistory" type="checkbox" checked><span><strong>Build history</strong><small>Past builds and results.</small></span></label>
+ <label class="check-row"><input id="diagIncludeRepo" type="checkbox" checked><span><strong>Project &amp; branch names</strong><small>Uncheck to omit repo and branch names.</small></span></label>
  <div class="modal-actions"><button value="cancel" class="btn secondary">Cancel</button><button value="download" class="btn green">Download ZIP</button></div>
 </form></dialog>
 <dialog class="modal confirm-modal" id="confirmDialog" aria-labelledby="confirmTitle"><form method="dialog"><div class="confirm-eyebrow">Confirm</div><h3 id="confirmTitle">Continue?</h3><p id="confirmMessage"></p><div class="modal-actions"><button value="cancel" class="btn secondary">Cancel</button><button id="confirmAccept" value="confirm" class="btn green">Continue</button></div></form></dialog>

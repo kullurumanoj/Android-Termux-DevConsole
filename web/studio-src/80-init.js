@@ -126,10 +126,10 @@
     .finally(()=>{resumeBuildCheck=null;});
   };
   const resumeBackupJob=()=>{if(!document.hidden)restoreBackupProgress().catch(error=>console.warn("Could not reconnect backup or restore progress",error));};
-  window.addEventListener("online",()=>{resumeRetryCount=0;recordClientDiagnostic("browser-online","Browser connectivity was restored.");flushClientDiagnostics();resumeCurrentTabBuild();resumeBackupJob();});
-  window.addEventListener("focus",()=>{resumeRetryCount=0;resumeCurrentTabBuild();});
-  document.addEventListener("visibilitychange",()=>{recordClientDiagnostic("visibility-change",document.visibilityState||"");if(document.visibilityState==="hidden")clearResumeRetry();else{resumeRetryCount=0;resumeCurrentTabBuild();resumeBackupJob();}});
-  window.addEventListener("pageshow",event=>{recordClientDiagnostic("pageshow",event.persisted?"page restored from back-forward cache":"page shown");resumeRetryCount=0;resumeCurrentTabBuild();resumeBackupJob();});
+  window.addEventListener("online",()=>{resumeRetryCount=0;recordClientDiagnostic("browser-online","Browser connectivity was restored.");flushClientDiagnostics();wakeActivePolls();resumeCurrentTabBuild();resumeBackupJob();});
+  window.addEventListener("focus",()=>{resumeRetryCount=0;wakeActivePolls();resumeCurrentTabBuild();});
+  document.addEventListener("visibilitychange",()=>{recordClientDiagnostic("visibility-change",document.visibilityState||"");if(document.visibilityState==="hidden")clearResumeRetry();else{resumeRetryCount=0;wakeActivePolls();resumeCurrentTabBuild();resumeBackupJob();}});
+  window.addEventListener("pageshow",event=>{recordClientDiagnostic("pageshow",event.persisted?"page restored from back-forward cache":"page shown");resumeRetryCount=0;wakeActivePolls();resumeCurrentTabBuild();resumeBackupJob();});
   try{await checkServerCompatibility();}catch(error){console.warn("Dashboard API compatibility check failed",error);}
   try{await refreshState();$("branchSelect").value="";selectedBranch="";branchSelectionManual=false;}
   catch(e){$("projectSummary").textContent=e.message;}
@@ -143,7 +143,7 @@
   const navigation=freshPageLaunch
    ?(hashStepMatch&&rememberedBuildJob()?{view:"workflow",step:Number(hashStepMatch[1])}:{view:"workflow",step:1})
    :rememberedTabNavigation();
-  if(freshPageLaunch)persistTabNavigation(navigation);
+  if(freshPageLaunch&&!userNavigatedDuringInit)persistTabNavigation(navigation);
   let recoveredAfterDisconnect=false,startupRestoreFailed=false;
   try{
    const restored=await restoreBuildProgress();
@@ -155,12 +155,14 @@
     ?"Restored this tab to its running build after reconnecting."
     :"Reopened this tab's running build.");
    showStep(4,false);
-  }else if(jobDone&&shouldRestoreResultsScreen()){
+  }else if(jobDone&&shouldRestoreResultsScreen()&&!userNavigatedDuringInit){
    showStep(5,false,false);
-  }else if(navigation.view==="tools"){
-   activeStep=navigation.step;
-   showToolsView(navigation.utilityView,false);
-  }else showStep(navigation.step,false,false);
+  }else if(!userNavigatedDuringInit){
+   if(navigation.view==="tools"){
+    activeStep=navigation.step;
+    showToolsView(navigation.utilityView,false);
+   }else showStep(navigation.step,false,false);
+  }
   if(rememberedBuildJob()){
    buildWorkflowLocked=true;applyBuildWorkflowLock();
    if(!jobDone)showStep(4,false,false);

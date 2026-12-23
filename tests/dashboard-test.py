@@ -451,7 +451,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="saveReleaseKeyToDevice"' in html and 'id="runDevConsoleTests"' in html
         assert 'id="projectValidationOption"' in html and 'id="runProjectValidation"' in html
         assert 'async function createNewReleaseKeystore()' in html
-        assert 'await startAction("selftest",[],"Complete DevConsole verification suite"' in html
+        assert 'await startAction("selftest",[],"Self-check"' in html
         assert '!["studio-update","selftest","backup"].includes(purpose)' in html
         assert 'id="installFeedback"' in html and 'id="installLog"' in html
         assert 'id="debugCopyHint"' in html and 'id="releaseCopyHint"' in html
@@ -474,7 +474,7 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'branchSelectionManual' in html and 'branches[0]?.name||""' in html
         assert 'new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"medium"}).format(date)' in html
         assert 'node.dateTime=date.toISOString()' in html
-        assert 'node.title="Last successful sync: "+date.toLocaleString()+" ("+date.toISOString()+")"' in html
+        assert 'node.title="Last synced "+date.toLocaleString()' in html
         assert '"--prune","--no-tags"' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert '%(upstream:track)' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert 'id="projectLearnMore"' not in html and 'id="buildLearnMore"' not in html

@@ -172,16 +172,16 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
   }
  async function configureKeystore(){
   const file=$("releaseKeystoreFile").files[0],alias=$("releaseKeyAlias").value.trim(),password=$("releaseKeystorePassword").value;
-  if(!file||!alias||!password)throw new Error("Choose your existing production keystore and enter its alias and password.");
+  if(!file||!alias||!password)throw new Error("Choose a keystore file and enter its alias and password.");
   $("configureReleaseKey").disabled=true;
-  $("releaseSigningFeedback").textContent="Uploading privately and validating the existing signing key…";
+  $("releaseSigningFeedback").textContent="Checking signing key…";
   try{
    const uploaded=await api("/api/keystore-upload",{method:"POST",headers:{"Content-Type":"application/octet-stream","X-File-Name":encodeURIComponent(file.name)},body:file});
-   await startAction("localkey",[uploaded.path,alias,password],"Validating release keystore");
-   await startAction("signmode",["local"],"Enabling Local Termux release signing");
+   await startAction("localkey",[uploaded.path,alias,password],"Checking signing key");
+   await startAction("signmode",["local"],"Enabling local signing");
    editingReleaseKey=false;
    await refreshState();renderExecution();
-   $("releaseSigningFeedback").textContent="Production keystore validated and saved. Passwords are not retained.";
+   $("releaseSigningFeedback").textContent="Signing key saved. Passwords are not stored.";
   }finally{
    $("releaseKeystorePassword").value="";$("releaseKeystoreFile").value="";
    $("configureReleaseKey").disabled=false;
@@ -200,26 +200,26 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
   const key=store,keyConfirm=storeConfirm;
   const certificateFields=[first,last,unit,organization,city,state];
   if(!path||!alias||!first||!last||!store||!storeConfirm)
-   throw new Error("Complete the keystore path, alias, first and last name, and password confirmation.");
+   throw new Error("Fill in the path, alias, first and last name, and password.");
   if(!/^[A-Za-z0-9_.-]{1,128}$/.test(alias))throw new Error("Use letters, numbers, dots, underscores or hyphens for the key alias.");
   if(!/^(~\/|\/|[A-Za-z0-9_.-])/.test(path)||!/[.]((jks)|(keystore))$/i.test(path))throw new Error("Enter a valid .jks or .keystore file path.");
-  if(!Number.isInteger(validityYears)||validityYears<1||validityYears>100)throw new Error("Certificate validity must be between 1 and 100 years.");
-  if(country&&!/^[A-Z]{2}$/.test(country))throw new Error("Country code must contain two letters, such as IN or US.");
-  if(certificateFields.some(value=>value.length>128||/[,+=<>#;"\\]/.test(value)))throw new Error("Certificate fields must be at most 128 characters and cannot contain X.500 separator characters.");
-  if(store.length<6)throw new Error("Use a password with at least 6 characters.");
-  if(store!==storeConfirm)throw new Error("The password confirmation does not match.");
+  if(!Number.isInteger(validityYears)||validityYears<1||validityYears>100)throw new Error("Validity must be between 1 and 100 years.");
+  if(country&&!/^[A-Z]{2}$/.test(country))throw new Error("Use a two-letter country code (for example IN or US).");
+  if(certificateFields.some(value=>value.length>128||/[,+=<>#;"\\]/.test(value)))throw new Error("Name and location fields cannot exceed 128 characters or include , + = < > # ; \" \\.");
+  if(store.length<6)throw new Error("Password must be at least 6 characters.");
+  if(store!==storeConfirm)throw new Error("Passwords do not match.");
   const replacementWarning=editingReleaseKey
-   ?"Changes the signing key for this project only. The old key file is kept, but apps signed with the new key normally cannot update installations signed with the old key."
-   :"Creates a new signing identity for this project only. It normally cannot update an app signed with another key.";
-  if(!await confirmAction(replacementWarning+" Continue?","Create new signing key",editingReleaseKey?"Use new key for this project":"Generate key"))return;
+   ?"Replaces the signing key for this project only. The old file stays, but a new key cannot normally update apps signed with the old key."
+   :"Creates a new signing key for this project only. It cannot normally update an app signed with another key.";
+  if(!await confirmAction(replacementWarning+" Continue?","Create new signing key",editingReleaseKey?"Replace key":"Create key"))return;
   const button=$("createReleaseKey");button.disabled=true;
   $("createReleaseKeyFeedback").textContent="Creating signing key…";
   try{
    const inputs=[path,alias,validityDays,first,last,unit,organization,city,state,country,store,key,...(editingReleaseKey?["replace"]:[])];
-   await startAction("createkey",inputs,"Creating new release signing key");
+   await startAction("createkey",inputs,"Creating signing key");
    $("releaseKeyAlias").value=alias;editingReleaseKey=false;
    renderExecution();
-   $("createReleaseKeyFeedback").textContent="New signing key saved. Passwords were not retained.";
+   $("createReleaseKeyFeedback").textContent="Signing key created. Passwords were not stored.";
   }finally{
    $("newReleaseStorePassword").value="";$("newReleaseStorePasswordConfirm").value="";
    button.disabled=false;
@@ -501,11 +501,11 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
 
  function formatBackupSize(value){
   let size=Math.max(0,Number(value)||0);
-  for(const unit of ["B","KiB","MiB","GiB","TiB"]){
-   if(size<1024||unit==="TiB")return size.toFixed(1)+" "+unit;
+  for(const unit of ["B","KB","MB","GB","TB"]){
+   if(size<1024||unit==="TB")return (unit==="B"?Math.round(size):size.toFixed(size>=10?1:2))+" "+unit;
    size/=1024;
   }
-  return size.toFixed(1)+" TiB";
+  return size.toFixed(1)+" TB";
  }
  function formatBackupDate(value){
   const date=new Date(value);
@@ -549,7 +549,7 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
     const actions=document.createElement("div");actions.className="backup-snapshot-actions";
     const select=document.createElement("button");select.type="button";select.className="btn secondary small";
     select.textContent="Restore";select.disabled=!item.checksum_present;
-    if(!item.checksum_present)select.title="Restore is unavailable because the checksum file is missing.";
+    if(!item.checksum_present)select.title="Restore unavailable — checksum file missing.";
     select.addEventListener("click",()=>{
      $("backupLocalPath").value=item.relative_path;
      $("backupRestoreDetails").open=true;

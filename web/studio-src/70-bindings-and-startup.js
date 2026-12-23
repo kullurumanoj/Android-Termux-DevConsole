@@ -38,21 +38,21 @@
     else showStep(Number(st.step)||1,true,false);
    }finally{handlingPopstate=false;}
   });
-  $("workspaceTools").onclick=()=>{if(document.body.dataset.appView==="tools")showStep(activeStep);else openWorkspaceTools();};
-  $("toolsHeaderBack").onclick=()=>showStep(activeStep);
-  $("openGuideTools").onclick=()=>showToolsView("guideView");
-  $("openDeviceTools").onclick=()=>showToolsView("deviceChecksView");
-  $("openHistoryTools").onclick=()=>showToolsView("historyView");
-  $("openAdvancedTools").onclick=()=>showToolsView("advancedView");
-  $("openBackupTools").onclick=()=>{showToolsView("backupView");loadBackupSnapshots(true);};
+  $("workspaceTools").onclick=()=>{userNavigatedDuringInit=true;if(document.body.dataset.appView==="tools")showStep(activeStep);else openWorkspaceTools();};
+  $("toolsHeaderBack").onclick=()=>{userNavigatedDuringInit=true;showStep(activeStep);};
+  $("openGuideTools").onclick=()=>{userNavigatedDuringInit=true;showToolsView("guideView");};
+  $("openDeviceTools").onclick=()=>{userNavigatedDuringInit=true;showToolsView("deviceChecksView");};
+  $("openHistoryTools").onclick=()=>{userNavigatedDuringInit=true;showToolsView("historyView");};
+  $("openAdvancedTools").onclick=()=>{userNavigatedDuringInit=true;showToolsView("advancedView");};
+  $("openBackupTools").onclick=()=>{userNavigatedDuringInit=true;showToolsView("backupView");loadBackupSnapshots(true);};
   $("runDevConsoleTests").onclick=async()=>{
    const button=$("runDevConsoleTests");button.disabled=true;
    try{
     showToolsView("utilityHome");
-    const result=await startAction("selftest",[],"Complete DevConsole verification suite",false,"selftest");
+    const result=await startAction("selftest",[],"Self-check",false,"selftest");
     const output=String(result&&result.job&&result.job.output||"");
-    notify(output.slice(-500)||"DevConsole verification completed.","success");
-   }catch(error){notify("DevConsole verification failed: "+error.message,"error");}
+    notify(output.slice(-500)||"Self-check passed.","success");
+   }catch(error){notify("Self-check failed: "+error.message,"error");}
    finally{button.disabled=false;}
   };
   $("returnToWorkflow").onclick=()=>showStep(activeStep);

@@ -62,10 +62,30 @@
    $("cancelBuild").disabled=false;
    $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
   }
-  return await pollJob(started.job_id,purpose);
+  if(purpose==="build")return await pollJob(started.job_id,purpose);
+  try{return await pollJob(started.job_id,purpose);}
+  catch(error){operationFailure(error.message,false,purpose);throw error;}
+ }
+ const pollWakeResolvers=new Set();
+ function wakeActivePolls(){
+  pollWakeResolvers.forEach(wake=>wake());
+ }
+ function waitForPollDelay(ms){
+  return new Promise(resolve=>{
+   let settled=false;
+   const finish=()=>{
+    if(settled)return;
+    settled=true;
+    clearTimeout(timer);
+    pollWakeResolvers.delete(finish);
+    resolve();
+   };
+   const timer=setTimeout(finish,ms);
+   pollWakeResolvers.add(finish);
+  });
  }
  async function pollJob(jobId,purpose){
-  if(!jobId)throw new Error("The server did not return a valid job ID. Refresh the workspace and retry.");
+  if(!jobId)throw new Error("Could not start this operation. Refresh and try again.");
   const existing=pollingJobs.get(jobId);
   if(existing)return await existing;
   const pending=pollJobLoop(jobId,purpose);
@@ -90,12 +110,12 @@
     catch(error){
      if(error.status===404){
       const message=purpose==="source"
-       ?"Studio lost the sync-job record, usually because it restarted during synchronization. The result is unknown; refresh the workspace status and retry sync before continuing."
+       ?"Sync status was lost, usually because Studio restarted. Refresh and prepare again."
        :purpose==="branch-fetch"
-       ?"Studio lost the branch-fetch job record. Refresh the branch list and retry Fetch branches."
+       ?"Branch refresh was interrupted. Tap Refresh branches to try again."
        :purpose==="build"
-       ?"The build-job record is no longer available, usually because Studio restarted. Its final result cannot be confirmed; check Termux/Gradle output before starting another build."
-       :"This operation's job record is no longer available. Refresh the workspace and retry if needed.";
+       ?"Build status was lost, usually because Studio restarted. Check Termux output before starting another build."
+       :"This operation was interrupted. Refresh and try again.";
       if(purpose==="build")buildFailure(message,true);else operationFailure(message,true,purpose,jobId);
       if(purpose==="build"){
        activeJob=null;lastJobId="";lastLog="";jobDone=false;lastBuildStatus="unknown";buildWorkflowLocked=true;applyBuildWorkflowLock();
@@ -112,7 +132,7 @@
      if(purpose==="build"&&consecutiveErrors===1)recordClientDiagnostic("build-connection-lost","job="+jobId+" · "+(error.status?"HTTP "+error.status:(error.name||"network error")));
      if(purpose==="build")$("quietNotice").textContent="Reconnecting to the running build…";
      if(consecutiveErrors>=120)throw new Error("Lost connection to this job. Use Refresh to reconnect. "+error.message);
-     await new Promise(resolve=>setTimeout(resolve,1200));continue;
+     await waitForPollDelay(1200);continue;
     }
     const job=data.job;
     if(purpose==="build"){
@@ -140,7 +160,7 @@
      return job;
     }
     const pollDelay=consecutiveErrors>0?2500:(job.elapsed_seconds>60?2000:job.elapsed_seconds>15?1400:900);
-   await new Promise(resolve=>setTimeout(resolve,pollDelay));
+    await waitForPollDelay(pollDelay);
    }
   }catch(error){
    if(purpose==="build"){
@@ -240,8 +260,8 @@
   }else if(purpose==="copy"){
    const label=lastCopyAction==="copyrelease"?"Release APK":"Debug APK";
    $("installFeedback").classList.remove("hidden");$("installDiagnostics").classList.remove("hidden");
-   $("installFeedback").textContent=isTerminalJob(job.status)?(job.status==="completed"?label+" copied to Android Downloads. Open Downloads to install it.":label+" could not be copied. Open Transfer diagnostics for details."):"Copying "+label+" to Android Downloads…";
-   $("installLog").textContent=job.output||"Preparing the versioned APK copy…";
+   $("installFeedback").textContent=isTerminalJob(job.status)?(job.status==="completed"?label+" saved to Downloads.":label+" could not be saved. See Transfer log."):"Saving "+label+" to Downloads…";
+   $("installLog").textContent=job.output||"Saving APK…";
   }
  }
  async function startAction(action,inputs,label,returnJob=false,purpose="action",networkMode=null){
@@ -277,12 +297,12 @@
    $("syncState").textContent=synced?"Ready":"Not ready";
    $("sourceHead").textContent=shortRevision(profile.source_head||profile.source_commit);$("worktreeHead").textContent=shortRevision(profile.build_head||profile.build_commit);
     $("sourceHeadFull").textContent=profile.source_head||profile.source_commit||"Not available";$("worktreeHeadFull").textContent=profile.build_head||profile.build_commit||"Not available";
-   if(!synced)throw new Error("Sync finished, but Studio could not confirm a ready build worktree for the selected branch.");
+   if(!synced)throw new Error("Prepare finished, but the build copy could not be confirmed.");
    forceFreshSync=false;
    saveBranchWorkflowState();
    $("syncFeedback").textContent="";$("syncFeedback").classList.add("hidden");return job;
   }catch(error){
-   synced=false;$("syncState").textContent="Not ready";$("syncFeedback").textContent="Could not prepare this branch. Review the operation output and retry.";$("syncFeedback").classList.remove("hidden");throw error;
+   synced=false;$("syncState").textContent="Not ready";$("syncFeedback").textContent="Could not prepare this branch. Check the output and retry.";$("syncFeedback").classList.remove("hidden");throw error;
   }finally{
    sourceSyncInProgress=false;$("syncSource").disabled=false;$("syncSource").removeAttribute("aria-busy");
    $("continue3").disabled=!synced;
@@ -299,27 +319,33 @@
   const selectedHome=selection==="custom"?$("jdkHomeSelect").value:"";
   const savedHome=(profile&&profile.jdk_home)||"";
   let reason="";
-  if(buildSubmitting||(activeJob&&!jobDone))reason="A build is already running.";
-  else if(hasStartedBuild()&&!buildRetryRequested)reason="This workflow has already started. Use Build Again to retry the same configuration.";
-  else if(!profile||!selectedProfileSlug)reason="Select a project before starting a build.";
-  else if(!synced||!selectedBranch||profile.branch!==selectedBranch)reason="Prepare the selected branch before starting a build. Return to Prepare and sync this branch.";
+  if(buildSubmitting||(activeJob&&!jobDone))reason="Build already running.";
+  else if(hasStartedBuild()&&!buildRetryRequested)reason="This build already started. Use Build again to retry.";
+  else if(!profile||!selectedProfileSlug)reason="Choose a project first.";
+  else if(!synced||!selectedBranch||profile.branch!==selectedBranch)reason="Prepare the selected branch before starting a build.";
   else if(local){
-   if(jdkLoading||jdkInstalling||jdkRepairing)reason=jdkInstalling?"Wait for JDK installation and verification to finish.":"Wait for automatic JDK detection to finish.";
-   else if(!jdkInspection||jdkLastLoadedSlug!==selectedProfileSlug)reason="Wait for automatic JDK detection to finish.";
-   else if(!jdkInspection.ok||!jdkInspection.selected)reason="Install or select a healthy JDK compatible with this project's Gradle requirements.";
-   else if(projectHasMissingJdkToolchain(jdkInspection))reason="Install the missing Java toolchain before starting a build.";
-   else if(selection!==savedSelection||(selection==="custom"&&selectedHome!==savedHome))reason="Save the changed JDK preference before starting a build.";
+   if(jdkLoading||jdkInstalling||jdkRepairing)reason=jdkInstalling?"Installing Java… wait for it to finish.":"Checking Java…";
+   else if(!jdkInspection||jdkLastLoadedSlug!==selectedProfileSlug)reason="Checking Java…";
+   else if(!jdkInspection.ok||!jdkInspection.selected)reason="No compatible Java version ready. Open Java settings to install or pick one.";
+   else if(projectHasMissingJdkToolchain(jdkInspection))reason="Install the required Java version in Java settings first.";
+   else if(selection!==savedSelection||(selection==="custom"&&selectedHome!==savedHome))reason="Save your Java setting change first.";
   }
   if(!reason&&task==="release"&&local&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))
-   reason="Configure and enable the existing production signing key before a local Release build.";
-  if(!reason&&!local&&!$("workflowSelect").value)reason="Select a GitHub Actions workflow before starting a build.";
+   reason="Set up a signing key in Release signing first.";
+  if(!reason&&!local&&!$("workflowSelect").value)reason="Select a GitHub Actions workflow first.";
   if(!reason&&!local&&task==="release"&&profile){
    const releaseRef=(profile.github_release_ref||"main").trim()||"main";
-   if(profile.branch!==releaseRef)reason="Select the configured GitHub Release branch before starting this build.";
+   if(profile.branch!==releaseRef)reason="GitHub Release builds only run on "+releaseRef+". Switch to "+releaseRef+" in Branch, or choose Debug APK.";
   }
   button.disabled=!!reason;
   button.setAttribute("aria-disabled",String(!!reason));
   button.title=reason||"Start the selected build.";
+  const note=$("startBuildReason");
+  if(note){
+   const hideReason=!reason||buildSubmitting||!!(activeJob&&!jobDone);
+   note.textContent=hideReason?"":reason;
+   note.classList.toggle("hidden",hideReason);
+  }
   applyBuildWorkflowLock();
  }
  function renderJdkSettings(){

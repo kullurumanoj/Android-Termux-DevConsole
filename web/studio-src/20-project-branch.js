@@ -4,12 +4,12 @@
   const branch=profile&&typeof profile.last_sync_branch==="string"?profile.last_sync_branch:"";
   if(!raw){
    node.textContent="Never synced";node.removeAttribute("datetime");
-   node.title="No successful synchronization has been recorded for this project profile.";
+   node.title="Not synced yet.";
    return;
   }
   const date=new Date(raw);
   if(Number.isNaN(date.getTime())){
-   node.textContent="Timestamp unavailable";node.removeAttribute("datetime");node.title="The saved synchronization timestamp is invalid.";return;
+   node.textContent="Timestamp unavailable";node.removeAttribute("datetime");node.title="Saved sync date could not be read.";return;
   }
   const exact=new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"medium"}).format(date);
   const elapsed=Math.max(0,Date.now()-date.getTime());let relative="";
@@ -19,7 +19,7 @@
   else if(elapsed<604800000)relative=Math.round(elapsed/86400000)+"d ago";
   node.textContent=(branch?branch+" · ":"")+exact+(relative?" · "+relative:"");
   node.dateTime=date.toISOString();
-  node.title="Last successful sync: "+date.toLocaleString()+" ("+date.toISOString()+")";
+  node.title="Last synced "+date.toLocaleString();
  }
  async function refreshState(expectedSlug=selectedProfileSlug){
   let data;
@@ -250,7 +250,7 @@
   if(quickBtn){
    const canQuick=!!(profile&&profile.slug&&profile.branch&&profile.build_head);
    quickBtn.classList.toggle("hidden",!canQuick);
-   if(canQuick)quickBtn.textContent="Quick build · "+profile.branch;
+   if(canQuick){quickBtn.textContent="Quick build";quickBtn.title="Quick build · "+profile.branch;}
   }
  }async function selectProject(){
   const slug=$("profileSelect").value;if(!slug)throw new Error("Choose a configured project.");
@@ -332,7 +332,7 @@
    await loadBranches(true);
    if(previousError){
     branchFetchMessage=previousError;
-    $("branchNotice").textContent="Remote refresh unavailable. Using the last fetched branch references.";
+    $("branchNotice").textContent="Remote refresh unavailable — using saved branches.";
     $("branchNotice").classList.remove("hidden");
     $("branchFetchDiagnostic").textContent=previousError;
     $("branchFetchDetails").classList.remove("hidden");
@@ -341,7 +341,7 @@
   }
   if(navigator.onLine===false){
    await loadBranches(true);
-   if(requireRemote)throw new Error("Remote branch verification is unavailable while offline. Choose Local Offline to use the last synchronized revision.");
+   if(requireRemote)throw new Error("Offline — switch to On this phone · Offline to use your prepared branch.");
    return;
   }
   try{
@@ -350,7 +350,7 @@
    if(requireRemote)throw error;
    await loadBranches(true);
    branchFetchMessage=error.message;
-   $("branchNotice").textContent="Remote refresh unavailable. Using the last fetched branch references.";
+   $("branchNotice").textContent="Remote refresh unavailable — using saved branches.";
    $("branchNotice").classList.remove("hidden");
    $("branchFetchDiagnostic").textContent=error.message;
    $("branchFetchDetails").classList.remove("hidden");
@@ -379,7 +379,7 @@
    $("continue3").disabled=!synced;
    renderBranches();
    $("branchNotice").textContent="";$("branchNotice").classList.add("hidden");
-  }catch(e){$("branchList").textContent=e.message;$("branchNotice").textContent="Unable to read branches. Verify this project is a Git checkout.";$("branchNotice").classList.remove("hidden");if(reload)throw e;}
+  }catch(e){$("branchList").textContent=e.message;$("branchNotice").textContent="Could not read branches. Check that this folder is a Git project.";$("branchNotice").classList.remove("hidden");if(reload)throw e;}
  }
  function renderBranches(){
   const title=$("branchRefreshTitle"),copy=title&&title.parentElement?title.parentElement.querySelector(".card-copy"):null;
