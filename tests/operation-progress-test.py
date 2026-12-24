@@ -39,6 +39,9 @@ required_behaviours = (
     'else if(purpose==="jdk-install"){host=$("jdkPanel");before=$("jdkFeedback");}',
     'else if(purpose==="validate"){host=$("step4");before=host?host.querySelector(".navrow"):null;}',
     'startAction("validate",[],"Extra checks before build",false,"validate",executionMode)',
+    'function resetValidationProgressForNewRun(',
+    'function validationFailure(',
+    'if(purpose==="build"||purpose==="validate"){',
     'purpose==="jdk-install"?"Installing compatible JDK"',
 )
 for behaviour in required_behaviours:
