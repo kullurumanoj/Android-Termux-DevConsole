@@ -299,6 +299,7 @@
     $("sourceHeadFull").textContent=profile.source_head||profile.source_commit||"Not available";$("worktreeHeadFull").textContent=profile.build_head||profile.build_commit||"Not available";
    if(!synced)throw new Error("Prepare finished, but the build copy could not be confirmed.");
    forceFreshSync=false;
+   branchSelectionManual=true;
    saveBranchWorkflowState();
    $("syncFeedback").textContent="";$("syncFeedback").classList.add("hidden");return job;
   }catch(error){
@@ -335,7 +336,8 @@
   if(!reason&&!local&&!$("workflowSelect").value)reason="Select a GitHub Actions workflow first.";
   if(!reason&&!local&&task==="release"&&profile){
    const releaseRef=(profile.github_release_ref||"main").trim()||"main";
-   if(profile.branch!==releaseRef)reason="GitHub Release builds only run on "+releaseRef+". Switch to "+releaseRef+" in Branch, or choose Debug APK.";
+   if(profile.branch!==releaseRef&&!$("allowNonReleaseRef")?.checked)
+    reason="GitHub Release builds default to "+releaseRef+". Turn on “Allow Release build on this branch” above to run it here.";
   }
   button.disabled=!!reason;
   button.setAttribute("aria-disabled",String(!!reason));

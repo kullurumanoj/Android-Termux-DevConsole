@@ -37,11 +37,15 @@ required_behaviours = (
     'beginOperation("install","Opening Android Package Installer for "+label',
     'pollJob(started.job_id,"install")',
     'else if(purpose==="jdk-install"){host=$("jdkPanel");before=$("jdkFeedback");}',
+    'else if(purpose==="validate"){host=$("step4");before=host?host.querySelector(".navrow"):null;}',
+    'startAction("validate",[],"Extra checks before build",false,"validate",executionMode)',
     'purpose==="jdk-install"?"Installing compatible JDK"',
 )
 for behaviour in required_behaviours:
     if behaviour not in APP:
         raise SystemExit("Missing operation progress behaviour: " + behaviour)
+if '!signingPanel.classList.contains("hidden")&&signingPanel.open&&!signingForm.classList.contains("hidden")' not in RUNTIME:
+    raise SystemExit("Step 4 action progress must not mount inside a collapsed or hidden release signing form.")
 
 if 'env["ANDROID_DEVCONSOLE_PROGRESS_PROTOCOL"] = "1"' not in SERVER:
     raise SystemExit("The Studio worker must explicitly enable machine-readable backup progress.")

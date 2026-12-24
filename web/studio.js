@@ -79,10 +79,12 @@
   else if(purpose==="studio-update"){host=$("studioUpdates");before=$("updateBranchMeta");}
   else if(purpose==="device"){host=$("deviceSetupCard");before=$("deviceSetupFeedback");}
   else if(purpose==="install"||purpose==="copy"){host=$("artifactResultsCard");before=$("installFeedback");}
+  else if(purpose==="validate"){host=$("step4");before=host?host.querySelector(".navrow"):null;}
   else if(purpose==="action"){
    const utility=[...document.querySelectorAll(".utility-view")].find(view=>!view.classList.contains("hidden"));
+   const signingPanel=$("releaseSigningPanel"),signingForm=$("releaseSigningForm");
    if(utility){host=utility;before=utility.querySelector(".navrow");}
-   else if(activeStep===4&&!$("releaseSigningPanel").classList.contains("hidden")){host=$("releaseSigningForm");before=$("releaseSigningFeedback");}
+   else if(activeStep===4&&signingPanel&&signingForm&&!signingPanel.classList.contains("hidden")&&signingPanel.open&&!signingForm.classList.contains("hidden")){host=signingForm;before=$("releaseSigningFeedback");}
    else{host=$("step"+activeStep);before=host.querySelector(".navrow");}
   }
   else if(purpose==="backup"){
@@ -227,7 +229,7 @@
   d.dataset.state=status==="missing"?"unknown":status;d.dataset.purpose=purpose;
   d.setAttribute("aria-busy",terminal?"false":"true");
   $("operationActivity").dataset.state=status==="missing"?"failed":status;
-  $("operationTitle").textContent=job.label||activeOperationTitle;
+  $("operationTitle").textContent=purpose==="validate"?activeOperationTitle:(job.label||activeOperationTitle);
   $("operationStatus").textContent=status==="missing"?"Unknown":friendlyStatus(status);
   syncOperationControls(purpose,status,hasOutput,!!job.cancel_requested);
   let phase=String(job.current_task||"").trim();
@@ -244,7 +246,7 @@
   }else if(!phase||["Queued","Completed","Failed"].includes(phase))phase=last||"Working in Termux…";
   if(status==="queued"&&!progressRecord)phase=String(job.current_task||"Waiting in the operation queue…");
   if(status==="completed"&&!progressRecord)phase=purpose==="studio-update"?"Update installed. Studio is restarting…":isBackup?"Operation completed successfully":"";
-  if(status==="failed")phase="Operation failed. Open Live output for details.";
+  if(status==="failed")phase=purpose==="validate"?"Checks failed. Open View output for details.":"Operation failed. Open Live output for details.";
   $("operationTask").textContent=phase;
   $("operationTask").classList.toggle("hidden",status==="completed"&&purpose!=="studio-update"&&!isBackup);
   $("operationElapsed").textContent=formatTime(job.elapsed_seconds);
@@ -345,7 +347,7 @@
  }
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
  const executionLabels={offline:"On this phone · Offline",online:"On this phone · Online",github:"GitHub Actions"};
- let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false,validationOptionProfileSlug="",buildPreferenceProfileSlug="",lastBuildTask="build";
+ let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false,validationOptionProfileSlug="",buildPreferenceProfileSlug="",releaseBranchOverrideScope="",lastBuildTask="build";
  let branchFetchInProgress=false,branchFetchRequired=false,branchFetchMessage="",branchFetchCompletedAt=0,sourceSyncInProgress=false,forceFreshSync=false;
  let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
  // Jobs can overlap while the server queues shared Termux operations.
@@ -462,7 +464,7 @@
  function saveBranchWorkflowState(){
   if(!selectedProfileSlug)return;
   try{sessionStorage.setItem(branchWorkflowStorageKey(selectedProfileSlug),JSON.stringify({
-   branch:selectedBranch||"",fetchedAt:branchFetchCompletedAt||0,freshSyncRequired:!!forceFreshSync
+   branch:selectedBranch||"",manual:!!branchSelectionManual,fetchedAt:branchFetchCompletedAt||0,freshSyncRequired:!!forceFreshSync
   }));}catch(_){}
  }
  function setSelectedProject(slug){
@@ -477,7 +479,7 @@
     branchFetchCompletedAt=saved&&Number.isFinite(saved.fetchedAt)?saved.fetchedAt:0;
     branchFetchRequired=!branchFetchCompletedAt;
     forceFreshSync=!!(saved&&saved.freshSyncRequired);
-    branchSelectionManual=!!selectedBranch;
+    branchSelectionManual=!!(saved&&saved.manual&&selectedBranch);
     synced=false;
    }
   }catch(_){branchFetchCompletedAt=0;branchFetchRequired=true;}
@@ -1137,7 +1139,7 @@ function formatBytes(bytes){
    });
    if(!branchSelectionManual||!branches.some(b=>b.name===selectedBranch)){
     branchSelectionManual=false;
-    selectedBranch=branches.some(b=>b.name===profile.branch)?profile.branch:(branches[0]?.name||"");
+    selectedBranch=branches[0]?.name||"";
     saveBranchWorkflowState();
    }
    $("branchSelect").value=selectedBranch;
@@ -1480,6 +1482,7 @@ function formatBytes(bytes){
     $("sourceHeadFull").textContent=profile.source_head||profile.source_commit||"Not available";$("worktreeHeadFull").textContent=profile.build_head||profile.build_commit||"Not available";
    if(!synced)throw new Error("Prepare finished, but the build copy could not be confirmed.");
    forceFreshSync=false;
+   branchSelectionManual=true;
    saveBranchWorkflowState();
    $("syncFeedback").textContent="";$("syncFeedback").classList.add("hidden");return job;
   }catch(error){
@@ -1516,7 +1519,8 @@ function formatBytes(bytes){
   if(!reason&&!local&&!$("workflowSelect").value)reason="Select a GitHub Actions workflow first.";
   if(!reason&&!local&&task==="release"&&profile){
    const releaseRef=(profile.github_release_ref||"main").trim()||"main";
-   if(profile.branch!==releaseRef)reason="GitHub Release builds only run on "+releaseRef+". Switch to "+releaseRef+" in Branch, or choose Debug APK.";
+   if(profile.branch!==releaseRef&&!$("allowNonReleaseRef")?.checked)
+    reason="GitHub Release builds default to "+releaseRef+". Turn on “Allow Release build on this branch” above to run it here.";
   }
   button.disabled=!!reason;
   button.setAttribute("aria-disabled",String(!!reason));
@@ -1803,6 +1807,18 @@ function formatBytes(bytes){
    ?"Runs this project’s checks before building."
    :"No checks are configured for this project.";
   validationOption.classList.toggle("hidden",executionMode==="github"||$("buildKind").value==="validate");
+  const releaseRef=(profile&&profile.github_release_ref||"main").trim()||"main";
+  const currentBranch=profile&&profile.branch?profile.branch:selectedBranch;
+  const showOverride=executionMode==="github"&&$("buildKind").value==="release"&&!!profile&&currentBranch!==releaseRef;
+  const overrideOption=$("githubReleaseBranchOverrideOption"),overrideInput=$("allowNonReleaseRef");
+  const overrideScope=selectedProfileSlug+"|"+currentBranch;
+  if(overrideInput&&(!showOverride||releaseBranchOverrideScope!==overrideScope)){
+   overrideInput.checked=false;
+   releaseBranchOverrideScope=showOverride?overrideScope:"";
+  }
+  if(overrideOption)overrideOption.classList.toggle("hidden",!showOverride);
+  const overrideHelp=$("githubReleaseBranchOverrideHelp");
+  if(overrideHelp)overrideHelp.textContent="Default release branch is "+releaseRef+". The workflow still controls signing access.";
   $("executionTitle").textContent=executionLabels[executionMode]+" · "+$("buildKind").selectedOptions[0].textContent;
   $("executionSub").textContent=executionMode==="github"?"Builds on GitHub.":"Uses a separate copy on this phone.";
   $("executionBranch").textContent="Branch: "+(profile?profile.branch:selectedBranch);
@@ -1860,22 +1876,26 @@ function formatBytes(bytes){
      throw new Error("Save your Java setting change before building.");
    }
     if(executionMode==="github"&&!workflow)throw new Error("Select a GitHub Actions workflow.");
+   const allowNonReleaseRef=task==="release"&&executionMode==="github"&&!!$("allowNonReleaseRef")?.checked;
    if(task==="release"&&executionMode==="github"&&profile){
     const releaseRef=(profile.github_release_ref||"main").trim()||"main";
-    if(profile.branch!==releaseRef)throw new Error("Select "+releaseRef+" for GitHub Release builds.");
+    if(profile.branch!==releaseRef){
+     if(!allowNonReleaseRef)throw new Error("Select "+releaseRef+" or enable “Allow Release build on this branch”.");
+     const accepted=await confirmAction("Build a signed Release on "+profile.branch+" instead of "+releaseRef+"?\n\nYour GitHub workflow still controls whether this branch can access signing secrets.","Allow Release on this branch?","Continue");
+     if(!accepted)throw new Error("Build cancelled.");
+    }
    }
    if(executionMode!=="github"&&task==="release"&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))throw new Error("Set up and enable a signing key before building a Release APK.");
    if(executionMode!=="github"&&task!=="validate"&&$("runProjectValidation").checked){
      const validationTasks=String(profile&&profile.gradle_tasks&&profile.gradle_tasks.validate||"").trim();
      if(!validationTasks)throw new Error("No project validation tasks are configured. Set GRADLE_VALIDATE_TASKS in this project's profile before enabling pre-build validation.");
-     $("progressTitle").textContent="Running project validation before build…";
      $("viewResult").disabled=true;
-     await startAction("validate",[],"Project tests, lint and validation tasks",false,"action",executionMode);
+     await startAction("validate",[],"Extra checks before build",false,"validate",executionMode);
     }
    $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
    try{
     if(task==="build"||task==="release"){lastBuildTask=task;saveBuildPreference(selectedProfileSlug,task);}
-    const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[],signing_consent:!!localSigningConsent,remember_signing_credentials:!!rememberSigningCredentials},"build");
+    const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[],signing_consent:!!localSigningConsent,remember_signing_credentials:!!rememberSigningCredentials,allow_non_release_ref:allowNonReleaseRef},"build");
     if(job.status==="missing")return job;
     if(task==="release"&&executionMode!=="github"&&profile){
      profile.remembered_signing_credentials=!(inputs&&inputs.length===2&&!rememberSigningCredentials);
@@ -3134,6 +3154,7 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
   document.querySelectorAll('input[name="executionMode"]').forEach(input=>input.onchange=()=>{executionMode=input.value;renderMode();renderExecution();});
   $("workflowSelect").onchange=()=>{renderExecution();$("workflowFilePath").textContent=$("workflowSelect").value||"Select a workflow to see its file path.";};$("reloadWorkflows").onclick=()=>{workflowsLoaded=true;loadWorkflows();};
   $("buildKind").onchange=()=>{const value=$("buildKind").value;if(value==="build"||value==="release")saveBuildPreference(selectedProfileSlug,value);renderExecution();};
+  $("allowNonReleaseRef").onchange=renderBuildAvailability;
   $("jdkSelection").onchange=renderJdkSettings;
   $("jdkHomeSelect").onchange=renderJdkSettings;
   $("repairJdkManager").onclick=()=>repairJdkManager().catch(error=>notify(error.message));

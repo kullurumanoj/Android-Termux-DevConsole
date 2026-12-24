@@ -79,10 +79,12 @@
   else if(purpose==="studio-update"){host=$("studioUpdates");before=$("updateBranchMeta");}
   else if(purpose==="device"){host=$("deviceSetupCard");before=$("deviceSetupFeedback");}
   else if(purpose==="install"||purpose==="copy"){host=$("artifactResultsCard");before=$("installFeedback");}
+  else if(purpose==="validate"){host=$("step4");before=host?host.querySelector(".navrow"):null;}
   else if(purpose==="action"){
    const utility=[...document.querySelectorAll(".utility-view")].find(view=>!view.classList.contains("hidden"));
+   const signingPanel=$("releaseSigningPanel"),signingForm=$("releaseSigningForm");
    if(utility){host=utility;before=utility.querySelector(".navrow");}
-   else if(activeStep===4&&!$("releaseSigningPanel").classList.contains("hidden")){host=$("releaseSigningForm");before=$("releaseSigningFeedback");}
+   else if(activeStep===4&&signingPanel&&signingForm&&!signingPanel.classList.contains("hidden")&&signingPanel.open&&!signingForm.classList.contains("hidden")){host=signingForm;before=$("releaseSigningFeedback");}
    else{host=$("step"+activeStep);before=host.querySelector(".navrow");}
   }
   else if(purpose==="backup"){
@@ -227,7 +229,7 @@
   d.dataset.state=status==="missing"?"unknown":status;d.dataset.purpose=purpose;
   d.setAttribute("aria-busy",terminal?"false":"true");
   $("operationActivity").dataset.state=status==="missing"?"failed":status;
-  $("operationTitle").textContent=job.label||activeOperationTitle;
+  $("operationTitle").textContent=purpose==="validate"?activeOperationTitle:(job.label||activeOperationTitle);
   $("operationStatus").textContent=status==="missing"?"Unknown":friendlyStatus(status);
   syncOperationControls(purpose,status,hasOutput,!!job.cancel_requested);
   let phase=String(job.current_task||"").trim();
@@ -244,7 +246,7 @@
   }else if(!phase||["Queued","Completed","Failed"].includes(phase))phase=last||"Working in Termux…";
   if(status==="queued"&&!progressRecord)phase=String(job.current_task||"Waiting in the operation queue…");
   if(status==="completed"&&!progressRecord)phase=purpose==="studio-update"?"Update installed. Studio is restarting…":isBackup?"Operation completed successfully":"";
-  if(status==="failed")phase="Operation failed. Open Live output for details.";
+  if(status==="failed")phase=purpose==="validate"?"Checks failed. Open View output for details.":"Operation failed. Open Live output for details.";
   $("operationTask").textContent=phase;
   $("operationTask").classList.toggle("hidden",status==="completed"&&purpose!=="studio-update"&&!isBackup);
   $("operationElapsed").textContent=formatTime(job.elapsed_seconds);
@@ -345,7 +347,7 @@
  }
  const labels={offline:"Local Offline",online:"Local Online",github:"GitHub Actions"};
  const executionLabels={offline:"On this phone · Offline",online:"On this phone · Online",github:"GitHub Actions"};
- let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false,validationOptionProfileSlug="",buildPreferenceProfileSlug="",lastBuildTask="build";
+ let profile=null,branches=[],selectedBranch="",activeStep=1,synced=false,executionMode="online",editingReleaseKey=false,validationOptionProfileSlug="",buildPreferenceProfileSlug="",releaseBranchOverrideScope="",lastBuildTask="build";
  let branchFetchInProgress=false,branchFetchRequired=false,branchFetchMessage="",branchFetchCompletedAt=0,sourceSyncInProgress=false,forceFreshSync=false;
  let updateCommit="",checkedUpdateBranch="",installedUpdateBranch="",sourceBranches=[],selectedSourceBranch="",activeJob=null,lastJobId="",lastLog="",lastJobPurpose="",jobDone=false,lastBuildStatus="",lastInstallAction="",lastCopyAction="",workflowsLoaded=false,deviceReadiness=null;
  // Jobs can overlap while the server queues shared Termux operations.
@@ -462,7 +464,7 @@
  function saveBranchWorkflowState(){
   if(!selectedProfileSlug)return;
   try{sessionStorage.setItem(branchWorkflowStorageKey(selectedProfileSlug),JSON.stringify({
-   branch:selectedBranch||"",fetchedAt:branchFetchCompletedAt||0,freshSyncRequired:!!forceFreshSync
+   branch:selectedBranch||"",manual:!!branchSelectionManual,fetchedAt:branchFetchCompletedAt||0,freshSyncRequired:!!forceFreshSync
   }));}catch(_){}
  }
  function setSelectedProject(slug){
@@ -477,7 +479,7 @@
     branchFetchCompletedAt=saved&&Number.isFinite(saved.fetchedAt)?saved.fetchedAt:0;
     branchFetchRequired=!branchFetchCompletedAt;
     forceFreshSync=!!(saved&&saved.freshSyncRequired);
-    branchSelectionManual=!!selectedBranch;
+    branchSelectionManual=!!(saved&&saved.manual&&selectedBranch);
     synced=false;
    }
   }catch(_){branchFetchCompletedAt=0;branchFetchRequired=true;}

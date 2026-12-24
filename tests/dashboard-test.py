@@ -450,6 +450,9 @@ with tempfile.TemporaryDirectory(prefix="devconsole-dashboard-test-") as temp:
         assert 'id="newReleaseKeyOptions"' in html and 'id="newReleaseStorePasswordConfirm"' in html
         assert 'id="saveReleaseKeyToDevice"' in html and 'id="runDevConsoleTests"' in html
         assert 'id="projectValidationOption"' in html and 'id="runProjectValidation"' in html
+        assert 'id="githubReleaseBranchOverrideOption"' in html and 'id="allowNonReleaseRef"' in html
+        assert 'allow_non_release_ref:allowNonReleaseRef' in html
+        assert 'allow_override=payload.get("allow_non_release_ref") is True' in (ROOT / "web" / "server.py").read_text(encoding="utf-8")
         assert 'async function createNewReleaseKeystore()' in html
         assert 'await startAction("selftest",[],"Self-check"' in html
         assert '!["studio-update","selftest","backup"].includes(purpose)' in html
