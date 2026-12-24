@@ -187,6 +187,7 @@
  <label class="section-label" for="buildKind">Build type</label>
  <select id="buildKind"><option value="build">Debug APK</option><option value="validate">Validation (tests, lint &amp; build)</option><option value="release">Release APK · signed</option></select>
  <label class="check-row" id="projectValidationOption"><input id="runProjectValidation" type="checkbox"><span><strong>Run extra checks before building</strong><small id="projectValidationHelp">Runs this project’s checks before building.</small></span></label>
+ <label class="check-row hidden" id="githubReleaseBranchOverrideOption"><input id="allowNonReleaseRef" type="checkbox"><span><strong>Allow Release build on this branch</strong><small id="githubReleaseBranchOverrideHelp">Uses a branch other than the release branch.</small></span></label>
  <details class="card hidden release-signing-panel" id="releaseSigningPanel">
   <summary class="release-signing-summary"><span class="release-signing-summary-title">Release signing</span><span class="pill" id="releaseSigningStatus">Setup required</span></summary>
   <div class="release-signing-content">

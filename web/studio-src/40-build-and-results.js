@@ -109,6 +109,18 @@
    ?"Runs this project’s checks before building."
    :"No checks are configured for this project.";
   validationOption.classList.toggle("hidden",executionMode==="github"||$("buildKind").value==="validate");
+  const releaseRef=(profile&&profile.github_release_ref||"main").trim()||"main";
+  const currentBranch=profile&&profile.branch?profile.branch:selectedBranch;
+  const showOverride=executionMode==="github"&&$("buildKind").value==="release"&&!!profile&&currentBranch!==releaseRef;
+  const overrideOption=$("githubReleaseBranchOverrideOption"),overrideInput=$("allowNonReleaseRef");
+  const overrideScope=selectedProfileSlug+"|"+currentBranch;
+  if(overrideInput&&(!showOverride||releaseBranchOverrideScope!==overrideScope)){
+   overrideInput.checked=false;
+   releaseBranchOverrideScope=showOverride?overrideScope:"";
+  }
+  if(overrideOption)overrideOption.classList.toggle("hidden",!showOverride);
+  const overrideHelp=$("githubReleaseBranchOverrideHelp");
+  if(overrideHelp)overrideHelp.textContent="Default release branch is "+releaseRef+". The workflow still controls signing access.";
   $("executionTitle").textContent=executionLabels[executionMode]+" · "+$("buildKind").selectedOptions[0].textContent;
   $("executionSub").textContent=executionMode==="github"?"Builds on GitHub.":"Uses a separate copy on this phone.";
   $("executionBranch").textContent="Branch: "+(profile?profile.branch:selectedBranch);
@@ -166,22 +178,26 @@
      throw new Error("Save your Java setting change before building.");
    }
     if(executionMode==="github"&&!workflow)throw new Error("Select a GitHub Actions workflow.");
+   const allowNonReleaseRef=task==="release"&&executionMode==="github"&&!!$("allowNonReleaseRef")?.checked;
    if(task==="release"&&executionMode==="github"&&profile){
     const releaseRef=(profile.github_release_ref||"main").trim()||"main";
-    if(profile.branch!==releaseRef)throw new Error("Select "+releaseRef+" for GitHub Release builds.");
+    if(profile.branch!==releaseRef){
+     if(!allowNonReleaseRef)throw new Error("Select "+releaseRef+" or enable “Allow Release build on this branch”.");
+     const accepted=await confirmAction("Build a signed Release on "+profile.branch+" instead of "+releaseRef+"?\n\nYour GitHub workflow still controls whether this branch can access signing secrets.","Allow Release on this branch?","Continue");
+     if(!accepted)throw new Error("Build cancelled.");
+    }
    }
    if(executionMode!=="github"&&task==="release"&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))throw new Error("Set up and enable a signing key before building a Release APK.");
    if(executionMode!=="github"&&task!=="validate"&&$("runProjectValidation").checked){
      const validationTasks=String(profile&&profile.gradle_tasks&&profile.gradle_tasks.validate||"").trim();
      if(!validationTasks)throw new Error("No project validation tasks are configured. Set GRADLE_VALIDATE_TASKS in this project's profile before enabling pre-build validation.");
-     $("progressTitle").textContent="Running project validation before build…";
      $("viewResult").disabled=true;
-     await startAction("validate",[],"Project tests, lint and validation tasks",false,"action",executionMode);
+     await startAction("validate",[],"Extra checks before build",false,"validate",executionMode);
     }
    $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
    try{
     if(task==="build"||task==="release"){lastBuildTask=task;saveBuildPreference(selectedProfileSlug,task);}
-    const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[],signing_consent:!!localSigningConsent,remember_signing_credentials:!!rememberSigningCredentials},"build");
+    const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[],signing_consent:!!localSigningConsent,remember_signing_credentials:!!rememberSigningCredentials,allow_non_release_ref:allowNonReleaseRef},"build");
     if(job.status==="missing")return job;
     if(task==="release"&&executionMode!=="github"&&profile){
      profile.remembered_signing_credentials=!(inputs&&inputs.length===2&&!rememberSigningCredentials);

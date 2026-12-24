@@ -537,10 +537,11 @@
                     if not workflow: raise ValueError("Select a GitHub Actions workflow.")
                     if task=="release":
                         release_ref=(values.get("GITHUB_RELEASE_REF","main").strip() or "main")
-                        if branch!=release_ref:
+                        allow_override=payload.get("allow_non_release_ref") is True
+                        if branch!=release_ref and not allow_override:
                             raise ValueError(
                                 f"This project's GitHub Release ref is configured as {release_ref}. "
-                                "Select that branch or change GITHUB_RELEASE_REF in the project profile."
+                                "Select that branch, allow a non-release branch in Studio, or change GITHUB_RELEASE_REF in the project profile."
                             )
                     history_context = {
                         "profile_slug": state["slug"], "profile_name": state["name"],

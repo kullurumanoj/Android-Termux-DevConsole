@@ -366,7 +366,7 @@
    });
    if(!branchSelectionManual||!branches.some(b=>b.name===selectedBranch)){
     branchSelectionManual=false;
-    selectedBranch=branches.some(b=>b.name===profile.branch)?profile.branch:(branches[0]?.name||"");
+    selectedBranch=branches[0]?.name||"";
     saveBranchWorkflowState();
    }
    $("branchSelect").value=selectedBranch;

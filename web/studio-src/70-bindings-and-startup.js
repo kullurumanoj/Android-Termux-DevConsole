@@ -93,6 +93,7 @@
   document.querySelectorAll('input[name="executionMode"]').forEach(input=>input.onchange=()=>{executionMode=input.value;renderMode();renderExecution();});
   $("workflowSelect").onchange=()=>{renderExecution();$("workflowFilePath").textContent=$("workflowSelect").value||"Select a workflow to see its file path.";};$("reloadWorkflows").onclick=()=>{workflowsLoaded=true;loadWorkflows();};
   $("buildKind").onchange=()=>{const value=$("buildKind").value;if(value==="build"||value==="release")saveBuildPreference(selectedProfileSlug,value);renderExecution();};
+  $("allowNonReleaseRef").onchange=renderBuildAvailability;
   $("jdkSelection").onchange=renderJdkSettings;
   $("jdkHomeSelect").onchange=renderJdkSettings;
   $("repairJdkManager").onclick=()=>repairJdkManager().catch(error=>notify(error.message));
