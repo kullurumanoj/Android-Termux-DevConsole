@@ -231,7 +231,7 @@
  }
  async function cancelBuild(){
   if(!activeJob)return;$("cancelBuild").disabled=true;
-  try{await api("/api/jobs/"+encodeURIComponent(activeJob)+"/cancel",{method:"POST",body:"{}"});$("progressTitle").textContent="Cancellation requested…";}
+  try{await api("/api/jobs/"+encodeURIComponent(activeJob)+"/cancel",{method:"POST",body:"{}"});$("progressTitle").textContent=lastJobPurpose==="validate"?"Cancelling checks…":"Cancellation requested…";}
   catch(e){$("quietNotice").textContent=e.message;$("cancelBuild").disabled=false;}
  }
  function renderArtifactActions(){
