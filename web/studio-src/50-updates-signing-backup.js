@@ -267,6 +267,9 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
   }catch(_){}
   let navigation={view:"workflow",step:1};
   try{navigation=rememberedTabNavigation();}catch(_){}
+  if(navigation.view==="tools"&&navigation.utilityView==="backupView"){
+   navigation={view:"workflow",step:Number.isInteger(navigation.step)&&navigation.step>=1&&navigation.step<=5?navigation.step:1};
+  }
   const backupLocationField=$("backupDestinationPath");
   const backupLocation=backupLocationField
    ?backupLocationField.value.trim()
@@ -337,14 +340,15 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
   }
   const navigation=value.navigation&&typeof value.navigation==="object"?value.navigation:{};
   const step=[1,2,3,4,5].includes(Number(navigation.step))?Number(navigation.step):1;
-  const restoredNavigation=navigation.view==="tools"&&["utilityHome","guideView","deviceChecksView","historyView","advancedView","backupView"].includes(navigation.utilityView)
+  const restoredNavigation=navigation.view==="tools"&&["utilityHome","guideView","deviceChecksView","historyView","advancedView"].includes(navigation.utilityView)
    ?{version:1,view:"tools",utilityView:navigation.utilityView,step}
    :{version:1,view:"workflow",step};
-  if(force||!sessionStorage.getItem(NAVIGATION_STORAGE_KEY))
+  if(!(activeJob&&!jobDone)&&(force||!sessionStorage.getItem(NAVIGATION_STORAGE_KEY)))
    sessionStorage.setItem(NAVIGATION_STORAGE_KEY,JSON.stringify(restoredNavigation));
   if(force)buildPreferenceProfileSlug="";
   return true;
  }
+ const BACKUP_PREFS_APPLIED_KEY="devconsole.appliedRestorePrefsJobId.v1";
  function rememberBackupJob(jobId){
   try{
    if(jobId){localStorage.setItem(BACKUP_JOB_STORAGE_KEY,String(jobId));localStorage.removeItem(BACKUP_DISMISSED_STORAGE_KEY);}
@@ -390,7 +394,11 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
     return false;
    }
    if(isTerminalJob(job.status)&&job.status==="completed"&&["restore-local","restore-github"].includes(job.action)){
-    try{await restoreStudioPreferences(true);await refreshState().catch(()=>{});}catch(error){console.warn("Could not reapply the restored Studio preferences",error);}
+    let alreadyApplied=false;
+    try{alreadyApplied=localStorage.getItem(BACKUP_PREFS_APPLIED_KEY)===String(jobId);}catch(_){}
+    if(!alreadyApplied){
+     try{await restoreStudioPreferences(true);try{localStorage.setItem(BACKUP_PREFS_APPLIED_KEY,String(jobId));}catch(_){}await refreshState().catch(()=>{});}catch(error){console.warn("Could not reapply the restored Studio preferences",error);}
+    }
    }
    if(isTerminalJob(job.status)&&job.finished_at){
     const finished=Date.parse(job.finished_at);
