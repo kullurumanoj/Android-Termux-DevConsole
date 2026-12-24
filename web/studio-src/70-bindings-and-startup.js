@@ -203,7 +203,7 @@
   $("downloadAab").onclick=()=>downloadCurrentArtifact("Release AAB",$("downloadAab")).catch(error=>notify(error.message,"error"));
   $("copyResultLog").onclick=()=>copyLogs().catch(e=>notify(e.message));$("shareResultLog").onclick=shareLogs;
   $("buildAgain").onclick=()=>{if(!hasStartedBuild()||!isTerminalJob(lastBuildStatus)){notify("Wait for the current build to finish.","warning");return;}buildRetryRequested=true;renderBuildAvailability();showStep(4);};
-  $("newWorkflow").onclick=()=>{if(hasStartedBuild()&&!(lastJobPurpose==="build"&&jobDone&&isTerminalJob(lastBuildStatus))){notify("Wait for the current build to finish.","warning");return;}clearBuildResumeStateForNewWorkflow();showStep(1);};
+  $("newWorkflow").onclick=()=>{if(hasStartedBuild()&&!(isBuildWorkflowPurpose(lastJobPurpose)&&jobDone&&isTerminalJob(lastBuildStatus))){notify("Wait for the current build to finish.","warning");return;}clearBuildResumeStateForNewWorkflow();showStep(1);};
   $("refreshHistory").onclick=()=>loadHistory();
   $("downloadDiagnostics").onclick=()=>downloadDiagnostics().catch(error=>notify("Diagnostics download failed: "+error.message,"error"));
   $("clearHistory").onclick=()=>clearHistory().catch(error=>notify(error.message,"error"));
@@ -213,14 +213,14 @@
    workspaceRefreshInProgress=true;button.disabled=true;button.setAttribute("aria-busy","true");button.title="Refreshing workspace…";
    try{
     await refreshState();await loadHistory();
-    if(activeJob&&lastJobPurpose==="build"){
-     const jobId=activeJob;
+    if(activeJob&&isBuildWorkflowPurpose(lastJobPurpose)){
+     const jobId=activeJob,purpose=lastJobPurpose;
      try{
-      const data=await api("/api/jobs/"+encodeURIComponent(jobId)),job=data.job;updateJobUi(job,"build");
+      const data=await api("/api/jobs/"+encodeURIComponent(jobId)),job=data.job;updateJobUi(job,purpose);
       if(isTerminalJob(job.status)){
-       jobDone=true;lastBuildStatus=job.status;lastLog=job.output||lastLog;activeJob=null;rememberBuildJob(jobId);await loadHistory().catch(()=>{});
-       renderBuildAvailability();$("viewResult").disabled=false;$("viewResult").textContent="View result";
-      }else pollJob(jobId,"build").catch(error=>{$("quietNotice").textContent=error.message;});
+       if(purpose==="validate"&&job.status==="completed"){activeJob=null;lastLog=job.output||lastLog;}
+       else{jobDone=true;lastBuildStatus=job.status;lastLog=job.output||lastLog;activeJob=null;rememberBuildJob(jobId);await loadHistory().catch(()=>{});renderBuildAvailability();$("viewResult").disabled=false;$("viewResult").textContent="View result";}
+      }else pollJob(jobId,purpose).catch(error=>{$("quietNotice").textContent=error.message;});
      }catch(error){
       if(error.status!==404)throw error;
       forgetBuildJob();activeJob=null;lastJobId="";lastLog="";jobDone=false;lastBuildStatus="";lastBuildArtifacts=[];lastBuildRemoteUrl="";

@@ -306,7 +306,7 @@
    ?"Built on GitHub Actions. Open the run below."
    :readyCount>0?"From your latest build."
    :lastBuildStatus==="failed"||lastBuildStatus==="cancelled"||lastBuildStatus==="interrupted"
-    ?"This build didn’t finish. Earlier files stay in Build history."
+    ?(lastJobPurpose==="validate"?"Extra checks stopped before building. Earlier files stay in Build history.":"This build didn’t finish. Earlier files stay in Build history.")
     :lastBuildStatus==="completed"?"Build finished with no APK or AAB."
     :"No files yet.";
   return readyCount;
@@ -319,17 +319,18 @@
   hint.textContent=message;hint.className="artifact-action-hint "+tone;
  }
  function renderResult(){
-  const status=lastJobPurpose==="build"?lastBuildStatus:"";
+  const isValidate=lastJobPurpose==="validate";
+  const status=isBuildWorkflowPurpose(lastJobPurpose)?lastBuildStatus:"";
   const success=status==="completed";
   const remoteRunUrl=safeGitHubRunUrl(lastBuildRemoteUrl);
   const remoteCard=$("githubResultCard"),remoteLink=$("githubResultUrl");
   remoteCard.classList.toggle("hidden",!remoteRunUrl||!success);
   if(remoteRunUrl){remoteLink.href=remoteRunUrl;remoteLink.textContent="Open matching workflow run";}
   else remoteLink.removeAttribute("href");
-  $("resultHeading").textContent=success?"Build completed":status==="cancelled"?"Build cancelled":status==="failed"?"Build failed":"Build result";
+  $("resultHeading").textContent=isValidate?(status==="cancelled"?"Checks cancelled":status==="failed"?"Checks failed":success?"Checks completed":"Build result"):(success?"Build completed":status==="cancelled"?"Build cancelled":status==="failed"?"Build failed":"Build result");
   $("resultHeading").classList.remove("result-heading-success","result-heading-danger","result-heading-warning");
   $("resultHeading").classList.add(success?"result-heading-success":status==="failed"?"result-heading-danger":"result-heading-warning");
-  $("resultSummary").textContent=success?"Checking available files…":status==="cancelled"?"See the log below for what finished.":status==="failed"?"See the log below for what went wrong.":"Start a build to see results and APKs.";
+  $("resultSummary").textContent=isValidate?(status==="cancelled"?"Extra checks were cancelled, so the build did not run. See the log below for what finished.":"Extra checks failed, so the build did not run. See the log below for what went wrong."):(success?"Checking available files…":status==="cancelled"?"See the log below for what finished.":status==="failed"?"See the log below for what went wrong.":"Start a build to see results and APKs.");
   $("resultStatus").textContent=status?friendlyStatus(status):"No build run";
   const resultTone=success?"status-result-success":status==="failed"?"status-result-danger":"status-result-warning";
   $("resultStatus").classList.remove("status-result-success","status-result-danger","status-result-warning");$("resultStatus").classList.add(resultTone);
@@ -435,7 +436,7 @@
   }finally{button.disabled=previousDisabled;}
  }
  async function fetchFullLogs(){
-  const buildLogId=lastBuildJobId||(lastJobPurpose==="build"?lastJobId:"");
+  const buildLogId=lastBuildJobId||(isBuildWorkflowPurpose(lastJobPurpose)?lastJobId:"");
   if(buildLogId){
    try{return await api("/api/jobs/"+encodeURIComponent(buildLogId)+"/log",{raw:true});}
    catch(e){console.warn("Could not retrieve complete saved build log; using visible output.",e);}

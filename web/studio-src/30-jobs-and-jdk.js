@@ -18,7 +18,9 @@
   $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
  }
  function resetValidationProgressForNewRun(title="Extra checks before build"){
-  activeJob=null;lastJobId="";lastLog="";lastJobPurpose="validate";
+  clearResultsScreenPreference();
+  activeJob=null;lastJobId="";lastBuildJobId="";lastLog="";lastJobPurpose="validate";
+  lastBuildStatus="queued";lastBuildArtifacts=[];lastBuildRemoteUrl="";jobDone=false;buildWorkflowLocked=true;buildRetryRequested=false;applyBuildWorkflowLock();
   $("operationDock").classList.add("hidden");
   $("progressPanel").classList.remove("hidden");
   $("progressActivity").dataset.state="queued";
@@ -38,6 +40,9 @@
  }
  function validationFailure(message,unknown=false){
   const detail=String(message||"Checks could not be completed.");
+  const accepted=!!rememberedBuildJob();
+  if(!accepted&&!unknown){lastJobId="";lastBuildJobId="";lastBuildStatus="";jobDone=false;buildWorkflowLocked=false;}
+  else if(unknown){lastBuildStatus="unknown";jobDone=false;buildWorkflowLocked=true;}
   $("progressPanel").classList.remove("hidden");$("progressActivity").dataset.state=unknown?"unknown":"failed";
   $("progressTitle").textContent=unknown?"Checks status unavailable":"Checks failed";
   $("progressStatus").textContent=unknown?"Unknown":"Failed";
@@ -47,9 +52,11 @@
   $("quietNotice").textContent=detail;$("buildLog").textContent=detail;
   const lines=detail.split(/\r?\n/).filter(Boolean).length;
   $("liveLogMeta").textContent=lines?lines+(lines===1?" line":" lines")+" · tap to view":"Tap to view";
-  $("cancelBuild").disabled=true;$("cancelBuild").textContent="Cancel build";
+  $("cancelBuild").disabled=true;$("cancelBuild").textContent="Cancel checks";
   $("viewResult").disabled=!(lastBuildJobId&&jobDone&&isTerminalJob(lastBuildStatus));
   $("viewResult").textContent="View result";
+  applyBuildWorkflowLock();
+  renderBuildAvailability();
  }
  function clearBuildResumeStateForNewWorkflow(){
   // A new workflow clears this project's last-build pointer; prior results remain in Build history.
@@ -200,10 +207,16 @@
       $("quietNotice").textContent=job.status==="completed"?"Build finished.":"Build ended ("+job.status+"). Check the log.";
      }else if(purpose==="validate"){
       activeJob=null;lastLog=job.output||lastLog;
-      renderBuildAvailability();$("cancelBuild").disabled=true;$("cancelBuild").textContent="Cancel build";
-      $("viewResult").disabled=!(lastBuildJobId&&jobDone&&isTerminalJob(lastBuildStatus));
-      $("viewResult").textContent="View result";
-      $("quietNotice").textContent=job.status==="completed"?"Checks passed. Starting build…":job.status==="cancelled"?"Checks cancelled.":"Checks ended ("+job.status+"). Open Live build output for details.";
+      if(job.status==="completed"){
+       $("cancelBuild").disabled=true;$("cancelBuild").textContent="Cancel checks";
+       $("viewResult").disabled=true;$("viewResult").textContent="Starting build…";
+       $("quietNotice").textContent="Checks passed. Starting build…";
+      }else{
+       jobDone=true;lastBuildStatus=job.status;lastBuildJobId=jobId;rememberBuildJob(jobId);
+       renderBuildAvailability();$("cancelBuild").disabled=true;$("cancelBuild").textContent="Cancel checks";
+       $("viewResult").disabled=false;$("viewResult").textContent="View result";
+       $("quietNotice").textContent=job.status==="cancelled"?"Checks cancelled.":"Checks ended ("+job.status+"). Open Live build output or View result for details.";
+      }
      }
      return job;
     }
@@ -237,29 +250,32 @@
    if(error.status===404){forgetBuildJob();lastJobId="";return false;}
    throw error;
   }
-  if(!jobData||!["local-build","github-build"].includes(jobData.action)){
+  if(!jobData||!["local-build","github-build","validate"].includes(jobData.action)){
    forgetBuildJob();lastJobId="";return false;
   }
   const jobId=rememberedId;
+  const restoredPurpose=jobData.action==="validate"?"validate":"build";
   rememberLastRunProject(selectedProfileSlug);
   const serverReportsActive=jobData.status==="queued"||jobData.status==="running";
   activeJob=serverReportsActive?jobId:null;
-  lastJobId=jobId;lastJobPurpose="build";lastBuildJobId=jobId;lastLog=jobData.output||"";lastBuildStatus=jobData.status;
+  lastJobId=jobId;lastJobPurpose=restoredPurpose;lastBuildJobId=jobId;lastLog=jobData.output||"";lastBuildStatus=jobData.status;
   lastBuildArtifacts=Array.isArray(jobData.artifacts)?jobData.artifacts.slice():[];
   lastBuildRemoteUrl=safeGitHubRunUrl(jobData.remote_run_url);
   jobDone=isTerminalJob(jobData.status);
   recordClientDiagnostic("build-recovered",jobData.status);
-  const label=(jobData.label||"").toLowerCase();
-  if(jobData.action==="github-build")executionMode="github";
-  else if(label.startsWith("local offline:"))executionMode="offline";
-  else executionMode="online";
-  const operation=label.split(":").pop().trim();
-  if(["build","validate","release"].includes(operation)){$("buildKind").value=operation;syncCustomSelect($("buildKind"));}
+  if(restoredPurpose==="build"){
+   const label=(jobData.label||"").toLowerCase();
+   if(jobData.action==="github-build")executionMode="github";
+   else if(label.startsWith("local offline:"))executionMode="offline";
+   else executionMode="online";
+   const operation=label.split(":").pop().trim();
+   if(["build","validate","release"].includes(operation)){$("buildKind").value=operation;syncCustomSelect($("buildKind"));}
+  }
   $("progressPanel").classList.remove("hidden");
-  renderMode();renderExecution();updateJobUi(jobData,"build");
+  renderMode();renderExecution();updateJobUi(jobData,restoredPurpose);
   renderBuildAvailability();$("viewResult").disabled=!jobDone;
-  $("viewResult").textContent=jobDone?"View result":"Build running…";
-  if(serverReportsActive)pollJob(jobId,"build").catch(error=>{
+  $("viewResult").textContent=jobDone?"View result":restoredPurpose==="validate"?"Checks running…":"Build running…";
+  if(serverReportsActive)pollJob(jobId,restoredPurpose).catch(error=>{
    $("quietNotice").textContent=error.message;
   });
   return true;
@@ -271,8 +287,8 @@
    if(!isValidate){
     lastBuildArtifacts=Array.isArray(job.artifacts)?job.artifacts.slice():[];
     lastBuildRemoteUrl=safeGitHubRunUrl(job.remote_run_url);
-    lastBuildStatus=job.status;
    }
+   lastBuildStatus=job.status;
    const terminal=isTerminalJob(job.status);
    $("progressPanel").classList.remove("hidden");$("progressActivity").dataset.state=job.status||"running";
    $("progressTitle").textContent=isValidate?"Extra checks before build":(job.label||"Build running");
@@ -289,10 +305,11 @@
    $("quietNotice").textContent=job.status==="running"&&age>45?"Still working. Waiting for new output…":"";
    const active=job.status==="queued"||job.status==="running";
    $("cancelBuild").disabled=!active;
-   $("cancelBuild").textContent=isValidate&&active?"Cancel checks":"Cancel build";
+   $("cancelBuild").textContent=isValidate?"Cancel checks":"Cancel build";
    if(isValidate){
-    $("viewResult").disabled=terminal?!(lastBuildJobId&&jobDone&&isTerminalJob(lastBuildStatus)):true;
-    $("viewResult").textContent=active?"Checks running…":"View result";
+    const failedTerminal=terminal&&job.status!=="completed";
+    $("viewResult").disabled=!failedTerminal;
+    $("viewResult").textContent=failedTerminal?"View result":job.status==="completed"?"Starting build…":"Checks running…";
    }else{
     $("viewResult").disabled=!terminal;
     $("viewResult").textContent=terminal?"View result":active?"Build running…":"Status unavailable";
@@ -334,7 +351,8 @@
   let started;try{started=await postWithQueue("/api/action",payload,label||action);}
   catch(error){if(isValidate)validationFailure(error.message,false);else operationFailure(error.message,false,purpose);throw error;}
   if(isValidate){
-   activeJob=started.job_id;lastJobId=started.job_id;lastJobPurpose="validate";lastLog="";
+   activeJob=started.job_id;lastJobId=started.job_id;lastBuildJobId=started.job_id;lastJobPurpose="validate";lastLog="";
+   rememberBuildJob(started.job_id);
    $("cancelBuild").disabled=false;
   }
   if(purpose==="backup")rememberBackupJob(started.job_id);

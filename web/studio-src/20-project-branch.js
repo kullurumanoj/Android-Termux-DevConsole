@@ -35,7 +35,7 @@
   if(profile.slug)setSelectedProject(profile.slug);
   if(jdkLastLoadedSlug!==expectedSlug){jdkInspection=null;jdkLastLoadedSlug="";}
   renderSyncTimestamp();
-  if(!(activeJob&&lastJobPurpose==="build"&&!jobDone))executionMode=profile.network_mode==="offline"?"offline":"online";
+  if(!(activeJob&&isBuildWorkflowPurpose(lastJobPurpose)&&!jobDone))executionMode=profile.network_mode==="offline"?"offline":"online";
   const select=$("profileSelect"),previous=select.value;select.innerHTML="";
   (profile.profiles||[]).forEach(item=>{const opt=document.createElement("option");opt.value=item.slug;opt.textContent=item.name+(item.active?" · Active":"");select.appendChild(opt);});
   if(previous && [...select.options].some(o=>o.value===previous))select.value=previous;

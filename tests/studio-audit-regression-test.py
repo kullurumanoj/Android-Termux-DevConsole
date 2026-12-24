@@ -272,7 +272,7 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn('activeOperationJobId="";mountOperationDock(activeOperationPurpose)', self.core)
         self.assertIn('if(purpose==="build"){\n   activeJob=started.job_id;lastJobId=started.job_id;lastJobPurpose="build";lastLog="";', self.jobs)
         self.assertNotIn('lastJobPurpose=purpose;lastLog=""', self.jobs)
-        self.assertIn('if(serverReportsActive)pollJob(jobId,"build")', self.jobs)
+        self.assertIn('if(serverReportsActive)pollJob(jobId,restoredPurpose)', self.jobs)
         self.assertRegex(self.backup, r'if\(active\)\s*\{\s*pollJob\(jobId,"backup"\)')
         self.assertIn('if(!job||purpose==="build"||purpose!==activeOperationPurpose)return;', self.core)
         self.assertIn("if(job.id&&job.id!==activeOperationJobId)return;", self.core)
@@ -283,7 +283,7 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn('bindBackupAction("backup-local","backupLocalButton")', self.bindings)
         self.assertIn('bindBackupAction("backup-github","backupGithubButton")', self.bindings)
         self.assertIn("pollingJobs.get(jobId)", self.js)
-        self.assertIn("if(serverReportsActive)pollJob(jobId,\"build\")", self.js)
+        self.assertIn("if(serverReportsActive)pollJob(jobId,restoredPurpose)", self.js)
         self.assertRegex(self.js, r'if\(active\)\s*\{\s*pollJob\(jobId,"backup"\)')
         self.assertNotIn('lastJobPurpose="backup"', self.backup)
         self.assertNotIn("lastJobId=jobId", self.backup)
@@ -292,8 +292,8 @@ class StudioAuditRegressionTests(unittest.TestCase):
         self.assertIn('if(purpose==="build"||purpose==="validate")lastLog=job.output||lastLog;', self.js)
         self.assertIn('job=(await api("/api/jobs/"+encodeURIComponent(jobId))).job;', self.backup)
         self.assertIn('updateOperation(job,"backup");', self.backup)
-        self.assertIn("if(serverReportsActive)pollJob(jobId,\"build\")", self.js)
-        self.assertIn('}else pollJob(jobId,"build")', self.js)
+        self.assertIn("if(serverReportsActive)pollJob(jobId,restoredPurpose)", self.js)
+        self.assertIn('}else pollJob(jobId,purpose)', self.js)
 
     def test_password_fields_have_accessible_in_field_visibility_controls(self):
         init = (ROOT / "web/studio-src/80-init.js").read_text(encoding="utf-8")

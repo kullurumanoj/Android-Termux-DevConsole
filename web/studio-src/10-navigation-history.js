@@ -37,7 +37,7 @@
    try{window.history.pushState(state,"",hash);}catch(_){}
   }
   function showStep(n,focusHeading=true,persistNavigation=true){
-   if(hasStartedBuild()&&n<4){recordClientDiagnostic("navigation-blocked","Attempted to leave a workflow after build submission.");n=lastJobPurpose==="build"&&jobDone?5:4;}
+   if(hasStartedBuild()&&n<4){recordClientDiagnostic("navigation-blocked","Attempted to leave a workflow after build submission.");n=isBuildWorkflowPurpose(lastJobPurpose)&&jobDone?5:4;}
    closeAllCustomSelects(false);
    setAppView("workflow");
    setBackupDockScreen(false);

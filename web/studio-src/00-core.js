@@ -51,6 +51,7 @@
 
  let activeOperationTitle="",activeOperationPurpose="",activeOperationJobId="",lastBuildJobId="";
  let buildWorkflowLocked=false,buildRetryRequested=false;
+ function isBuildWorkflowPurpose(purpose){return purpose==="build"||purpose==="validate";}
  function hasStartedBuild(){return buildWorkflowLocked||!!rememberedBuildJob();}
  function applyBuildWorkflowLock(){
   const locked=hasStartedBuild();buildWorkflowLocked=locked;
@@ -64,7 +65,7 @@
   disableWithin($("step5"),["buildAgain","newWorkflow","viewResult","copyResultLog","shareResultLog","copyDebugPath","copyReleasePath","copyAabPath","downloadAab","installDebug","installRelease","copyDebug","copyRelease"]);
   const tools=$("workspaceTools");if(tools){if(locked){if(tools.dataset.buildLockDisabled===undefined)tools.dataset.buildLockDisabled=tools.disabled?"1":"0";tools.disabled=true;}else if(tools.dataset.buildLockDisabled!==undefined){tools.disabled=tools.dataset.buildLockDisabled==="1";delete tools.dataset.buildLockDisabled;}}
   document.querySelectorAll("[data-back]").forEach(button=>{if(locked){if(button.dataset.buildLockDisabled===undefined)button.dataset.buildLockDisabled=button.disabled?"1":"0";button.disabled=true;}else if(button.dataset.buildLockDisabled!==undefined){button.disabled=button.dataset.buildLockDisabled==="1";delete button.dataset.buildLockDisabled;}button.setAttribute("aria-disabled",String(button.disabled));});
-  const newWorkflow=$("newWorkflow");if(newWorkflow){const terminalBuild=locked&&lastJobPurpose==="build"&&jobDone&&isTerminalJob(lastBuildStatus);if(locked&&!terminalBuild){if(newWorkflow.dataset.buildLockHidden===undefined)newWorkflow.dataset.buildLockHidden=newWorkflow.classList.contains("hidden")?"1":"0";newWorkflow.disabled=true;newWorkflow.classList.add("hidden");}else{newWorkflow.disabled=false;if(newWorkflow.dataset.buildLockHidden==="1")newWorkflow.classList.add("hidden");else if(newWorkflow.dataset.buildLockHidden==="0")newWorkflow.classList.remove("hidden");delete newWorkflow.dataset.buildLockHidden;}}
+  const newWorkflow=$("newWorkflow");if(newWorkflow){const terminalBuild=locked&&isBuildWorkflowPurpose(lastJobPurpose)&&jobDone&&isTerminalJob(lastBuildStatus);if(locked&&!terminalBuild){if(newWorkflow.dataset.buildLockHidden===undefined)newWorkflow.dataset.buildLockHidden=newWorkflow.classList.contains("hidden")?"1":"0";newWorkflow.disabled=true;newWorkflow.classList.add("hidden");}else{newWorkflow.disabled=false;if(newWorkflow.dataset.buildLockHidden==="1")newWorkflow.classList.add("hidden");else if(newWorkflow.dataset.buildLockHidden==="0")newWorkflow.classList.remove("hidden");delete newWorkflow.dataset.buildLockHidden;}}
   const start=$("startBuild");if(start&&locked&&!buildRetryRequested){start.disabled=true;start.setAttribute("aria-disabled","true");start.title="This build already started. Use Build again to retry.";}
   document.body.dataset.buildLocked=locked?"true":"false";
  }
@@ -407,7 +408,7 @@
  function lastResultScreenStorageKey(){return LAST_RESULT_SCREEN_STORAGE_KEY+"."+browserTabId;}
  function rememberResultsScreenPreference(){
   try{
-   if(lastJobPurpose==="build"&&jobDone&&lastBuildJobId){
+   if(isBuildWorkflowPurpose(lastJobPurpose)&&jobDone&&lastBuildJobId){
     localStorage.setItem(lastResultScreenStorageKey(),JSON.stringify({
      version:1,project:selectedProfileSlug||"",job:lastBuildJobId
     }));
@@ -419,7 +420,7 @@
    const saved=JSON.parse(localStorage.getItem(lastResultScreenStorageKey())||"null");
    return !!saved&&saved.version===1&&saved.project===(selectedProfileSlug||"")&&
     typeof saved.job==="string"&&!!lastBuildJobId&&saved.job===lastBuildJobId&&
-    lastJobPurpose==="build"&&jobDone&&isTerminalJob(lastBuildStatus);
+    isBuildWorkflowPurpose(lastJobPurpose)&&jobDone&&isTerminalJob(lastBuildStatus);
   }catch(_){return false;}
  }
  function clearResultsScreenPreference(){
