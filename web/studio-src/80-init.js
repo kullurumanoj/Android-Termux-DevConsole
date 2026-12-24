@@ -66,7 +66,7 @@
   const response=await fetch("/api/health",{cache:"no-store"});
   if(!response.ok)return false;
   const health=await response.json().catch(()=>({}));
-  const required=["project_profile_removal","configurable_project_concurrency","portable_studio_preferences","measurable_backup_restore_progress","operation_scoped_locking","branch_revision_preflight","queued_job_admission","client_diagnostics","diagnostics_bundle"];
+  const required=["project_profile_removal","configurable_project_concurrency","portable_studio_preferences","measurable_backup_restore_progress","operation_scoped_locking","branch_revision_preflight","queued_job_admission","client_diagnostics","diagnostics_bundle","prebuild_validation"];
   const capabilities=new Set(Array.isArray(health.capabilities)?health.capabilities:[]);
   if(!required.every(capability=>capabilities.has(capability))){
    notify("This dashboard screen is newer than its running server. Finish active jobs, then in Termux run android-devconsole --web-stop followed by android-devconsole --web, and reload this page.","warning");

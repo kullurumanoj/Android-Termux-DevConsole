@@ -89,7 +89,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 "ok": True, "app": "DevConsole Studio", "api_version": 3,
                 "capabilities": ["project_profile_removal", "configurable_project_concurrency",
                                  "operation_scoped_locking", "queued_job_admission",
-                                 "client_diagnostics", "diagnostics_bundle"],
+                                 "client_diagnostics", "diagnostics_bundle", "prebuild_validation"],
                 "active_project_jobs": 0,
             })
         if path.startswith("/api/") and not self.authorized():

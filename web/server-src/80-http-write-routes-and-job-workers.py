@@ -600,9 +600,12 @@
                             {"label": "Release AAB", "relative_path": values.get("RELEASE_AAB_RELATIVE_PATH", "app/build/outputs/bundle/release/app-release.aab")},
                         ],
                     }
+                    run_validation = payload.get("run_validation") is True and task in ("build", "release")
+                    if run_validation and not str(values.get("GRADLE_VALIDATE_TASKS", "")).strip():
+                        raise ValueError("No project validation tasks are configured. Set GRADLE_VALIDATE_TASKS in this project's profile before enabling extra checks.")
                     job_id=self._start_job(
                         "local-build", "Local " + mode.title() + ": " + task, self._guard_worker,
-                        (self._cli_worker, task, input_blob, True, mode), context=history_context,
+                        (self._cli_worker, task, input_blob, True, mode, run_validation), context=history_context,
                         lock_scope="project", queue_if_busy=payload.get("queue_when_busy") is True,
                         allow_duplicate=payload.get("allow_duplicate") is True)
                 self._json(202,{"job_id":job_id})
@@ -792,7 +795,7 @@
         except (OSError, ValueError, IndexError):
             pass
 
-    def _cli_worker(self,job_id:str,action:str,input_blob:str,confirmed:bool,network_mode:str="online"):
+    def _cli_worker(self,job_id:str,action:str,input_blob:str,confirmed:bool,network_mode:str="online",run_validation:bool=False):
         with JOBS_LOCK:
             profile_slug = _safe_job_context(JOBS[job_id].get("context", {})).get("profile_slug", "")
         env=os.environ.copy(); env["ANDROID_DEVCONSOLE_NONINTERACTIVE"]="1"
@@ -812,6 +815,27 @@
             env["TERMUX_EXEC__SYSTEM_LINKER_EXEC__MODE"] = "disable"
         if profile_slug: env["ANDROID_DEVCONSOLE_PROFILE_SLUG"] = profile_slug
         try:
+            if run_validation and action in ("build", "release"):
+                self._append_job_message(job_id, "Running extra checks before building…")
+                with JOBS_LOCK:
+                    if JOBS[job_id]["status"] != "cancelled":
+                        JOBS[job_id]["current_task"] = "Running checks"
+                # Never pass Release signing passwords into pre-build validation.
+                validate_code = self._run_stream(
+                    job_id, [self.server.cli_path, "--web-action", "validate"],
+                    cwd=str(Path.home()), env=env.copy(), input_text="",
+                )
+                with JOBS_LOCK:
+                    cancelled = JOBS[job_id]["status"] == "cancelled"
+                if validate_code != 0 or cancelled:
+                    with JOBS_LOCK:
+                        if JOBS[job_id]["status"] != "cancelled":
+                            JOBS[job_id]["current_task"] = "Finished with exit code " + str(validate_code)
+                    return validate_code
+                self._append_job_message(job_id, "Extra checks passed. Starting " + ("Release" if action == "release" else "Debug") + " build…")
+                with JOBS_LOCK:
+                    if JOBS[job_id]["status"] != "cancelled":
+                        JOBS[job_id]["current_task"] = "Starting " + ("Release" if action == "release" else "Debug") + " build"
             code=self._run_stream(job_id,[self.server.cli_path,"--web-action",action],cwd=str(Path.home()),env=env,input_text=input_blob)
             if code==0 and action in ("build","release"):
                 copy_action="copyrelease" if action=="release" else "copydebug"
