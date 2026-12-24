@@ -188,16 +188,15 @@
     }
    }
    if(executionMode!=="github"&&task==="release"&&(!profile.local_keystore_configured||profile.signing_mode!=="local"))throw new Error("Set up and enable a signing key before building a Release APK.");
-   if(executionMode!=="github"&&task!=="validate"&&$("runProjectValidation").checked){
-     const validationTasks=String(profile&&profile.gradle_tasks&&profile.gradle_tasks.validate||"").trim();
-     if(!validationTasks)throw new Error("No project validation tasks are configured. Set GRADLE_VALIDATE_TASKS in this project's profile before enabling pre-build validation.");
-     $("viewResult").disabled=true;
-     await startAction("validate",[],"Extra checks before build",false,"validate",executionMode);
-    }
+   const runValidation=executionMode!=="github"&&task!=="validate"&&$("runProjectValidation").checked;
+   if(runValidation){
+    const validationTasks=String(profile&&profile.gradle_tasks&&profile.gradle_tasks.validate||"").trim();
+    if(!validationTasks)throw new Error("No project validation tasks are configured. Set GRADLE_VALIDATE_TASKS in this project's profile before enabling pre-build validation.");
+   }
    $("viewResult").disabled=true;$("viewResult").textContent="Build running…";
    try{
     if(task==="build"||task==="release"){lastBuildTask=task;saveBuildPreference(selectedProfileSlug,task);}
-    const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[],signing_consent:!!localSigningConsent,remember_signing_credentials:!!rememberSigningCredentials,allow_non_release_ref:allowNonReleaseRef},"build");
+    const job=await runJobRequest("/api/build",{task:task,mode:executionMode,branch:profile.branch,workflow:workflow,inputs:inputs||[],signing_consent:!!localSigningConsent,remember_signing_credentials:!!rememberSigningCredentials,allow_non_release_ref:allowNonReleaseRef,run_validation:runValidation},"build");
     if(job.status==="missing")return job;
     if(task==="release"&&executionMode!=="github"&&profile){
      profile.remembered_signing_credentials=!(inputs&&inputs.length===2&&!rememberSigningCredentials);
@@ -330,7 +329,7 @@
   $("resultHeading").textContent=isValidate?(status==="cancelled"?"Checks cancelled":status==="failed"?"Checks failed":success?"Checks completed":"Build result"):(success?"Build completed":status==="cancelled"?"Build cancelled":status==="failed"?"Build failed":"Build result");
   $("resultHeading").classList.remove("result-heading-success","result-heading-danger","result-heading-warning");
   $("resultHeading").classList.add(success?"result-heading-success":status==="failed"?"result-heading-danger":"result-heading-warning");
-  $("resultSummary").textContent=isValidate?(status==="cancelled"?"Extra checks were cancelled, so the build did not run. See the log below for what finished.":"Extra checks failed, so the build did not run. See the log below for what went wrong."):(success?"Checking available files…":status==="cancelled"?"See the log below for what finished.":status==="failed"?"See the log below for what went wrong.":"Start a build to see results and APKs.");
+  $("resultSummary").textContent=isValidate?(success?"Extra checks completed successfully.":status==="cancelled"?"Extra checks were cancelled, so the build did not run. See the log below for what finished.":"Extra checks failed, so the build did not run. See the log below for what went wrong."):(success?"Checking available files…":status==="cancelled"?"See the log below for what finished.":status==="failed"?"See the log below for what went wrong.":"Start a build to see results and APKs.");
   $("resultStatus").textContent=status?friendlyStatus(status):"No build run";
   const resultTone=success?"status-result-success":status==="failed"?"status-result-danger":"status-result-warning";
   $("resultStatus").classList.remove("status-result-success","status-result-danger","status-result-warning");$("resultStatus").classList.add(resultTone);

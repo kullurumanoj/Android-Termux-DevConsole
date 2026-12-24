@@ -38,7 +38,7 @@ required_behaviours = (
     'pollJob(started.job_id,"install")',
     'else if(purpose==="jdk-install"){host=$("jdkPanel");before=$("jdkFeedback");}',
     'else if(purpose==="validate"){host=$("step4");before=host?host.querySelector(".navrow"):null;}',
-    'startAction("validate",[],"Extra checks before build",false,"validate",executionMode)',
+    'run_validation:runValidation',
     'function resetValidationProgressForNewRun(',
     'function validationFailure(',
     'if(purpose==="build"||purpose==="validate"){',
@@ -49,6 +49,8 @@ for behaviour in required_behaviours:
         raise SystemExit("Missing operation progress behaviour: " + behaviour)
 if '!signingPanel.classList.contains("hidden")&&signingPanel.open&&!signingForm.classList.contains("hidden")' not in RUNTIME:
     raise SystemExit("Step 4 action progress must not mount inside a collapsed or hidden release signing form.")
+if 'if run_validation and action in ("build", "release"):' not in SERVER or 'input_text=""' not in SERVER:
+    raise SystemExit("Server must run pre-build validation inside the build job without passing signing passwords.")
 
 if 'env["ANDROID_DEVCONSOLE_PROGRESS_PROTOCOL"] = "1"' not in SERVER:
     raise SystemExit("The Studio worker must explicitly enable machine-readable backup progress.")
