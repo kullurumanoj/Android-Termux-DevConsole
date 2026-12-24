@@ -195,5 +195,9 @@ if "pendingBuildScreenRestore" not in RUNTIME or 'recordClientDiagnostic("build-
     raise SystemExit("A tab disconnected during a build must return to that build screen after reconnection.")
 if 'if(restored&&lastJobPurpose==="build"&&rememberedBuildJob())' not in RUNTIME:
     raise SystemExit("A tab with a remembered build must reopen its Build screen on return, even when navigation previously pointed at Home.")
+if 'async function openRunningBuild(job)' not in RUNTIME or 'openBuild.textContent="Open build"' not in RUNTIME:
+    raise SystemExit("Recent Builds must offer an Open build action for running or queued builds.")
+if 'BACKUP_PREFS_APPLIED_KEY' not in RUNTIME or '"backupView"' in SERVER.split('if path == "/api/studio-preferences":', 1)[1].split('self._json(200, {"preferences": {', 1)[0]:
+    raise SystemExit("Backup & restore view must not hijack startup navigation and restored prefs must apply once per restore job.")
 
 print("PASS: operation tracking, readiness gating, per-tab navigation and run recovery, duplicate-tab isolation, automatic Build navigation, contextual progress and disclosures.")

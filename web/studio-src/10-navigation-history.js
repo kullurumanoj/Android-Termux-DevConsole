@@ -143,6 +143,19 @@ function formatBytes(bytes){
     const key=String(value||"not_verified").toLowerCase();
     return ({fully_validated:"Verified",signature_valid:"Signed",structurally_valid:"Verified",not_verified:"Unverified"})[key]||key.replaceAll("_"," ");
    }
+   async function openRunningBuild(job){
+    if(!job||!job.id)return;
+    const slug=typeof job.profile_slug==="string"&&job.profile_slug?job.profile_slug:selectedProfileSlug;
+    if(slug&&slug!==selectedProfileSlug){
+     setSelectedProject(slug);
+     try{await refreshState(slug);}catch(_){}
+    }
+    rememberBuildJob(job.id);
+    userNavigatedDuringInit=true;
+    const restored=await restoreBuildProgress();
+    if(!restored){notify("This build is no longer available.","warning");return;}
+    showStep(4,true);
+   }
    async function loadHistory(){
    const list=$("historyList");if(!list)return;
    list.replaceChildren();
@@ -160,11 +173,21 @@ function formatBytes(bytes){
      const mode={offline:"Offline",online:"Online",github:"GitHub Actions"}[job.mode]||"";
      meta.textContent=[job.profile_name||"Project",job.branch||"",mode,date,formatTime(job.elapsed_seconds||0)].filter(Boolean).join(" · ");
      item.append(top,meta);
+     const isActiveBuild=job.status==="queued"||job.status==="running";
      const runUrl=safeGitHubRunUrl(job.remote_run_url);
-     if(runUrl){
+     if(isActiveBuild||runUrl){
       const runActions=document.createElement("div");runActions.className="history-controls";
-      const openRun=document.createElement("a");openRun.className="btn secondary small";openRun.href=runUrl;openRun.target="_blank";openRun.rel="noopener noreferrer";openRun.textContent="Open on GitHub";
-      openRun.setAttribute("aria-label","Open GitHub Actions run in a new tab");runActions.append(openRun);item.append(runActions);
+      if(isActiveBuild){
+       const openBuild=document.createElement("button");openBuild.type="button";openBuild.className="btn green small";openBuild.textContent="Open build";
+       openBuild.setAttribute("aria-label","Open running build screen");
+       openBuild.addEventListener("click",()=>openRunningBuild(job).catch(error=>notify("Could not open running build: "+error.message,"error")));
+       runActions.append(openBuild);
+      }
+      if(runUrl){
+       const openRun=document.createElement("a");openRun.className="btn secondary small";openRun.href=runUrl;openRun.target="_blank";openRun.rel="noopener noreferrer";openRun.textContent="Open on GitHub";
+       openRun.setAttribute("aria-label","Open GitHub Actions run in a new tab");runActions.append(openRun);
+      }
+      item.append(runActions);
      }
      if(job.commit){
       const technical=document.createElement("div");technical.className="history-meta history-technical-meta";

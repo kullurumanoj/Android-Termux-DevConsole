@@ -95,8 +95,8 @@
   const clearResumeRetry=()=>{if(resumeRetryTimer!==null){window.clearTimeout(resumeRetryTimer);resumeRetryTimer=null;}};
   const scheduleResumeRetry=()=>{
    clearResumeRetry();
-   if(!studioReady||document.hidden||resumeRetryCount>=4)return;
-   const delayMs=Math.min(4000,500*Math.pow(2,resumeRetryCount++));
+   if(!studioReady||document.hidden||resumeRetryCount>=8)return;
+   const delayMs=Math.min(5000,500*Math.pow(2,resumeRetryCount++));
    resumeRetryTimer=window.setTimeout(()=>{resumeRetryTimer=null;resumeCurrentTabBuild();},delayMs);
   };
   const resumeCurrentTabBuild=()=>{

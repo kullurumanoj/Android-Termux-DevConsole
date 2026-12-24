@@ -676,6 +676,19 @@ function formatBytes(bytes){
     const key=String(value||"not_verified").toLowerCase();
     return ({fully_validated:"Verified",signature_valid:"Signed",structurally_valid:"Verified",not_verified:"Unverified"})[key]||key.replaceAll("_"," ");
    }
+   async function openRunningBuild(job){
+    if(!job||!job.id)return;
+    const slug=typeof job.profile_slug==="string"&&job.profile_slug?job.profile_slug:selectedProfileSlug;
+    if(slug&&slug!==selectedProfileSlug){
+     setSelectedProject(slug);
+     try{await refreshState(slug);}catch(_){}
+    }
+    rememberBuildJob(job.id);
+    userNavigatedDuringInit=true;
+    const restored=await restoreBuildProgress();
+    if(!restored){notify("This build is no longer available.","warning");return;}
+    showStep(4,true);
+   }
    async function loadHistory(){
    const list=$("historyList");if(!list)return;
    list.replaceChildren();
@@ -693,11 +706,21 @@ function formatBytes(bytes){
      const mode={offline:"Offline",online:"Online",github:"GitHub Actions"}[job.mode]||"";
      meta.textContent=[job.profile_name||"Project",job.branch||"",mode,date,formatTime(job.elapsed_seconds||0)].filter(Boolean).join(" · ");
      item.append(top,meta);
+     const isActiveBuild=job.status==="queued"||job.status==="running";
      const runUrl=safeGitHubRunUrl(job.remote_run_url);
-     if(runUrl){
+     if(isActiveBuild||runUrl){
       const runActions=document.createElement("div");runActions.className="history-controls";
-      const openRun=document.createElement("a");openRun.className="btn secondary small";openRun.href=runUrl;openRun.target="_blank";openRun.rel="noopener noreferrer";openRun.textContent="Open on GitHub";
-      openRun.setAttribute("aria-label","Open GitHub Actions run in a new tab");runActions.append(openRun);item.append(runActions);
+      if(isActiveBuild){
+       const openBuild=document.createElement("button");openBuild.type="button";openBuild.className="btn green small";openBuild.textContent="Open build";
+       openBuild.setAttribute("aria-label","Open running build screen");
+       openBuild.addEventListener("click",()=>openRunningBuild(job).catch(error=>notify("Could not open running build: "+error.message,"error")));
+       runActions.append(openBuild);
+      }
+      if(runUrl){
+       const openRun=document.createElement("a");openRun.className="btn secondary small";openRun.href=runUrl;openRun.target="_blank";openRun.rel="noopener noreferrer";openRun.textContent="Open on GitHub";
+       openRun.setAttribute("aria-label","Open GitHub Actions run in a new tab");runActions.append(openRun);
+      }
+      item.append(runActions);
      }
      if(job.commit){
       const technical=document.createElement("div");technical.className="history-meta history-technical-meta";
@@ -1382,7 +1405,7 @@ function formatBytes(bytes){
     if(isTerminalJob(job.status)){
      if(purpose==="build"||purpose==="validate")lastLog=job.output||lastLog;
      if(purpose==="backup"&&job.status==="completed"&&["restore-local","restore-github"].includes(job.action)){
-      try{await restoreStudioPreferences(true);await refreshState().catch(()=>{});}catch(error){console.warn("Could not reapply restored Studio preferences",error);}
+      try{await restoreStudioPreferences(true);try{localStorage.setItem(BACKUP_PREFS_APPLIED_KEY,String(jobId));}catch(_){}await refreshState().catch(()=>{});}catch(error){console.warn("Could not reapply restored Studio preferences",error);}
      }
      if(purpose==="build"){
       jobDone=true;activeJob=null;lastBuildStatus=job.status;rememberBuildJob(jobId);recordClientDiagnostic("build-terminal",job.status+" · job="+jobId+" · exit="+(job.exit_code===null?"unknown":job.exit_code));await loadHistory().catch(()=>{});
@@ -2507,6 +2530,9 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
   }catch(_){}
   let navigation={view:"workflow",step:1};
   try{navigation=rememberedTabNavigation();}catch(_){}
+  if(navigation.view==="tools"&&navigation.utilityView==="backupView"){
+   navigation={view:"workflow",step:Number.isInteger(navigation.step)&&navigation.step>=1&&navigation.step<=5?navigation.step:1};
+  }
   const backupLocationField=$("backupDestinationPath");
   const backupLocation=backupLocationField
    ?backupLocationField.value.trim()
@@ -2577,14 +2603,15 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
   }
   const navigation=value.navigation&&typeof value.navigation==="object"?value.navigation:{};
   const step=[1,2,3,4,5].includes(Number(navigation.step))?Number(navigation.step):1;
-  const restoredNavigation=navigation.view==="tools"&&["utilityHome","guideView","deviceChecksView","historyView","advancedView","backupView"].includes(navigation.utilityView)
+  const restoredNavigation=navigation.view==="tools"&&["utilityHome","guideView","deviceChecksView","historyView","advancedView"].includes(navigation.utilityView)
    ?{version:1,view:"tools",utilityView:navigation.utilityView,step}
    :{version:1,view:"workflow",step};
-  if(force||!sessionStorage.getItem(NAVIGATION_STORAGE_KEY))
+  if(!(activeJob&&!jobDone)&&(force||!sessionStorage.getItem(NAVIGATION_STORAGE_KEY)))
    sessionStorage.setItem(NAVIGATION_STORAGE_KEY,JSON.stringify(restoredNavigation));
   if(force)buildPreferenceProfileSlug="";
   return true;
  }
+ const BACKUP_PREFS_APPLIED_KEY="devconsole.appliedRestorePrefsJobId.v1";
  function rememberBackupJob(jobId){
   try{
    if(jobId){localStorage.setItem(BACKUP_JOB_STORAGE_KEY,String(jobId));localStorage.removeItem(BACKUP_DISMISSED_STORAGE_KEY);}
@@ -2630,7 +2657,11 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
     return false;
    }
    if(isTerminalJob(job.status)&&job.status==="completed"&&["restore-local","restore-github"].includes(job.action)){
-    try{await restoreStudioPreferences(true);await refreshState().catch(()=>{});}catch(error){console.warn("Could not reapply the restored Studio preferences",error);}
+    let alreadyApplied=false;
+    try{alreadyApplied=localStorage.getItem(BACKUP_PREFS_APPLIED_KEY)===String(jobId);}catch(_){}
+    if(!alreadyApplied){
+     try{await restoreStudioPreferences(true);try{localStorage.setItem(BACKUP_PREFS_APPLIED_KEY,String(jobId));}catch(_){}await refreshState().catch(()=>{});}catch(error){console.warn("Could not reapply the restored Studio preferences",error);}
+    }
    }
    if(isTerminalJob(job.status)&&job.finished_at){
     const finished=Date.parse(job.finished_at);
@@ -3545,8 +3576,8 @@ const DEVCONSOLE_UPDATE_TRACK = "main";
   const clearResumeRetry=()=>{if(resumeRetryTimer!==null){window.clearTimeout(resumeRetryTimer);resumeRetryTimer=null;}};
   const scheduleResumeRetry=()=>{
    clearResumeRetry();
-   if(!studioReady||document.hidden||resumeRetryCount>=4)return;
-   const delayMs=Math.min(4000,500*Math.pow(2,resumeRetryCount++));
+   if(!studioReady||document.hidden||resumeRetryCount>=8)return;
+   const delayMs=Math.min(5000,500*Math.pow(2,resumeRetryCount++));
    resumeRetryTimer=window.setTimeout(()=>{resumeRetryTimer=null;resumeCurrentTabBuild();},delayMs);
   };
   const resumeCurrentTabBuild=()=>{

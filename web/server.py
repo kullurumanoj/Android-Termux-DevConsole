@@ -2772,7 +2772,7 @@ class Handler(BaseHTTPRequestHandler):
                     step = 1
                 utility_view = navigation.get("utilityView", "") if isinstance(navigation, dict) else ""
                 if isinstance(navigation, dict) and navigation.get("view") == "tools" and utility_view in (
-                    "utilityHome", "guideView", "deviceChecksView", "historyView", "advancedView", "backupView"
+                    "utilityHome", "guideView", "deviceChecksView", "historyView", "advancedView"
                 ):
                     safe_navigation = {"view": "tools", "utilityView": utility_view, "step": step}
                 else:
